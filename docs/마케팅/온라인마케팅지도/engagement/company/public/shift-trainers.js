@@ -22,7 +22,7 @@ const TR_DECISIONS=['써 볼 것','써 봄','보류','안 씀'];
 const TR_DECISION_LABELS={'써 볼 것':'지원할 것','써 봄':'지원함','보류':'보류','안 씀':'넘김'};
 const TR_STATUS_TO={'써 볼 것':'「지원할 것」으로','써 봄':'「지원함」으로','보류':'「보류」로','안 씀':'「넘김」으로'};
 const TR_TAKE=[['gain','맡을 수 있는 강의'],['how','지원하는 법'],['cost','준비할 것'],['where','쓸 곳'],['risk','걸리는 점']];
-const TR_POST_EMPTY={new:'새로 들어온 공고가 없어요. 하루 네 번 새 공고를 찾아 여기에 올려요.',decided:'아직 고른 공고가 없어요. 공고를 열어 지원할 것, 지원함, 보류, 넘김 가운데 하나를 고르면 여기에 모여요.',filtered:'걸러진 공고가 없어요.',expired:'마감이 지난 공고가 없어요.'};
+const TR_POST_EMPTY={new:'새로 들어온 공고가 없어요. 날마다 새 공고를 찾아 여기에 올려요.',decided:'아직 고른 공고가 없어요. 공고를 열어 지원할 것, 지원함, 보류, 넘김 가운데 하나를 고르면 여기에 모여요.',filtered:'걸러진 공고가 없어요.',expired:'마감이 지난 공고가 없어요.'};
 const TR_COUNTED=['lead','active','assignable'],TR_GROWING=['training','candidate'];
 const TR_ROW_LIMITS={links:6,history:200,evaluations:100};
 const TR_STALE_MS=60000;
@@ -511,7 +511,7 @@ function trRowHtml(t,{selected=false,tab=false,today=trToday(),todo=false}={}){
 function trPostListHtml(){
   const part=trainers.board;
   if(!part.loaded)return part.error?trEmptyHtml(part.error,{retry:true}):trEmptyHtml('불러오는 중이에요.');
-  if(!part.data?.ready||!trBoardRows().length)return trEmptyHtml('아직 들어온 공고가 없어요. 하루 네 번 전국의 강사 모집 공고를 찾아, 우리 과목에 맞는 것만 골라 여기에 올려요.');
+  if(!part.data?.ready||!trBoardRows().length)return trEmptyHtml('아직 들어온 공고가 없어요. 날마다 전국의 강사 모집 공고를 찾아, 우리 과목에 맞는 것만 골라 여기에 올려요.');
   const shown=trPostShown(),today=trToday(),selected=shown.some(row=>row.id===trainers.psel)?trainers.psel:'';
   if(!shown.length)return trEmptyHtml(trainers.pquery?'찾는 공고가 없어요.':TR_POST_EMPTY[trainers.pview]||TR_POST_EMPTY.new);
   const items=trainers.roster.items,groups=[['soon','다가오는 마감',row=>trIsDay(row.deadline)&&row.deadline>=today],['open','상시 모집',row=>!trIsDay(row.deadline)&&!trIsNotice(row)],['note','정정 공지',row=>trIsNotice(row)],['past','지난 마감',row=>trIsDay(row.deadline)&&row.deadline<today]];

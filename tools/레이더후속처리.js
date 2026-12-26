@@ -552,12 +552,13 @@ function 배타글쓰기(file, body, { link = fs.linkSync, write = fs.writeFileS
   }
 }
 
-/** 알림 대기 목록 합치기: 같은 키는 새 것으로 바꿔 끝에 두고, 알린 키와(브리프는) 마감 지난 것을 빼서 최근 200건만 남긴다. */
-function 대기합치기(전, 새것, { 알린키, 오늘, 브리프 = false }) {
+/** 알림 대기 목록 합치기: 같은 키는 새 것으로 바꿔 끝에 두고, 알린 키와 마감 지난 브리프, `묵은때`보다 먼저 들어온 것(속보)을 빼서 최근 200건만 남긴다. */
+function 대기합치기(전, 새것, { 알린키, 오늘, 브리프 = false, 묵은때 = 0 }) {
   const 새키 = new Set(새것.map((x) => x.key));
   return [...전.filter((x) => !새키.has(x.key)), ...새것]
     .filter((x) => !알린키.has(x.key))
     .filter((x) => !(브리프 && 마감지남(x.deadline, 오늘)))
+    .filter((x) => !(Date.parse(x.queuedAt) < 묵은때))
     .slice(-알림보관상한);
 }
 
@@ -741,11 +742,11 @@ function 실행(옵션 = {}) {
       새처리.push({ file: 곳.rel, sha256: 해시 });
     }
 
-    // 알림 대기(GA1): 알림을 마치지 않은 항목은 다음 점검에 다시 싣는다. 마감이 지난 브리프는 대기에서 정리한다.
+    // 알림 대기(GA1): 알림을 마치지 않은 항목은 다음 점검에 다시 싣는다. 마감이 지난 브리프와 사흘 동안 자리를 못 얻은 속보는 대기에서 정리한다.
     const 알린브리프 = new Set(상태.notifiedBriefKeys);
     const 알린엔진 = new Set(상태.notifiedEngineKeys);
     결과.pendingBriefs = 대기합치기(상태.pendingBriefs, 결과.newBriefs, { 알린키: 알린브리프, 오늘, 브리프: true });
-    결과.pendingEngineNews = 대기합치기(상태.pendingEngineNews, 결과.newEngineNews, { 알린키: 알린엔진, 오늘 });
+    결과.pendingEngineNews = 대기합치기(상태.pendingEngineNews, 결과.newEngineNews, { 알린키: 알린엔진, 오늘, 묵은때: 지금.getTime() - 3 * 하루 });
     결과.pendingLeads = 대기합치기(상태.pendingLeads, [...복구리드.reverse(), ...결과.newLeads], { 알린키: 알린리드초기, 오늘 });
     const 대기바뀜 = JSON.stringify(결과.pendingBriefs) !== JSON.stringify(상태.pendingBriefs)
       || JSON.stringify(결과.pendingEngineNews) !== JSON.stringify(상태.pendingEngineNews)

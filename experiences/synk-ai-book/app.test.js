@@ -87,9 +87,9 @@ const NEON = {
   payLive: '{금액} 결제하기', payPreorder: '{금액} 주문 예약하기',
   refund: 'PDF 내려받기와 웹북 로그인 전이라면 결제 후 7일 안에 전액 환불됩니다.',
   reservedTitle: '주문 예약이 접수되었습니다',
-  reservedBody: 'PG 결제창 오픈 즉시 입력하신 메일로 결제 링크와 전자책 PDF, 작업 폴더 11종, 전용 웹북 비밀번호를 보내 드립니다.',
+  reservedBody: 'PG 결제창 오픈 즉시 입력하신 메일로 결제 링크와 전자책 PDF, 파일 11개가 든 작업 폴더, 전용 웹북 비밀번호를 보내 드립니다.',
   paidTitle: '구매가 완료되었습니다',
-  paidBody: '전자책 PDF와 작업 폴더를 바로 내려받으실 수 있습니다. 전용 웹북 비밀번호는 메일로도 보내 드리며, 솔리오 PC 앱 서재에 주문번호와 전용 웹북 비밀번호를 입력하면 11종 폴더 자동 설치와 솔리오 독자 특전 30일까지 여실 수 있습니다.',
+  paidBody: '전자책 PDF와 작업 폴더를 바로 내려받으실 수 있습니다. 전용 웹북 비밀번호는 메일로도 보내 드리며, 솔리오 PC 앱 서재에 주문번호와 전용 웹북 비밀번호를 입력하면 작업 폴더 자동 설치와 솔리오 독자 특전 30일까지 여실 수 있습니다.',
   faq: [
     ['결제하면 무엇을 언제 받나요?', '결제가 완료되는 즉시 이 화면과 입력하신 이메일로 84쪽 전자책 PDF, 바로 쓰는 AI 작업 폴더 11종, 매주 월요일 갱신되는 전용 웹북 비밀번호를 받으실 수 있습니다.'],
     ['12주나 24주가 지나면 자동으로 다시 결제되나요?', '아니요. 일회성 구매이며 기간이 끝나도 자동 결제가 일어나지 않습니다. 내려받으신 PDF와 작업 폴더 11종은 평생 소장하실 수 있습니다.'],
@@ -324,7 +324,7 @@ test('pg_live 포트원 v2: 서버 금액으로 결제창 → confirm → 영수
   assert.equal(storage.m.size, 0, '결제가 끝나면 임시 보관을 지운다');
   const html = B.paidHTML(out, { base: 'https://workspace.synk.im' });
   const screen = textOf(html);
-  for (const w of [NEON.paidTitle, NEON.paidBody, 'SYNK-ABCD-EFGH', ORDER_ID, '39,000원', '35,455원', '3,545원', '카카오페이', '전자책 PDF 받기 (84쪽)', '바로 쓰는 AI 작업 폴더 11종 받기']) assert.ok(screen.includes(w), w);
+  for (const w of [NEON.paidTitle, NEON.paidBody, 'SYNK-ABCD-EFGH', ORDER_ID, '39,000원', '35,455원', '3,545원', '카카오페이', '전자책 PDF 받기 (84쪽)', '바로 쓰는 AI 작업 폴더 받기']) assert.ok(screen.includes(w), w);
   assert.ok(html.includes('href="https://synk.im/ai/manual/"'), '영수증에 독자 웹북 링크');
   assert.ok(html.includes('href="https://workspace.synk.im/api/store/downloads/pdf?token=p.sig"'));
 });

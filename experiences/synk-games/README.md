@@ -38,13 +38,14 @@
 
 ```js
 // experiences/synk-beat/game.mjs
-export async function mount(el, { deck, skin, lang, calm, mute, best, onward, onEnd, onLeave }) { return { pause(), resume(), leave() }; }
+export async function mount(el, { deck, skin, lang, calm, mute, best, onward, me, onEnd, onLeave }) { return { pause(), resume(), leave() }; }
 ```
 
 - `deck` 말 묶음. 꼴은 [`deck.mjs`](deck.mjs)의 `check`가 지킨다. 본보기는 [`decks/`](decks/)에 있고 두 앱의 실제 원고와 녹음에서 뽑았다(`node experiences/synk-games/make.mjs`). 앱은 배운 말과 그 게임이 묻는 말을 함께 담아 건넨다. 게임은 묶음에 있는 말이면 배운 말이든 처음 만나는 말이든 모두 결과에 적는다.
 - `skin` `'hangul'`이나 `'level'`. `lang` `'mn'`, `'en'`, `'ko'`. 화면의 도움말은 몽골어와 영어가 먼저고 한국어도 갖춘다.
 - `calm` 움직임 줄이기, `mute` 소리 끔. `best` 지난번에 남긴 것(아래 `keep`).
 - `onward` 하루 공부 가운데 게임을 앉혔을 때 앱이 건네는 말이다(`'계속'`, `'Keep going'`, `'Үргэлжлүүлэх'`). 있으면 끝 화면의 큰 단추가 이 말을 달고, 누르면 `leave()`로 나가 다음 공부로 이어진다. 다시 하기는 그 곁의 작은 글 단추로 내려간다. 없으면(놀러 왔을 때) 지금처럼 다시 하기가 크다.
+- `me` 앱이 이미 아는 손님의 이름 하나다(`{ name: '바트' }`). 부엌만 쓴다. 다 먹은 손님이 벽에 남기는 쪽지에 글로 적고, 소리로는 부르지 않는다. 없거나 `name`이 비었으면 지금 그대로 연다. 앱은 손님이 SYNK 앱에서 직접 적으신 이름만, 함께 쓰기를 켜신 동안에만 건넨다([함께 쓰는 상자](../play-common/me/README.md)).
 - `mount`는 첫 그림이 다 그려진 뒤에 끝난다. 앱은 고른 그림을 노랗게 채우며 기다리다가 끝나는 순간 게임을 보인다. 그래서 까만 화면이나 불러오는 표시를 따로 두지 않고, 첫 그림에 없어도 되는 것(뒤에 올 손님, 뒤에 날 소리)은 `mount`가 끝난 뒤에 마저 받는다. 휴대폰(20Mbps, 4배 느리게)에서 4초 안에 서는 것이 바닥선이다.
 - `warm({ deck, skin, lang })`(없어도 된다) 고르는 화면에서 크게 선 게임을 앱이 한 번 부른다. 0.9초를 머물렀거나 그 띠를 누르는 순간이다. 첫 그림에 드는 파일을 받아만 두고 뒤에 `mount`가 그대로 쓴다. 화면에 붙이거나 그림판과 소리판을 열지 않고, 5MB를 넘기지 않으며, 실패해도 조용히 지나간다. 데이터를 아끼는 손님에게는 앱이 부르지 않는다.
 - `leave()`는 소리와 그림판과 듣개를 모두 놓아준다. 앱은 같은 자리에서 게임을 몇 번이고 다시 앉힌다.

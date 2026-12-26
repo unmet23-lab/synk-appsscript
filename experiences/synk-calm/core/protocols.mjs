@@ -116,9 +116,10 @@ export const PROTOCOLS = deepFreeze([
   },
 ]);
 
-/** 방 셋. best는 처음 들어왔을 때 골라 둘 장면이다. 커튼은 하루의 때를 따른다 */
+/** 방 넷. best는 처음 들어왔을 때 골라 둘 장면이다. 커튼은 하루의 때를 따른다. own은 숨을 이끌지 않는 방이라 장면도 기록도 없다(room/own.mjs) */
 export const ROOMS = deepFreeze([
   { id: 'curtain', name: '커튼', best: null },
+  { id: 'window', name: '유리창', best: null, own: true },
   { id: 'strings', name: '가야금', best: 'focus' },
   { id: 'noya', name: '노야', best: 'sleep' },
 ]);
@@ -155,6 +156,7 @@ export const UX_COPY = deepFreeze({
   presetSave: '저장하기',
   presetEmpty: '저장한 소리 조합이 아직 없습니다.',
   presetFailed: '이 브라우저에 저장하지 못했습니다.',
+  soundCredit: '가야금 소리는 국립국악원이 공공누리 제1유형으로 나눈 산조가야금 녹음(국악기 디지털 음원, 2018)을 다듬어 썼습니다. www.gugak.go.kr',
   doneQuestion: '지금 머리가 얼마나 차분해졌나요',
   bestComboLabel: '가장 잘 맞은 조합',
   bestComboEmpty: '30초 넘게 숨을 이어 간 뒤 끝 화면에서 답을 고르면, 평균이 가장 높은 장면과 방이 여기에 남습니다.',
@@ -163,6 +165,14 @@ export const UX_COPY = deepFreeze({
   recent7DaysLabel: '최근 7일 회복 시간',
   recentHistoryLabel: '최근 기록',
   scienceFooter: '위 논문들은 장면 설계에 참고한 외부 연구이며, SYNK Calm 자체를 시험한 것이 아닙니다.',
+});
+
+/** 많이 힘든 손님에게 보이는 도움 전화. 두 곳 모두 하루 내내 받는다 */
+export const NEAR_COPY = deepFreeze({
+  title: '혼자 견디지 않으셔도 돼요',
+  calls: [['109', '자살예방 상담전화'], ['1577-0199', '정신건강 위기상담전화']],
+  always: '두 곳 모두 밤낮없이 전화를 받아요.',
+  limit: '이 앱은 상담이나 치료를 대신하지 않아요.',
 });
 
 export const PROTOCOL_IDS = Object.freeze(PROTOCOLS.map((p) => p.id));

@@ -1,6 +1,7 @@
 // 그림을 받아 그래픽 판에 올린다. 색 값은 손대지 않고 그대로 읽는다.
 // 파일은 한 번 받아 쥐고 있고(모두 6MB), 판에는 지금 쓰는 것만 올린다. 다 올리면 500MB가 넘어 휴대폰이 버티지 못한다.
-const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url} ${r.status}`); return r; };
+/** 파일 하나를 받는다. 서버가 잠깐 실패한 답을 브라우저가 간직해 두었다가 다시 주기도 하니, 실패면 한 번은 간직한 것을 건너뛰고 서버에 바로 묻는다 */
+export const get = async (url, how) => { let r = await fetch(url, how); if (!r.ok) r = await fetch(url, { ...how, cache: 'reload' }); if (!r.ok) throw new Error(`${url} ${r.status}`); return r; };
 const decode = async (blob) => {
   if (globalThis.createImageBitmap) { try { return await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); } catch { /* 옛 기기는 아래로 */ } }
   const im = new Image(); im.src = URL.createObjectURL(blob); await im.decode(); URL.revokeObjectURL(im.src); return im;

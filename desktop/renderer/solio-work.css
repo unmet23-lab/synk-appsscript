@@ -120,6 +120,9 @@
 #portal-entry .room-work .wk-tab .wk-bad dd{color:var(--wk-red)}
 #portal-entry .room-work .wk-dr .wk-txt{margin-top:10px;max-height:320px;overflow-y:auto;box-sizing:border-box;padding:15px 17px 17px;border:1px solid var(--pl-row);border-radius:10px;font-size:15.5px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text}
 #portal-entry .room-work .wk-dr .wk-sec{padding:0;border:0}
+#portal-entry .room-work .wk-paper .wk-sec{margin-top:18px}
+#portal-entry .room-work .wk-paper .wk-txt{max-height:172px;margin-top:6px;padding:0;border:0;border-radius:0;font-size:14.5px;line-height:1.65;color:var(--pl-mute)}
+#portal-entry .room-work .wk-paper .wk-txt b{font-weight:700;color:var(--pl-ink)}
 #portal-entry .room-work .wk-dr>.wk-ln{margin-top:26px}
 #portal-entry .room-work .wk-dr>.wk-ln+.wk-txt{margin-top:4px}
 

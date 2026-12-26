@@ -5,6 +5,7 @@ import { read, oldOf, twinOf, leftOf, namesOf, tired, freeOn, letter, clock, jos
 import { createMoonPort } from '../renderer/solio-moon/host.mjs';
 import { heard } from '../renderer/solio-moon/heard.mjs';
 import { openMic } from '../renderer/solio-moon/mic.mjs';
+import { waiting } from '../renderer/solio-moon/moon.mjs';
 import { createNight } from '../renderer/solio-moon/night.mjs';
 import { syllables, cut, carve, WIDE } from '../renderer/solio-moon/globe.mjs';
 
@@ -234,4 +235,27 @@ test('창구: 받아 적은 글은 일정의 이름으로 다듬어 건넨다', 
   const d = desk([ev('a', '다온상점 미팅', 25, 840)]), moon = { open: async () => ({ ok: true, today: '2026-12-22', days: [], letters: [], tonight: [], mic: true }) }; let r = { ok: true, text: '다운 상점 미팅 취소됐어' };
   const port = createMoonPort({ moon: { ...moon, hear: async () => r }, chief: { agenda: d.agenda }, copy: async () => true, now: () => at(22, 1170) }); await port.open();
   assert.deepEqual(await port.hear(new ArrayBuffer(2)), { ok: true, text: '다온상점 미팅 취소됐어' }); r = { ok: false, code: 'VOICE_EMPTY' }; assert.deepEqual(await port.hear(new ArrayBuffer(2)), r);
+});
+test('받아쓰기 파일을 다 받으면 받아 적는 중이라고 바꿔 알린다', () => {
+  const lines = []; let was = '';
+  for (const s of [{ state: 'ready', percent: 0 }, { state: 'getting', percent: 0 }, { state: 'getting', percent: 99 }, { state: 'writing', percent: 99 }, { state: 'writing', percent: 99 }, { state: 'idle', percent: 0 }]) { const w = waiting(s, was); if (w) { was = s.state; lines.push([w.words?.flat().join('') ?? '', w.act]); } }
+  assert.deepEqual(lines, [['처음 한 번만 받아쓰기를 준비하고 있어요.', '0%'], ['', '99%'], ['받아 적고 있어요.', '']]);
+  assert.equal(waiting({ state: 'writing', percent: 0 }, ''), null);    // 이미 받아 둔 뒤에는 처음 글 그대로다
+});
+/* 2026-12-26 다른 눈의 검수: 「김대표 만나기로 했어」가 「김대표」로만 적혀 무슨 약속인지 알 수 없고, 상담 준비도 붙지 않았다 */
+test('만나기로 한 말은 누구를 만나는지 읽히는 이름이 된다. 일로 만나는 분은 미팅, 나머지는 만나기다', () => {
+  const title = say => read(say, { today: new Date(2027, 0, 13, 20, 0) }).find(p => p.kind === 'cal')?.title;
+  assert.deepEqual(['내일 두 시에 김대표 만나기로 했어', '내일 두 시에 김 대표님 만나기로 했어', '내일 네 시에 인테리어 업체랑 만나기로 했어', '내일 네 시에 거래처 만나', '내일 열 시에 세무사 만나기', '김대표가 내일 두 시에 보재', '김대표가 내일 두 시에 만나재', '내일 열한 시에 은행 담당자 만나기로 했어', '김대표한테 내일 두 시에 만나자고 했어', '김대표님이 내일 두 시에 보자고 하셨어', '김대표랑 내일 두 시에 보기로 했어', '내일 두 시에 김대표 만날 예정이야'].map(title),
+    ['김대표 미팅', '김 대표님 미팅', '인테리어 업체 미팅', '거래처 미팅', '세무사 미팅', '김대표 미팅', '김대표 미팅', '은행 담당자 미팅', '김대표 미팅', '김대표님 미팅', '김대표 미팅', '김대표 미팅']);
+  assert.deepEqual(['내일 저녁 일곱 시에 친구 만나기로 했어', '내일 두 시에 민수랑 만나', '내일 세 시에 강남역에서 만나기로 했어', '모레 두 시에 사촌 언니 만나서 밥 먹기로 했어', '내일 세 시에 형 만나기로 했어', '내일 두 시에 유진이 만나기로 했어', '내일 두 시에 사진작가 만나기로 했어', '내일 두 시에 예비신랑 만나기로 했어', '내일 세 시에 형이랑 만나', '친구랑 내일 일곱 시에 보기로 했어'].map(title),
+    ['친구 만나기', '민수 만나기', '강남역에서 만나기', '사촌 언니 만나기', '형 만나기', '유진 만나기', '사진작가 만나기', '예비신랑 만나기', '형 만나기', '친구 만나기']);
+  assert.deepEqual(['내일 두 시에 만나기로 했어', '다음 주 화요일에 한번 보자고 하네', '금요일 세 시에 다온상점 사장님 만나기로 했어', '내일 두 시에 거래처랑 미팅', '내일 두 시에 영화 보기로 했어', '친구가 내일 일곱 시에 불꽃놀이 보재', '친구가 내일 일곱 시에 영화를 보재'].map(title), ['미팅', '미팅', '다온상점 미팅', '거래처랑 미팅', '영화', '친구가 불꽃놀이', '친구가 영화를']);
+  // 이름 앞에 다른 말이 끼거나 이름을 뒤에 말해도, 일로 부르는 이름이 든 업체여도, 「만난다」로 맺어도 만나는 분의 이름이 남는다
+  assert.deepEqual(['내일 두 시에 잠깐 김대표 만나기로 했어', '내일 두 시에 다시 거래처 만나기로 했어', '김대표가 내일 두 시에 잠깐 보재', '내일 두 시에 만나기로 했어 김대표랑', '금요일 세 시에 만나기로 했어 인테리어 업체랑', '내일 두 시에 만나서 김대표랑 점심 먹기로 했어', '내일 두 시에 납품 업체랑 만나기로 했어', '내일 두 시에 촬영 실장 만나기로 했어', '내일 두 시에 김대표 만난다', '내일 두 시에 거래처 만납니다'].map(title),
+    ['김대표 미팅', '거래처 미팅', '김대표 미팅', '김대표 미팅', '인테리어 업체 미팅', '김대표 미팅', '납품 업체 미팅', '촬영 실장 미팅', '김대표 미팅', '거래처 미팅']);
+  assert.deepEqual(['내일 두 시에 잠깐 민수 만나기로 했어', '내일 두 시에 같이 일하는 언니 만나기로 했어', '내일 두 시에 만나기로 했어 민수랑', '내일 두 시에 만나서 밥이랑 술 먹기로 했어', '내일 두 시에 김대표 만나서 계약하기로 했어', '내일 두 시에 배달 기사 만나기로 했어'].map(title), ['민수 만나기', '일하는 언니 만나기', '민수 만나기', '미팅', '김대표 만나서 계약', '배달 기사']);
+  // 옮기거나 바꿨다는 말 뒤에 붙인 이름도 남는다. 이름이 지워지면 그날의 다른 미팅이 대신 옮겨진다
+  assert.deepEqual(['내일 만나기로 한 거 네 시로 옮겼어 김대표랑', '내일 만나기로 한 거 네 시로 바꿨어 거래처와.', '내일 만나기로 한 거 네 시로 미뤘어 김대표하고', '내일 두 시에 만날 거야 김대표랑', '내일 만나기로 한 거 네 시로 옮겼어'].map(title), ['김대표 미팅', '거래처 미팅', '김대표 미팅', '김대표 미팅', '미팅']);
+  // 「김대표 미팅」에서 이름을 배워, 나중에 하신 말을 그 약속으로 알아듣는다
+  assert.deepEqual(namesOf([{ title: '김대표 미팅' }, { title: '친구 만나기' }]), ['김대표']);
 });

@@ -68,7 +68,7 @@ def first(x, sr, b):
 
 
 def beats(x, sr, guess):
-    """한 박마다의 시각. 앞쪽 70초에서 빠르기와 첫 자리를 찾고, 거기서 얼마나 밀렸는지를 온 곡에서 한 번에 고른다. AI가 만든 노래는 빠르기가 곡 안에서 천천히 흐르고(「초록」은 78초부터 111.06에서 111.74까지, 「긴급회의」는 84초부터 109.0에서 109.4까지 빨라진다), 말만 있는 들머리에는 따라갈 박이 없어서 앞에서부터 한 걸음씩 따라가면 길을 잃는다"""
+    """한 박마다의 시각. 앞쪽 70초에서 빠르기와 첫 자리를 찾고, 거기서 얼마나 밀렸는지를 온 곡에서 한 번에 고른다. AI가 만든 노래는 빠르기가 곡 안에서 천천히 흐르고(「초록」은 78초부터 111.06에서 111.74까지, 「긴급회의」는 처음 108.5에서 끝 109.7까지 빨라진다), 말만 있는 들머리에는 따라갈 박이 없어서 앞에서부터 한 걸음씩 따라가면 길을 잃는다"""
     f, t, z = spectrum(x, sr); env = lambda lo, hi: smooth(rise(10 * np.log10((z[(f >= lo) & (f < hi)] ** 2).sum(0) + 1e-6), 4), 3); band = {'kick': env(35, 120), 'snare': env(180, 1200), 'hat': env(5000, 14000)}
     v = band['kick'] / band['kick'].std() + band['snare'] / band['snare'].std() + .6 * band['hat'] / band['hat'].std(); v = np.maximum(v - np.median(v), 0); end = t[-1] - .6
     def comb(p, off, a, b): k = np.arange(np.ceil((a - off) / p), np.floor((b - off) / p) + 1); return np.interp(off + k * p, t, v).mean()
@@ -130,13 +130,14 @@ def picture(path, x, sr, a, b, notes, beat, rough=None):
 
 def read_hand(path, lines):
     """손으로 읽은 자리. 한 줄이 「<노랫말 줄 번호> <글자><마디>.<칸> …」이고, 적지 않은 줄은 기계가 고른다.
-    노래가 아니라 말로 하는 대사는 박에 맞지 않는다. 그런 글자는 반 칸(대51.9.5)으로 적거나 뒤에 ~를 붙이면(반51.8~) 격자로 당기지 않고 목소리가 솟는 때를 그대로 쓴다"""
+    노래가 아니라 말로 하는 대사는 박에 맞지 않는다. 그런 글자는 반 칸(대51.9.5)으로 적거나 뒤에 ~를 붙이면(반51.8~) 격자로 당기지 않고 목소리가 솟는 때를 그대로 쓴다.
+    기계가 엉뚱한 봉우리를 고른 글자는 소리 그림에서 본 자리를 그 칸에서 벗어난 만큼(ms)으로 적는다(없52.0-44). 재지도 당기지도 않고 그 때를 쓴다"""
     out = {}
     for row in open(path, encoding='utf-8') if os.path.exists(path) else []:
         row = row.split('#')[0].split()
         if not row: continue
-        li = int(row[0]); at = [re.fullmatch(r'(\D)(\d+)\.(\d+(?:\.5)?)(~?)', w) for w in row[1:]]; assert all(at) and ''.join(m[1] for m in at) == lines[li][1].replace(' ', ''), f'손으로 적은 {li}번째 줄이 노랫말과 다르다'
-        out[li] = [(int(m[2]) * 16 + float(m[3]), '.' in m[3] or m[4] == '~') for m in at]; assert all(b[0] > a[0] for a, b in zip(out[li], out[li][1:])), f'{li}번째 줄의 자리가 거꾸로 간다'
+        li = int(row[0]); at = [re.fullmatch(r'(\D)(\d+)\.(\d+(?:\.5)?)(~|[+-]\d+)?', w) for w in row[1:]]; assert all(at), f'손으로 적은 {li}번째 줄에서 「{row[1 + at.index(None)]}」는 적는 법이 틀렸다'; assert ''.join(m[1] for m in at) == lines[li][1].replace(' ', ''), f'손으로 적은 {li}번째 줄이 노랫말과 다르다'
+        out[li] = [(int(m[2]) * 16 + float(m[3]), '.' in m[3] or bool(m[4]), int(m[4]) / 1000 if m[4] and m[4] != '~' else None) for m in at]; assert all(b[0] > a[0] for a, b in zip(out[li], out[li][1:])), f'{li}번째 줄의 자리가 거꾸로 간다'
     return out
 
 
@@ -208,8 +209,8 @@ def main():
     nears = lambda s_: grid_t[np.clip(np.searchsorted(grid_t, np.asarray(s_) - np.median(np.diff(grid_t)) / 2), 0, len(grid_t) - 1)]
     f_, tc, z_ = spectrum(vx, sr, .012); cue = cues(tc, z_, f_, t, v); r_ = lambda s_: np.interp(s_, t, v); quiet = lambda *_: None
     fix = {}
-    for k_, (_, li, _, c_) in enumerate(chars):                 # 손으로 읽은 16분 자리 둘레에서 소리가 솟는 때를 고른다
-        if li in hand: g_ = place(hand[li][own[k_]][0]); fix[k_] = settle(tc, cue['stop' if k_ in heads else KIND.get(ph[k_][0], 'soft')], g_)
+    for k_, (_, li, _, c_) in enumerate(chars):                 # 손으로 읽은 16분 자리 둘레에서 소리가 솟는 때를 고른다. 눈으로 보고 정한 자리(ms)는 그대로 쓰고, 옆 글자도 그 자리를 알고 고른다
+        if li in hand: g_, _, seen = hand[li][own[k_]]; g_ = place(g_); fix[k_] = settle(tc, cue['stop' if k_ in heads else KIND.get(ph[k_][0], 'soft')], g_) if seen is None else (g_ + seen, 1.0)
     fix = listen(t, v, fix, ph)
     if len(fix) == len(chars): got = [fix[k_] for k_ in range(len(chars))]
     else: got = learn(q, chars, lines, segs, at, ph, heads, beat, nears, tc, cue, r_, {k_: s_ for k_, (s_, _) in fix.items()}, quiet)

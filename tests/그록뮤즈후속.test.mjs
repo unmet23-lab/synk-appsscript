@@ -132,13 +132,13 @@ test('공식 문의는 그록에 전달하되 전체 채널 합계와 본문은 
 
 test('해외 조사 보충은 빠진 주제만 검색하고 원문 불일치와 재실행을 구별한다',async t=>{
   const repo=mk(t),dir=path.join(repo,'private');
-  const job='engine-news-grok',evidence='Original verified public text.';
-  write(path.join(repo,'.tmp','레이더',day,'서버_'+job+'-0620.json'),{schema:'synk-collect-radar/v1',finder:'muse',job,answer:{cards:[]}});
+  const job='shift-b2b-leads-grok',evidence='Original verified public text.';
+  write(path.join(repo,'.tmp','레이더',day,'서버_'+job+'-0700.json'),{schema:'synk-collect-radar/v1',finder:'muse',job,answer:{cards:[]}});
   let calls=0;
-  const opts={day,dir,repo,save,find:(_d,keys)=>{calls++;assert.deepEqual(keys,['해외영상','해외기업']);return {해외영상:[{url,evidence}],해외기업:[]}},
+  const opts={day,dir,repo,save,find:(_d,keys)=>{calls++;assert.deepEqual(keys,['해외영상']);return {해외영상:[{url,evidence}]}},
     read:async()=>({됨:true,끝주소:url,형식:'text/html',글:evidence})};
   const r=await supplement(opts);
-  assert.deepEqual(r.result.해외영상.그록보충,[url]);assert.equal(r.result.엔진소식.그록보충,undefined);
+  assert.deepEqual(r.result.해외영상.그록보충,[url]);assert.equal(r.result.해외기업.그록보충,undefined);assert.equal('엔진소식' in r.result,false,'쉬는 조사를 PC가 대신 찾지 않는다');
   await supplement(opts); assert.equal(calls,1);
   assert.ok(radar(repo,'2026-12-17',dir).seen.has(id));
   const bad=await supplement({...opts,dir:path.join(repo,'other'),read:async()=>({됨:false})});

@@ -240,7 +240,7 @@ export function installState(core) {
       store: { get: key => readStorage(storage, key), set: (key, value) => writeStorage(storage, key, value) },
       run: {
         queue: (key, id, still) => core.queueAct(key, id, still), queueDone: (key, on) => core.listQueueDone(key, on), finished: rec => { core.todo.flash += 1; core.deckCtl.finished(rec); }, passed: () => core.deckCtl.passed(), undone: rec => core.deckCtl.undone(rec), shown: id => core.deckCtl.pick(id),
-        fix: (p, tell) => core.todayFixAct(p, tell), open: run => core.todayRunAct(run), ops: (run, still) => core.opsListAct(run, still), collect: (args, still) => core.collectSourceAct(args, still),
+        fix: (p, tell) => core.todayFixAct(p, tell), open: run => core.todayRunAct(run), ops: (run, still) => core.opsListAct(run, still), collect: (args, still) => core.collectSourceAct(args, still), agenda: (p, still) => core.agendaAct(p, still),
         bot: (p, still) => core.botAct(p, still), std: (p, still) => core.stdAct(p, still),
         canonSave: (p, still) => core.canonSaveAct(p, still), firstrun: () => core.firstrunShow(), sweep: () => core.runTodaySweep(),
         tax: (p, still) => core.taxCtl.act(p, still), field: (key, value) => core.taxCtl.field(key, value), drop: files => core.taxCtl.drop(files),

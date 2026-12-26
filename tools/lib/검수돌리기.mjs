@@ -63,9 +63,8 @@ export function 시험읽기({ 사건들, 오류글 = '', 종료 = 0, 시간초�
 export const 비밀빼기 = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => !/KEY|TOKEN|SECRET|PASSW|COOKIE|CREDENTIAL|NODE_TEST_CONTEXT|^GIT_/i.test(k)));
 
 /** 시험이 실제 사용자 자료나 비밀값에 닿지 않게 집 폴더를 사본 안으로 돌리고, 비밀 이름의 환경 변수를 뺀다. */
-export function 시험환경(자리, env = process.env) {
+export function 시험환경(자리, env = process.env, 집 = path.join(자리, '검수자료', '집')) {
   const 새 = 비밀빼기(env);
-  const 집 = path.join(자리, '검수자료', '집');
   fs.mkdirSync(집, { recursive: true });
   const 원집 = os.homedir(), 원앱 = env.LOCALAPPDATA || path.join(원집, '.cache');
   Object.assign(새, { HOME: 집, USERPROFILE: 집, APPDATA: 집, LOCALAPPDATA: 집, TEMP: 집, TMP: 집, TMPDIR: 집,
@@ -89,8 +88,20 @@ function 끄기(자식) {
 /** 리포터가 낸 줄만 고른다. 제품이 화면에 찍은 글이나 JSON이 앞에 붙어 있어도 가려낸다. */
 const 사건읽기 = (줄) => { const i = 줄.indexOf('{"type":"test:'); try { return i < 0 ? [] : [JSON.parse(줄.slice(i))]; } catch { return []; } };
 
+/**
+ * 시험 하나가 쓰고 버리는 집 → { env, 고른글, 치우기 }. 함께 도는 시험이나 앞 판이 남긴 상태, 검수자의 샌드박스 계정이 잠가 둔 폴더에 걸려 엉뚱하게 깨지지 않게 한다.
+ * 만든 계정이 바로 치우므로, 다른 계정은 열지도 지우지도 못하는 폴더가 사본에 쌓이지 않는다. 집 이름의 꼬리는 부를 때마다 달라서, 두 판의 글을 견줄 수 있게 나온 글에서 뺀다.
+ */
+function 새집(자리, env) {
+  const 자료 = path.join(자리, '검수자료');
+  fs.mkdirSync(자료, { recursive: true });
+  const 집 = fs.mkdtempSync(path.join(자료, '집-')), 꼬리 = path.basename(집).slice(1); // 영문과 숫자뿐이라 파일 주소로 바꿔 적어도 그대로 있다
+  return { env: 시험환경(자리, env, 집), 고른글: (글) => 글.replaceAll(꼬리, ''), 치우기: () => { try { fs.rmSync(집, { recursive: true, force: true }); } catch { /* 아직 쥐고 있는 프로그램이 있다. 사본을 닫을 때 치운다 */ } } };
+}
+
 /** 시험 파일 하나. 안 끝나는 시험은 node의 시간 제한으로 멈추지 않으므로 여기서 끊는다. */
-export function 시험하나(자리, 시험파일, { 제한ms = 180_000, env = 시험환경(자리) } = {}) {
+export function 시험하나(자리, 시험파일, { 제한ms = 180_000, env: 준것 = process.env } = {}) {
+  const { env, 고른글, 치우기 } = 새집(자리, 준것);
   return new Promise((끝) => {
     if (!fs.existsSync(path.join(자리, 시험파일))) return 끝({ 상태: '시험없음', 글: '시험 파일이 없다' });
     const 자식 = spawn(process.execPath, [`--test-reporter=${pathToFileURL(나).href}`, 시험파일], { cwd: 자리, env, windowsHide: true, detached: !윈도, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -101,9 +112,9 @@ export function 시험하나(자리, 시험파일, { 제한ms = 180_000, env = �
     자식.on('error', (e) => { clearTimeout(시계); 끝({ 상태: '시험잘못', 글: e.message }); });
     자식.on('close', (종료) => {
       clearTimeout(시계);
-      끝(시험읽기({ 사건들: 글.split('\n').flatMap(사건읽기), 오류글, 종료, 시간초과, 시험파일 }));
+      끝(시험읽기({ 사건들: 고른글(글).split('\n').flatMap(사건읽기), 오류글: 고른글(오류글), 종료, 시간초과, 시험파일 }));
     });
-  });
+  }).finally(치우기);
 }
 
 const 바쁨 = /\b(?:ETIMEDOUT|EAGAIN|ENOMEM|EMFILE|ENOBUFS)\b/;
@@ -128,8 +139,9 @@ export async function 시험들(자리, 파일들, { 동시 = 4, ...나머지 } 
 
 /** 표본 파일을 지금 판에서 돌린 답 { 이름: 글 }. 못 돌리면 null. */
 export function 표본답(자리, 표본파일, { 제한ms = 60_000 } = {}) {
-  const r = spawnSync(process.execPath, [나, '--표본', 표본파일], { cwd: 자리, env: 시험환경(자리), encoding: 'utf8', windowsHide: true, timeout: 제한ms, maxBuffer: 1 << 26 });
-  try { return JSON.parse(r.stdout.slice(r.stdout.lastIndexOf('\n{"표본"') + 1)).표본; } catch { return null; }
+  const { env, 고른글, 치우기 } = 새집(자리, process.env), r = spawnSync(process.execPath, [나, '--표본', 표본파일], { cwd: 자리, env, encoding: 'utf8', windowsHide: true, timeout: 제한ms, maxBuffer: 1 << 26 });
+  치우기();
+  try { const 글 = 고른글(r.stdout); return JSON.parse(글.slice(글.lastIndexOf('\n{"표본"') + 1)).표본; } catch { return null; }
 }
 /** 두 답에서 달라진 것 [{ 이름, 전, 뒤 }]. 한쪽에만 있는 이름은 견주지 않는다. */
 export const 달라진답 = (전, 뒤) => !전 || !뒤 ? [] : Object.keys(뒤).filter((k) => k in 전 && 전[k] !== 뒤[k]).map((k) => ({ 이름: k, 전: 전[k], 뒤: 뒤[k] }));

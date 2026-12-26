@@ -41,9 +41,9 @@ test('친구 하나가 봇 하나를 맡는다. 방에 선 여섯 친구와 봇 
   assert.deepEqual(CHARS.map(botOf).sort(), [...BOT_ORDER].sort());
   assert.deepEqual(CHARS.map(c => PAL[botOf(c)].c), [...CHARS]);
   assert.deepEqual(ROOM.hit.map(([c]) => c).sort(), [...CHARS].sort(), '친구마다 누르는 자리가 있다');
-  // 구운 장에서 고른 점: 잠든 노야의 턱 아래와 왼쪽 꼬리, 뛸 때의 귀, 흔드는 팻말 끝, 솔리오의 오른쪽 위
+  // 구운 장에서 고른 점: 잠든 노야의 턱 아래와 왼쪽 꼬리, 뛸 때의 귀, 흔드는 팻말 끝, 솔리오의 오른쪽 위, 자느라 퍼진 몽글의 왼쪽 치맛자락
   const whose = (x, y) => ROOM.hit.find(([, [x0, y0, x1, y1]]) => x / ROOM.size[0] > x0 && x / ROOM.size[0] < x1 && y / ROOM.size[1] > y0 && y / ROOM.size[1] < y1)?.[0];
-  assert.deepEqual([[2470, 965], [2405, 916], [2622, 493], [2930, 790], [2380, 1040]].map(q => whose(...q)), ['noya', 'noya', 'noya', 'noya', 'solio']);
+  assert.deepEqual([[2470, 965], [2405, 916], [2622, 493], [2930, 790], [2380, 1040], [514, 850]].map(q => whose(...q)), ['noya', 'noya', 'noya', 'noya', 'solio', 'mongle']);
 });
 
 test('방이 부르는 그림과 영상은 모두 앱에 있고, 쓰지 않는 파일은 싣지 않는다', () => {
