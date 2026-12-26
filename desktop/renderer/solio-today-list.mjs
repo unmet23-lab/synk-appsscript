@@ -975,6 +975,8 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   // 복사한 뒤에 그 글이 달라졌다. 복사했다는 표시와 말은 앞 글의 것이라 거두고, 새 글을 다시 복사하시게 한다
   const rewrote = (acts, owner) => isObj(wrote[owner]) && acts.some(a => a.id === wrote[owner].id && textKey(a) !== wrote[owner].text);
   const noteAt = (acts, owner) => { const n = notes[owner]; return isObj(n) && !(n.copied === true && rewrote(acts, owner)) ? n : null; };
+  // 방금 누르신 일의 답(복사했습니다)인지. 카드는 이 말이 단추에 가리면 보이는 데까지 데려온다(solio-today-deck-view.mjs)
+  const answered = n => isObj(n) && n.fail !== true;
   // fp: 그 임자의 지문. 조정기가 끝냄과 넘기기를 장부에 적을 때 resolve가 함께 준다(3-4)
   const putActs = (acts, owner, fp) => {
     const consentOn = acts.some(a => isObj(a.consent));
@@ -1004,7 +1006,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
       pos: pos >= 0 ? pos + 1 : 0, of: visible.length, head: it.detail.head, lead: it.detail.lead || '', table: it.detail.table || [],
       draft: it.detail.draft?.text ? { text: it.detail.draft.text, label: it.detail.draft.label || '초안' } : null,
       facts: Array.isArray(it.detail.facts) ? it.detail.facts : [], show: it.detail.kind === 'card' && it.detail.preview ? it.detail.preview : null,
-      note: isObj(nt) ? flat(nt.text) : it.detail.note || '', fail: isObj(nt) ? nt.fail === true : it.detail.fail === true,
+      note: isObj(nt) ? flat(nt.text) : it.detail.note || '', fail: isObj(nt) ? nt.fail === true : it.detail.fail === true, ...(answered(nt) ? { told: true } : {}),
       fields: it.detail.fields || null, preview: it.detail.kind === 'form' ? it.detail.preview || null : null, acts: [], asks: null, cur: null, ...(it.detail.kind === 'work' ? { blocks: it.detail.blocks } : {}) };
     if (it.detail.kind === 'reply') {
       const cur = it.detail.asks.find(a => a.key === it.detail.cur) || it.detail.asks[0];
@@ -1019,6 +1021,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
       // 누르기 전에는 나가는 것 한 줄(받는 사람과 첨부), 누른 뒤에는 그 결과다
       detail.note = isObj(cn) ? flat(cn.text) : cur.note || '';
       detail.fail = isObj(cn) ? cn.fail === true : cur.fail === true;
+      if (answered(cn)) detail.told = true; else delete detail.told;
       putActs(cur.acts, cur.key, cur.fp);
     } else putActs(it.detail.acts, ownerOf(it), it.fp);
     detail.acts = inner.map(({ owner, fp: _fp, src: _src, ...rest }) => rest);
