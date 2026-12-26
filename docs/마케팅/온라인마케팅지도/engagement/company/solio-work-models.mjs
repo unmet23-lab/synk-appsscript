@@ -1,11 +1,14 @@
 import { peakAt } from './solio-work-time.mjs';
 
-export const MODELS = Object.freeze(['luna', 'deepseek', 'haiku']);
+export const MODELS = Object.freeze(['luna', 'deepseek', 'haiku', 'sonnet']);
+const CLAUDE = 'https://api.anthropic.com/v1/messages';
 const provider = {
   luna: ['OPENAI', 'https://api.openai.com/v1/responses', 'gpt-6-luna'],
   deepseek: ['DEEPSEEK', 'https://api.deepseek.com/chat/completions', 'deepseek-flash'],
-  haiku: ['ANTHROPIC', 'https://api.anthropic.com/v1/messages', 'claude-haiku-5-5'],
+  haiku: ['ANTHROPIC', CLAUDE, 'claude-haiku-5-5'],
+  sonnet: ['ANTHROPIC', CLAUDE, 'claude-sonnet-5-6'],
 };
+const claude = model => provider[model][1] === CLAUDE;
 const UNSENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
 const zero = Object.freeze({ in: 0, cw: 0, cr: 0, out: 0 });
 const whole = n => Number.isSafeInteger(n) && n >= 0;
@@ -23,7 +26,7 @@ export function modelKeys(model, env) {
 export function modelRequest(model, key, { system, user, schema, effort, out }) {
   const [, url, name] = provider[model];
   const headers = { 'content-type': 'application/json' };
-  if (model === 'haiku') {
+  if (claude(model)) {
     headers['x-api-key'] = key;
     headers['anthropic-version'] = '2023-06-01';
   } else headers.authorization = 'Bearer ' + key;
@@ -41,7 +44,7 @@ export function modelRequest(model, key, { system, user, schema, effort, out }) 
       response_format: { type: 'json_object' }, max_tokens: out, stream: false } };
   }
   return { url, headers, body: { model: name, max_tokens: out, system, messages: [message],
-    output_config: { effort: effort.haiku, format: { type: 'json_schema', schema } } } };
+    output_config: { effort: effort[model], format: { type: 'json_schema', schema } } } };
 }
 
 // 캐시를 쓰지 않은 답은 그 칸을 빼거나 비워 보낼 수 있다. 그때는 0으로 보고, 적혀 있는데 수가 아니면 못 읽은 것으로 친다.
@@ -66,8 +69,9 @@ export function usageOf(model, usage) {
   return Object.values(amounts).every(whole) ? amounts : null;
 }
 
+// 쓴 양은 haiku의 들어가는 토큰 하나를 1로 센다. sonnet은 들어가고 나오는 값이 모두 그 스무 배다.
 // 딥시크는 값이 두 배인 시간대에 걸치기만 해도 높은 배수로 센다. 한 시도는 1분 안에 끝난다.
-const factor = (model, at) => model !== 'deepseek' ? 1 : peakAt(at) || peakAt(at + 60000) ? 3 : 1.5;
+const factor = (model, at) => model === 'sonnet' ? 20 : model !== 'deepseek' ? 1 : peakAt(at) || peakAt(at + 60000) ? 3 : 1.5;
 
 export function usedTokens(model, at, usage) {
   if (!usage) return null;
@@ -96,7 +100,7 @@ const types = new Set(['invalid_request_error', 'invalid_request', 'request_too_
 export function httpFailure(model, status, data) {
   const error = data?.error;
   const type = typeof error?.type === 'string' ? error.type : '';
-  const exhausted = model === 'haiku' ? typeof error?.message === 'string' && error.message.startsWith('Your credit balance is too low')
+  const exhausted = claude(model) ? typeof error?.message === 'string' && error.message.startsWith('Your credit balance is too low')
     : model === 'luna' && [type, error?.code].includes('insufficient_quota');
   // 인증과 결제 거절, 공급자가 형을 적어 보낸 거절만 쓴 양이 없다고 본다. 시간 초과는 모델이 이미 읽었을 수 있다.
   const timeout = [408, 504].includes(status) || type === 'timeout_error';

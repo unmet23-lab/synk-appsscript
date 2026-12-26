@@ -263,6 +263,8 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
   // 서버 환경에는 새 이름을 더할 수만 있다. 시험 계정에서 모두에게 넓힐 때 다음 이름에 적는다.
   const opened = () => ['', '_2', '_3', '_4'].flatMap(n => String(env['SOLIO_WORK_OPEN' + n] ?? '').split('.'));
   const allowed = user => opened().some(value => value === 'open-to-every-synk-member' || value === openHash(user));
+  // 문의 읽기는 이 길을 모두에게 열었어도 해시로 적은 시험 계정에만 먼저 연다.
+  const readable = user => reading.live && (reading.everyone === true || opened().includes(openHash(user)));
   const available = () => { if (stopping()) throw temporary(); };
   const record = event => { try { log(event); } catch {} };
 
@@ -454,6 +456,7 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
       if (input.op === 'status') return { open: false };
       throw configured ? fault(403, 'CLOSED') : fault(503, 'NOT_CONFIGURED');
     }
+    if (input.op === 'now' && !readable(user)) throw fault(403, 'CLOSED');
     const name = planOf(user);
     const key = typeof name === 'string' && Object.hasOwn(SOLIO_PLANS, name) ? name : 'free';
     const plan = SOLIO_PLANS[key], level = input.op === 'now' ? 1 : Math.min(input.level, plan.top), spread = spreadMs(user);
@@ -463,7 +466,7 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
       return { open: true, plan: key, top: plan.top, level, slot: slotAt(level, at, spread), next: iso(nextAt(level, at, spread)), run: runOf(row, plan, at),
         use: useOf(row, plan, level, at, spread, L.runGuess),
         // 앱은 이 칸이 있을 때만 손님 글을 보낸다. 부를 일이나 모델이 없으면 켜져 있어도 싣지 않는다.
-        ...(reading.live && Object.values(jobs).some(job => plan.quotas[job.quota]?.now && modelsFor(job, at).length) ? { read: shareOf(row, plan, 'read', at) } : {}) };
+        ...(readable(user) && Object.values(jobs).some(job => plan.quotas[job.quota]?.now && modelsFor(job, at).length) ? { read: shareOf(row, plan, 'read', at) } : {}) };
     }
     const context = { user, input, plan, level, spread, slot: input.slot ?? null };
     if (input.op !== 'done') return ask(context, res);
