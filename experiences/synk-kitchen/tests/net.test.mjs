@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { grab } from '../net.mjs';
 import { Sound } from '../sound.mjs';
+import { Heap } from '../view/food.mjs';
 import { wordIn } from '../game.mjs';
 import { CALL_LINES } from '../core/calls.mjs';
 import { finder } from '../core/words.mjs';
@@ -23,6 +24,19 @@ test('게임을 나가면 다시 받기를 그만둔다', async () => {
 });
 test('소리 하나를 끝내 못 받아도 자리를 비워 두어 다음에 다시 받는다', async () => {
   try { weak(0, {}); const s = new Sound({ base: 'http://x' }); await s.fetch(['snd/a.mp3']); assert.equal(s.raw.has('snd/a.mp3'), false); weak(0, { 'snd/a.mp3': 'x' }); await s.fetch(['snd/a.mp3']); assert.equal(s.raw.get('snd/a.mp3').byteLength, 1); } finally { globalThis.fetch = real; }
+});
+test('서버가 받고도 못 주는 파일은 열두 번까지만 묻는다', async () => {
+  const later = globalThis.setTimeout; let n = 0; try { globalThis.setTimeout = (f) => { queueMicrotask(f); return 0; }; globalThis.fetch = async () => { n++; return { ok: false, status: 503 }; }; await assert.rejects(grab('http://x/a.json', 'json', 99), (e) => e.status === 503); assert.equal(n, 12); } finally { globalThis.setTimeout = later; globalThis.fetch = real; }
+});
+test('소리의 목록을 못 받았으면 소리 없이 가고, 나중에 못 받은 것만 다시 받는다', async () => {
+  try {
+    weak(0, { 'snd/snd.json': { bell: { files: [] } } }); const s = new Sound({ base: 'http://x' }); await s.load(['bell']); await s.more(['yuzu']); assert.ok(s.got.has('yuzu')); assert.equal(s.seconds('yuzu', 'ok'), null);
+    const n = weak(0, { 'snd/snd.json': {}, 'vo.json': { 'yuzu.ok': { s: 1.2 } } }); await s.list(); assert.equal(s.seconds('yuzu', 'ok'), 1.2); assert.equal(n['snd/snd.json'], undefined);
+  } finally { globalThis.fetch = real; }
+});
+test('국물에 뜬 건더기는 화면이 느려도 같은 빠르기로 떠다닌다', () => {
+  const far = (hz) => { const h = new Heap({ geo: { base: 0.59 }, level: 0.046, thick: 0, flow: { u: 0.4, v: 0, at: (x) => x } }, null, null, () => 0.5), leaf = h.add('pa', 0, 0, { a: 0, drop: 0 }); for (let i = 0; i < hz; i++) h.step(1 / hz); return leaf.x; }, ref = far(120);
+  for (const hz of [20, 25, 30, 60]) assert.ok(Math.abs(far(hz) - ref) < 0.012, `${hz}: ${far(hz)} 대 ${ref}`);
 });
 test('조사가 붙거나 모양이 바뀐 낱말도 눌러서 뜻을 본다', () => {
   const find = finder(JSON.parse(readFileSync(new URL('../../synk-games/decks/level-u14.json', import.meta.url), 'utf8')));

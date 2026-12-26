@@ -4,10 +4,12 @@ import { ALWAYS, grab } from './net.mjs';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export class Sound {
-  constructor({ base = 'assets', mute = false, phone = false, get = grab } = {}) { this.base = base; this.get = get; this.phone = phone; this.mute = mute; this.buf = new Map(); this.loops = {}; this.map = {}; this.vo = {}; this.last = {}; this.raw = new Map(); this.got = new Set(); this.now = null; }
+  constructor({ base = 'assets', mute = false, phone = false, get = grab } = {}) { this.base = base; this.get = get; this.phone = phone; this.mute = mute; this.buf = new Map(); this.loops = {}; this.map = {}; this.vo = {}; this.none = new Map([['map', 'snd/snd.json'], ['vo', 'vo.json']]); this.last = {}; this.raw = new Map(); this.got = new Set(); this.now = null; }
 
   /** 소리의 목록과 급한 소리(first)를 받는다. 나머지는 rest가, 손님의 목소리는 more가 받는다. 풀기는 첫 손길 뒤에 한다 */
-  async load(first = []) { const j = (u) => this.get(u, 'json', ALWAYS).catch(() => ({})); [this.map, this.vo] = await Promise.all([j(`${this.base}/snd/snd.json`), j(`${this.base}/vo.json`)]); await this.rest(first); }
+  async load(first = []) { await this.list(); await this.rest(first); }
+  /** 아직 못 받은 목록(none)만 받는다. 끝내 못 받으면 소리 없이 가고, 다음에 부를 때 다시 받는다 */
+  async list() { await Promise.all([...this.none].map(async ([k, u]) => { const a = await this.get(`${this.base}/${u}`, 'json', ALWAYS).catch(() => null); if (a) { this[k] = a; this.none.delete(k); } })); }
   rest(names = Object.keys(this.map)) { return this.fetch([...new Set(names.flatMap((n) => this.map[n]?.files ?? []))].map((f) => 'snd/' + f)); }
   /** 손님의 목소리를 받는다. 다 받은 손님은 got에 적힌다 */
   async more(who) { await this.fetch(Object.keys(this.vo).filter((id) => who.some((w) => id.startsWith(w + '.'))).map((id) => `vo/${id.replace('.', '-')}.mp3`)); for (const w of who) this.got.add(w); }
@@ -17,7 +19,7 @@ export class Sound {
   /** 첫 손길에서 부른다 */
   unlock() {
     if (!this.ctx) {
-      const C = window.AudioContext ?? window.webkitAudioContext; if (!C) return; const c = this.ctx = new C({ latencyHint: 'interactive' }); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* 없는 기기 */ }
+      const C = window.AudioContext ?? window.webkitAudioContext; if (!C) return; let c; try { c = this.ctx = new C({ latencyHint: 'interactive' }); } catch { return; } try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* 없는 기기 */ }
       const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3.2; comp.attack.value = 0.004; comp.release.value = 0.16; this.master = c.createGain(); this.master.gain.value = this.mute ? 0 : 1; this.master.connect(comp); comp.connect(c.destination);
       this.bus = {}; for (const [n, g] of [['fx', 1], ['amb', 1], ['vo', 1.05]]) { const b = this.bus[n] = c.createGain(); b.gain.value = g; b.connect(this.master); } if (this.phone) this.wire(); this.decode();
     }

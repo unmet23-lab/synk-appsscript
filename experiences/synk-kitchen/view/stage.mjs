@@ -63,7 +63,7 @@ export class Stage {
     if (s.knobS) for (const g in s.knobS) extra.push('knob_' + g); if (s.flameS) extra.push('flames'); if (s.lidS) for (const n in s.lidS) for (const g in s.lidS[n]) extra.push(`lid_${n}_${g}`);
     for (const n of ['bowl', 'cup', 'board', 'spot']) if (s[n + 'S']) for (const g in s[n + 'S']) extra.push(`${n}_${g}`);
     const bits = await Promise.all([...want, ...extra].map((n) => loadBitmap(`${base}/${key}_${n}.webp`, this.get, tries).catch((e) => { if (e.status && (extra.includes(n) || n.endsWith('fire'))) return null; throw e; })));
-    [...want, ...extra].forEach((n, i) => { T[n] = bits[i] ? G.image(bits[i], { flip: false }) : this.black; bits[i]?.close?.(); });
+    [...want, ...extra].forEach((n, i) => { T[n] = bits[i] ? G.image(bits[i], { flip: false, one: n === 'fg_alpha' }) : this.black; bits[i]?.close?.(); });
     s.T = T; s.cam = new Camera(s); s.lights = new Lights(G, s, { night: T.env_night, bulbs: T.env_bulbs, flame: T.env_flame, fire: T.env_fire });
     return (this.sets[key] = s);
   }
