@@ -669,7 +669,9 @@ function wsOfficeLists(model){
   const shown=WS_NOTE_BANDS.flatMap(([group])=>notes.filter(note=>note.group===group).slice(0,WS_NOTE_LIMIT));
   return {room,turn:model.items.filter(mine),notes,shown};
 }
-function wsOfficeTurnRows(model,qd=wsQdInfo()){return [...(wsQdShown(qd)?['qd']:[]),...wsOfficeLists(model).turn.map(item=>item.key)];}
+// 결재 줄은 급한 일과 답을 기다리는 손님 바로 뒤에 선다. 그런 손님이 없으면 목록 맨 위다. 「나중에 볼 일」로 미룬 손님은 세지 않는다.
+function wsQdAt(turn){const skipped=new Set(workspaceInbox.skipped||[]);let at=0;turn.forEach((item,i)=>{if(!skipped.has(item.key)&&(Number(item.rank)||0)<=1)at=i+1;});return at;}
+function wsOfficeTurnRows(model,qd=wsQdInfo()){const {turn}=wsOfficeLists(model),keys=turn.map(item=>item.key);if(wsQdShown(qd))keys.splice(wsQdAt(turn),0,'qd');return keys;}
 function wsOfficeRows(model,qd){return wsOfficeView()==='notes'?wsOfficeLists(model).shown.map(item=>item.key):wsOfficeTurnRows(model,qd);}
 function wsOfficeFind(model,key){return key?model.items.find(item=>item.key===key)||model.notes.find(item=>item.key===key)||null:null;}
 function wsOfficeHas(model,key){return key==='qd'?wsQdShown():Boolean(wsOfficeFind(model,key));}
@@ -706,7 +708,7 @@ function wsOfficeEnter({keepDetail=false}={}){
   wsOfficeTimer();wsOfficeQdEnsure();
 }
 // 처음 고름(넓은 화면만): 보이는 묶음의 첫 읽기가 끝나고 결재 자료도 받았거나 못 받았을 때, 또는 연 뒤 3초가 지났고 내 차례에 줄이 있을 때
-// 내 차례의 첫 줄(결재 줄이 있으면 그 줄)을 한 번 고른다. 내 차례가 비면 알아 둘 것으로 넘어가지 않는다.
+// 내 차례의 첫 줄(답을 기다리는 손님이 있으면 그분, 없으면 결재 줄)을 한 번 고른다. 내 차례가 비면 알아 둘 것으로 넘어가지 않는다.
 function wsOfficeFirstPick(model){
   if(workspaceInbox.sel){workspaceInbox.firstPick=false;return;}
   if(!workspaceInbox.firstPick||!wsO.armed||wsClientMode()==='phone')return;
@@ -867,17 +869,19 @@ function wsOfficeListParts(model,qd=wsQdInfo()){
   const rows=wsOfficeRows(model,qd),tabKey=rows.includes(sel)?sel:rows[0]||'';
   let body='';
   if(view==='turn'){
-    // 결재판 줄은 일 하나가 아니라 안건 묶음이라 띠 없이 목록 맨 위에 고정한 판으로 둔다. 그 아래 띠들의 수를 더하면 「내 차례」 수와 같다(맹검 12-13: 배지 6, 줄 7)
-    if(shown)body+=`<div class="ws-qd-pin">${wsQdRowHtml(qd,{selected:sel==='qd',tab:tabKey==='qd'})}</div>`;
+    // 결재판 줄은 일 하나가 아니라 안건 묶음이라 띠 없이 한 줄로 두고, 답을 기다리는 손님 바로 뒤에 세운다(12-26. 그전에는 맨 위). 띠들의 수를 더하면 「내 차례」 수와 같다(맹검 12-13: 배지 6, 줄 7)
+    const pin=shown?`<div class="ws-qd-pin">${wsQdRowHtml(qd,{selected:sel==='qd',tab:tabKey==='qd'})}</div>`:'',pinAt=pin?wsQdAt(turn):-1;
     // 순위가 바뀌는 자리에만 얇은 띠: 0 급한 일, 1 답을 기다리는 사람, 2 오늘 챙길 일, 3 이상 나머지. H로 미룬 일은 맨 뒤 「나중에 볼 일」 띠 하나로.
     const skipped=new Set(workspaceInbox.skipped||[]),bandOf=item=>skipped.has(item.key)?'later':Math.min(3,Math.max(0,Number(item.rank)||0)),sizes=new Map();
     for(const item of turn)sizes.set(bandOf(item),(sizes.get(bandOf(item))||0)+1);
     let last=null;
-    for(const item of turn){
+    for(const [i,item] of turn.entries()){
+      if(i===pinAt)body+=pin;
       const band=bandOf(item);
       if(band!==last){last=band;body+=band==='later'?wsBandHtml('나중에 볼 일',sizes.get(band),'is-later'):wsBandHtml(WS_BANDS[band],sizes.get(band));}
       body+=wsRowHtml(item,{selected:item.key===sel,tab:item.key===tabKey,today,quiet:band==='later'||band===3});
     }
+    if(pinAt===turn.length)body+=pin;
     if(!turn.length&&!shown)body+=wsListEmptyHtml(ts,room,false);
   }else{
     for(const [group,label,where] of WS_NOTE_BANDS){

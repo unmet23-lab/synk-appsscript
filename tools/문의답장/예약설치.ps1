@@ -3,7 +3,7 @@
 #   powershell -File tools/문의답장/예약설치.ps1 -Apply     「SYNK 문의 답장」을 30분마다 숨김 실행으로 건다
 #   powershell -File tools/문의답장/예약설치.ps1 -Remove    그 예약을 지운다
 # 운영 사본(%LOCALAPPDATA%\synk\ops\SYNK-appsscript)의 tools/문의답장/cli.mjs 동기화 --실행을 돌린다.
-#   답할 문의마다 카본으로 초안을 써서 운영 승인함에 올리고, 승인함에서 「이대로 보내기」를 누른 카드만 보낸다(승인 없는 발송 없음).
+#   답할 문의마다 카본으로 초안을 써서 운영 승인함에 올리고, 승인 결정이 남은 카드(견적 답장, 메일 중계가 꺼져 있던 답장)만 보낸다(승인 없는 발송 없음). 보통 답장은 누르는 순간 회사 서버가 보낸다.
 # 같은 이름의 남의 예약은 덮지 않는다. 이 PC의 시간대가 한국 표준시가 아니면 걸지 않는다(영업 팔로업 예약설치.ps1과 같은 소유 검사).
 [CmdletBinding()]
 param([switch]$Apply, [switch]$Remove)

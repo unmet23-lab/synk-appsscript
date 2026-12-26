@@ -588,3 +588,56 @@ test('승인함을 닫지 못해도 직접 보낸 답장은 보낸 것으로 끝
   assert.deepEqual(lines.filter(line => line.includes('REPLY_CARD')), ['SYNK_CRM_REPLY_CARD_CLOSE_FAILED EIO']);
   assert.equal(lines.some(line => line.includes(BAKERY)), false);
 });
+
+test('12-26 이대로 보내기: 고치지 않은 초안도 서버가 바로 보내고, 카드를 닫아 PC에 넘길 승인이 남지 않는다', async t => {
+  const press = async (f, item) => {
+    const opened = await f.open(item);
+    if (opened.status !== 200) return opened;
+    return f.answer(opened.data, { subject: opened.data.subject, body: opened.data.body });
+  };
+  {
+    const f = await fixture(t, { relay: true });
+    await f.receive(...TWO);
+    const { item } = await f.card();
+    await f.sync(item);
+    const first = await press(f, item);
+    assert.deepEqual([first.status, first.data.ok, first.data.relayOff, f.mails.length], [200, true, false, 1], JSON.stringify(first.data));
+    assert.deepEqual((await f.inquiries()).filter(r => r.email === BAKERY).map(r => r.status), ['replied', 'replied']);
+    // 한 번 더 누르면 서버가 막는다
+    const again = await press(f, item);
+    assert.deepEqual([again.status, again.data.code, f.mails.length], [409, 'SYNK_REPLY_CARD_CHANGED', 1]);
+    // 낡은 화면에서 예전처럼 승인을 남기려 해도 PC가 받을 승인은 없다
+    assert.equal((await f.call('/api/ops-approvals/decide', { id: item.id, fingerprint: item.fingerprint, decision: 'approve' })).status, 409);
+    const { pendingDecisions } = await f.sync(item);
+    assert.deepEqual(pendingDecisions.map(d => [d.decision, d.feedback]), [['reject', '직접 보냄']]);
+    assert.equal((await f.shown(item)).sentByHand, true);
+  }
+  {
+    // 중계의 답을 끝내 잃었다: 그대로 한 번 더 누르면 같은 열쇠라 한 통이다
+    const f = await fixture(t, { relay: true });
+    await f.receive(TWO[0]);
+    const { item } = await f.card();
+    await f.sync(item);
+    f.lost = 'all';
+    const lost = await press(f, item);
+    assert.deepEqual([lost.status, f.mails.length], [502, 1]); assert.match(lost.data.error || lost.data.message, /그대로 한 번 더 눌러 주세요/);
+    assert.deepEqual((await f.sync(item)).pendingDecisions, [], '모를 때 PC에 넘길 결정을 남기지 않는다');
+    f.lost = '';
+    const again = await press(f, item);
+    assert.deepEqual([again.status, again.data.ok, f.mails.length], [200, true, 1], JSON.stringify(again.data));
+    assert.deepEqual((await f.sync(item)).pendingDecisions.map(d => d.decision), ['reject']);
+  }
+  {
+    // 중계가 꺼져 있으면 나간 것이 없다고 분명히 답하고, 그때만 예전처럼 PC에 맡긴다
+    const f = await fixture(t);
+    await f.receive(TWO[0]);
+    const { item } = await f.card();
+    await f.sync(item);
+    const off = await press(f, item);
+    assert.deepEqual([off.status, off.data.relayOff, f.mails.length], [200, true, 0]);
+    await f.req('/api/ops-approvals/decide', { id: item.id, fingerprint: item.fingerprint, decision: 'approve' });
+    assert.deepEqual((await f.sync(item)).pendingDecisions.map(d => d.decision), ['approve']);
+    // PC에 맡긴 뒤 다시 누르면 막힌다
+    assert.equal((await press(f, item)).data.code, 'SYNK_REPLY_CARD_SENDING');
+  }
+});

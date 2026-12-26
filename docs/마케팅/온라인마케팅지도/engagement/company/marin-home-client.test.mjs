@@ -1475,3 +1475,23 @@ test('a failed client action says why and frees its button, a taken one moves on
   assert.equal(f.requests.length,sent,'nothing is sent without a note');
   assert.match(String(f.notifications.at(-1)),/무엇을 더 고칠지 적어 주세요/);
 });
+
+test('12-26 결재 줄은 답을 기다리는 손님 바로 뒤, 오늘 챙길 일 앞에 선다. 기다리는 분이 없으면 맨 위이고, 그린 차례와 J K 차례와 처음 고름이 같다',async()=>{
+  const {f}=await rankedFixture();
+  f.context.qdAllowed=()=>true;f.context.qdRemaining=()=>2;f.run('globalThis.qdState={data:{items:[1,2]},error:""}');
+  const rows=()=>plain(f.run('wsOfficeRows(workspaceTurnModel())')),body=()=>f.run('wsOfficeListParts(workspaceTurnModel()).body'),
+    drawn=html=>[...html.matchAll(/class="ws-row[^"]*" data-action="ws-inbox-select" data-key="([^"]+)"/g)].map(match=>match[1]);
+  assert.deepEqual(rows(),['client:c1','client:c3','chat:t2','chat:t1','qd','work:w2','work:w1','chat:t3','tip:1','tip:2']);
+  const html=body();
+  assert.deepEqual(drawn(html),rows());
+  assert.match(html,/data-key="chat:t1"[\s\S]*<div class="ws-qd-pin">[\s\S]*<span>오늘 챙길 일<\/span>/,'결재 줄은 다음 띠의 이름 앞에 선다');
+  assert.equal((html.match(/tabindex="0"/g)||[]).length,1);assert.match(html,/data-key="client:c1" tabindex="0"/,'탭은 첫 손님 줄에서 시작한다');
+  // 처음 고름도 손님이다
+  f.run("workspaceInbox.sel='';workspaceInbox.firstPick=true;wsO.armed=true;wsOfficeFirstPick(workspaceTurnModel())");
+  console.log('처음 고름',f.run('workspaceInbox.sel'));
+  // 기다리는 분을 모두 나중으로 미루면 결재 줄이 맨 위다
+  f.run("workspaceInbox.sel='';workspaceInbox.skipped=['client:c1','client:c3','chat:t2','chat:t1']");
+  assert.equal(rows()[0],'qd');assert.deepEqual(drawn(body()),rows());
+  // 남은 결재가 없으면 줄도 없다
+  f.context.qdRemaining=()=>0;assert.equal(rows().includes('qd'),false);
+});

@@ -1266,8 +1266,10 @@ test('12-12 inquiry replies sync like the other kinds, are counted only when pre
 
 test('12-12 the screen shows a letter with its own chip, warning, title and default buttons, and says what was decided',async()=>{
   let current=served([inquiry(),item()]);
-  const c=client({reply:async(path,body)=>{
-    if(path==='/api/ops-approvals/decide'){current=served([{...inquiry(),pendingDecision:{decisionId:'22222222-2222-4222-8222-222222222222',decision:body.decision,choiceIndex:null,feedback:'',decidedAt:new Date().toISOString(),decidedBy:'u1',canCancel:true}},item()]);return {ok:true,decision:current.items[0].pendingDecision};}
+  // 12-26부터 회사 서버가 바로 보내고 카드를 「직접 보냄」으로 닫는다
+  const c=client({reply:async path=>{
+    if(path.startsWith('/api/crm/reply-card?'))return {inquiry:{id:'row-1',email:'made-up@example.test',revision:3},subject:'[SYNK] 답장',body:'글',checks:[],card:{id:inquiry().id,fingerprint:'fp-inquiry'},together:[]};
+    if(path.endsWith('/send-reply')){current=served([{...inquiry(),pendingDecision:{decisionId:'22222222-2222-4222-8222-222222222222',decision:'reject',choiceIndex:null,feedback:sentByHand,decidedAt:new Date().toISOString(),decidedBy:'u1',canCancel:false}},item()]);current.items[0].sentByHand=true;return {ok:true,message:'고객에게 답변 메일을 보냈어요.'};}
     return current;
   }});
   await c.load();
@@ -1284,9 +1286,9 @@ test('12-12 the screen shows a letter with its own chip, warning, title and defa
   assert.equal(/[·—]/.test(body.replace(/<[^>]+>/g,' ')),false);
   c.click({oaAction:'filter',oaFilter:'inquiry-reply'});
   assert.equal((c.run('opsApprovalsBody()').match(/<article class="oa-card/g)||[]).length,1);
-  c.click({oaAction:'approve',oaId:inquiry().id});await tick();await tick();await tick();
-  assert.deepEqual(c.calls.find(call=>call[0]==='/api/ops-approvals/decide'),['/api/ops-approvals/decide',{id:inquiry().id,fingerprint:'fp-inquiry',decision:'approve'}]);
-  assert.match(c.run('opsApprovalsBody()'),/이대로 보내기로 정했어요/);
+  c.click({oaAction:'approve',oaId:inquiry().id});for(let i=0;i<8;i++)await tick();
+  assert.equal(c.calls.some(call=>call[0]==='/api/ops-approvals/decide'),false,'PC에 넘길 결정을 남기지 않는다');
+  assert.match(c.run('opsApprovalsBody()'),/<b>직접 보냈어요<\/b>/);
   // 판이 단추 글을 싣지 않았을 때도 종류의 기본 글을 쓴다(상위 25% 후속 제안과 같은 규칙)
   const bare=client({reply:()=>({...served([]),items:[{...opsApprovalItem(inquiry()),okLabel:'',noLabel:'',pendingDecision:null,pcReceived:false}],counts:{total:1,pending:1,waitingPc:0,active:0,done:0,byKind:{}}})});
   await bare.load();
@@ -2121,4 +2123,48 @@ test('12-14 Fable 화면 검수: 「모두 승인」은 첫 연락 거르개에�
   release();
   for(let i=0;i<6;i++)await tick();
   assert.ok(c.notices.some(n=>/고칠 점을 남겼어요\. 다음 묶음에 다시 써서 올려요\./.test(n)),c.notices.join(' / '));
+});
+
+test('12-26 문의 답장의 「이대로 보내기」는 고치지 않은 초안을 회사 서버가 바로 보내고, 결정을 남기지 않아 PC가 또 보내지 않는다',async()=>{
+  const card={inquiry:{id:'row-1',email:'made-up@example.test',revision:3},subject:'[SYNK] 답장',body:'Сайн байна уу?',checks:[],card:{id:inquiry().id,fingerprint:'fp-inquiry'},together:[{id:'row-2',revision:1}]};
+  const sent={ok:true,relayOff:false,message:'고객에게 답변 메일을 보냈고 상태를 답변 완료로 바꿨어요.'};
+  let read=null,send=null,wait=null;
+  const start=async()=>{
+    const c=client({reply:async path=>{
+      if(path.startsWith('/api/crm/reply-card?')){if(wait)await wait;if(read)throw read;return card;}
+      if(path.endsWith('/send-reply')){if(send instanceof Error)throw send;return send||sent;}
+      if(path==='/api/ops-approvals/decide')return {ok:true,decision:{decisionId:'d1',decision:'approve'}};
+      return served([inquiry(),item()]);
+    }});
+    await c.load();return c;
+  },press=async(c,id=inquiry().id)=>{c.click({oaAction:'approve',oaId:id});for(let i=0;i<8;i++)await tick();},went=c=>c.calls.map(call=>call[0].replace(/\?.*/,'')).filter(path=>path!=='/api/ops-approvals');
+  // 보낸다: 화면에 보인 카드의 제목과 글, 그때 본 문의 번호를 그대로 싣고, 승인 결정은 남기지 않는다
+  let c=await start();const refreshed=[];c.context.crmInvalidateCache=()=>refreshed.push('crm');c.context.wsOfficeReplySent=id=>refreshed.push(id);c.context.wiLoad=()=>refreshed.push('wi');
+  await press(c);
+  assert.deepEqual(went(c),['/api/crm/reply-card','/api/website-inquiries/row-1/send-reply']);
+  assert.deepEqual(c.calls.find(call=>call[0].endsWith('/send-reply'))[1],{confirmSend:true,subject:card.subject,body:card.body,revision:3,card:card.card,together:card.together});
+  assert.equal(c.notices.at(-1),sent.message);assert.deepEqual(refreshed,['crm','row-1','wi']);
+  assert.equal(c.calls.at(-1)[0],'/api/ops-approvals','카드를 닫은 목록을 다시 읽는다');
+  assert.doesNotMatch(c.run('opsApprovalsBody()'),/aria-busy="true"/);
+  // 중계가 꺼져 나간 것이 없다고 답한 때만 예전처럼 PC에 맡긴다
+  send={ok:false,relayOff:true,message:'메일 중계가 꺼져 있어요.'};c=await start();await press(c);
+  assert.deepEqual(went(c),['/api/crm/reply-card','/api/website-inquiries/row-1/send-reply','/api/ops-approvals/decide']);
+  // 나갔는지 모르면 결정을 남기지 않는다. 서버가 한 말이나 할 일을 그대로 보인다
+  send=Object.assign(new Error('메일이 나갔는지 확인하지 못했어요. 글을 고치지 말고 그대로 한 번 더 눌러 주세요.'),{status:502,code:'MAIL_SEND_UNCONFIRMED'});c=await start();await press(c);
+  assert.equal(went(c).includes('/api/ops-approvals/decide'),false);assert.equal(c.notices.at(-1),send.message);
+  send=new TypeError('Failed to fetch');c=await start();await press(c);
+  assert.equal(went(c).includes('/api/ops-approvals/decide'),false);assert.match(c.notices.at(-1),/연결이 끊겨 메일이 나갔는지 확인하지 못했어요/);
+  // 초안을 읽지 못했거나 그사이 바뀌었으면 아무것도 보내지 않는다
+  send=null;read=Object.assign(new Error('이미 보내기로 하신 답장이에요. 결정을 되돌린 뒤 고쳐 주세요.'),{status:409,code:'SYNK_REPLY_CARD_SENDING'});c=await start();await press(c);
+  assert.deepEqual(went(c),['/api/crm/reply-card']);assert.equal(c.notices.at(-1),read.message);
+  read=new TypeError('Failed to fetch');c=await start();await press(c);
+  assert.deepEqual(went(c),['/api/crm/reply-card']);assert.match(c.notices.at(-1),/보내지 않았어요/);
+  // 읽는 사이 다른 사람으로 로그인했으면 그 사람 이름으로 보내지 않는다. 기다리는 동안 다시 눌러도 한 번이다
+  read=null;let go;wait=new Promise(done=>{go=done;});c=await start();
+  await press(c);await press(c);c.context.state.user={id:'u2',role:'admin'};go();for(let i=0;i<8;i++)await tick();
+  assert.deepEqual(went(c),['/api/crm/reply-card']);wait=null;
+  // 다른 종류의 카드와 시험 카드는 예전 그대로 결정만 남긴다
+  c=await start();await press(c,item().id);assert.deepEqual(went(c),['/api/ops-approvals/decide']);
+  const trial=client({reply:async path=>path==='/api/ops-approvals/decide'?{ok:true,decision:{}}:served([inquiry({meta:{daysSinceSent:0,test:true}})])});await trial.load();
+  await press(trial);assert.deepEqual(went(trial),['/api/ops-approvals/decide']);
 });
