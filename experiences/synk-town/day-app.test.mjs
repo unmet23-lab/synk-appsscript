@@ -413,7 +413,7 @@ const pulses = app => app.trace.requests.filter(isPulse).length;
 async function nextPulse(app) { const seen = pulses(app); for (let i = 0; i < 400 && pulses(app) === seen; i++) await app.run(100); assert.ok(pulses(app) > seen, 'the window pulses again'); await app.settle(); }
 test('늦은 답: 첫 그림이 창을 오래 붙잡는 느린 기기도 한 번에 들어온다 — 그리는 동안에는 아무것도 묻지 않는다', async t => {
   const app = await boot(t, { drawingHolds: 15000 });
-  assert.deepEqual(app.trace.requests.filter(r => r.thrown), [], 'no answer waited behind a drawing');
+  assert.deepEqual(app.trace.requests.filter(r => r.thrown).map(r => r.path), [], 'no answer waited behind a drawing');
   assert.equal(app.metrics().connected, true);
   assert.equal(app.walk().enabled, true, 'walking starts on the first try too');
   assert.equal(byId(app, 'error').hidden, true);
