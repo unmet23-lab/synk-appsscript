@@ -7,6 +7,7 @@
 //  - 담는 글에서도 메일과 전화 꼴은 가린다(가리지 않은 원문은 서버에 남기지 않는다).
 //  - 한 사이트에는 1.1초에 한 번만 묻고, 자동 읽기를 막은 사이트는 그 밤에 다시 묻지 않는다. 데브포스트의 대회 쪽은 막혀 있어 목록의 글만 담는다.
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { 기본뿌리, 줄들, 원자쓰기, 읽기JSON, 너그럽게읽기, 폴더, 서울날, iso, 한줄, 자르기, 분, 시간, 하루 } from './바탕.mjs';
 import { 제목글, 다른공고인가 } from './맞추기.mjs';
@@ -33,8 +34,8 @@ const 글자 = (s) => 풀기(String(s ?? '').replace(/<!--[\s\S]*?-->|<[^>]+>/g,
 const 나누기 = (s, 표 = ',') => String(s || '').split(표).map((x) => x.trim()).filter(Boolean);
 const 풀린주소 = (u) => { try { return decodeURIComponent(u).normalize('NFC'); } catch { return u; } };
 const 두 = (n) => String(n).padStart(2, '0');
-/** 「2027.01.29 · 27-1-29」 → 2027-01-29 */
-const 날짜 = (s) => { const m = /(?<!\d)(?:20)?(\d\d)\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?!\d)/.exec(s || ''); return m ? `20${m[1]}-${두(m[2])}-${두(m[3])}` : null; };
+/** 「2027.01.29 · 27-1-29 · 2027년 1월 29일」 → 2027-01-29 */
+const 날짜 = (s) => { const m = /(?<!\d)(?:20)?(\d\d)\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})(?!\d)/.exec(s || ''); return m ? `20${m[1]}-${두(m[2])}-${두(m[3])}` : null; };
 const 날더하기 = (날, n) => new Date(Date.parse(날) + n * 하루).toISOString().slice(0, 10);
 const 때의날 = (s) => { const t = Date.parse(s || ''); return Number.isFinite(t) ? 서울날(t) : null; };
 /** 해가 없는 마감 「01.29」에 해를 붙인다: 이 날(마감보다 앞서는 것이 분명한 날) 뒤로 처음 오는 그 날이다. */
@@ -43,15 +44,19 @@ function 해붙이기(월일, 이날) {
   return (m && [해, 해 + 1].map((y) => `${y}-${두(m[1])}-${두(m[2])}`).find((d) => Number.isFinite(Date.parse(d)) && d >= 이날)) || null;
 }
 
+/** 「12. 14(월) ~ 01. 29(금) 23:59」처럼 적힌 기간의 끝날. */
+const 끝날 = (기간, 이날) => { const 끝 = String(기간 || '').split('~').at(-1); return 날짜(끝) || 해붙이기(끝, 이날); };
+
 /** 쪽(HTML) → 화면에 보이는 글 줄들. */
 const 펴기 = (html) => 풀기(String(html).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|svg|select|iframe|template)\b[\s\S]*?<\/\1>/gi, ' ')
   .replace(/<br\s*\/?>|<\/(?:p|li|tr|div|h\d|dd|dt|td|th|ul|ol|dl|table|section|article)>/gi, '\n').replace(/<[^>]+>/g, ' '))
   .split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-/** 공식 쪽은 메뉴를 따로 모르니, 공고 이름이 두 번째로 나오는 줄부터 담는다(첫 번째는 대개 쪽 이름이다). 거기서부터 남는 글이 적으면 처음부터 담는다. */
+/** 공식 쪽은 메뉴를 따로 모르니, 공고 이름이 나오는 줄 가운데 뒤따르는 글에 요강 말이 많은 데부터 담는다. 가장 많은 데의 반이 넘으면 앞선 줄을 고른다(앞의 조건을 자르지 않게). */
 function 이름부터(줄, 이름) {
   const 붙임 = (s) => String(s || '').replace(/\s+/g, ''), k = 붙임(이름).slice(0, 12);
-  const 곳 = k ? 줄.flatMap((x, i) => (붙임(x).includes(k) ? [i] : [])) : [], 뒤 = 줄.slice(곳[1] ?? 곳[0] ?? 0);
-  return 뒤.join('').length >= 300 ? 뒤 : 줄;
+  const 후보 = [0, ...(k ? 줄.flatMap((x, i) => (붙임(x).includes(k) ? [i] : [])) : [])].slice(0, 20);
+  const 점수 = 후보.map((i) => (줄.slice(i).join('\n').slice(0, 공식한도).match(/마감|접수|제출|응모|자격|상금|시상|주제|저작권|생성형|AI/g) || []).length), 으뜸 = Math.max(...점수);
+  return 줄.slice(후보[점수.findIndex((n) => n >= 으뜸 / 2)]);
 }
 /** 담아 둘 글: 연락처 꼴을 가리고 길이를 자른다. 요청문에서 글을 감싸는 표(<글>)와 같은 말은 뺀다. */
 const 담을글 = (줄, 한도) => 자르기(가리기(줄.join('\n').replace(/<\/?글>/g, '')).글, 한도);
@@ -83,7 +88,8 @@ const 사이트맵 = (꼴, { 날믿기 = false, 끝무게 = null } = {}) => (글
 });
 const 위비티쪽 = (대상, 꼴, 쪽) => `https://www.wevity.com/?c=find&s=1&gub=2&cidx=${대상}&gbn=list&mode=${꼴}&gp=${쪽}`;
 const 콘코분야 = ['030110001', '030210001', '030310001', '030610001', '030910001', '031210001', '031410001', '031810001', '030810001', '031610001'];
-const 자격말 = /^(?:제한없음|누구나|일반인|외국인|직장인|청소년|어린이|유아|유치원|.*학생)$/;
+const 자격말 = /제한없음|누구나|성인|일반인|외국인|직장인|청소년|어린이|유아|유치원|학생|대학/;
+const 표만들기 = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16).replace(/\d/g, (d) => 'ghijklmnop'[d]);
 const 대회말 = /대회|해커톤|공모|챌린지|경진|hackathon|challenge|competition|contest/i;
 
 export const 곳들 = Object.freeze([
@@ -100,7 +106,7 @@ export const 곳들 = Object.freeze([
       if (!n) return [];
       const posted = `${n[3]}-${n[4]}-${n[5]}`, 남은 = Number(/<span class="day"[^>]*>\s*D-(\d+)/.exec(c)?.[1] || 0); // 한 해 넘게 남은 글(D-370)은 남은 날로만 해를 안다
       return [{ id: n[2], title: 잡(/<span class="txt">([\s\S]*?)<\/span>/), host: 잡(/<strong>주최<\/strong>\s*\.?\s*([\s\S]*?)<\/li>/), target: 나누기(잡(/<strong>대상<\/strong>\s*\.?\s*([\s\S]*?)<\/li>/).replace(/▶/g, '')),
-        cats: [잡(/<span class="category">([\s\S]*?)<\/span>/)], end: 해붙이기(잡(/<em>접수<\/em>\s*([\s\S]*?)<\/span>/).split('~').at(-1), 남은 > 3 ? 서울날(now + (남은 - 3) * 하루) : posted), posted,
+        cats: [잡(/<span class="category">([\s\S]*?)<\/span>/)], end: 끝날(잡(/<em>접수<\/em>\s*([\s\S]*?)<\/span>/), 남은 > 3 ? 서울날(now + (남은 - 3) * 하루) : posted), posted,
         url: `https://www.contestkorea.com/sub/view.php?int_gbn=1&Txt_bcode=${n[1]}&str_no=${n[2]}` }];
     }) },
   { id: 'thinkyou', 이름: '씽유', 메뉴: true, 공식: /<a href="([^"]+)"[^>]*data-contest-click="homepage"/,
@@ -125,7 +131,7 @@ export const 곳들 = Object.freeze([
   { id: 'kstartup', 이름: 'K-Startup', 메뉴: 'https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do', 공식: /신청방법<\/p>[\s\S]{0,1500}?(https?:\/\/[^'"\s)<]+)/, 마감: /id="(?:aplyPeriod|rcptPeriod)"[^>]*>[^<]*?~\s*(20\d\d\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2})/,
     쪽들: ['https://www.k-startup.go.kr/web/contents/rss/bizpbanc-ongoing.do'],
     읽기: (글) => [...글.matchAll(/<item>([\s\S]*?)<\/item>/g)].flatMap(([, c]) => {
-      const 잡 = (t) => c.split(`<${t}>`)[1]?.split(`</${t}>`)[0], id = /[?&]id=(\d+)/.exec(풀기(잡('link')))?.[1];
+      const 잡 = (t) => c.split(`<${t}>`)[1]?.split(`</${t}>`)[0], id = /[?&]id=(\d+)(?=&|$)/.exec(풀기(잡('link')).trim())?.[1];
       return id ? [{ id, title: 풀기(풀기(잡('title'))).replace(/\s+/g, ' ').trim(), posted: 때의날(잡('pubDate')), url: `https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&id=${id}` }] : [];
     }) },
   { id: 'devpost', 이름: '데브포스트', 글쪽: false,
@@ -139,9 +145,12 @@ export const 곳들 = Object.freeze([
       shut: /마감|연습/.test(글자(/<div class="dday"[^>]*>([\s\S]*?)<\/div>/.exec(c)?.[1])), url: `https://dacon.io/competitions/official/${id}/overview/description` })) },
   { id: 'devevent', 이름: '데브이벤트', 첫날: 100,
     쪽들: ['https://raw.githubusercontent.com/brave-people/Dev-Event/master/README.md'],
-    읽기: (글) => 글.split('## 지난 행사 기록')[0].split(/^- __\[/m).slice(1).flatMap((c) => {
+    // 번호가 없는 목록이라 주소를 갈아 번호로 쓴다(주소에 연락처가 섞여 있어도 장부에 남지 않고, 가린 뒤에도 서로 다르다).
+    읽기: (글, now) => 글.split('## 지난 행사 기록')[0].split(/^- __\[/m).slice(1).flatMap((c) => {
       const m = /^(.*)\]\((\S+?)\)__/.exec(c), 칸 = (k) => new RegExp(`^\\s+- ${k}:\\s*(.*)$`, 'm').exec(c)?.[1]?.trim() || '';
-      return m ? [{ id: m[2].replace(/[?&]ref=dev-event$/, ''), title: m[1].trim(), host: 칸('주최'), url: m[2], shut: !대회말.test(`${칸('분류')} ${m[1]}`), note: `접수 ${칸('접수') || 칸('일시')}` }] : [];
+      const 접수 = 칸('접수'), 일시 = 칸('일시'), 이날 = 서울날(now - 60 * 하루); // 접수 없이 행사 날만 적은 글은 그날이 지나면 끝난 글이다
+      return m ? [{ id: 표만들기(m[2].replace(/[?&]ref=dev-event$/, '')), title: m[1].trim(), host: 칸('주최'), end: 끝날(접수, 이날), url: m[2],
+        shut: !대회말.test(`${칸('분류')} ${m[1]}`) || 끝날(일시, 이날) <= 서울날(now), note: 접수 ? `접수 ${접수}` : `일시 ${일시}` }] : [];
     }) },
 ]);
 
@@ -170,13 +179,13 @@ const 공고꼴 = (r) => ({ title: r.title, organizer: r.host, deadline: r.end }
  *  견주기 → false(처음 보는 공고) · true(아는 공고) · 카드(빈칸카드뿐이라 원문을 읽혀 채울 공고. 한 번 담으면 넣기로 아는 공고가 된다) */
 function 아는글(cards, 읽은것) {
   const 주소 = new Map(), 제목 = new Map();
-  const 넣기 = (x, c = null) => { const k = 제목글(x.title); if (k) 제목.set(k, [...(제목.get(k) || []), { x, c }]); };
-  for (const c of cards) { for (const u of [c.url, c.officialUrl]) if (u) 주소.set(주소꼴(u), c); 넣기(c, c); }
+  const 더하기 = (m, k, v) => { if (k) m.set(k, [...(m.get(k) || []), v]); }, 넣기 = (x, c = null) => 더하기(제목, 제목글(x.title), { x, c });
+  for (const c of cards) { for (const u of new Set([c.url, c.officialUrl].filter(Boolean).map(주소꼴))) 더하기(주소, u, c); 넣기(c, c); }
   for (const x of 읽은것) 넣기(x);
   return { 넣기: (r) => 넣기(공고꼴(r)), 견주기: (r) => {
     const 이 = 공고꼴(r), 마감같음 = (x) => !x.deadline || !이.deadline || Math.abs(Date.parse(x.deadline) - Date.parse(이.deadline)) <= 하루;
     const 같은 = (제목.get(제목글(이.title)) || []).filter(({ x }) => 마감같음(x) && !다른공고인가(x, 이)).map(({ c }) => c);
-    if (주소.has(주소꼴(r.url))) 같은.push(주소.get(주소꼴(r.url)));
+    같은.push(...(주소.get(주소꼴(r.url)) || []).filter((c) => !다른공고인가({ title: c.title }, { title: r.title }))); // 같은 주소를 해마다 다시 쓰는 대회는 회차와 연도로 가른다
     return 같은.length > 0 && (같은.every(빈칸카드) ? 같은[0] : true);
   } };
 }
@@ -238,14 +247,16 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
     await Promise.all(곳.쪽들.map(async (쪽) => {
       try {
         const 글 = await 묻기(쪽);
-        for (const r of 곳.읽기(글, now)) if (!/^(?:undefined|null|\s*)$/.test(r.id) && !글줄.has(r.id)) 글줄.set(r.id, r);
+        let 읽은 = [];
+        try { 읽은 = 곳.읽기(글, now); } catch { throw Error('목록의 꼴이 달라졌다'); } // 풀이 오류에는 받은 글이 섞여 온다
+        for (const r of 읽은) if (!/^(?:undefined|null|\s*)$/.test(r.id) && !글줄.has(r.id)) 글줄.set(r.id, r);
         if (곳.메뉴 === true) 메뉴 ??= new Set(펴기(글));
       } catch (e) { 탈.push(한줄(e.message, 80)); }
     }));
     if (typeof 곳.메뉴 === 'string' && 글줄.size) 메뉴 = await 묻기(곳.메뉴).then((글) => new Set(펴기(글)), () => null);
     const 모두 = [...글줄.values()], 새것 = 모두.filter((r) => !칸.seen?.[r.id]), 처음 = !칸.okAt;
     const 이상 = !처음 && 새것.length > 25 && 새것.length > 모두.length / 2 && now - Date.parse(칸.okAt) < 4 * 하루;
-    if (!모두.length || (이상 && (칸.odd || 0) < 2)) {
+    if (!모두.length || (이상 && ((칸.odd || 0) < 2 || 칸.badDay === 오늘))) {
       const why = 모두.length ? `새 번호가 갑자기 ${새것.length}개다` : 탈[0] || '글을 한 줄도 읽지 못했다';
       // 이어진 날만 센다: 같은 밤에 다시 돌린 것은 하루고, 어제 못 연 것이 아니면 처음부터다.
       const 앞 = 칸.badDay >= 날더하기(오늘, -1) ? 칸 : {}, 또 = 칸.badDay === 오늘 ? 0 : 1;
@@ -253,8 +264,8 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
     }
     // 처음 여는 곳은 요 사흘 안에 올라온 글만(올린 날을 모르면 번호가 큰 차례로, 번호가 숫자가 아니면 적힌 차례로 첫날 몫만) 새 글로 본다.
     // 다만 마감을 아는 목록에서 제목이 우리 말인 공모는 오래 걸려 있었어도 담는다(이미 아는 공고는 아래에서 빠진다).
-    const 산것 = 새것.filter((r) => !r.shut), 수번호 = 산것.filter((r) => /^\d+$/.test(r.id)).sort((a, b) => b.id - a.id);
-    const 첫몫 = new Set((수번호.length ? 수번호 : 산것).slice(0, 곳.첫날 || 8));
+    const 산것 = 새것.filter((r) => !r.shut), 수인가 = (r) => /^\d+$/.test(r.id);
+    const 첫몫 = new Set([...산것.filter(수인가).sort((a, b) => b.id - a.id), ...산것.filter((r) => !수인가(r))].slice(0, 곳.첫날 || 8));
     const 새글 = 처음 || 이상 ? 새것.filter((r) => (r.posted ? r.posted >= 날더하기(오늘, -3) : 첫몫.has(r)) || (r.end && 먼저볼말.test(r.title || ''))) : 새것;
     return { 곳, 메뉴, 모두, 새글, 칸: { okAt: iso(now), fails: 0, seen: { ...칸.seen } }, 표: { ok: true, rows: 모두.length, ...(탈.length && { why: `${곳.쪽들.length}쪽 가운데 ${탈.length}쪽을 못 열었다(${탈[0]})` }) } };
   }));
@@ -263,7 +274,7 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
   const 후보 = [], 셈 = {};
   for (const { 곳, 메뉴, 새글 } of 본것) for (const r of 새글) {
     const x = { ...r, id: `${곳.id}-${r.id}`, 곳, 메뉴 };
-    const 같은 = 담긴.has(x.id) || 아는.견주기(r), 뺌 = 뺄까닭(r, 오늘) || (같은 === true ? '이미 아는 공고' : null);
+    const 같은 = 담긴.has(x.id) || 아는.견주기(r.soft ? { ...r, title: null } : r), 뺌 = 뺄까닭(r, 오늘) || (같은 === true ? '이미 아는 공고' : null);
     if (뺌) { 셈[뺌] = (셈[뺌] || 0) + 1; continue; }
     x.known = 아는칸(같은);
     if (!r.soft) 아는.넣기(r);
@@ -272,7 +283,7 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
   후보.sort(차례(오늘));
 
   // 3. 글 쪽과 공식 쪽: 원문을 담는다. 열리지 않거나 하룻밤 몫(글한도)을 넘으면 목록의 글만 담아 GPT가 웹에서 연다.
-  const 담은 = 모두가리기((await Promise.all(후보.map(async ({ 곳, 메뉴, ...r }, 차례째) => {
+  const 연것 = (await Promise.all(후보.map(async ({ 곳, 메뉴, ...r }, 차례째) => {
     const x = { id: r.id, site: 곳.이름, title: r.title, host: r.host || null, end: r.end || null, posted: r.posted || null, url: r.url, note: r.note || null, known: r.known, at: iso(now) };
     if (곳.글쪽 === false) x.blocked = true;
     if (x.blocked || 차례째 >= 글한도) return x;
@@ -283,7 +294,7 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
       if (곳.마감) x.end = 날짜(곳.마감.exec(html.replace(/<!--[\s\S]*?-->/g, ' '))?.[1]) || x.end;
       const 공식 = 곳.공식?.exec(html)?.slice(1).find(Boolean);
       if (공식) x.official = new URL(풀기(공식), r.url).href;
-    } catch (e) { x.why = 한줄(e.message, 80); if (막힘.has(사이트(r.url))) x.blocked = true; }
+    } catch (e) { x.why = 한줄(e.message, 80); }
     if (x.end && x.end <= 오늘) { 셈['끝난 글'] = (셈['끝난 글'] || 0) + 1; return null; }
     if ((!r.title || r.soft) && x.title) { // 제목을 이제야 안 글은 여기서 한 번 더 견준다
       const 같은 = 아는.견주기(x);
@@ -296,7 +307,9 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
       if (글.length >= 300) x.officialBody = 글; // 글이 거의 없는 쪽은 화면을 스크립트나 그림으로 그리는 곳이다
     }
     return x;
-  }))).filter(Boolean)).값;
+  }))).filter(Boolean);
+  for (const x of 연것) if (!x.body && 막힘.has(사이트(x.url))) x.blocked = true; // 하룻밤 몫을 넘겨 열지 않은 글도 막힌 사이트의 글이면 GPT가 열지 않게 한다
+  const 담은 = 모두가리기(연것).값;
 
   // 4. 적기: 글을 먼저, 번호 장부를 나중에(사이에 끊겨도 글을 잃지 않는다. 담긴 번호는 다음 밤에 겹쳐 담지 않는다).
   const items = [...남은글, ...담은];
@@ -345,7 +358,8 @@ export function 붙일글({ 글들, 못본곳 }) {
 /** 답이 다룬 글과 빠뜨린 글. 보고의 줄 머리에 적은 [번호]나 카드의 주소로 안다(여러 글이 함께 적은 공식 주소로는 어느 글인지 알 수 없다). 빠뜨린 글은 다음 회차가 한 번 더 읽는다. */
 export function 다룬글(글들, { text, cards }) {
   const 줄머리 = [...String(text || '').split(/^열지 못한 곳:/m)[0].matchAll(/^[\s>*_#-]*(?:\d{1,3}[.)]\s*)?[*_]*((?:\[\d{1,3}\][*_\s,]*)+)/gm)];
-  const 번호 = new Set(줄머리.flatMap((m) => m[1].match(/\d+/g)).map(Number)), 주소 = new Set((cards || []).flatMap((c) => [주소꼴(c.url), 주소꼴(c.officialUrl)]));
+  const 번호 = new Set(줄머리.flatMap((m) => m[1].match(/\d+/g)).map(Number)), 글주소 = new Set(글들.map((x) => 주소꼴(x.url)));
+  const 주소 = new Set((cards || []).flatMap((c) => (글주소.has(주소꼴(c.url)) ? [주소꼴(c.url)] : [주소꼴(c.url), 주소꼴(c.officialUrl)])));
   const 혼자 = (u) => 글들.filter((x) => 주소꼴(x.official) === u).length === 1;
   const 됨 = (x, i) => 번호.has(i + 1) || 주소.has(주소꼴(x.url)) || Boolean(x.official && 주소.has(주소꼴(x.official)) && 혼자(주소꼴(x.official)));
   return { read: 글들.filter(됨).map((x) => x.id), missed: 글들.filter((x, i) => !됨(x, i)).map((x) => x.id) };
