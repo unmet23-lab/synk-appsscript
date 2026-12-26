@@ -153,8 +153,9 @@ const FACE = /^(?:\d{1,2}[.)]\s*)?[\s[(<「=~–—-]*(?:앞|뒤|[앞뒤뒷][쪽
 const NIL = /^(?:빈 ?칸|비어 ?있음|미 ?(?:기재|작성|기입)|공란|공백)$|^[(（<「[]\s*(?:(?:아무것|아직|현재|이 ?칸|손?글씨|흐려|필기|답변?|내용|작성|기재|적힌|적은|쓴)\S{0,3}\s?(?:(?:것|글|내용)\S?\s?)?){0,2}(?:(?:빈 ?[칸줄]|비어 ?있\S{0,3})(?:\s*[,.:;–—-][^()（）\n]*)?|비워 ?\S{0,3}|없\S{0,3}|안 ?(?:적|쓰|됨|함|보)\S{0,3}|못 ?(?:읽|알아|적|쓰)\S{0,4}|(?:적|쓰|채우|적혀 ?있|보이|(?:기재|작성|기입|답)[하되])지 ?않\S{0,3}|미 ?(?:기재|작성|기입)|공란|공백|생략\S{0,2}|(?:판독|읽기|알아보기) ?(?:불가|어려|힘들)\S{0,3}|(?:읽을|알아볼) ?수 ?없\S{0,3})\s*[)）>」\]]$/u;
 // 답을 다 옮긴 뒤 덧붙인 말의 제목: 「## 추가 확인이 필요한 사항」, 「**더 채우면 좋은 곳**」, 「**확인해 주세요**」. 「**예약 전에 확인해 주세요**」는 손님에게 하는 말이라 둔다. 그 아래는 답이 아니라 빈칸과 할 일을 알린 말이다
 const AFTER = /^[ \t>]*(?=#{1,6} |[\u25a0-\u25ff]|\*\*[^*\n]*\*\*[ \t:：]*$).*(?:(?:추가(?:로|적으로)?|더|함께|나중에) ?(?:확인|작성|정리|보완|채[우워울]|적[어으]|알려)|보완|(?:확인|작성|입력)이 ?필요한|(?:아직|현재) ?(?:빈 ?칸|비어)|(?:비어 ?있는|비워 ?둔|남은|빠진|미 ?(?:작성|기재)|(?:적|채우|채워지|작성[하되])지 ?않은) ?(?:칸|항목|부분|내용|곳|번호)|빈 ?칸(?: ?(?:안내|목록|정리|항목|채우기)|으로|\**[ \t:：]*$)|제안(?:$|[ \t:：(（*]|드|합|해))|^[ \t>]*(?:#{1,6} |\*\*(?=[^*\n]*\*\*[ \t:：]*$))(?!.*(?:방문|예약|주문|구매|이용|신청|결제|시술|입실|수령)\S{0,4} ?전).*확인(?:해 ?[주보](?:세요|실|시면)|할 ?(?:것|점|내용|사항|부분)|하면 ?좋)/gmu;
-// 까닭을 붙인 「확인 필요 (16번까지 채운 뒤 작성)」. 사장님이 적은 말일 수도 있어 활동지에서는 남은 글로 보여 준다
-const UNSURE = /^[[(（「]?\s*확인 필요(?:\s*[(（][^()（）]*[)）]|\s*[,.:;–—-]\s*\S.*)\s*[\])）」]?$/u;
+// 「확인 필요」에 종이와 글씨 이야기를 붙였으면 옮긴 쪽이 알린 말이다: 「확인 필요 (16번까지 채운 뒤 작성)」, 「확인 필요 - 글씨가 흐림」. 활동지에서는 남은 글로 보여 준다.
+// 「확인 필요, 장부에서 11월 바지 수 세기」는 사장님이 적은 할 일이라 그 칸에 둔다. 수업에서 모르는 칸에 그렇게 적으라고 읽어 준다
+const UNSURE = /^[^\p{L}\p{N}]*(?:추가 ?)?확인이? ?필요(?:함|합니다|해요)?(?![\p{L}\p{N}]).*(?:빈 ?칸|비어|글씨|글자|흐[리려림릿]|번[져짐진]|판독|식별|알아보|사진|이미지|원본|종이|활동지|안 ?보|보이지|불분명|불명확|채[우운울워]|작성|기재|기입|입력|적지|적혀|\d{1,2}번(?:까지|[은을에]))/u;
 // 괄호 없이 적은 말: 「비어 있습니다」, 「작성되지 않음」, 「빈칸 — 나중에 채워 주세요」, 「미작성 (…)」. 「없음」과 「미정」은 답일 수 있어 둔다
 const VOID = new RegExp(`^[^\\p{L}\\p{N}]*(?:(?:현재|지금|아직|종이에\\S?|사진에\\S?|이 ?칸[은이]?)\\s*)*(?:공백|(?:${[
   '빈 ?칸(?:입니다|이에요|이네요|임|이다|으로 ?\\S{1,6})?', '비어 ?있\\S{0,4}', '미 ?(?:작성|기재|기입|입력)(?:입니다|이에요|임|됨)?', '공란(?:입니다|임)?',
@@ -165,6 +166,8 @@ const VOID = new RegExp(`^[^\\p{L}\\p{N}]*(?:(?:현재|지금|아직|종이에\\
 const nil = row => NIL.test(row) || VOID.test(row);
 /** 적지 않은 칸이다: 「(빈칸)」, 「확인 필요」, 밑줄만 그은 자리 */
 const blank = row => nil(row) || nil(row.replace(/^\s*확인 필요\s*/, '')) || EMPTY.test(row.replace(/[「」『』"'“”‘’]/gu, ''));
+/** 「확인 필요」만 적은 줄이다. 그 말만 있는 칸은 비워 두고, 앞이나 뒤에 적은 말이 있으면 함께 둔다. 떼면 이미 확인한 답처럼 읽힌다 */
+const due = row => /확인/.test(row) && EMPTY.test(row.replace(/[「」『』"'“”‘’]/gu, ''));
 /** 옮긴 쪽이 자신 없다고 대괄호로 감싼 글이다: 「[3만원?]」. 「[가게 이름]」, 「[메뉴를 적어 주세요]」는 채울 자리의 이름이다 */
 const framed = row => /^\[[^\]]*\]$/.test(row) && !blank(row.slice(1, -1)) && !nil(row) && !known(plainLabel(row)) && !/(?:세요|입력|작성|기재|적기)\s*\]$/.test(row);
 // 앞의 것은 인쇄된 글의 이름표라 줄째 빼고(「보기: …」, 「(보기 생략)」), 뒤의 것은 그 말만 떼고 남은 글을 읽는다(「손글씨: 봄날」)
@@ -396,7 +399,7 @@ function readPaper(all) {
     const from = marks[k], start = from ? at[from] : 0, stop = at[marks[k + 1]] ?? text.length, rows = [], extra = [], away = [], cells = text.slice(start, stop).split('\n');
     const lead = all.slice(all.lastIndexOf('\n', start) + 1, start + 8).split('\n')[0], titled = !sure && /^\s*#/.test(lead), sums = !sure && (i === 3 || i === 4); // titled: 제목 아래에는 으레 한 줄을 비운다
     const last = cells.map(cell => cell.includes(HOLE)).lastIndexOf(true); let said = 0, gap = false, pause = false, prev = '', shut = i < 0;
-    let far = null; // 다른 칸의 이름표를 단 마지막 줄. 바로 아랫줄은 그 칸의 글이다
+    let far = null, wait = null; // far: 다른 칸의 이름표를 단 마지막 줄. 바로 아랫줄은 그 칸의 글이다, wait: 답의 첫머리에 적은 「확인 필요」
     cells.forEach((cell, n) => {
       const hole = cell.includes(HOLE);
       if (!hole && !LETTER.test(cell)) { if (n > last) gap = pause = true; far = null; return; }
@@ -410,9 +413,12 @@ function readPaper(all) {
       const to = !sure && !hole && !replies.has(from) && (shut || said && mark(cell) !== '-' && !/^\s/.test(cell)) && elsewhere(cell, shut ? '' : LINES[i].id);
       if (to) { far = [...to, neat]; if (!nil(to[1])) away.push(far); return; }
       if (far && !hole && !replies.has(from)) { if (!far[0] || nil(far[1]) || nil(neat) || UNSURE.test(neat) || contact(neat, far[0], !far[1])) extra.push(neat); else { far[1] += `\n${neat}`; far[2] += `\n${neat}`; } return; }
-      if (shut || UNSURE.test(neat) || !sure && i !== 11 && /^[(（]?\s*예시?\s*[:：)]/.test(neat)) { extra.push(neat); return; }
-      const near = hole || said === 1 ? 1 : gap && !titled ? 3 : 2; // 답이 시작된 자리. 1: 인쇄된 글의 옆, 2: 바로 아래, 3: 빈 줄을 두고 떨어진 아래
+      const near = hole || said === 1 ? 1 : gap && !titled ? 3 : 2, note = UNSURE.test(neat); // 답이 시작된 자리. 1: 인쇄된 글의 옆, 2: 바로 아래, 3: 빈 줄을 두고 떨어진 아래
+      if (note && !shut) said ||= near; // 이 자리에 글이 있었다. 빈 번호로 세면 차례가 어긋난 글로 보여 다른 답까지 빠진다
+      if (shut || note || !sure && i !== 11 && /^[(（]?\s*예시?\s*[:：)]/.test(neat)) { extra.push(neat); return; }
       said ||= near; shut ||= nil(neat); prev = cell;
+      if (due(neat)) { if (rows.length) rows.push([neat, near]); else wait = [neat, near]; return; }
+      if (wait && !blank(neat) && !framed(neat)) { rows.push(wait); wait = null; }
       if (framed(neat)) extra.push(neat); else if (!blank(neat)) for (const row of SHORT.has(LINES[i].id) ? [neat] : neat.split(/\s+\/\s+/)) rows.push([row, near]); // 「월~토 10시 / 예약은 전날까지」의 빗금은 종이에서 줄이 바뀐 자리다
     });
     // fresh: 이 번호의 윗줄이 비어 있다, mine: 답에 이름표를 달았다(「손글씨: 봄날」), told: 제목이나 답에 꾸밈과 이름표를 달아 사람이나 AI가 갈라 적었다
@@ -457,7 +463,7 @@ function readPaper(all) {
     extra.push(...part.extra);
     // 번호 없이 다른 칸의 이름표를 단 줄. 그 칸의 번호가 따로 있으면 남은 글로 둔다
     for (const [to, text, row] of part.away) {
-      if (!LETTER.test(text)) continue;
+      if (!LETTER.test(text) || due(text)) continue;
       if (!to || part.echo || own.has(to) || contact(text, to, true) === 1) extra.push(...row.split('\n')); else { (got[to] ??= []).push(...text.trim().split('\n')); if (to !== 'terms') own.add(to); }
     }
   }
@@ -494,7 +500,12 @@ function readRows(all) {
   // under: 지금 칸이 제목이나 값 없는 이름으로 열렸다, gap: 빈 줄을 지났다, last: 지금 칸에 마지막으로 넣은 줄, open: 칸을 연 줄의 줄머리 꼴, wait: 아랫줄의 값을 기다리는 약속이나 연락처 이름
   let at = '', under = false, gap = false, last = '', open = '', crest = '', wait = null, over = false, side = '', deep = 0; // over: 메모가 끝나 AI에게 시키는 말이 이어진다, side: 이름과 값을 한 줄에 적어 연 칸의 줄머리 꼴(표는 탭)
   const add = (id, row) => { last = row; if (!ours && call(row) && !(VIA.has(id) && !out[id] && call(row) < 2)) pass(row); else out[id] = out[id] ? `${out[id]}\n${row}` : row; };
-  const put = (id, v) => { const row = trimTail(v.replace(/^[\s*]+/, ''), ' \t*'); if (framed(row) && (hollow(row) || !id)) pass(row); else if (!hollow(row)) id ? add(id, row) : pass(v); else if (/확인 필요/.test(row)) last = row; };
+  const put = (id, v) => {
+    const row = trimTail(v.replace(/^[\s*]+/, ''), ' \t*');
+    if (framed(row) && (hollow(row) || !id)) pass(row);
+    else if (!hollow(row)) { if (id && !out[id] && due(last) && !call(row)) out[id] = last; id ? add(id, row) : pass(v); }
+    else if (/확인 필요/.test(row)) { if (out[id] && due(row)) out[id] += `\n${row}`; last = row; }
+  };
   const below = i => { while (++i < rows.length) if (rows[i].trim()) return rows[i]; return ''; };
   const settle = () => { if (wait?.row) add('terms', wait.row); else if (wait && !ALONE.has(plainLabel(wait.name))) pass(wait.name); wait = null; };
   const shut = () => { settle(); at = ''; under = false; };
@@ -529,7 +540,7 @@ function readRows(all) {
     if (at && at !== 'terms' && side && side === kind(row) && rows[i].search(/\S/) <= deep && !known(key) && (key || side === '\t' || /\*\*\s+[-–—=]\s/.test(row)) && !((at === 'price' || at === 'goods') && MONEY.test(row))) { shut(); pass(row); continue; }
     if (key === MEMO_END) { shut(); over = true; continue; }
     if (key) {
-      const value = pair[2], none = EMPTY.test(value), same = mark(row) && (last ? mark(row) === mark(last) : under);
+      const value = pair[2], none = EMPTY.test(value) && !due(value), same = mark(row) && (last ? mark(row) === mark(last) : under);
       // 값이나 상품 목록의 한 줄이다: 「포장: 1,000원」, 「블로그: 월 30만원」, 「- 보관: 월 3만원」. 「환불: 100%」와 「배송: 5만원 이상 무료」는 약속이다
       const item = MONEY.test(value) && !OVER.test(value) && (at === 'price' || at === 'goods' && (OTHER.has(key) || same));
       if (!item && (TERMS.has(key) || memo && (!under || SHORT.has(at) || at === 'price'))) {
@@ -560,7 +571,7 @@ function readRows(all) {
     if (wait) {
       const { name, to } = wait, value = bare(row);
       wait = null;
-      if (!EMPTY.test(value)) to ? add(to, `${name}: ${value}`) : pass(`${name}: ${value}`);
+      if (!EMPTY.test(value) || due(value)) to ? add(to, `${name}: ${value}`) : pass(`${name}: ${value}`);
       continue;
     }
     put(at, row);
