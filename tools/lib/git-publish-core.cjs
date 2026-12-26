@@ -1255,7 +1255,8 @@ function 되돌리기(c, 계획, 백업목록) {
 function 떼지않을판들(c, 계획, T항) {
   const 판들 = new Map();
   if (!c.옮김표시?.놓기) return 판들;
-  const 겹친 = 계획.고침.filter((x) => T항.has(x.경로));
+  // 앞 판에 없고 결과가 새 판 그대로면 지킬 내용이 없으니 read-tree에 맡긴다. 이름의 대소문자만 바뀐 파일도 여기 든다(Windows에서는 옛 이름을 지우면 새 이름도 함께 사라진다)
+  const 겹친 = 계획.고침.filter((x) => T항.has(x.경로) && (x.B있음 || x.sha !== T항.get(x.경로).sha));
   const 장부 = new Map();
   if (계획.새판.some(c.옮김표시.장부인가)) {
     const 새판 = new Set(계획.새판.filter(c.옮김표시.장부인가));
@@ -1330,7 +1331,7 @@ function 따라가기실행(c, 계획) {
   // 그 경로를 보류로 넘길 수 있게(Fable 설계 검토 P2-2 · GPT 검수 GA2 · 다시 검수 GA6). 적지 못하면 아무것도 옮기지 않는다(셋째 검수 GA7)
   if (합친항목.length && typeof c.합친경로먼저 === 'function') {
     try {
-      c.합친경로먼저(합친항목.map((x) => ({ 경로: x.경로, sha: x.sha, 전sha: x.전 === null ? null : 블롭쓰기(git, c.저장, x.전) })), { B, T });
+      c.합친경로먼저(합친항목.map((x) => ({ 경로: x.경로, sha: x.sha, 전sha: x.전 === null ? null : 블롭쓰기(git, c.저장, x.전), 둠: 둘판.has(x.경로) })), { B, T });
     } catch (e) {
       표시지우기();
       return { 결과: '멈춤', 이유: `합친 기록을 대기 목록에 먼저 적지 못해 옮기지 않았다 — ${(e && e.message) || e}`, 백업 };
