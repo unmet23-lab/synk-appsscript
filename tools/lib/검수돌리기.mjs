@@ -65,7 +65,7 @@ export const 비밀빼기 = (env = process.env) => Object.fromEntries(Object.ent
 /** 시험이 실제 사용자 자료나 비밀값에 닿지 않게 집 폴더를 버리는 자리로 돌리고, 비밀 이름의 환경 변수를 뺀다. */
 export function 시험환경(자리, env = process.env, 집 = path.join(자리, '검수자료', '집')) {
   const 새 = 비밀빼기(env);
-  fs.mkdirSync(집, { recursive: true });
+  fs.mkdirSync(path.join(집, 'AppData', 'Local'), { recursive: true }); // 집에 이 폴더가 없으면 설치된 크롬이 뜨자마자 죽는다(12-26, 검수자 예순 가운데 스물여덟이 여기서 헤맸다)
   const 원집 = os.homedir(), 원앱 = env.LOCALAPPDATA || path.join(원집, '.cache');
   Object.assign(새, { HOME: 집, USERPROFILE: 집, APPDATA: 집, LOCALAPPDATA: 집, TEMP: 집, TMP: 집, TMPDIR: 집,
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '*',
@@ -130,15 +130,18 @@ const 함께꺼낼 = (p) => { const 토막 = p.split('/'), 깊이 = { docs: Infi
  */
 function 빠진곳(자리, 글) {
   const 앞 = `${자리.replace(/\\/g, '/')}/`, 후보 = new Set();
-  const 온 = 글.replace(/\\+/g, '/').replace(/(?:%[\dA-F]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
-  for (const 꼴 of [/'(.{1,300}?)'(?![\p{L}\p{N}])/gu, /"(.{1,300}?)"/g, /([^\s'"`(),]{1,300})/g]) for (const [, 글] of 온.matchAll(꼴)) {
-    const p = 글.slice(글.includes(앞) ? 글.indexOf(앞) + 앞.length : 0); // 뒤에 붙은 줄 번호, 마침표, 조사를 뗀 것도 함께 본다
-    if (p.includes('/')) for (const x of [p, p.replace(/[^\p{L}\p{N}]+$/u, ''), p.replace(/^(.*\.[a-z\d]{1,8}).*$/i, '$1')]) 후보.add(x);
-  }
+  const 온 = (글.slice(0, 50_000) + 글.slice(50_000).slice(-50_000)).replace(/\\+/g, '/').replace(/(?:%[\dA-F]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
+  const 넣기 = (글) => { // 뒤에 붙은 줄 번호, 마침표, 조사를 뗀 것도 함께 본다
+    const 안 = 글.indexOf(앞), p = 안 < 0 ? 글 : 글.slice(안 + 앞.length);
+    if (안 >= 0 || p.includes('/')) for (const x of [p, p.replace(/[^\p{L}\p{N}]+$/u, ''), p.replace(/^(.*\.[a-z\d]{1,8}).*$/i, '$1')]) 후보.add(x);
+  };
+  for (const 꼴 of [/'(.{1,300}?)'(?![\p{L}\p{N}])/gu, /"(.{1,300}?)"/g]) for (const [, 글] of 온.matchAll(꼴)) 넣기(글);
+  // 따옴표 없이 적은 이름은 빈칸에서 끝났는지 알 수 없으므로 뒤의 낱말을 하나씩 이어 붙여 가며 넣는다
+  for (const [, 글] of 온.matchAll(/(?<![^\s'"`(),])(?=([^\s'"`(),]*\/[^\n]{0,300}))/g)) { let 이은 = ''; for (const 토막 of 글.split(/(?=[\s'"`(),])/).slice(0, 10)) 넣기(이은 += 토막); }
   for (const [, 대상, 곳] of 온.matchAll(/Cannot find module '(\.[^\n']*)'\s+Require stack:\s+- ([^\n]+)/g)) 후보.add(`${path.posix.dirname(곳.trim().replace(앞, ''))}/${대상}`);
   const 볼것 = [...후보].map((p) => path.posix.normalize(p).replace(/\/$/, '')).filter((p) => !/^(?:\.|\.\..*|\/.*|\w+:.*)$/.test(p)), 꼬리 = ['', '.js', '.json', '/index.js'];
   if (!볼것.length) return [];
-  const 꼴 = 사본깃(자리, ['cat-file', '--batch-check=%(objecttype)'], { input: 볼것.flatMap((p) => 꼬리.map((x) => `HEAD:${p}${x}\n`)).join('') }).stdout.split('\n');
+  const 꼴 = (사본깃(자리, ['cat-file', '--batch-check=%(objecttype)'], { input: 볼것.flatMap((p) => 꼬리.map((x) => `HEAD:${p}${x}\n`)).join('') }).stdout || '').split('\n');
   return [...new Set(볼것.flatMap((p, i) => {
     const j = 꼬리.findIndex((_, k) => /^(?:blob|tree)$/.test(꼴[i * 꼬리.length + k])), 진짜 = p + 꼬리[j];
     return j < 0 || fs.existsSync(path.join(자리, 진짜)) ? [] : [함께꺼낼(꼴[i * 꼬리.length + j] === 'tree' ? `${진짜}/x` : 진짜)];
@@ -146,12 +149,16 @@ function 빠진곳(자리, 글) {
 }
 /** 사본에 없는 폴더를 꺼낸다(끝이 별표면 바로 아래 파일만) → [폴더, 막힌 까닭]들. 이미 있는 파일은 덮지 않는다. GPT의 울타리는 .git에 쓰지 못해 git sparse-checkout이 막히므로 색인을 밖에 둔다. 적어 둔 이름은 도구가 같은 폴더를 제 판으로 맞출 때 쓴다. */
 function 폴더꺼내기(자리, 폴더들) {
+  if (!검수사본인가(자리)) return 폴더들.map((d) => [d, `검수 사본이 아닌 곳에는 꺼내지 않는다: ${d}`]);
   const 색인 = path.join(자리, '검수자료', `색인-${process.pid}`);
   for (const d of ['검수자료', '재현']) fs.mkdirSync(path.join(자리, d), { recursive: true });
   const 답 = 폴더들.map((d) => {
     const 곳 = d.replace(/\/\*$/, ''), 읽은 = [['read-tree', '--empty'], ['read-tree', `--prefix=${곳}/`, `HEAD:${곳}`], ['ls-files', '-z']].map((a) => 사본깃(자리, a, { 색인 }));
-    const 없는것 = (읽은[2].stdout || '').split('\0').filter((p) => p && (곳 === d || !p.slice(곳.length + 1).includes('/')) && !fs.existsSync(path.join(자리, p)));
+    const 든것 = (읽은[2].stdout || '').split('\0').filter(Boolean).map((p) => [p, p.slice(곳.length + 1).split('/')]), 아래만 = 곳 !== d;
+    const 없는것 = 든것.filter(([p, 토막]) => (!아래만 || 토막.length === 1) && !fs.existsSync(path.join(자리, p))).map(([p]) => p);
     const 막힘 = [...읽은, 사본깃(자리, ['checkout-index', '-q', '-z', '--stdin'], { 색인, input: 없는것.join('\0') })].find((r) => r.status !== 0);
+    // 바로 아래에 파일이 하나도 없으면 폴더조차 안 생기므로 안쪽 폴더의 이름을 둔다. 늘 두면 「없다」며 자리를 알려 주던 시험이 「비었다」로 지나가 버린다(12-26에 재 보니 둘을 깨뜨렸다)
+    if (!막힘 && 아래만 && 든것.every(([, 토막]) => 토막.length > 1)) for (const [, [x]] of 든것) fs.mkdirSync(path.join(자리, 곳, x), { recursive: true });
     if (!막힘) fs.appendFileSync(path.join(자리, '재현', '꺼낸폴더.txt'), `${d}\n`);
     return [d, 막힘 && `못 꺼냄 ${d}: ${(막힘.stderr || 막힘.error?.message || '').trim()}`];
   });
