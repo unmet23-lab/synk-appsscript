@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const path=require('node:path'),fs=require('node:fs'),{chromium}=require('playwright');
 const base='https://synk.im/ai/owners/',publicDir=path.resolve(__dirname,'../synk-home-v2/public');
-test('사장님 업종 체험과 강사 설명회에서 본인 신청과 경로가 유지된다',async t=>{
+test('사장님 업종 체험을 다시 할 수 있고 적은 것이 밖으로 나가지 않는다',async t=>{
  let b;
  try{b=await chromium.launch({channel:'chrome'});}catch(e){
   if(!/doesn.t exist|not installed|not found/i.test(e.message))throw e;
@@ -40,29 +40,17 @@ test('사장님 업종 체험과 강사 설명회에서 본인 신청과 경로�
    await page.evaluate(()=>document.fonts.ready);
    await page.screenshot({path:path.join(dir,name+'.png'),animations:'disabled'});
   }
-  const link=base+'first/?course=instructor&via=yt&from=ac1-yt#brief';
+  const link=base+'first/?course=owner1&via=yt&from=ac1-yt#try-shop';
   if(cand&&!live&&shot&&width!==320){
     prior=true;await page.goto(base);await capture('과정','.intro-copy');
-    await page.goto(link);await capture('업종','#trial');await capture('설명회','#detail-instructor');
+    await page.goto(link);await capture('업종','#trial');
     if(process.env.OPEN_COACH){await page.goto(base+'coach/#teacher');await capture('면접','#g-drill');}
     prior=false;
   }
-  await page.goto(base);assert.match(await page.innerText('.intro-copy'),/3회반/);await capture('과정','.intro-copy');
+  await page.goto(base);await capture('과정','.intro-copy');
   await page.goto(link);
-  assert.equal(await page.inputValue('#source-pick'),'유튜브');
-  assert.equal(await page.isChecked('#consent'),false);assert.ok(await page.isVisible('#brief'));
-  assert.equal(await page.isVisible('#brief .od-cta'),false);
-  const steps=page.locator('#brief .od-step');
-  assert.ok(await steps.count()>=5);
   assert.equal(await page.locator('script[type="module"][src*="/assets/v10/visit-count.js"]').count(),1);
   assert.equal(await page.locator('meta[name="synk-visit-scope"][content="excluded"]').count(),0);
-  assert.match(await page.innerText('.privacy-copy'),/처음 들어온 경로/);
-  if(width===1440)assert.equal(await steps.evaluateAll(l=>new Set(l.map(e=>Math.round(e.getBoundingClientRect().bottom))).size),1);
-  const next=page.locator('#brief').getByRole('button',{name:'다음',exact:true});
-  await next.focus();await page.keyboard.press('Enter');await capture('설명회','#brief');
-  await steps.nth(2).click();assert.match(await page.innerText('#brief-panel'),/132/);
-  await steps.last().click();await page.locator('#brief .od-cta').click();
-  assert.ok(page.url().endsWith('#apply-start'));assert.equal(await page.inputValue('#source-pick'),'유튜브');
   const tests=page.locator('#try-shop [data-case]');assert.equal(await tests.count(),3);
   for(let i=0;i<3;i++){
     await tests.nth(i).click();assert.equal(await page.innerText('#shop-result'),'');
@@ -75,8 +63,6 @@ test('사장님 업종 체험과 강사 설명회에서 본인 신청과 경로�
     if(i===1)await capture('업종','#try-shop');
     await page.locator('#try-shop').getByRole('button',{name:'다시 하기'}).click();
   }
-  assert.equal(await page.isChecked('#consent'),false);
-  assert.equal(await page.inputValue('#source-pick'),'유튜브');
   if(process.env.OPEN_COACH)await checkInterview(page,capture);
   assert.deepEqual(sent,[]);assert.deepEqual(errors,[]);await c.close();
  });

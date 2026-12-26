@@ -291,9 +291,7 @@ video.on{opacity:1}
 .work img{width:100%;height:100%;object-fit:cover}
 .work::after{content:'';position:absolute;inset:auto 0 0;height:46%;background:linear-gradient(to top,rgba(6,9,15,.86),rgba(6,9,15,0))}
 .work .play{position:absolute;z-index:1;left:18px;right:12px;bottom:18px;font-size:17px;font-weight:700;letter-spacing:-.03em;line-height:1.35}
-#ip-next .ip-panel{grid-template-columns:minmax(0,1fr)}
 #ip-jaeheon .ip-panel{grid-template-columns:min(17vw,260px) minmax(0,1fr)}
-#ip-next .info{max-width:52em}
 .ip .more{padding-top:14px;padding-bottom:14px;border-color:#fff}
 
 /* 9. 책 */

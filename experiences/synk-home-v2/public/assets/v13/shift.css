@@ -85,7 +85,6 @@ html[style*="--tz"] .motif{height:auto;min-height:100vh;min-height:100svh;row-ga
 .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s,object-position .9s cubic-bezier(.3,0,.1,1)}
 .stage[data-at=book] .book,.stage:not([data-at=book]) .room{opacity:1}
 .stage .room{object-position:6% 50%}
-.stage[data-at=teach] .room{object-position:95% 50%}
 .stage[data-at=try] .room{object-position:6% 50%}
 .stage[data-at=visit] .room{object-position:52% 50%}
 .stage::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(6,9,15,.78),transparent 200px),linear-gradient(to bottom,rgba(6,9,15,.6),transparent 130px)}

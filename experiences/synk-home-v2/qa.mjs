@@ -852,8 +852,8 @@ try {
       same(await page.$eval('.two', (x) => x.classList.contains('swap')), false, '첫 낱말을 고른 순서');
       await page.locator('.motif .pick button').nth(1).click();
       same(await page.$eval('.two', (x) => x.classList.contains('swap')), true, '둘째 낱말을 고른 순서');
-      // 교육 칸의 네 줄은 가리키면 무대와 한마디가 바뀐다
-      for (const at of ['teach', 'try', 'visit', 'book']) {
+      // 교육 칸의 세 줄은 가리키면 무대와 한마디가 바뀐다
+      for (const at of ['try', 'visit', 'book']) {
         const row = page.locator(`#academy .rows a[data-at="${at}"]`);
         await row.hover();
         same(await page.$eval('#academy .stage', (x) => x.dataset.at), at, '교육 칸 무대');
