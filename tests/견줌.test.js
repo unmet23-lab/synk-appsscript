@@ -184,6 +184,20 @@ test('되돌려 재다가 한 대화라도 막히면 맞힌 수를 적지 않고
   assert.match(판.말.join('\n'), /대화 1개가 막혀 맞힌 수를 적지 않았다/);
 });
 
+test('물은 쌍 가운데 하나라도 답이 빠지면 「갈림」으로 세지 않고 막힘으로 알린다. 앞에 잰 값도 그대로다', async (t) => {
+  const 판 = 자리(t), 적중파일 = path.join(판.뿌리, '적중.json'), 앞값 = { opus: { 컷: { 쌍: 4, 맞힘: 3, 갈림: 0, 틀림: 1 } } };
+  for (let i = 0; i < 4; i++) { 판.넣기('컷', `묶음${i}`, '고름_a', 9, 1000 + i); 판.넣기('컷', `묶음${i}`, '보냄_b', 5, 1000 + i); }
+  for (const 바꿈 of [(쌍) => 쌍.slice(1), ([x, ...남은]) => [{ ...x, 고름: '선택 안 함' }, ...남은]]) {
+    fs.writeFileSync(적중파일, JSON.stringify(앞값));
+    const 한쌍빠짐 = async (물음) => {
+      const r = await 힘센눈(물음), 답 = JSON.parse(r.답);
+      return 답.쌍.length > 1 ? { ...r, 답: JSON.stringify({ ...답, 쌍: 바꿈(답.쌍) }) } : r;
+    };
+    assert.equal(await 견줌.명령(['--견줌되돌려', '--갈래', '컷', '--눈', 'opus'], { ...판.손(한쌍빠짐), 적중파일 }), 2);
+    assert.deepEqual(JSON.parse(fs.readFileSync(적중파일, 'utf8')), 앞값);
+  }
+});
+
 test('담은 그림은 이름만으로 고르신 판과 돌려보내신 판이 갈리고, 본보기가 없거나 눈이 막히면 끝 코드가 2다', async (t) => {
   const 판 = 자리(t);
   const 뿌리 = path.join(판.뿌리, '창고');
