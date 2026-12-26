@@ -1,8 +1,8 @@
 import { home, profile, care, sureProfile } from './start.js?v=20261226a';
-import { dropSecondPress } from '../sheet/press.mjs?v=20261226a';
 import { order, leads, quote, cash } from './trade.js?v=20261216c';
 import { promo, site } from './create.js';
 import { grants, reviews, guide } from './study.js';
+import { dropSecondPress } from '../sheet/press.mjs?v=20261226a';
 
 const STORAGE_KEY = 'synk_owners_desk_v1';
 const MAX_UNDO = 30;
@@ -574,14 +574,13 @@ async function pushCurrentDraft() {
   }
 }
 
-/** 지우거나 버리는 물음은 초점을 제목에 둔다. 여는 단추에서 Enter를 두 번 눌러도 읽기 전에 지워지지 않는다. safe: 잃을 것이 없는 물음 */
-function openConfirm({ title, desc, okLabel, safe = false }) {
+function openConfirm({ title, desc, okLabel }) {
   lastFocusEl = document.activeElement;
   dom.confirmTitle.textContent = title;
   dom.confirmDesc.textContent = desc;
   dom.btnConfirmOk.textContent = okLabel;
   dom.confirmModal.hidden = false;
-  (safe ? dom.btnConfirmOk : dom.confirmTitle).focus();
+  dom.btnConfirmOk.focus();
   return new Promise((resolve) => {
     confirmResolver = resolve;
   });
@@ -601,8 +600,7 @@ async function toggleStorageMode() {
     const ok = await openConfirm({
       title: '개인 기기에서 저장 켜기',
       desc: '공용 컴퓨터가 아닌 개인 기기일 때만 켜 주세요. 작성한 가게 정보와 문의, 수입과 지출 자료를 이 브라우저에 보관합니다.',
-      okLabel: '개인 기기에 저장',
-      safe: true
+      okLabel: '개인 기기에 저장'
     });
     if (!ok) return;
 
@@ -1367,7 +1365,7 @@ function trapModalTab(e, container) {
   if (focusables.length === 0) return;
   const first = focusables[0];
   const last = focusables[focusables.length - 1];
-  if (e.shiftKey && !focusables.slice(1).includes(document.activeElement)) {
+  if (e.shiftKey && document.activeElement === first) {
     e.preventDefault();
     last.focus();
   } else if (!e.shiftKey && document.activeElement === last) {
@@ -1383,7 +1381,8 @@ function isEditableTarget(el) {
 }
 
 function bindEvents() {
-  dropSecondPress();
+  dropSecondPress(() => location.hash + dom.confirmTitle.textContent); // 확인 창은 묻는 것이 바뀌어도 같은 단추를 쓴다
+
   document.addEventListener('submit', (e) => {
     e.preventDefault();
   }, true);

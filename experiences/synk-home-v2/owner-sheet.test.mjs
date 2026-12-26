@@ -179,9 +179,9 @@ test('화면', { timeout: 600000 }, async t => {
     if (clock) await p.clock.setFixedTime(new Date(clock));
     await p.goto(`${origin}/ai/owners/sheet/${path}`);
     await p.waitForSelector('.cam.set', { state: 'attached' });
-    // 사람보다 빨리 이어 누르면 화면이 두 번 누르는 버릇으로 여겨 거른다. 바뀐 화면을 볼 틈을 두고 누른다
-    const click = p.click.bind(p); let at = 0;
-    p.click = async (...a) => { await p.waitForTimeout(Math.max(0, at + 620 - Date.now())); await click(...a); at = Date.now(); };
+    // 시험은 사람보다 빨리 이어 눌러 두 번 누르는 버릇으로 걸러진다. 사이에 다른 키를 쳐서 따로 누른 것으로 알린다
+    const click = p.click.bind(p);
+    p.click = async (...a) => { await p.keyboard.press('Shift'); await click(...a); };
     t.after(async () => { await c.close(); assert.deepEqual(errors, []); });
     return { p, sent };
   }
@@ -397,7 +397,7 @@ test('화면', { timeout: 600000 }, async t => {
   await t.test('「본문으로 바로 가기」는 묻던 화면에 머문다', async t => {
     const { p } = await visit(t, { width: 1440 });
     await p.fill('#first-name', SHOP.name); await p.press('#first-name', 'Enter'); await p.waitForSelector('.v-ask:not([hidden])');
-    await p.locator('.skip').focus(); await p.keyboard.press('Enter');
+    await p.waitForTimeout(620); await p.locator('.skip').focus(); await p.keyboard.press('Enter');
     assert.equal(await p.isVisible('.v-ask'), true); assert.equal(await p.evaluate(() => document.activeElement.id), 'main');
     await p.evaluate(() => { location.hash = 'main'; }); await p.waitForTimeout(100); assert.equal(await p.isVisible('.v-ask'), true);
   });
@@ -556,7 +556,8 @@ test('화면', { timeout: 600000 }, async t => {
       };
       const nth = () => p.locator('[data-nth]').innerText();
       await twice('.start .fire'); assert.equal(await nth(), '첫째 줄', at);
-      await p.fill('#answer', SHOP.name); await twice('[data-next]');
+      await p.fill('#answer', SHOP.name);
+      if (width < 900) await twice('[data-next]'); else { await p.press('#answer', 'Enter'); await p.waitForTimeout(150); await p.press('#answer', 'Enter'); }
       assert.deepEqual([await nth(), await p.locator('#ask-err').innerText()], ['둘째 줄', ''], `${at} 다음 물음이 오류와 함께 뜨지 않는다`);
       assert.equal(await p.evaluate(() => document.activeElement.id), 'answer', '둘째 누름이 적을 칸의 자판을 거두지 않는다');
       await p.fill('#answer', SHOP.goods); await twice('[data-next]'); assert.equal(await nth(), '셋째 줄', `${at} 가격 물음을 건너뛰지 않는다`);

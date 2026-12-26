@@ -609,10 +609,34 @@ test('사장님 업무실', {timeout:200000}, async t => {
     await p.locator('#btn-reset').focus();await p.keyboard.press('Enter');await p.keyboard.press('Enter');
     assert.match(await title(),/초기화/);
     assert.ok(await p.locator('#confirm-modal').isVisible());assert.equal(await kept(),saved);
-    await p.keyboard.press('Shift+Tab');
-    assert.equal(await p.evaluate(()=>document.activeElement.id),'btn-confirm-ok','초점이 창 밖으로 나가지 않는다');
-    await p.keyboard.press('Enter');
+    await p.waitForTimeout(620);await p.keyboard.press('Enter');
     await p.waitForFunction(k=>localStorage.getItem(k)===null,key);
+  });
+
+  await t.test('삭제를 두 번 눌러도 한 줄만 지워지고, 여는 단추에서 Enter를 두 번 누르거나 늦게 놓아도 연 창이 그대로 있다',async t=>{
+    const p=await visit(t,1440,'cash'),days=()=>p.locator('.item strong').allTextContents();
+    const month=(await p.inputValue('#cs-date')).slice(0,8);
+    for(const day of ['01','02','03']){
+      await p.fill('#cs-date',month+day);await p.fill('#cs-sales','10000');await p.fill('#cs-expense','1000');
+      await p.locator('[data-action=save-cash]').click();
+    }
+    const all=await days();assert.equal(all.length,3);
+    const remove=p.getByRole('button',{name:'삭제',exact:true}).first();await remove.scrollIntoViewIfNeeded();await p.waitForTimeout(620);
+    const r=await remove.boundingBox(),at=[r.x+r.width/2,r.y+r.height/2];
+    await p.mouse.click(...at);await p.waitForTimeout(150);await p.mouse.click(...at);
+    assert.deepEqual(await days(),all.slice(1),'그 자리로 올라온 다음 날의 장부는 남는다');
+    const enter=async(page,sel)=>{await page.locator(sel).focus();await page.keyboard.press('Enter');await page.waitForTimeout(130);await page.keyboard.press('Enter');};
+    await enter(p,'#btn-storage');
+    assert.ok(await p.locator('#confirm-modal').isVisible(),'개인 기기인지 읽고 고를 때까지 묻는 창이 남는다');
+    assert.equal(await p.evaluate(()=>localStorage.getItem('synk_owners_desk_v1')),null);
+    await p.keyboard.press('Escape');await enter(p,'#btn-search');
+    assert.equal(await p.evaluate(()=>document.activeElement.id),'search-input');
+    await p.keyboard.press('Escape');await p.waitForTimeout(620);
+    const s=await p.locator('#btn-search').boundingBox(),mid=[s.x+s.width/2,s.y+s.height/2];
+    await p.mouse.click(...mid);await p.waitForTimeout(330);await p.mouse.down();await p.waitForTimeout(330);await p.mouse.up();
+    assert.ok(await p.locator('#search-modal').isVisible(),'누르기 시작할 때 거른 것은 놓을 때도 거른다');
+    const phone=await visit(t,390);await enter(phone,'#btn-menu');
+    assert.ok(await phone.locator('#sidebar.is-open').isVisible());
   });
 
 });
