@@ -132,7 +132,7 @@ export function mountCalm(root) {
     const which = scene || kept.scene[id] || getRoom(id).best || sceneOfHour(new Date().getHours());
     const cover = bare ? null : app.home.open(id, grow && app.view === 'home', shell.snap());
     const opened = shell.enter(id, { scene: which, length: length ?? kept.length[which] ?? null, grown: !bare });
-    if (!(await opened)) { if (cover && app.view === 'home') cover.reveal(); return false; }
+    if (!(await opened)) return false;
     await cover?.covered;
     if (app.view === 'home') return false; // 자라는 동안 되돌아갔다
     cover?.reveal();
@@ -143,10 +143,11 @@ export function mountCalm(root) {
 
   app.goHome = () => {
     if (app.view === 'home') return;
+    const { step } = shell.S;
     app.sheets.close({ restoreFocus: false });
     app.setView('home');
     shell.leave();
-    app.home.back();
+    app.home.back(root.dataset.room, step);
     prime(400);
   };
   /** 한 단계 되돌아간다. 숨을 쉬는 중이거나 끝 화면이면 그 방의 고르는 화면으로, 고르는 화면이면 첫 화면으로. to가 0이면 어디서든 첫 화면까지 */

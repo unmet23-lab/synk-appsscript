@@ -64,7 +64,8 @@ function make(host) {
         L.glow = Math.max(L.glow, 0.35 + level * 0.9);
         for (const k of [i - 1, i + 1]) if (line[k]) line[k].a = Math.max(line[k].a, big * 0.07);
       };
-      if (when) setTimeout(shake, when * 1000); else shake();
+      const quiet = host.still && x === null && S.step !== 'lead'; // 움직임 줄이기에서는 손님이 튕기거나 숨을 이끌 때가 아니면 소리만 난다
+      if (!quiet) { if (when) setTimeout(shake, when * 1000); else shake(); }
       at = engine.to(px, 0)[0] / view.w;
     }
     host.voice?.pluck(n, level, { x: at, when, sway, slide });
@@ -248,8 +249,8 @@ function make(host) {
       lit = mix(lit, finger.over && finger.seen > 1 ? (finger.down ? 1 : 0.35) : 0, near(dt, 0.12));
     },
 
-    draw(time, dt) {
-      const { t } = S;
+    draw(dt) {
+      const t = S.air;
       const { w, h, phone } = view;
       const L = engine.look;
       const { bridge } = engine.d;
@@ -283,7 +284,7 @@ function make(host) {
         engine.body[i * 4 + 2] = v.glow;
       });
       host.voice?.rub(finger.down ? Math.hypot(finger.vx, finger.vy) : 0);
-      engine.render(time);
+      engine.render(S.air);
     },
 
     destroy() { engine?.destroy(); engine = null; },

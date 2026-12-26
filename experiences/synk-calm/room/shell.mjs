@@ -56,7 +56,7 @@ export function createShell(app) {
   let hummed = 0;
 
   const fresh = () => ({
-    step: 'pick', scene: PROTOCOLS[0].id, t: 0, since: 0, rise: 0, dawn: 0, dusk: 0,
+    step: 'pick', scene: PROTOCOLS[0].id, t: 0, air: 0, since: 0, rise: 0, dawn: 0, dusk: 0,
     breath: 0.1, seen: 0.1, rising: true, flow: 0.3, k: 0, round: 0,
     b: null, u: 0, far: 0, phase: -1, turn: 0, sung: 0, left: -1,
     going: 0, hold: 0, eyes: 0, awake: 0, hush: 0, touched: 0, deaf: 0, paused: false, flat: false,
@@ -117,7 +117,7 @@ export function createShell(app) {
     S.paused = false;
     name(false);
     root.dataset.step = step;
-    if (S.flat && !canvas) hangStill();
+    if (S.flat && !canvas) hangStill(true);
     app.setView(VIEW[step]);
   }
 
@@ -387,6 +387,7 @@ export function createShell(app) {
 
   function step(dt) {
     S.t += dt;
+    if (!app.still) S.air += dt; // 바람과 그림자가 따르는 시계. 움직임 줄이기에서는 선다
     S.rise = Math.min(1, S.rise + dt / kind.rise);
     if (S.dusk && S.t > S.dusk) { S.dusk = 0; label(); }
     if (performance.now() / 1000 - finger.at > 0.05) {
@@ -411,12 +412,12 @@ export function createShell(app) {
   }
 
   /** 한 장을 그린다 */
-  function paint(real, dt) {
-    if (!S.flat) room.draw(real, dt);
+  function paint(dt) {
+    if (!S.flat) room.draw(dt);
     const { thin, wave } = kind.type;
     if (S.step === 'learn' || S.step === 'lead') words.ride({ k: S.b ? S.b.k : S.rising ? S.breath : 1 - S.breath, rising: S.rising, amount: S.breath, thin, wave });
     else words.ride({ amount: S.step === 'pick' ? S.seen / kind.idle.pick[2] : 1, thin });
-    ear.draw(dt, sound.on ? sound.tap : null, sound.muted);
+    ear.draw(dt, sound.on && !app.still ? sound.tap : null, sound.muted);
     const awake = String(S.t < S.awake);
     if (root.dataset.awake !== awake) root.dataset.awake = awake;
     if (live) {
@@ -446,7 +447,7 @@ export function createShell(app) {
     for (let left = dt; left > 0.0005; left -= STEP_SEC) step(Math.min(left, STEP_SEC));
     if (live && !S.paused) sing(live);
     if (real - hummed > 0.033 && !S.paused) { hummed = real; room.hum({ rising: S.rising, amount: S.breath, flow: S.flow }, 0); }
-    paint(real, dt);
+    paint(dt);
     frames += 1;
     // 첫 화면의 그림이 자라는 동안에는 두 화면이 함께 돌아 느리다. 다 걷힌 뒤부터 이 기기의 빠르기를 잰다
     if (!S.flat && !app.fast && !app.home.covered && pace.tick(gap / every)) { measure(); room.fit(); }
@@ -469,16 +470,22 @@ export function createShell(app) {
     fitting = true;
     const mine = visit;
     try {
-      while (drawn !== art()) {
-        const name = art();
-        await room.load(name);
-        if (mine !== visit) return;
-        drawn = name;
-        measure();
+      // 거는 사이에 창이 또 바뀌었으면 처음부터 다시 건다
+      for (let hung = ''; hung !== `${view.w} ${view.h}`;) {
+        hung = `${view.w} ${view.h}`;
+        if (drawn !== art()) {
+          canvas.classList.add('is-away');
+          const name = art();
+          await room.load(name);
+          if (mine !== visit) return;
+          drawn = name;
+          measure();
+        }
+        room.fit();
+        if (S.step === 'pick') { await gallery(); if (mine !== visit) return; room.fit(); label(); }
       }
-      room.fit();
-      if (S.step === 'pick') { await gallery(); room.fit(); label(); }
-      room.draw(now() / 1000, 0.001); // 다음 장이 오기 전에 작은 그림이나 빈 그림판이 비치지 않게 바로 그린다
+      room.draw(0.001); // 다음 장이 오기 전에 작은 그림이나 빈 그림판이 비치지 않게 바로 그린다
+      canvas.classList.remove('is-away');
     } catch (error) { if (mine === visit) flatten(error); } finally { fitting = false; }
   }
 
@@ -486,7 +493,7 @@ export function createShell(app) {
   /** 지금 보이는 그림 한 장. 다른 방으로 곧바로 건너갈 때, 새 그림이 떠오르는 동안 밑에 깔아 둔다 */
   function snap() {
     if (!ready || S.flat || app.view === 'home') return null;
-    room.draw(now() / 1000, 0.001);
+    room.draw(0.001);
     const c = document.createElement('canvas');
     [c.width, c.height] = [canvas.width, canvas.height];
     c.getContext('2d').drawImage(canvas, 0, 0);
@@ -526,7 +533,9 @@ export function createShell(app) {
     } catch (error) { if (mine === visit) flatten(error); }
   }
 
-  function hangStill() {
+  /** 멈춘 그림을 건다. 단계가 바뀔 때만 미끄러지고, 처음 걸거나 창이 바뀌면 곧바로 앉는다 */
+  function hangStill(slide = false) {
+    stage.classList.toggle('is-sliding', slide);
     const { left, top, width, height } = hang(kind.id, view, S.step);
     Object.assign(stage.style, { backgroundImage: `url(${app.home.stillOf(kind.id)})`, backgroundPosition: `${left}px ${top}px`, backgroundSize: `${width}px ${height}px` });
   }
@@ -538,7 +547,6 @@ export function createShell(app) {
     canvas?.remove();
     canvas = null;
     hangStill();
-    stage.getBoundingClientRect(); // 먼저 앉혀 두어야 그림이 미끄러져 들어오지 않는다
     stage.classList.add('is-flat');
     gallery();
     label();
@@ -556,7 +564,7 @@ export function createShell(app) {
     room = null;
     live = null;
     stage.replaceChildren();
-    stage.classList.remove('is-flat');
+    stage.classList.remove('is-flat', 'is-sliding');
     stage.style.backgroundImage = '';
   }
 
@@ -620,7 +628,8 @@ export function createShell(app) {
     raf = requestAnimationFrame(frame);
     while (frames < 5 && mine === visit) await new Promise((done) => { requestAnimationFrame(done); });
     if (mine !== visit) return false;
-    if (!S.flat && (drawn !== art() || hung !== `${view.w} ${view.h}`)) fit(); // 여는 사이에 창이 바뀌었다
+    if (!S.flat && (drawn !== art() || hung !== `${view.w} ${view.h}`)) await fit(); // 여는 사이에 창이 바뀌었다
+    if (mine !== visit) return false;
     setTimeout(() => { if (mine === visit) { app.paint(); stock(S.scene); } }, 600);
     return true;
   }
@@ -628,6 +637,7 @@ export function createShell(app) {
   /** 방을 나선다. 소리는 물러나며 닫히고 그림판은 첫 화면이 다시 덮은 뒤 놓는다 */
   function leave() {
     visit += 1; // 아직 열리던 방은 여기서 멈춘다
+    cancelAnimationFrame(raf); // 물러나는 그림은 있던 자리에 서 있다. 고르는 자리로 움직이면 줄어드는 그림과 어긋나 둘로 보인다
     finger.down = false;
     session.reset();
     sound.leave();
@@ -727,7 +737,12 @@ export function createShell(app) {
   $('again').addEventListener('click', () => { stir(); if (S.step === 'end') lead(natural || { n: 0 }); });
 
   let resizing = 0;
-  window.addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(fit, 160); });
+  window.addEventListener('resize', () => {
+    // 세로와 가로는 그림이 다르다. 새 그림이 올 때까지 옛 그림을 감춘다
+    if (ready && !S.flat) canvas.classList.toggle('is-away', artOf(readView(root)) !== drawn);
+    clearTimeout(resizing);
+    resizing = setTimeout(fit, 160);
+  });
 
   /** 자판. 커튼은 스페이스를 누르고 있는 동안이 들숨이고, 다른 방은 스페이스로 시작하고 멈춘다 */
   function key(e) {

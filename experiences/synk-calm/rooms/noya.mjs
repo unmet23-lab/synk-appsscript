@@ -276,8 +276,8 @@ function make(host) {
       }
     },
 
-    draw(time, dt) {
-      const { t } = S;
+    draw(dt) {
+      const t = S.air;
       const L = engine.look;
       const to = LIGHT[host.scene];
       const m = near(dt, host.dawn ? 1.1 : 0.5);
@@ -307,7 +307,7 @@ function make(host) {
         voice.hand(0, { speed: hand.body && finger.seen > 1 ? speed * (finger.down ? 1 : 0.35) : 0, up: clamp(-finger.vy / 260, -1, 1), x: finger.x / view.w, press: finger.down ? 1 : 0.5 });
         voice.hand(1, { speed: palm.last ? palm.speed * palm.on : 0, up: S.rising ? 1 : -1, x: engine.to(palm.x, palm.y)[0] / view.w, press: 0.55 });
       }
-      engine.render(time);
+      engine.render(S.air);
     },
 
     destroy() { engine?.destroy(); engine = null; },

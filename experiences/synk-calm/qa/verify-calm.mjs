@@ -6,6 +6,7 @@
 // 숨의 셈과 소리 엔진, 기록은 브라우저 없이 tests/synk-calm-core.test.mjs가 본다
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,9 +75,10 @@ const ok = (name, pass, more = '') => { if (!pass) bad += 1; console.log(`${pass
 }
 
 // ---------------------------------------------------------------- 크롬에서
+const parts = (name) => createRequire(import.meta.url)(`./${name}.cjs`).parts.map((part) => [name, part]);
 const JOBS = [
-  ...['curtain', 'strings', 'noya', 'curtainPhone', 'stringsPhone', 'noyaPhone', 'keys', 'sheets', 'saved', 'end', 'back', 'outside', 'apple', 'flat', 'late', 'reduce', 'words'].map((p) => ['hands', p]),
-  ...(quick ? [] : [...['home', 'curtain', 'strings', 'noya', 'sheets'].map((p) => ['layout', p]), ...['pc', 'ph', 'flat', 'tab'].flatMap((s) => ['home', 'curtain', 'strings', 'noya'].map((r) => ['contrast', `${s}-${r}`]))]),
+  ...parts('hands'),
+  ...(quick ? [] : [...parts('layout'), ...['pc', 'ph', 'flat', 'tab'].flatMap((s) => ['home', 'curtain', 'strings', 'noya'].map((r) => ['contrast', `${s}-${r}`]))]),
 ];
 if (process.argv.includes('--원천')) process.exit(bad ? 1 : 0);
 const run = (args) => new Promise((done) => {

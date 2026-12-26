@@ -1,14 +1,15 @@
 /* 방의 글과 조작. 사진 위에 글과 1px 선만 얹는다.
  * data-step: pick 고르기, learn 손에서 지금 숨 읽기, lead 이끌기, end 끝. data-awake는 조작이 나와 있는 때다 */
-.room { position: absolute; inset: 0; background: var(--ground); color: var(--fg); opacity: 0; visibility: hidden; transition: color 0.8s, opacity 0.42s, visibility 0.42s; }
+.room { position: absolute; inset: 0; background: var(--ground); color: var(--fg); opacity: 0; visibility: hidden; transition: color 0.8s, opacity 0.3s, visibility 0.3s; }
 .calm:not([data-view="home"]) .room { opacity: 1; visibility: visible; transition: color 0.8s; } /* 물러날 때만 서서히다. 서서히 나타나면 걷히는 그림 뒤로 검은 바탕이 비친다 */
 /* 덮는 그림이 다 덮기 전에는 뒤에서 열리는 방이 비치지 않게 한다. visibility로 숨기면 들어서는 순간의 초점을 받지 못한다 */
 .calm.is-covering .room { opacity: 0; transition: none; }
 /* 주소로 바로 들어온 방은 검은 데서 빛이 든다 */
 .calm.is-direct .room { background: #000; }
 .stage { position: absolute; inset: 0; background-repeat: no-repeat; touch-action: none; }
-.stage.is-flat { transition: background-position 1.2s ease, background-size 1.2s ease; }
-.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.stage.is-sliding { transition: background-position 1.2s ease, background-size 1.2s ease; }
+.stage canvas { display: block; width: 100%; height: 100%; object-fit: cover; touch-action: none; transition: opacity 0.35s; }
+.stage canvas.is-away { opacity: 0; transition: none; } /* 창을 돌렸다. 새 그림이 오면 떠오른다 */
 .stage canvas.touching { cursor: none; }
 
 /* ------------------------------------------------------------------ 위 줄 */
