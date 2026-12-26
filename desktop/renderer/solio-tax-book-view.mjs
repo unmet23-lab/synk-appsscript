@@ -208,7 +208,7 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
     for (const x of f.fields) {
       const lab = mk(doc, 'label', x.unit ? 'unit' : ''), el = mk(doc, x.options ? 'select' : 'input');
       if (x.options) for (const [v, t] of x.options) { const o = mk(doc, 'option', '', t); o.value = v; el.append(o); }
-      else { el.type = x.date ? 'date' : 'text'; if (x.date) { el.setAttribute('max', x.max); el.setAttribute('min', '2015-01-01'); } else { if (x.max) el.setAttribute('maxlength', String(x.max)); el.setAttribute('placeholder', x.hint || ''); } el.setAttribute('autocomplete', 'off'); if (x.num) el.setAttribute('inputmode', 'numeric'); }
+      else { el.type = x.date ? 'date' : 'text'; if (x.date) { el.setAttribute('max', x.max); el.setAttribute('min', x.min || '2015-01-01'); } else { if (x.max) el.setAttribute('maxlength', String(x.max)); el.setAttribute('placeholder', x.hint || ''); } el.setAttribute('autocomplete', 'off'); if (x.num) el.setAttribute('inputmode', 'numeric'); }
       el.dataset.k = x.key; el.value = x.value || ''; if (x.mine) el.dataset.mine = '1';
       lab.append(mk(doc, 'span', '', x.label), el);
       if (x.unit) lab.append(mk(doc, 'span', 'u', x.unit));
@@ -217,7 +217,7 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
     if (f.tell) { const p = mk(doc, 'p', 'ex calc'); p.setAttribute('aria-live', 'polite'); box.append(p); }
     const fail = mk(doc, 'p', 'fail', f.fail); fail.setAttribute('role', 'alert'); fail.hidden = !f.fail;
     const bs = mk(doc, 'div', 'bs'), go = mk(doc, 'button', 'btn go', f.go); go.type = 'submit';
-    bs.append(go, btn('btn', 'close', '그만두기')); box.append(fail, bs);
+    bs.append(go, btn('btn', 'close', f.stop || '그만두기')); box.append(fail, bs);
     return out;
   }
   /* 적으시는 동안 칸 아래에 서는 셈 한 줄 */

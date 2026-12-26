@@ -326,16 +326,16 @@ const AGES = [['', '60세 전'], ['old', '60세부터'], ['late', '65세를 넘�
 function form(s, v, id) {
   const w = wageOf(s), it = pickOf(w, id), { day, who } = it, kind = day ? 'day' : v.kind || who?.kind || 'hour', month = kind === 'month', min = minOn(w, seenOn(s, v, it)), payday = Number(v.payday || who?.payday || 10), name = { key: 'name', label: '이름', hint: '홍길동', max: 40, value: (day || who)?.name || '' };
   const ways = day ? [] : [{ key: 'kind', label: '드리는 방법', options: [['hour', '시급'], ['month', '월급'], ...(who ? [] : [['day', '하루 일당']])], value: kind }], tell = t => tellOf(kind, t, minOn(w, seenOn(s, { ...t, kind }, it)), w.crew);
-  if (kind === 'day') return { title: day ? '일당 고치기' : '직원 적기', go: day ? '고치기' : '적기', lead: '하루나 며칠만 도와주신 분입니다. 적으시면 오늘 목록에 보낼 금액과 명세서가 준비됩니다.', tell,
+  if (kind === 'day') return { title: day ? '일당 고치기' : '직원 적기', go: day ? '고치기' : '적기', stop: '취소', lead: '하루나 며칠만 도와주신 분입니다. 적으시면 오늘 목록에 보낼 금액과 명세서가 준비됩니다.', tell,
     fields: [name, ...ways, wonBox('day', '하루 일당', '150,000', day?.pay), { key: 'n', label: '며칠 일하셨나요', hint: '1', max: 4, num: true, unit: '일', value: day ? String(day.n) : '1' }, { key: 'first', label: '처음 일한 날 (이틀 이상이면)', date: true, max: s.today, value: day && day.n > 1 ? day.slip.from : '' }, { key: 'last', label: '마지막으로 일한 날', date: true, max: s.today, value: day?.day || s.today },
       { key: 'mins', label: '하루에 일한 시간 (최저임금과 국민연금 확인용)', hint: '8시간', max: 20, value: day?.mins ? timeKo(day.mins) : '' }, { key: 'age', label: '나이', options: day ? AGES : [['', '60세 전 (앞에 적으신 분이면 그대로)'], ...AGES.slice(1)], value: day ? w.staff.find(p => p.id === day.who)?.age || '' : '' }] };
   // 앞의 달부터 적으실 수 있게 들어온 달부터 이번 달까지를 보인다
   const start = [v.start, who?.start].find(isDay) || '', months = []; for (let m = [w.first, monthOn(start)].sort().at(-1); start && m <= monthOn(s.today); m = nextMonth(m)) months.push([m, `${yearKo(m)} ${mon(m)} 급여부터`]);
   const ahead = nextMonth(who?.open || monthOn(s.today)), left = v.end ?? who?.end ?? '', from = m => `${m.slice(0, 4) === s.today.slice(0, 4) ? '' : `${yearKo(m)} `}${mon(m)} 급여부터`;
-  return { title: who ? `${who.name}님 정보 고치기` : '직원 적기', go: who ? '고치기' : '적기', tell, lead: who ? '금액과 시간을 고치시면 아직 보내지 않은 급여부터 새것으로 계산합니다.' : '처음 한 번만 적으시면 월급날마다 보낼 금액과 급여명세서를 준비합니다. 주민등록번호는 적지 않습니다.',
+  return { title: who ? `${who.name}님 정보 고치기` : '직원 적기', go: who ? '고치기' : '적기', stop: '취소', tell, lead: who ? '금액과 시간을 고치시면 아직 보내지 않은 급여부터 새것으로 계산합니다.' : '처음 한 번만 적으시면 월급날마다 보낼 금액과 급여명세서를 준비합니다. 주민등록번호는 적지 않습니다.',
     fields: [name, ...ways, ...(month ? [wonBox('month', '한 달 월급 (떼기 전)', '2,500,000', who?.kind === 'month' && who.pay), wonBox('meal', '월급에 든 식대', '없으면 비워 두세요', who?.meal)] : [wonBox('hour', '시급', min ? num(min) : '', who?.kind === 'hour' && who.pay)]),
       { key: month ? 'week' : 'days', label: '일하는 요일', hint: month ? '월화수목금' : '토일', max: 30, value: who?.week || (month ? '월화수목금' : '') }, { key: month ? 'whole' : 'mins', label: '하루에 일하는 시간 (쉬는 시간 빼고)', hint: month ? '8시간' : '4시간 30분', max: 20, value: who?.hours || (month ? '8시간' : '') },
-      { key: 'start', label: '들어온 날', date: true, max: shift(s.today, 90), value: who?.start || '' },
+      { key: 'start', label: '들어온 날', date: true, min: '1970-01-01', max: shift(s.today, 90), value: who?.start || '' },
       { key: 'payday', label: '월급날', options: [...Array.from({ length: 30 }, (_, i) => [String(i + 1), `${i + 1}일`]), ['31', '말일']], value: String(who?.payday || 10) },
       { key: who ? 'lag' : sideOf(payday), label: '그날 보내는 급여', options: [['last', '지난달에 일한 몫'], ['same', '그달에 일한 몫']], value: (who ? who.lag : payday <= 15) ? 'last' : 'same' },
       months.length > 1 || who ? { key: 'from', label: '솔리오에 적을 첫 급여', options: [['', who ? `${yearKo(who.from)} ${mon(who.from)} 급여부터` : '다음에 보낼 급여부터'], ...months.filter(([m]) => m !== who?.from)], value: '' } : null,

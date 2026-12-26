@@ -2876,7 +2876,7 @@ const isShortform = f => /^desktop\/(?:src|renderer)\/solio-shortform-[^/]*$/.te
 /* 저장소 위치를 바꾸는 호출자의 GIT_* 환경(GIT_DIR · GIT_WORK_TREE · GIT_INDEX_FILE 등)을 지운 git 환경. 시험이 실행 폴더의 저장소만 쓰게 한다(GI1) */
 const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
 function guardGit(repoDir) {
-  const git = args => require('node:child_process').execFileSync('git', ['--literal-pathspecs', '-c', 'core.quotePath=false', ...args], {cwd: repoDir, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+  const git = args => require('node:child_process').execFileSync('git', ['--literal-pathspecs', '-c', 'core.quotePath=false', ...args], {cwd: repoDir, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20});
   return {git,
     ok: args => { try { git(args); return true; } catch { return false; } },
     tryRev: r => { try { return git(['rev-parse', '--verify', '--quiet', r + '^{commit}']).trim() || null; } catch { return null; } },

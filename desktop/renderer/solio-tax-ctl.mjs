@@ -294,7 +294,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     return { names: front.nameOf, lost, tools: front.tools(), views: pages.length ? [{ key: '', label: '거래', on: !cur }, ...pages.map(p => ({ key: p.key, label: p.label, on: p === cur }))] : [],
       page: cur ? { ...front.drawn('page:' + cur.key, cur.view, b.note, b.going), label: cur.label } : null,
       // 적으시던 글을 그대로 채운다. 고르는 칸이 바뀌어 없어진 값은 처음 값으로 둔다
-      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, fail: b.form.fail, tell: f.tell, fields: f.fields.filter(Boolean).map(x => (typeof v[x.key] === 'string' && (!x.options || x.options.some(([o]) => o === v[x.key])) ? { ...x, value: v[x.key] } : x)) } : null,
+      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, stop: f.stop, fail: b.form.fail, tell: f.tell, fields: f.fields.filter(Boolean).map(x => (typeof v[x.key] === 'string' && (!x.options || x.options.some(([o]) => o === v[x.key])) ? { ...x, value: v[x.key] } : x)) } : null,
       told: r => { const l = front.told(r, s.snap); return { text: l.map(x => x.text).filter(Boolean).join(' '), acts: l.flatMap((x, i) => x.acts.map(a => { const id = put(`told:${i}:${a.id}`, a); return { id, label: a.label, off: a.disabled === true || b.going.includes(id) }; })) }; } };
   }
   function bookScene() {
