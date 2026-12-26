@@ -42,12 +42,12 @@ export function plansFor(pack, plans = PLANS) {
   return plans;
 }
 
-/** 글 속의 값 자리를 채운다. 두 번째 구성이 없으면 차액이 들어가는 줄을 뺀다. */
+/** 글 속의 값 자리를 채운다. 두 번째 구성이 없으면 차액이 들어가는 줄을, 그 이름의 크몽 구성이 없으면 그 값이 들어가는 줄을 뺀다. */
 function priced(words, plans) {
   const won = (n) => n.toLocaleString('ko-KR');
   const all = plans.every((p) => p.price > 0), [a, b] = plans;
-  const v = all ? { 최저: won(Math.min(...plans.map((p) => p.price))), 차액: b && won(b.price - a.price), 주값: won(Math.floor(a.price / a.weeks / 10) * 10) } : {};
-  const slot = /\{(최저|차액|주값)\}/g;
+  const v = all ? { 최저: won(Math.min(...plans.map((p) => p.price))), 차액: b && won(b.price - a.price), 주값: won(Math.floor(a.price / a.weeks / 10) * 10), ...Object.fromEntries(plans.map((p) => [p.kmong, won(p.price)])) } : {};
+  const slot = /\{(최저|차액|주값|STANDARD|DELUXE|PREMIUM)\}/g;
   const walk = (x) => {
     if (typeof x === 'string') return [...x.matchAll(slot)].some((m) => !v[m[1]]) ? '' : x.replace(slot, (_, k) => v[k]);
     if (Array.isArray(x)) return x.map(walk);

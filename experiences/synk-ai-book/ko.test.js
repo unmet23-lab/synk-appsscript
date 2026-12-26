@@ -223,6 +223,25 @@ test('공개하는 한국어 판은 방문을 한 번 세고, 영어와 몽골�
   }
 });
 
+test('단추 셋이 같은 크몽 화면을 여니, 거기서 누를 이름을 단추마다 적고 값과 함께 구매 칸에도 적는다. 값과 이름은 구성표를 따른다', async () => {
+  const { PLANS } = await text_mjs();
+  const w = words_year(), pick = (html) => textOf(html).match(new RegExp(`${w.buy_pick_name} (.*?)(?: ${w.buy_start_name}|$)`))[1];
+  const buttons = (html) => [...html.matchAll(/<article class="plan(?: big)?">[\s\S]*?<a class="btn(?: line)?" [^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
+  // 이름은 그대로 두고 값만 바꾼 구성표도 함께 짓는다
+  const changed = PLANS.map((p, i) => ({ ...p, price: [62000, 109000, 219000][i] }));
+  for (const [name, table] of [['pick', null], ['pick-값', changed]]) {
+    const { html, code, log } = build(name, { table });
+    assert.equal(code, 0, log);
+    assert.deepEqual(buttons(html), PLANS.map((p) => `크몽에서 ${p.kmong} 고르기`));
+    for (const p of table || PLANS) assert.match(pick(html), new RegExp(`${won(p.price)}원[^,.]{0,14}${p.kmong}`), `${p.kmong} ${p.price}`);
+    if (table) for (const p of PLANS) assert.ok(!pick(html).includes(won(p.price)), `옛 값 ${p.price}`);
+  }
+  const { html } = build('pick-지금');
+  // 글을 여는 코드는 결제 뒤 메시지로 따로 온다. 사자마자 읽는다고 적지 않는다
+  assert.match(w.year_lead, /코드/);
+  assert.doesNotMatch(textOf(html), /구매하면 이미 나온 글부터 바로/);
+});
+
 test('질문에 답하기 시작하는 날은 구매 칸에 한 번만 적고 그날 0시(한국)부터 저절로 걷힌다', async () => {
   const { SALE } = await text_mjs();
   const { html, dir } = build('answers');
@@ -231,8 +250,8 @@ test('질문에 답하기 시작하는 날은 구매 칸에 한 번만 적고 �
   assert.ok(words_year().buy_start.includes(`${day}부터`), `글의 날짜와 걷는 날이 다르다: ${day}`);
   assert.equal(new Date(until + 9 * 36e5).toISOString().slice(11), '00:00:00.000Z');
   assert.equal(textOf(html).split(words_year().buy_start).length, 2);
-  // 수수료 바로 다음, 곧 구매 단추에서 가까운 자리다
-  assert.match(html, new RegExp(`<dl class="terms"><div><dt>수수료</dt><dd>[^<]*</dd></div><div data-until="${SALE.answersFrom.replace('+', '\\+')}"><dt>${words_year().buy_start_name}</dt>`));
+  // 수수료와 고르는 법 바로 다음, 곧 구매 단추에서 가까운 자리다
+  assert.match(html, new RegExp(`<dl class="terms"><div><dt>수수료</dt><dd>[^<]*</dd></div><div><dt>${words_year().buy_pick_name}</dt><dd>[^<]*</dd></div><div data-until="${SALE.answersFrom.replace('+', '\\+')}"><dt>${words_year().buy_start_name}</dt>`));
   // 화면이 실제로 돌리는 그 줄을 시계만 바꿔 돌려 본다
   const line = fs.readFileSync(path.join(dir, 'book-ko.mjs'), 'utf8').match(/^.*\[data-until\].*$/m)[0];
   const kept = (now) => { let on = true; new Function('$$', 'Date', line)(() => [{ dataset: { until: SALE.answersFrom }, remove() { on = false; } }], { now: () => now, parse: Date.parse }); return on; };
