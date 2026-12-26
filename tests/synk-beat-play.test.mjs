@@ -91,12 +91,15 @@ test('효과음이 늦게 와도 처음 누른 단추는 한 번 소리 나고, 
     let arrive; p.foley = new Promise((done) => { arrive = done; }); const { a, game } = await p.open('meeting'), before = ticks(); if (!wait) { arrive(); await a.audio.ready; }
     p.click(what); p.tick(wait); arrive(); await a.audio.ready; p.tick(200); assert.equal(ticks() - before, want, `${JSON.stringify(what)} ${wait}ms 늦은 효과음`); game.leave();
   }
+  let arrive; p.foley = new Promise((done) => { arrive = done; }); const { a, game } = await p.open('meeting'), from = played.length, begun = a.begin(); p.tick(35); arrive(); await begun; p.tick(240); assert.ok(played.slice(from).some(([at, long]) => at === foleys.squish[0] && long === foleys.squish[1]), '시작 젤리를 누른 첫 소리가 빠졌다'); game.leave();
 });
 
 test('폰을 눕힌 낮은 화면에서도, 조금씩 낮아져도 노랫말이 화면 안에 읽을 크기로 선다', async (t) => {
   const p = phone(t, { width: 844, height: 390 }), { a, start, to } = await p.open('meeting', { from: 69.4 }); await start(); to(68.2); const li = a.song.lines.findIndex((l) => l.ko.startsWith('내일 일정을')), i = a.song.notes.findIndex((n) => n[4] === li), where = () => a.stage.spot(a.stage.roll.a, i);
   for (const [w, h] of [[844, 340], [800, 304], [844, 290], [800, 280], [667, 281], [568, 232], [932, 310], [1280, 400], [1920, 500]]) { await p.resize(w, h); const { y, size } = where(); assert.ok(size > 18 && y - size / 2 > 0, `${w}x${h}에서 글자의 크기 ${size.toFixed(1)}, 높이 ${y.toFixed(1)}`); }
   await p.resize(844, 390); for (let h = 388; h >= 280; h -= 2) await p.resize(844, h); const slow = where(); await p.resize(844, 390); await p.resize(844, 280); const once = where(); assert.ok(Math.abs(slow.y - once.y) < 4 && Math.abs(slow.size - once.size) < 4, `조금씩 줄이면 ${slow.y.toFixed(1)}px, 한 번에 줄이면 ${once.y.toFixed(1)}px`);
+  // 치는 동안 미리 짜 둔 다음 종이도 줄어든 높이에 맞춰 다시 짠다
+  await p.resize(844, 390); const next = await p.open('green'); await next.start(); next.to(5); await p.resize(844, 300); next.to(paging(next.a.song, next.a.chart.notes).turnAt[1] + .4); const first = next.a.stage.spot(next.slot(1), next.a.song.notes.findIndex((n) => n[4] === 1)); assert.equal(next.a.stage.roll.a, next.slot(1)); assert.ok(first.y - first.size / 2 > 0, `다음 줄의 글자가 ${first.y.toFixed(1)}px에 있다`);
 });
 
 test('이어 하거나 가운데서 시작하면 지금 들리는 줄의 종이가 걸린다', async (t) => {
