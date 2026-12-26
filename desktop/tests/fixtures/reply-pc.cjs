@@ -54,7 +54,7 @@ function pc(t, { server, shop = SHOP, hours = HOURS, live = false, onChanged = (
     const estimate = createEstimateWindow({ BrowserWindow: electron ? Shown : BrowserWindow, ipcMain: { handle: (name, run) => { handlers.set(name, run); electron?.handle(name, run); } },
       session: electron?.session || { fromPartition: () => ({ setPermissionRequestHandler: none, setPermissionCheckHandler: none, webRequest: { onBeforeRequest: none } }) },
       getParent: none, userData: root, safeStorage: safe, deviceEnabled: true,
-      getBinding: () => (state.owner ? { owner: state.owner, generation: state.generation } : null), getRenewingBinding: () => ({ owner: state.renewing, generation: state.generation }), readPlan: async () => ({ ok: true, canon: shop }), readHours: async () => hours, notify: n => { state.notes.push(n.body); }, onToday: card => { state.shown.push(card); onShown(card); }, onMail: () => { state.fresh++; onChanged(); },
+      getBinding: () => (state.owner ? { owner: state.owner, generation: state.generation } : null), getRenewingBinding: () => ({ owner: state.renewing, generation: state.generation }), readPlan: async () => ({ ok: true, canon: shop }), readHours: async () => hours, notify: n => { state.notes.push(n.body); }, onToday: card => { state.shown.push(card); onShown(card); }, onOwnCopy: text => { void copies.own(text); }, onMail: () => { state.fresh++; onChanged(); },
       serviceFactory: o => createEstimateService({ ...o, now, readConfig: async () => ({}), smtp: x => deliver({ ...x, connect: mail.connectSmtp }),
         naver: { ...naver, verifyNaver: x => naver.verifyNaver({ ...x, connect: mail.imap.connect }), scanNaver: x => naver.scanNaver({ ...x, now, connect: mail.imap.connect }) } }) });
     // 복사해 두신 글은 지어낸 클립보드에서 읽는다. 이 PC의 클립보드는 보지 않는다
@@ -100,8 +100,8 @@ function pc(t, { server, shop = SHOP, hours = HOURS, live = false, onChanged = (
       due() { for (const one of [...timers]) { timers.delete(one); one.run(); } },
       idle: () => until(() => { app.due(); return !ops.replies.busy(); }, '답장이 끝나지 않는다'),
       held: () => timers.size,
-      // 메일함에 새로 들어가 끝까지 읽을 때까지
-      read: (from = before) => until(async () => { const d = mail.imap.connections > from && (await estimate.opsSnapshot())?.data; return d && d.boxes?.length && d.boxes.every(b => b.phase === 'complete'); }, '훑기가 끝나지 않는다'),
+      // 메일함에 새로 들어가 끝까지 읽고 연결을 닫을 때까지. 다 읽었다고 적은 뒤에도 닫는 사이에 온 훑기 부탁은 받지 않는다
+      read: (from = before) => until(async () => { const d = mail.imap.connections > from && !mail.imap.open && (await estimate.opsSnapshot())?.data; return d && d.boxes?.length && d.boxes.every(b => b.phase === 'complete'); }, '훑기가 끝나지 않는다'),
       async morning() { await app.today(); await app.read(); },
       inWindow: (name, input) => handlers.get('synk:estimate-action')({ sender: panel.webContents, senderFrame: panel.webContents.mainFrame }, name, input),
       // 앞의 훑기가 막 끝나는 중이면 새로 시작하지 않으므로, 메일함에 새로 들어갈 때까지 다시 부른다
