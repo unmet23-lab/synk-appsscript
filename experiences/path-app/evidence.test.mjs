@@ -1,4 +1,4 @@
-// 물어보기의 「공식 자료에서 찾기」(evidence.mjs) 시험. 앞쪽은 셈의 원칙 하나하나를, 뒤쪽은 학생과 학부모 말투의 물음 120개로 첫 답이 맞는 몫을 본다.
+// 물어보기의 「공식 자료에서 찾기」(evidence.mjs) 시험. 앞쪽은 셈의 원칙 하나하나를, 가운데와 맨 뒤는 학생과 학부모 말투의 물음 240개로 첫 답이 맞는 몫을 본다.
 // 자료 회차가 날마다 글을 갈아도 막히지 않게 소식 글은 글 단위로만 견주고, 자료에서 사라진 글을 바라는 물음은 세지 않는다.
 // 틀린 답을 고칠 때는 그 물음에 맞추지 말고 갈래(사전의 한 칸, 무게 하나)를 고친 뒤 마지막 시험이 알려 주는 몫을 본다.
 import test from 'node:test';
@@ -143,6 +143,126 @@ en|I am a D-2 student. Where do I apply for part-time work permission?|post-jobs
 en|I think my personal information was leaked by a broker. How can I check and report it?|post-scam
 en|What is the application deadline for Seoul National University?|help-programs#1
 en|How do I get a T-money card for the subway in Korea?|-
+ko|전북대어학당언제접수해요?|prog-jbnu-lang-apply#1|prog-jbnu-lang-apply#2
+ko|전북대 학부 지원 할때 서류 뭐 내야 해요?|docs-jbnu-ug#all
+ko|어학당 다니는 동안 기숙사에서 살고 싶어요. 전북대 어학당 학생도 기숙사 신청 되나요?|prog-jbnu-lang-costs#3|prog-jbnu-lang-costs#1
+ko|전북대 학부 개강일|prog-jbnu-ug-apply#5
+ko|원광대 학부 면접 언제 봐요?|prog-wku-ug-apply#4|prog-wku-ug-apply#3
+ko|원광대 학부 지원할때 서류 무엇을 준비해야 돼요?|docs-wku-ug#all
+ko|아이가 사정이 생겨서 입학 취소해야 할 것 같아요. 원광대 한국문화교육센터 등록금 환불 어떻게 받아요?|-
+ko|전주대 합격 결과 어디서 봐요?|prog-jj-ug-apply#9
+ko|몽골 고등학교 졸업증명서 있어요. 전주대 학부 낼 때 아포스티유 꼭 받아야 되는지 알려주세요.|doc-jj-ug-grad|docs-jj-ug#3
+ko|전주대 등록금 환불 기간|-
+ko|어학당 끝나고 대학교 학부 들어가려고 해요. 한국 안에서 D-4 비자를 D-2로 바꿀 수 있어요?|-
+ko|비자 거절 당하면 언제 다시 신청 할 수 있어요?|-
+ko|몽골 KVAC 몇 시까지 열어요?|-|post-visa-kvac-jan-2027
+ko|아들 비자 심사 끝났다고 연락 왔어요. 부모가 대신 KVAC 가서 여권 찾아와도 되나요?|-
+ko|통장 잔고 증명 떼고 나서 돈 바로 빼면 안돼요?|rule-finance-proof-mn|doc-visa-d2-deposit#2|doc-visa-d4-deposit#2
+ko|2027토픽시험응시료얼마예요|-
+ko|토픽 시험 보고 성적 나오는데 얼마나 걸려요?|post-topik-mn-2027
+ko|아직 토픽 점수가 없어요. 토픽 없이도 정부 초청 장학금 GKS 학부 지원 할 수 있어요?|post-gks-2027-u
+ko|GKS 장학금 받으면 매달 생활비 얼마 줘요?|post-gks-2027-u
+ko|외국인등록증 발급 수수료|-
+ko|유학생 방학 때는 일주일에 몇 시간 일해도 돼요?|post-jobs-parttime-d2-d4
+ko|졸업하고 D-10 구직비자로 바꾸려고 해요. 통장에 돈 얼마 있어야 신청 되는지 궁금해요.|-|post-jobs-jobseeker-d10
+ko|유학 브로커한테 사기 당한 것 같아요. 이거 어디에 신고 해야 돼요?|post-scam-visa-guarantee
+ko|한양대학교 학부 장학금 조건 알려주세요|help-programs#1
+ko|한국에서 휴대폰 개통 하려면 어느 통신사가 제일 싸요?|-
+ko|전주에서 몽골 음식 파는 식당 어디 있어요?|-
+en|When does Jeonbuk National University Korean language school accept applications?|prog-jbnu-lang-apply#1|prog-jbnu-lang-apply#2
+en|My high school transcript is in Mongolian. Does JBNU require a Korean or English translation?|doc-jbnu-ug-transcript|docs-jbnu-ug#4|docs-jbnu-lang#2
+en|Is the Wonkwang University undergraduate interview online or in person?|prog-wku-ug-apply#6
+en|Can I get a tuition refund from Wonkwang University if my visa is denied?|-
+en|Jeonju University undergraduate semester start date|prog-jj-ug-apply#7
+en|Where do I apply for the Jeonju University dormitory after admission?|-|prog-jj-ug-costs#3
+en|After finishing language school, can I change from a D-4 to a D-2 visa without leaving Korea?|-
+en|Is a tuberculosis test required for a D-2 visa from Mongolia?|doc-visa-d2-tb|post-visa-docs-mn|doc-visa-d2-tuberculosis
+en|I am using my father's bank balance certificate for my visa. Do I also need a family relationship certificate?|doc-visa-d2-family|doc-visa-d4-family
+en|Where do I register for the 2027 TOPIK test in Mongolia?|post-topik-mn-2027|post-topik-2027-plan
+en|What high school GPA is required to apply for the GKS undergraduate scholarship?|post-gks-2027-u
+en|I moved to a new room near campus. How many days do I have to report my address change on HiKorea?|-
+en|If I delete my account in this app, how long does it take to completely remove my data?|help-delete-account#1|-
+en|How much is monthly rent for a one-room studio near Hongdae in Seoul?|-
+ko|전북대 학부 2027 봄학기 1차 모집 일정|prog-jbnu-ug-apply#0|prog-jbnu-ug-apply#3|prog-jbnu-ug-apply#2
+ko|원광대어학당등록금얼마예요|prog-wku-lang-costs#0|prog-wku-lang-costs#3
+ko|몽골 고3 학생인데 토픽 3급 땄어요. 전주대 학부 입학 장학금 얼마나 받을 수 있나요?|prog-jj-ug-scholarship#1|prog-jj-ug-scholarship#4
+ko|전북대 한국어학당 기숙사 비융이랑 식비|prog-jbnu-lang-costs#3|prog-jbnu-lang-costs#1
+ko|D-4 비자 은행잔고 8000달러 유지기간|doc-visa-d4-deposit#2|rule-finance-proof-mn-d4#0
+ko|딸이 이번에 원광대학교 학부에 지원하려고 합니다. 부모님 재직증명서랑 소득서류는 아포스티유 받아야 하나요?|doc-visa-d2-sponsor|-
+ko|몽골토픽시험몇월에있어요|post-topik-mn-2027
+ko|전주대 2차 모집 토픽 없이 지원 가능한가요|prog-jj-ug#5|prog-jj-ug#4
+ko|KVAC 울란바토르 비자 접수 예약 방법|post-visa-kvac-jan-2027|post-scam-visa-guarantee
+ko|한국 온 지 3개월 된 어학당 학생이에요. 지금 카페에서 아르바이트 해도 되나요?|post-jobs-parttime-d2-d4
+ko|외국인등녹증 처음 만들때 필요 서류|post-visa-hikorea-visit-2026
+ko|GKS 학부 장학금 몽골 대사관 전형 자격|post-gks-2027-u
+ko|졸업 후 D-10 구직비자 조건|post-jobs-jobseeker-d10
+ko|유학원에서 비자 100프로 보장한다면서 돈을 먼저 달라고 해요. 이거 사기인지 어떻게 확인하나요?|post-scam-visa-guarantee
+ko|전북대 학부 토픽 4급 있으면 등록금 감면 몇 프로인가요|prog-jbnu-ug-scholarship#2
+ko|원광대 한국문화교육센터 2027년 여름학기 신청 마감|prog-wku-lang-apply#1
+ko|D2비자서류몽골은행잔고증명서|doc-visa-d2-deposit|rule-finance-proof-mn-d2#0|post-visa-funds-proof
+ko|한국 토픽 105회 접수 날짜|-
+ko|전주대 학부 지원할때 고등학교 성적증명서 번역공증 꼭 해야되나요? 영어로 된 거는 안되나요?|doc-jj-ug-transcript|docs-jj-ug#3
+ko|전북대 어학당 4학기 등록금 총액|prog-jbnu-lang-costs#0|prog-jbnu-lang-costs#3
+ko|서울대학교 학부 외국인 입학 조건|help-programs#1
+ko|전북대 대학원 석사 장학금 신청 방법|help-programs#1
+ko|전주에서 외국인 학생 싸게 갈수있는 병원|-
+ko|원광대 근처 원룸 보증금 싼 방 구하는 법|-
+ko|D-2 비자 만료 한달 전인데 연장 서류 뭐 필요해요|-
+en|JBNU undergrad fall semester tuition fee|prog-jbnu-ug-costs#0|prog-jbnu-ug-costs#3
+en|how much money need in bank account for D-2 visa|rule-finance-d2-local#0|rule-finance-d2-metro#0|doc-visa-d2-deposit#3
+en|I am high school student in Ulaanbaatar. Can I apply Wonkwang university with TOPIK 2?|prog-wku-ug#5|prog-wku-ug#4
+en|kvac mongolia visa processing time how many days|post-visa-kvac-jan-2027|post-visa-docs-mn
+en|Jeonju university application fee and deadline 2027 spring|docs-jj-ug#1|prog-jj-ug-apply#2|prog-jj-ug-apply#3
+en|GKS scholarship monthly allowance how much|post-gks-2027-u
+en|Wonkwang Korean language center admission documents list|docs-wku-lang#all
+en|part time job max hours for D-2 student|post-jobs-parttime-d2-d4
+en|how to register TOPIK exam in Ulaanbaatar|post-topik-mn-2027
+en|My friend say agency can make fake bank statement for visa. Is it dangerous?|post-visa-kvac-only-2027|post-scam-agency-registration|post-scam-visa-guarantee
+en|how long take to get ARC card after apply|-
+en|D-10 visa after graduate how many months can stay|post-jobs-jobseeker-d10
+en|how to use korean bank app for foreigner|-
+en|Yonsei university korean language program tuition|help-programs#1
+en|Wonkwang university master degree admission schedule|help-programs#1
+ko|전북대 2027년 1학기 외국인 2차 모집 언제 시작해요?|prog-jbnu-ug-apply#1|prog-jbnu-lang-apply#1|prog-jbnu-ug-apply#2
+ko|전북대 어학당 1년 학비|prog-jbnu-lang-costs#0
+ko|저는 지금 토픽 2급밖에 없고 3급 시험을 기다리고 있어요. 원광대 학부 지원할 때 토픽 2급으로도 되나요?|prog-wku-ug#5|prog-wku-ug#4
+ko|원광대어학당입학서류뭐필요해요|docs-wku-lang#all
+ko|전주대 토픽 4급 이면 장학금 얼만큼 밭을수 있어요?|prog-jj-ug-scholarship#2|prog-jj-ug-scholarship#4
+ko|전주대 외국인 면접 온라인으로 봐요?|prog-jj-ug-apply#8|doc-jj-ug-video
+ko|전북대 합격 발표 나고 등록금 내는 기간이 며칠이에요?|prog-jbnu-ug-apply#8|prog-jbnu-lang-apply#3|prog-jbnu-lang-apply#4
+ko|등록금 냈는데 표준입학허가서 언재 나와요|prog-jbnu-ug-apply#9|prog-jbnu-lang-apply#8|prog-wku-ug-apply#9|prog-wku-ug-apply#3|prog-wku-ug-apply#4|prog-wku-lang-apply#5|prog-jj-ug-apply#11
+ko|아이가 올해 가을학기에 한국 대학교에 가려고 합니다. 몽골에서 D-2 비자 신청할 때 부모 소득 서류는 무엇을 준비해야 하나요?|doc-visa-d2-sponsor
+ko|D-4 어학연수 비자 은행 잔고는 왜 몇 달 전에 미리 넣어둬야 하나요?|doc-visa-d4-deposit#2|rule-finance-proof-mn-d4#0
+ko|울란바토르 KVAC 예약 방법|post-visa-kvac-jan-2027|post-scam-visa-guarantee
+ko|비자 신청했는데 결과 어디서 확인해요?|post-visa-kvac-jan-2027
+ko|몽골에서 10월에 보는 토픽 시험 접수 언제 해요?|post-topik-mn-2027
+ko|한국토픽성적발표몇시에나와요|post-topik-110-kr-apply
+ko|고등학교 성적이 85점 정도인데 GKS 학부 장학금 지원해도 되나요?|post-gks-2027-u
+ko|한국 입국하고 외국인등록중 몇일 안에 만들어야 되요?|post-visa-hikorea-visit-2026
+ko|하이코리아 방문예약 하는법|post-visa-hikorea-visit-2026
+ko|어학당 온 지 이제 3개월 됐고 생활비가 조금 부족합니다. 지금 바로 카페 아르바이트 허가 받을 수 있나요?|post-jobs-parttime-d2-d4
+ko|학부 졸업하고 구직 비자 D-10으로 바꾸려면 뭐가 필요해요?|post-jobs-jobseeker-d10
+ko|유학원이 여권이랑 통장 비밀번호 달라고 하는데 왜 주면 안 돼요?|post-scam
+ko|이 앱 탈퇴하면 내 저장한 자료 다 지워지나요?|help-delete-account
+ko|전북대 대학원 석사 과정 모집 일정 알려주세요|help-programs#1
+ko|전주 학교 근처 원룸 보증금 싸게 구하는 방법|-
+ko|유학생 감기 걸려서 병원 가면 보험 적용 되나요?|-
+ko|D-2 비자 만료 한 달 남았는데 연장 서류 뭐예요?|-
+en|JBNU undergraduate application documents list|docs-jbnu-ug#all
+en|Wonkwang university korean language center fall semester tuition how much?|prog-wku-lang-costs#0|prog-wku-lang-costs#3
+en|If I get TOPIK level 3, can I get scholarship in Jeonju University?|prog-jj-ug-scholarship#1|prog-jj-ug-scholarship#4
+en|When does JBNU language school send certificate of admission after pay tuition?|prog-jbnu-lang-apply#8
+en|I forgot my password how to login this app again?|help-sign-in
+en|Why D-2 visa bank balance need to freeze in Mongolia bank?|doc-visa-d2-deposit|rule-finance-proof-mn-d2#0
+en|I want to apply D-4 visa in Ulaanbaatar KVAC. Do I need apostille for high school diploma?|doc-visa-d4-school#2|doc-visa-d4-school#3|post-visa-docs-mn
+en|TOPIK 2027 schedule in Mongolia and score release date|post-topik-mn-2027
+en|GKS undergraduate scholarship age limit and GPA requirement|post-gks-2027-u
+en|How to book HiKorea appointment for ARC card?|post-visa-hikorea-visit-2026
+en|I am D-2 student first semester in Korea. Can I work part time job 20 hours?|post-jobs-parttime-d2-d4
+en|After graduate university how to change D-2 to D-10 visa?|post-jobs-jobseeker-d10
+en|Agency ask me to send my ID card photo on Facebook, is it scam?|post-scam
+en|Seoul National University undergraduate tuition fee for Mongolian student|help-programs#1
+en|How to buy Korean SIM card with passport before ARC?|-
 `.trim().split('\n').map((s) => { const [lang, q, ...want] = s.trim().split('|'); return [lang, q, want]; });
 
 test('같은 과정이라도 무엇을 물었는지에 맞는 줄이 첫 답이고, 어디서, 언제, 어떻게 같은 묻는 말만 겹친 줄은 앞서지 않는다', () => {
@@ -205,6 +325,15 @@ test('언제까지인지 물으면 날짜가 먼저다: 접수가 모두 지났�
   for (const [q, lang] of [['비자 얼마나 기다려야 해요?', 'ko'], ['How long do I have to wait for the visa?', 'en']]) assert.match(first(q, lang)?.line || '', /심사 기간|한 달|processing period|a month/, q);
 });
 
+test('접수와 등록금 날짜가 모두 지난 뒤에도 날짜를 물으면 날짜가 적힌 줄이 먼저다', () => {
+  const later = new Date(NOW.getTime() + 60 * 86400000), alive = buildAskSources(later).items.map((it) => it.id), bad = [];
+  for (const p of programs.filter((x) => alive.includes(`prog-${x.id}-apply`))) for (const [q, lang] of [[`${nameOf(p.id)} 원서 접수 언제예요?`, 'ko'], [`${nameOf(p.id)} 등록금 언제 내요?`, 'ko'], [`${nameOf(p.id)} 서류 언제까지 내요?`, 'ko'], [`When is the application deadline for ${nameOf(p.id, 'en')}?`, 'en']]) {
+    const h = findEvidence(q, { lang, programs, rules, now: later }).hits[0];
+    if (!/\d{4}-\d{2}|\d월 (\d|초|중순|말)/.test(h?.line || '')) bad.push(`${q}: ${say(h)}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
 test('대학을 고르지 않고 값을 물으면 금액이 적힌 줄이 「알 수 없다」는 줄보다 먼저이고, 고른 과정이 있으면 그 과정의 줄이 넷 안에 꼭 든다', () => {
   for (const [q, lang] of [['기숙사비 얼마예요?', 'ko'], ['How much is the dormitory?', 'en']]) assert.match(first(q, lang).line, /\d원|₩\s?\d/, q);
   // 비자에 내는 잔고증명과 대학에 내는 잔고증명은 다르다. 첫 답은 비자의 금액이고, 대학 서류에 잔고증명이 있으면 함께 보인다
@@ -248,6 +377,141 @@ test('화면이 보여 주는 보기 물음 넷은 어느 과정을 골라도 �
     assert.match(money?.item || '', /^rule-finance-/, at(money)); assert.ok(items.find((it) => it.id === money.item).title.ko.includes(`(${p.visa}`), at(money));
     assert.equal(papers?.program, p.id, at(papers)); assert.match(`${papers.line} ${papers.title}`, /아포스티유|[Aa]postille/, at(papers));
     assert.equal(meet?.item, `prog-${p.id}-apply`, at(meet)); assert.match(meet.line, /^(면접|Interview)/, at(meet));
+  }
+});
+
+// 여기부터는 콕 집어 물은 것(차수, 회차, 학기, 급수, 지역, 학생)을 지키는지 본다. 바랄 줄은 자료에서 읽어 정하므로 자료가 바뀌어도 그대로 돈다
+const rowsOf = (id, lang = 'ko') => (items.find((it) => it.id === id)?.lines[lang] || []).map((s) => s.replace(/\s·\s/g, ', '));
+/** 물음마다 어긋난 것을 모아 한 번에 보인다. rows: [물음, 말, 고른 과정, 첫 답과 모든 답이 맞는지 보는 식] */
+const wrongOf = (rows) => rows.flatMap(([q, lang, target, ok]) => { const { hits } = find(q, lang, target); return ok(hits[0] || null, hits) ? [] : [`${q} (${target}): ${hits.map(say).join(' / ') || '답 없음'}`]; });
+
+test('몇 차, 몇 회인지 콕 집어 물으면 그 차수의 줄이 첫 답이고, 자료에 없는 회차를 물으면 다른 회차의 날짜를 내지 않는다', () => {
+  const rows = [];
+  for (const p of programs) for (const [lang, head, event, ask] of [
+    ['ko', /^(\d)차에 원서를 낸 뒤: /, /합격 발표 \d/, (n) => `${nameOf(p.id)} ${n}차 합격 발표 언제예요?`],
+    ['en', /^After applying in round (\d): /, /results \d/, (n) => `When are the round ${n} results for ${nameOf(p.id, 'en')}?`]
+  ]) for (const s of rowsOf(`prog-${p.id}-apply`, lang)) { const n = s.match(head)?.[1]; if (n && event.test(s)) rows.push([ask(n), lang, null, (h) => h?.line === s]); }
+  assert.ok(rows.length > 6, '차수마다 적은 줄이 자료에서 사라졌다');
+  const rounds = [...new Set(items.filter((it) => it.id.startsWith('post-topik')).flatMap((it) => it.lines.ko.join(' ').match(/제(1\d\d)회/g) || []).map((s) => s.match(/\d+/)[0]))];
+  for (const n of rounds) rows.push([`토픽 ${n}회 언제예요?`, 'ko', null, (h) => h?.line.includes(n)], [`TOPIK round ${n} dates`, 'en', null, (h) => h?.line.includes(n)]);
+  if (rounds.length) rows.push([`토픽 ${Math.max(...rounds) + 40}회 접수 언제예요?`, 'ko', null, (h) => !h], [`TOPIK round ${Math.max(...rounds) + 40} registration dates`, 'en', null, (h) => !h]);
+  assert.deepEqual(wrongOf(rows), []);
+});
+
+test('한 해 금액과 한 학기 금액, 수도권과 비수도권의 잔고를 가른다', () => {
+  const rows = [], won = /학기[^.]{0,8} [\d,]+원/, half = /₩[\d,]+ (per semester|per term|for the first semester)/;
+  for (const p of programs) {
+    rows.push([`${nameOf(p.id)} 등록금 일 년에 얼마예요?`, 'ko', null, (h) => /^한 해 (등록금|수업료): /.test(h?.line)], [`${nameOf(p.id, 'en')} tuition per year`, 'en', null, (h) => /^Tuition per year: /.test(h?.line)]);
+    if (rowsOf(`prog-${p.id}-costs`).some((s) => won.test(s))) rows.push([`${nameOf(p.id)} 한 학기 등록금 얼마예요?`, 'ko', null, (h) => won.test(h?.line)]);
+    if (rowsOf(`prog-${p.id}-costs`, 'en').some((s) => half.test(s))) rows.push([`${nameOf(p.id, 'en')} tuition per semester`, 'en', null, (h) => half.test(h?.line)]);
+  }
+  for (const visa of ['D-2', 'D-4']) for (const [area, ko, en] of [['metro', '수도권', 'in the Seoul area'], ['local', '비수도권', 'outside the Seoul area']]) for (const target of targets) {
+    const want = (h) => h?.item === `rule-finance-${visa.toLowerCase().replace('-', '')}-${area}`;
+    rows.push([`${ko} 대학 ${visa} 비자 잔고 얼마 있어야 해요?`, 'ko', target, want], [`bank balance for a ${visa} visa ${en}`, 'en', target, want]);
+  }
+  assert.deepEqual(wrongOf(rows), []);
+});
+
+test('급수를 대고 장학금을 물으면 그 급수가 받는 것 가운데 가장 높은 줄이나 모두 모은 줄이 첫 답이다', () => {
+  const rows = [];
+  for (const p of programs) for (const [lang, at, ask] of [['ko', /^TOPIK (\d)급 이상 기준/, (n) => `토픽 ${n}급인데 ${nameOf(p.id)} 장학금 얼마예요?`], ['en', /with TOPIK level (\d) or higher, the/, (n) => `I have TOPIK level ${n}. How much scholarship at ${nameOf(p.id, 'en')}?`]]) {
+    const of = (s) => Number(s?.match(at)?.[1] || 0), levels = rowsOf(`prog-${p.id}-scholarship`, lang).map(of).filter(Boolean);
+    if (levels.length) for (const n of [3, 4, 5, 6]) rows.push([ask(n), lang, null, (h) => h?.program === p.id && (!of(h.line) || of(h.line) === Math.max(0, ...levels.filter((l) => l <= n)))]);
+  }
+  assert.ok(rows.length > 10, '급수마다 적은 장학금 줄이 자료에서 사라졌다');
+  assert.deepEqual(wrongOf(rows), []);
+});
+
+test('어학연수생인지 학위과정 학생인지 말하면 그 학생을 두고 쓴 줄이 첫 답이다', () => {
+  const rows = [], post = rowsOf('post-jobs-parttime-d2-d4'), en = rowsOf('post-jobs-parttime-d2-d4', 'en');
+  for (const [s, lang, qs] of [
+    [post.find((x) => /^어학연수생은/.test(x)), 'ko', ['어학당 다니는데 알바 몇 시간 할 수 있어요?', '한국 온 지 3개월 된 어학당 학생이에요. 지금 카페에서 아르바이트 해도 되나요?', 'D-4 학생 알바 시간']],
+    [post.find((x) => /^학위과정 학생은/.test(x)), 'ko', ['학부생인데 알바 몇 시간 할 수 있어요?', '대학교 다니면서 아르바이트 몇 시간까지 돼요?']],
+    [en.find((x) => /^Language trainees/.test(x)), 'en', ['language school student part-time job hours']],
+    [en.find((x) => /^Degree students/.test(x)), 'en', ['How many hours can undergraduate students work?', 'I am D-2 student first semester in Korea. Can I work part time job 20 hours?']]
+  ]) if (s) for (const q of qs) rows.push([q, lang, null, (h) => h?.line === s]);
+  assert.deepEqual(wrongOf(rows), []);
+});
+
+test('자료에 없는 입학 학기를 물으면 다른 학기의 접수 날짜 대신 그 과정의 자료가 어느 입학의 것인지 먼저 보인다', () => {
+  assert.deepEqual(wrongOf(programs.map((p) => {
+    const own = [...rowsOf(`prog-${p.id}`), ...rowsOf(`prog-${p.id}-apply`)].some((s) => /가을학기|9월 입학/.test(s));
+    return [`${nameOf(p.id)} 가을학기 원서 접수 언제예요?`, 'ko', null, (h) => (own ? h?.item === `prog-${p.id}-apply` : h?.key === `prog-${p.id}#1`)];
+  })), []);
+});
+
+test('대학 이름을 줄여 쓰거나 대학원, 편입을 물어도 PATH에 없는 것이면 없다고 먼저 말하고, 대학 이름이 아닌 말은 대학으로 읽지 않는다', () => {
+  const none = (h, hits) => h?.item === 'help-programs' && !hits.some((x) => x.program), some = (h) => h?.item !== 'help-programs';
+  assert.deepEqual(wrongOf([
+    ...['고려대 등록금 얼마예요', '전주교대 원서 언제 받아요', '한국외대 한국어과정 있어요?', '홍대 미술 전공 등록금', '서울대학교 입학 서류', '전북대 대학원 원서 접수', '원광대 편입 서류', '석사 과정 등록금 얼마예요'].map((q) => [q, 'ko', null, none]),
+    ...['yonsei university language school fee', 'Does Kyung Hee University give scholarships?', 'Woosuk University dormitory', 'documents for Korea University', 'Jeonbuk National University master program application', 'transfer admission Jeonju University', 'graduate school tuition'].map((q) => [q, 'en', null, none]),
+    ...['우리 대학교 기숙사비 얼마예요', '몽골국립대학교 졸업했는데 졸업증명서 아포스티유 받아야 해요?', '대사관에서 받은 병원 목록 어디 있어요', '비자 신청 시간대 예약 돼요?', '우대 사항 있어요?', '상대평가 성적도 돼요?'].map((q) => [q, 'ko', null, some]),
+    ...['Is my high school diploma from Mongolian National University of Education ok?', 'Which University has the cheapest tuition?'].map((q) => [q, 'en', null, some]),
+    ...['JBNU 학부 등록금', 'Jeonbuk National University 학부 등록금', 'Chonbuk National University 학부 등록금', '전북 대학교 학부 등록금'].map((q) => [q, 'ko', null, (h) => h?.item === 'prog-jbnu-ug-costs'])
+  ]), []);
+});
+
+test('금액, 시각, 몇 시간을 물으면 그 값이 있는 줄만 답이 된다', () => {
+  const each = (re) => (h, hits) => hits.every((x) => re.test(x.line)), won = /\d원|\d ?%|무료|알 수 없|적지 않|없어요/, fee = /₩\s?\d|\d ?%|\bfree\b|not known|not listed/i;
+  assert.deepEqual(wrongOf([
+    ...['전주대 기숙사비 얼마예요?', '비자 수수료 얼마예요?', '토픽 응시료 얼마예요?', '외국인등록증 발급 수수료'].map((q) => [q, 'ko', null, each(won)]),
+    ...['How much is the visa fee?', 'TOPIK test fee', 'How much is the dormitory at Jeonju University?'].map((q) => [q, 'en', null, each(fee)]),
+    ['비자센터 몇 시까지 열어요?', 'ko', null, each(/\d{1,2}:\d{2}|\d시/)], ['아르바이트 몇 시간까지 할 수 있어요?', 'ko', null, each(/\d+\s?시간/)], ['How many hours can I work?', 'en', null, each(/\d+ hours?/)]
+  ]), []);
+});
+
+test('서류 하나를 콕 집어 묻거나 만드는 법을 물으면 서류 목록이나 사본 줄로 답하지 않고, 단계만 말하면 그 단계의 목록이 나온다', () => {
+  const notList = (h) => Boolean(h) && !h.papers;
+  assert.deepEqual(wrongOf([
+    ['여권 사본 몇 장 내요?', 'ko', null, notList], ['비자 서류 번역 꼭 해야 돼요?', 'ko', null, notList], ['Do documents need an apostille?', 'en', null, notList],
+    ['외국인등록증 어떻게 만들어요?', 'ko', null, (h, hits) => hits.every((x) => !/^서류: .*사본/.test(x.line))],
+    ['어학당 서류 뭐 필요해요?', 'ko', null, (h) => /^docs-.+-lang#all$/.test(h?.key)], ['what docs do I need for JBNU undergraduate?', 'en', null, (h) => h?.key === 'docs-jbnu-ug#all']
+  ]), []);
+});
+
+test('확인한 지 오래되어 근거에서 빠진 서류도 목록에서는 이름이 빠지지 않는다', () => {
+  const at = (n, q) => { const now = new Date(NOW.getTime() + n * 86400000); return findEvidence(q, { lang: 'ko', programs, rules, now }).hits[0]?.papers?.flatMap((g) => g.names).sort().join(', '); };
+  for (const q of ['D-2 비자 서류 뭐예요?', 'D-4 비자 서류 뭐예요?']) {
+    const whole = at(0, q);
+    assert.ok(whole?.length > 40, q);
+    for (let n = 2; n < 100; n += 3) { const names = at(n, q); assert.ok(names === undefined || names === whole, `${n}일 뒤 ${q}: ${names}`); }
+  }
+});
+
+test('다른 비자나 비자 연장, 변경을 물으면 D-2와 D-4를 새로 받는 서류와 잔고로 답하지 않는다', () => {
+  const none = (h, hits) => hits.every((x) => !/^(docs?-visa-|rule-finance-)/.test(x.item));
+  assert.deepEqual(wrongOf(targets.flatMap((target) => [
+    ...['관광비자 서류 뭐예요?', 'C-3 비자 통장 잔고 얼마예요?', '부모님 방문 비자 서류', 'D-2 비자 연장 서류 뭐 내요?', '비자 만료 한 달 남았는데 갱신 서류 뭐예요?', '어학당 비자에서 유학 비자로 바꾸려면 서류 뭐 내요?'].map((q) => [q, 'ko', target, none]),
+    ...['documents for a tourist visa', 'How do I extend my D-4 visa?', 'change my visa from D-4 to D-2'].map((q) => [q, 'en', target, none])
+  ])), []);
+});
+
+test('앞에 적은 사정이 길어도 묻는 문장의 답은 그대로이고, 휴대폰 자판의 둥근 따옴표도 같은 글자로 읽는다', () => {
+  for (const [side, q, lang] of [
+    ['토픽 3급이에요. 부모님이 통장을 걱정하세요.', '전북대 어학당 등록금 얼마예요?', 'ko'], ['안녕하세요. 저는 24살이고 몽골에서 고등학교를 졸업했어요.', '전주대 학부 기숙사비 얼마예요?', 'ko'],
+    ['Hello! I have TOPIK level 3 and my parents worry about money.', 'How much is tuition at Jeonju University?', 'en'], ['I finished high school in Ulaanbaatar.', 'When does Wonkwang University undergraduate start classes?', 'en']
+  ]) assert.equal(first(`${side} ${q}`, lang)?.key, first(q, lang)?.key, `${side} ${q}`);
+  for (const q of ["I don't have TOPIK. Can I apply to Jeonju University?", "I can't log in", "What's the D-4 visa bank balance?"]) {
+    assert.ok(first(q, 'en'), q);
+    assert.equal(first(q.replaceAll("'", '’'), 'en')?.key, first(q, 'en').key, q);
+  }
+});
+
+test('유학원이 무엇을 달라는 말에는 조심할 글이, 비밀번호를 잊었다는 말에는 로그인 도움말이 먼저이고, 앱이 다루지 않는 일은 답을 지어내지 않는다', () => {
+  const scam = (h) => /^post-scam-/.test(h?.item), sign = (h) => h?.item === 'help-sign-in', none = (h) => !h, said = (word, lang) => items.some((it) => `${it.title[lang]} ${it.lines[lang].join(' ')}`.toLowerCase().includes(word));
+  assert.deepEqual(wrongOf([
+    ...['유학원에서 여권 원본 맡기라는데 맞아요?', '브로커가 비자 100% 나온다고 하는데 믿어도 돼요?'].map((q) => [q, 'ko', null, scam]), ...['An agent says he can guarantee my visa', 'The agency wants my bank password'].map((q) => [q, 'en', null, scam]),
+    ...['비밀번호 잊어버렸어요', '로그인이 안 돼요'].map((q) => [q, 'ko', null, sign]), ...['I cannot log in', 'reset my password'].map((q) => [q, 'en', null, sign]),
+    ...[['유심', 'ko', '한국 유심 어디서 사요?'], ['원룸', 'ko', '원룸 보증금 얼마예요?'], ['거절', 'ko', '비자 거절되면 언제 다시 신청해요?'], ['운전면허', 'ko', '한국 운전면허 따는 법'], ['sim card', 'en', 'Where can I buy a SIM card in Korea?'], ['denied', 'en', 'My visa was denied. Can I apply again?']]
+      .filter(([word, lang]) => !said(word, lang)).map(([, lang, q]) => [q, lang, null, none])
+  ]), []);
+});
+
+test('아주 긴 글이나 기호뿐인 글을 넣어도 멈추지 않고 답한다', () => {
+  for (const lang of ['ko', 'en']) for (const q of ['a'.repeat(80000), '가'.repeat(80000), '1'.repeat(5000), '[.*+?^$(){}|\\]', '( ( ( (', `${'토픽 '.repeat(400)}접수 언제예요?`]) {
+    const from = performance.now();
+    assert.ok(Array.isArray(find(q, lang).hits), q.slice(0, 20));
+    assert.ok(performance.now() - from < 3000, `${lang} ${q.slice(0, 20)}: ${Math.round(performance.now() - from)}ms`);
   }
 });
 
