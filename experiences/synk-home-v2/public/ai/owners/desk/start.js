@@ -894,6 +894,9 @@ export function home(ctx) {
     if (scrollMobile) {
       rightEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       rightEl.focus({ preventScroll: true });
+      // 두 번 누르면 둘째 누름이 방금 손 밑으로 온 「다시 진단」에 닿아 고른 답이 지워졌다. 잠깐 누름을 받지 않는다.
+      rightEl.style.pointerEvents = 'none';
+      setTimeout(() => { rightEl.style.pointerEvents = ''; }, 600);
     }
   }
 

@@ -80,6 +80,7 @@ let toastTimer = 0;
 let ctxTargetPageId = 'home';
 let confirmResolver = null;
 let lastFocusEl = null;
+let openedAt = 0;
 let searchResults = [...PAGES];
 let searchIndex = 0;
 
@@ -574,7 +575,7 @@ async function pushCurrentDraft() {
 }
 
 function openConfirm({ title, desc, okLabel }) {
-  lastFocusEl = document.activeElement;
+  rememberOpener();
   dom.confirmTitle.textContent = title;
   dom.confirmDesc.textContent = desc;
   dom.btnConfirmOk.textContent = okLabel;
@@ -699,7 +700,7 @@ async function resetAllData() {
 }
 
 function openManualCopy(text) {
-  lastFocusEl = document.activeElement;
+  rememberOpener();
   dom.copyArea.value = text;
   dom.copyModal.hidden = false;
   dom.copyArea.focus();
@@ -1171,7 +1172,7 @@ function handleBackAction() {
 }
 
 function openDrawer() {
-  lastFocusEl = document.activeElement;
+  rememberOpener();
   dom.sidebar.classList.add('is-open');
   dom.drawerBackdrop.hidden = false;
   dom.btnMenu.setAttribute('aria-expanded', 'true');
@@ -1183,6 +1184,19 @@ function closeDrawer() {
   dom.sidebar.classList.remove('is-open');
   dom.drawerBackdrop.hidden = true;
   dom.btnMenu.setAttribute('aria-expanded', 'false');
+}
+
+function rememberOpener() {
+  lastFocusEl = document.activeElement;
+  openedAt = performance.now();
+}
+
+// 여는 단추를 두 번 누르면 둘째 누름이 막 열린 창의 바탕에 닿는다. 그 누름은 초점을 뺏지도 창을 닫지도 않는다.
+function closeOnBackdrop(layer, close) {
+  layer.addEventListener('mousedown', (e) => { if (e.target === layer) e.preventDefault(); });
+  layer.addEventListener('click', (e) => {
+    if (e.target === layer && performance.now() - openedAt > 600) close();
+  });
 }
 
 function restoreFocus() {
@@ -1264,7 +1278,7 @@ function renderSearchOptions(query) {
 function openSearchModal() {
   hideContextMenu();
   closeDrawer();
-  lastFocusEl = document.activeElement;
+  rememberOpener();
   dom.searchModal.hidden = false;
   dom.searchInput.setAttribute('aria-expanded', 'true');
   dom.searchInput.value = '';
@@ -1443,7 +1457,7 @@ function bindEvents() {
     restoreFocus();
   });
 
-  dom.drawerBackdrop.addEventListener('click', () => {
+  closeOnBackdrop(dom.drawerBackdrop, () => {
     closeDrawer();
     restoreFocus();
   });
@@ -1490,22 +1504,16 @@ function bindEvents() {
 
   dom.btnConfirmCancel.addEventListener('click', () => closeConfirm(false));
   dom.btnConfirmOk.addEventListener('click', () => closeConfirm(true));
-  dom.confirmModal.addEventListener('click', (e) => {
-    if (e.target === dom.confirmModal) closeConfirm(false);
-  });
+  closeOnBackdrop(dom.confirmModal, () => closeConfirm(false));
 
   dom.btnCopySelect.addEventListener('click', () => {
     dom.copyArea.focus();
     dom.copyArea.select();
   });
   dom.btnCopyClose.addEventListener('click', closeManualCopy);
-  dom.copyModal.addEventListener('click', (e) => {
-    if (e.target === dom.copyModal) closeManualCopy();
-  });
+  closeOnBackdrop(dom.copyModal, closeManualCopy);
 
-  dom.searchModal.addEventListener('click', (e) => {
-    if (e.target === dom.searchModal) closeSearchModal();
-  });
+  closeOnBackdrop(dom.searchModal, closeSearchModal);
 
   dom.searchInput.addEventListener('input', () => {
     searchIndex = 0;

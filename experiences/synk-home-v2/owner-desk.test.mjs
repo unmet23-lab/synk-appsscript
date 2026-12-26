@@ -547,4 +547,38 @@ test('사장님 업무실', {timeout:200000}, async t => {
     assert.match(result,/배달은 어렵습니다/);
   });
 
+  await t.test('단추를 두 번 눌러도 막 연 창이 닫히거나 고른 답과 채운 예시가 사라지지 않는다',async t=>{
+    for(const width of [390,1440]){
+      const p=await visit(t,width);
+      const twice=async sel=>{
+        const at=p.locator(sel);await at.scrollIntoViewIfNeeded();
+        const b=await at.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
+        await p.mouse.click(x,y);await p.waitForTimeout(200);await p.mouse.click(x,y);await p.waitForTimeout(150);
+      };
+      await twice('#btn-search');
+      assert.ok(await p.locator('#search-modal').isVisible(),width+' 업무 찾기');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'search-input','둘째 누름이 적을 칸의 초점을 뺏지 않는다');
+      await p.waitForTimeout(500);await p.mouse.click(4,4);
+      assert.ok(await p.locator('#search-modal').isHidden(),'바탕을 따로 누르면 그대로 닫힌다');
+      await twice('#btn-storage');
+      assert.ok(await p.locator('#confirm-modal').isVisible(),width+' 이 기기에 저장');
+      await p.keyboard.press('Escape');
+      if(width===390){
+        await twice('#btn-menu');
+        assert.ok(await p.locator('#sidebar.is-open').isVisible(),'업무 목록');
+        await p.waitForTimeout(500);await p.locator('#btn-drawer-close').click();
+      }
+      await twice('#home-sample');
+      assert.ok(await p.locator('.today-plan').isVisible(),width+' 예시 채우기');
+      await p.locator('#home-clear').click();
+      const answers=p.locator('#home-form select');
+      for(let i=0;i<await answers.count();i++)await answers.nth(i).selectOption({index:1});
+      await twice('#home-submit');
+      assert.ok(await p.locator('.today-plan').isVisible(),width+' 맞춤 업무 3가지 보기');
+      assert.ok(await answers.first().inputValue(),'고른 답이 남는다');
+      await p.locator('#home-reset-ans').click();
+      assert.equal(await answers.first().inputValue(),'','다시 진단은 누르는 대로 듣는다');
+    }
+  });
+
 });
