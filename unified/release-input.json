@@ -61,9 +61,9 @@
   ],
   "version": "0.6.44",
   "releaseId": "platform-preview-0.6.44",
-  "buildId": "20261226.5",
+  "buildId": "20261226.6",
   "electronVersion": "44.10.0",
-  "sourceHash": "20930cf18fedeca63806c6bb92050052c65eadb6e75ced5afd6e9f147f530d5c",
+  "sourceHash": "296018b0cfe56c54a5f98bd3a2e1bd44b626310fab0f4a480d466b60fd9bca61",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -2687,13 +2687,13 @@
     },
     {
       "path": "renderer/orb-face/today-deck.mjs",
-      "bytes": 14933,
-      "sha256": "7c65957d84ac21c0cfdf4dec6c4a539bb0b549a6c70c52a5c720cd5dc845fb6a"
+      "bytes": 16211,
+      "sha256": "4b5567dff5f7a9bb9d4e55c829d5c61be6171a8ff6f28e890ee4b6d8bdff41f3"
     },
     {
       "path": "renderer/orb-face/todo.mjs",
-      "bytes": 51660,
-      "sha256": "1d2a3072e899e0b9f77939ca67725ef9f3a11a2e52cc32cc3e7f407d917d4306"
+      "bytes": 51946,
+      "sha256": "f1a624dc50e14046cb0f5d08e377807b8a1d521f07259d3bc25492ac3c1fbf98"
     },
     {
       "path": "renderer/orb-face/view-app.mjs",
