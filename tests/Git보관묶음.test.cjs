@@ -358,48 +358,114 @@ test('a failing git call leaves a fixed code naming the command and never its ou
   assert.ok(waits.reduce((sum, ms) => sum + ms, 0) <= 180000, '다시 묻는 시간은 모두 합쳐 3분까지다');
 });
 
-test('한 회차의 어느 GitHub 부름이든 한 번 못 닿고 곧 닿으면 회차도 묶음도 성공이다 (2026-12-25)', async t => {
+// 예약 회차를 통째로 돌려 보는 자리. 공개 저장소에 올리지 않은 커밋 스물다섯 개를 이미 Drive 검증까지 마친 묶음으로 보존한 PC다.
+// 진짜 GitHub도 git도 부르지 않는다. world로 이 PC의 가지와 gh의 답을 바꾼다.
+function scheduledRounds(t) {
   const child = require('node:child_process'), files = ['../tools/GitHub백업.cjs', '../tools/Git보관묶음.cjs'].map(name => require.resolve(name));
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-retry-')), forget = () => { for (const file of files) delete require.cache[file]; };
   t.after(() => { forget(); fs.rmSync(root, { recursive: true, force: true }); });
-  // 공개 저장소에 올리지 않은 커밋 하나를 이미 Drive 검증까지 마친 묶음으로 보존한 상태다. 진짜 GitHub도 git도 부르지 않는다.
-  const base = 'a'.repeat(40), work = 'b'.repeat(40), name = 'c'.repeat(64), at = ms => new Date(Date.now() - ms).toISOString();
+  const base = 'a'.repeat(40), name = 'c'.repeat(64), works = Object.fromEntries(Array.from({ length: 25 }, (_, i) => ['work' + i, String(i).padStart(40, 'b')])), at = ms => new Date(Date.now() - ms).toISOString();
   const digest = data => ({ bytes: data.length, ...Object.fromEntries(['sha256', 'md5'].map(kind => [kind, crypto.createHash(kind).update(data).digest('hex')])) });
   const vault = path.join(root, 'vault'), state = path.join(vault, 'github-backup-status.json'), proof = path.join(vault, '상태', 'Git-보관');
   for (const dir of [path.join(root, 'repos', 'x', '.git'), path.join(vault, 'Git-보관', 'x'), proof]) fs.mkdirSync(dir, { recursive: true });
   const body = Buffer.from('synthetic encrypted bundle'), receipt = Buffer.from(JSON.stringify({ schemaVersion: 1, repository: 'unmet23-lab/x', selectionHash: name,
     finishedAt: at(3600000), relativePath: `x/${name}.bundle.enc`, manifestRelativePath: `x/${name}.manifest.json`, encrypted: digest(body),
-    heads: [{ sha: work, ref: 'refs/heads/work' }], requiredCommits: [base], prerequisites: [{ sha: base, ref: 'refs/heads/main', public: true }] }));
+    heads: Object.entries(works).map(([branch, sha]) => ({ sha, ref: 'refs/heads/' + branch })), requiredCommits: [base], prerequisites: [{ sha: base, ref: 'refs/heads/main', public: true }] }));
   const kept = [[`x/${name}.bundle.enc`, body], [`x/${name}.manifest.json`, receipt]];
   for (const [file, data] of kept) fs.writeFileSync(path.join(vault, 'Git-보관', file), data);
-  const verified = () => fs.writeFileSync(path.join(proof, 'verify-status.json'), JSON.stringify({ status: 'success', group: 'Git-보관', account: '77yuhbs@gmail.com',
-    checkedAt: at(0), missing_or_bad: 0, historicalBad: 0,
+  const verified = (ago = 0) => fs.writeFileSync(path.join(proof, 'verify-status.json'), JSON.stringify({ status: 'success', group: 'Git-보관', account: '77yuhbs@gmail.com',
+    checkedAt: at(ago), missing_or_bad: 0, historicalBad: 0,
     verifiedFiles: kept.map(([file, data]) => ({ path: file, id: 'synthetic', ownedByMe: true, trashed: false, ...digest(data), remoteMd5: digest(data).md5 })) }));
   fs.writeFileSync(path.join(vault, '암호.js'), 'module.exports = {};\n'); verified();
-  let calls = 0, broken = 0, ahead = 0;
+  const world = { calls: 0, broken: () => false, local: { main: base, ...works }, verified,
+    gh: JSON.stringify({ private: false, default_branch: 'main', full_name: 'unmet23-lab/x' }) };
+  let ahead = 0;
   const now = Date.now.bind(Date); t.mock.method(Date, 'now', () => now() + ahead);
   t.mock.method(console, 'log', () => {});
   // 다시 묻느라 기다리는 2분 사이, 앞서 시작한 Git 암호문 백업이 Drive 대조를 새로 마친다.
   t.mock.method(Atomics, 'wait', () => { ahead += 120000; verified(); return 'timed-out'; });
   t.mock.method(child, 'execFileSync', (tool, args, options = {}) => {
     const has = word => args.includes(word), lines = String(options.input || '').split('\n').filter(Boolean);
-    if ((tool === 'gh' || has('ls-remote') || has('push')) && ++calls === broken) throw Object.assign(new Error('TLS handshake timeout'), { status: 1 });
-    return Buffer.from(tool === 'gh' ? JSON.stringify({ private: false, default_branch: 'main', full_name: 'unmet23-lab/x' })
+    const refs = (rows, gap) => Object.entries(rows).map(([branch, sha]) => `${sha}${gap}refs/heads/${branch}\n`).join('');
+    if ((tool === 'gh' || has('ls-remote') || has('push')) && world.broken(++world.calls)) throw Object.assign(new Error('TLS handshake timeout'), { status: 1 });
+    return Buffer.from(tool === 'gh' ? world.gh : tool === 'powershell.exe' ? JSON.stringify({ status: 'started', active: true, enabled: true })
       : has('get-url') ? 'https://github.com/unmet23-lab/x.git\n' : has('remote') ? 'origin\n'
-      : has('ls-remote') ? `${base}\trefs/heads/main\n` : has('for-each-ref') ? `${base} refs/heads/main\n${work} refs/heads/work\n`
-      : has('rev-parse') ? `${base}\n` : has('cat-file') ? lines.map(sha => `${sha} commit\n`).join('')
+      : has('ls-remote') ? refs({ main: base }, '\t') : has('for-each-ref') ? refs(world.local, ' ')
+      : has('rev-parse') ? `${base}\n` : has('cat-file') ? lines.map(sha => sha + ' commit\n').join('')
       : has('rev-list') ? lines.filter(sha => !sha.startsWith('^') && !lines.includes('^' + sha)).map(sha => sha + '\n').join('') : '');
   });
-  const round = async (mode, nth) => {
-    calls = 0; broken = nth; forget();                                               // 예약 회차마다 새 프로세스다
+  const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const round = async mode => {
+    world.calls = 0; forget();                                                       // 예약 회차마다 새 프로세스다
     const code = await require(files[0]).main([mode, '--parent', path.join(root, 'repos'), '--state', state]);
-    const bundle = path.join(vault, 'git-bundle-status.json');
-    return [code, ...[state, ...(mode === '--apply' ? [bundle] : [])].map(file => JSON.parse(fs.readFileSync(file, 'utf8')).status)];
+    return [code, ...[state, ...(mode === '--apply' ? [path.join(vault, 'git-bundle-status.json')] : [])].map(file => read(file).status)];
   };
-  for (const [mode, total, good] of [['--check', 3, [0, 'success']], ['--apply', 5, [0, 'success', 'success']]]) {
-    assert.deepEqual([await round(mode, 0), calls], [good, total]);
-    for (let nth = 1; nth <= total; nth++) assert.deepEqual(await round(mode, nth), good, `${mode} 회차의 ${nth}번째 부름`);
+  return { world, round, receipt: () => read(state) };
+}
+
+test('한 회차의 어느 GitHub 부름이든 한 번 못 닿고 곧 닿으면 회차도 묶음도 성공이다 (2026-12-25)', async t => {
+  const { world, round } = scheduledRounds(t);
+  for (const [mode, total, good] of [['--check', 2, [0, 'success']], ['--apply', 3, [0, 'success', 'success']]]) {
+    world.broken = () => false;
+    assert.deepEqual([await round(mode), world.calls], [good, total]);
+    for (let nth = 1; nth <= total; nth++) { world.broken = call => call === nth; assert.deepEqual(await round(mode), good, `${mode} 회차의 ${nth}번째 부름`); }
   }
+});
+
+test('실패한 까닭은 정기 회차와 확인마다 하나씩, 뒤이은 회차가 영수증을 새로 써도 남는다 (2026-12-26)', async t => {
+  const { world, round, receipt } = scheduledRounds(t), fresh = 'd'.repeat(40), gh = world.gh, kept = () => { const { lastFailure, lastCheckFailure } = receipt(); return { lastFailure, lastCheckFailure }; };
+  // 어디에도 없는 커밋(fresh)을 묶지 못한 정기 회차. Drive를 기다릴 뿐인 스물다섯 줄이 앞에 있어도 진짜 까닭이 맨 앞에 남는다.
+  world.local.fresh = fresh; world.verified(7200000);
+  assert.deepEqual((await round('--apply')).slice(0, 2), [1, 'attention']);
+  const { at, issues } = kept().lastFailure;
+  assert.ok(Date.parse(at)); assert.equal(issues.length, 20);
+  assert.deepEqual([issues[0].repository, issues[0].code, issues[0].sha], ['x', 'GIT_ARCHIVE_NOT_CREATED', fresh]);
+  // 몇 분 뒤 확인이 다른 까닭으로 실패한다. gh가 종료값 0으로 낸 엉뚱한 글은 영수증에 남지 않는다.
+  world.gh = '<html>SAMPLE_LOG</html>';
+  assert.deepEqual(await round('--check'), [1, 'attention']);
+  const both = { lastFailure: { at, mode: 'apply', issues }, lastCheckFailure: { at: receipt().finishedAt, mode: 'check', issues: [{ repository: 'x', code: 'GITHUB_REPOSITORY_CHECK_FAILED' }] } };
+  assert.deepEqual(kept(), both);
+  delete world.local.fresh; world.gh = gh; world.verified();
+  assert.deepEqual([await round('--check'), kept()], [[0, 'success'], both]);
+});
+
+test('훑고 나서 본선의 새 끝을 받거나 다른 창이 가지를 올려도, 훑을 때 본 것으로 묶고 확인해 회차가 성공한다 (2026-12-26)', async t => {
+  const f = fixture(t, { publicOrigin: true }), child = require('node:child_process'), real = child.execFileSync;
+  const files = ['../tools/GitHub백업.cjs', '../tools/Git보관묶음.cjs'].map(name => require.resolve(name)), forget = () => { for (const file of files) delete require.cache[file]; };
+  t.after(forget);
+  const vault = path.join(f.root, 'vault'), read = name => JSON.parse(fs.readFileSync(path.join(vault, name), 'utf8')); fs.mkdirSync(vault);
+  fs.writeFileSync(path.join(vault, '암호.js'), `exports.PUB = () => __filename;
+    exports.encryptStream = async (_pub, input, file) => { const parts = []; for await (const part of input) parts.push(part);
+      const body = Buffer.concat(parts); require('node:fs').writeFileSync(file, body); return { bytes: body.length }; };`);
+  // 이 PC의 work는 GitHub 본선에 이미 든 커밋이다. 그 뒤 본선이 더 나아갔는데 이 PC는 새 끝을 아직 받지 못했다. archive-source는 올린 적이 없다.
+  f.git(['branch', 'old'], f.remote);
+  const merged = importFile(f.git, f.remote, 'main', f.base, 'merged.md', Buffer.from('# merged\n'));
+  f.git(['fetch', 'origin']); f.git(['branch', 'work', merged]);
+  const newer = importFile(f.git, f.remote, 'main', merged, 'newer.md', Buffer.from('# newer\n'));
+  let listed = 0, asked = 0;
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(child, 'execFileSync', (tool, args, options) => {
+    if (tool === 'powershell.exe') return Buffer.from(JSON.stringify({ status: 'started', active: true, enabled: true }));
+    if (tool === 'gh') {
+      if (++asked === 2) { f.git(['fetch', 'origin']); f.git(['push', 'origin', 'archive-source']); } // 훑기가 끝나고 묶기가 시작될 때
+      return Buffer.from(JSON.stringify({ private: false, default_branch: 'main', full_name: 'unmet23-lab/source' }));
+    }
+    const url = 'https://github.com/unmet23-lab/source.git';
+    if (args.includes('get-url')) return Buffer.from(url + '\n');
+    if (args.includes('ls-remote')) listed++;
+    return real(tool, args.map(word => word === url ? 'origin' : word), options);
+  });
+  const round = async mode => { listed = 0; forget();
+    const code = await require(files[0]).main([mode, '--parent', f.root, '--state', path.join(vault, 'github-backup-status.json')]);
+    return [code, read('github-backup-status.json').status, listed]; };
+  assert.deepEqual(await round('--apply'), [0, 'pending', 1]);
+  const [bundle, ...others] = read('git-bundle-status.json').bundles;
+  assert.deepEqual([bundle.heads, others], [[{ ref: 'refs/heads/archive-source', sha: f.head }, { ref: 'refs/heads/work', sha: merged }], []]);
+  // 뒤이은 확인이 돌 때 본선이 또 나아가 있어도 같다.
+  await driveVerified(vault, [bundle]);
+  importFile(f.git, f.remote, 'main', newer, 'newest.md', Buffer.from('# newest\n'));
+  assert.deepEqual(await round('--check'), [0, 'success', 1]);
+  assert.deepEqual(read('github-backup-status.json').repositories[0].refs.map(row => [row.sha, row.status]), [[merged, 'encrypted-drive-verified']]);
 });
 
 test('비공개 저장소에 선행 커밋을 고정하는 올리기는 끊겨도 다시 하지 않는다 (2026-12-25)', async t => {
@@ -411,16 +477,22 @@ test('비공개 저장소에 선행 커밋을 고정하는 올리기는 끊겨�
   t.mock.method(Atomics, 'wait', () => 'timed-out');
   t.mock.method(child, 'execFileSync', (tool, args, options) => {
     if (args.includes('get-url')) return Buffer.from(`https://github.com/${repository}.git\n`);
-    if (args.includes('push')) { pushes++; throw Object.assign(new Error('connection was reset'), { status: 1 }); }
+    if (args.includes('push') && !pushes++) throw Object.assign(new Error('connection was reset'), { status: 1 });
     return real(tool, args, options);
   });
   delete require.cache[file]; t.after(() => { delete require.cache[file]; });
   const record = { name: 'private-fixture', path: f.source, repository, private: true,
     refs: [{ sha: f.head, status: 'blocked-by-content-policy', sourceRefs: ['refs/heads/archive-source'] }] };
-  const encryptStream = async (_pub, input) => { let bytes = 0; for await (const chunk of input) bytes += chunk.length; return { bytes }; };
-  await assert.rejects(require(file).preserveRecord(record, path.join(f.root, 'vault'), { PUB: () => pub, encryptStream }, () => {},
-    { github: { private: true, full_name: repository } }), error => error.message === 'GIT_PUSH_FAILED');
+  const encryptStream = async (_pub, input, to) => { const parts = []; for await (const part of input) parts.push(part);
+    const body = Buffer.concat(parts); fs.writeFileSync(to, body); return { bytes: body.length }; };
+  const vault = path.join(f.root, 'vault'), remote = { refs: [{ sha: f.base, ref: 'refs/heads/main' }], tips: [f.base] };
+  const { preserveRecord, archiveCoverage } = require(file), preserve = () => preserveRecord(record, vault, { PUB: () => pub, encryptStream }, () => {},
+    { github: { private: true, full_name: repository }, remote });
+  await assert.rejects(preserve(), error => error.message === 'GIT_PUSH_FAILED');
   assert.equal(pushes, 1);
+  // 다음에 고정한 ref는 이 회차의 확인이 보는 목록에도 든다. 빠지면 방금 만든 묶음이 기댈 곳 없는 것으로 보인다(12-26).
+  await preserve();
+  assert.deepEqual([pushes, (await archiveCoverage(record, vault, { remote })).rows.get(f.head).code], [2, 'GIT_ARCHIVE_AWAITING_DRIVE']);
 });
 
 test('a branch that moves after the scan still bundles the scanned commit without touching the original refs (10-19)',

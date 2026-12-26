@@ -190,6 +190,13 @@ function presentCommits(git, remoteRefs) {
   return git(['cat-file', '--batch-check=%(objectname) %(objecttype)'], Buffer.from(ids.join('\n') + '\n'))
     .toString().trim().split('\n').filter(line => line.endsWith(' commit')).map(line => line.split(' ')[0]);
 }
+// GitHub의 ref 목록(refs)과 그 가운데 이 PC에 있는 커밋(tips). 예약 회차는 저장소를 훑을 때 본 것을 묶기와 확인에 그대로 넘긴다.
+// 본선은 하루 270번 나아가고 이 PC는 새 끝을 조금 늦게 받는다. 단계마다 다시 읽으면, 훑을 때 GitHub에 없어 보인 커밋이 묶을 때는 있어서
+// 빠지고 확인할 때는 어느 묶음에도 없는 것이 된다. 다 지킨 회차가 이틀 사이 여섯 번 이렇게 실패로 적혔다(12-26).
+function readRemote(record, git) {
+  const refs = record.localOnly ? [] : parseRefs(git(['ls-remote', '--refs', 'origin']));
+  return { refs, tips: presentCommits(git, refs) };
+}
 // 여러 커밋이 모두 원격 끝(tips)에서 닿는지 한 번에 본다: `rev-list <커밋…> ^<끝>…`이 비면 모두 닿는다(닿지 않는 커밋은 자기가 나온다).
 function allReachedBy(git, tips, shas) {
   const wanted = [...new Set(shas)].filter(sha => !tips.includes(sha));
@@ -245,7 +252,7 @@ function reachingBundle(graph, chain, sha) {
   const descendants = descendantsOf(graph, sha);
   return chain.find(receipt => receipt.heads.some(head => descendants.has(head.sha))) || null;
 }
-function verifyPrerequisites(record, receipt) {
+function verifyPrerequisites(record, receipt, remote = null) {
   // 선행 커밋 행은 세 가지다. 비공개 원격에 refs/synk-backup/<sha>로 고정한 행, 공개 원격에는 쓰지 않으므로
   // 그 커밋에 닿는 공개 ref만 적은 행(public: true, 10-19), 앞선 묶음(chain)에 든 커밋을 적은 행(bundle, 10-20 증분).
   // 저장소 공개 여부가 나중에 바뀌어도 행 종류대로 확인한다.
@@ -267,18 +274,10 @@ function verifyPrerequisites(record, receipt) {
   }
   if (!receipt.prerequisites.some(row => !row.bundle)) return;
   if (record.localOnly) throw new Error('BUNDLE_LOCAL_REMOTE_PREREQUISITE');
-  const git = gitReader(record.path);
-  const pinned = receipt.prerequisites.filter(row => pinnedRow(row, row.sha));
-  if (pinned.length) {
-    const remote = parseRefs(git(['ls-remote', '--refs', 'origin', PREFIX + '*']));
-    if (pinned.some(required => !remote.some(row => row.sha === required.sha && row.ref === required.ref)))
-      throw new Error('BUNDLE_PREREQUISITE_REMOTE_MISSING');
-  }
-  const published = receipt.prerequisites.filter(row => publicRow(row, row.sha));
-  if (published.length) {
-    const tips = presentCommits(git, parseRefs(git(['ls-remote', '--refs', 'origin'])));
-    if (!allReachedBy(git, tips, published.map(required => required.sha))) throw new Error('BUNDLE_PREREQUISITE_REMOTE_MISSING');
-  }
+  const git = gitReader(record.path), { refs, tips } = remote || readRemote(record, git);
+  const pinned = receipt.prerequisites.filter(row => pinnedRow(row, row.sha)), published = receipt.prerequisites.filter(row => publicRow(row, row.sha));
+  if (pinned.some(required => !refs.some(row => row.sha === required.sha && row.ref === required.ref)) ||
+      !allReachedBy(git, tips, published.map(required => required.sha))) throw new Error('BUNDLE_PREREQUISITE_REMOTE_MISSING');
 }
 async function verifyDriveCoverage(receipt, vault, { now = Date.now(), verification = null } = {}) {
   const verificationPath = path.join(vault, '상태', 'Git-보관', 'verify-status.json');
@@ -313,10 +312,10 @@ async function verifyDriveCoverage(receipt, vault, { now = Date.now(), verificat
 // 담은 묶음이든, 이름만 새로 붙은 가지가 가리키는 이미 묶은 커밋이든. 아니면 그 머리를 담은 가장 새 묶음의 Drive 상태를 낸다
 // (막 만들어 아직 올리지 않은 묶음은 GIT_ARCHIVE_AWAITING_DRIVE). 어느 묶음에도 없으면 GIT_ARCHIVE_NOT_CREATED.
 // now를 주지 않으면 Drive 대조 기록을 읽는 그때 잰다. 먼저 재 두면 GitHub에 다시 묻는 몇 분 사이 끝난 대조가 앞날의 기록으로 보인다(12-25).
-async function archiveCoverage(record, vault, { git = gitReader(record.path), now, verification = null } = {}) {
+async function archiveCoverage(record, vault, { git = gitReader(record.path), now, verification = null, remote = null } = {}) {
   if (record.localOnly && localRepositoryIdentity(git) !== record.repository) throw new Error('BUNDLE_LOCAL_IDENTITY_CHANGED');
-  const remoteRefs = record.localOnly ? [] : parseRefs(git(['ls-remote', '--refs', 'origin'])), remoteTips = presentCommits(git, remoteRefs);
-  const chain = await verifiedBundles(record, vault, { now, verification, git, remoteRefs, remoteTips });
+  const seen = remote || readRemote(record, git);
+  const chain = await verifiedBundles(record, vault, { now, verification, git, remoteRefs: seen.refs, remoteTips: seen.tips });
   const rows = archiveRefs(record), result = new Map(), checked = [], cached = new Map();
   const notCovered = chain.length ? uncoveredShas(git, rows.map(row => row.sha), chainHeads(git, chain)) : new Set(rows.map(row => row.sha));
   const evidenceAt = chain.length ? (verification || JSON.parse(fs.readFileSync(path.join(vault, '상태', 'Git-보관', 'verify-status.json'), 'utf8'))).checkedAt : null;
@@ -331,7 +330,7 @@ async function archiveCoverage(record, vault, { git = gitReader(record.path), no
     if (!cached.has(holder)) {
       let coverage;
       try {
-        verifyPrerequisites(record, holder);
+        verifyPrerequisites(record, holder, seen);
         coverage = await verifyDriveCoverage(holder, vault, { now, verification });
         // Drive에는 있는데 사슬에 못 든 묶음 — 기대는 앞 묶음이나 선행 커밋이 확인되지 않았다.
         if (coverage.ok) coverage = { ok: false, code: 'GIT_ARCHIVE_CHAIN_NOT_VERIFIED' };
@@ -441,7 +440,7 @@ async function createBundle({ repo, heads, exclusions, pubPem, encryptStream, st
       requiredCommits: inspector.prerequisites, headerVerified: true, decryptionVerified: false };
   } finally { clearTimeout(timeout); if (child.exitCode === null) child.kill(); }
 }
-async function preserveRecord(record, vault, cryptoTool, onProgress = () => {}, { git: suppliedGit, github } = {}) {
+async function preserveRecord(record, vault, cryptoTool, onProgress = () => {}, { git: suppliedGit, github, remote = null } = {}) {
   const git = suppliedGit || gitReader(record.path);
   const localOnly = record.localOnly === true;
   const identity = localOnly ? localRepositoryIdentity(git) : remoteIdentity(git(['remote', 'get-url', 'origin']).toString().trim());
@@ -462,12 +461,11 @@ async function preserveRecord(record, vault, cryptoTool, onProgress = () => {}, 
   // 커밋이 원 저장소에 있는지만 보고, 아래에서 늘 그 커밋에 고정한 임시 bare 저장소로 묶는다. 옮겨 간 새 커밋은 다음 적용 실행이 묶는다(10-19).
   for (const row of full.heads) git(['cat-file', '-e', row.sha + '^{commit}']);
   const prior = await existingReceipt(record, vault);
-  if (prior) { verifyPrerequisites(record, prior); return prior; }
-  const remoteRefs = localOnly ? [] : parseRefs(git(['ls-remote', '--refs', 'origin']));
+  if (prior) { verifyPrerequisites(record, prior, remote); return prior; }
+  const seen = remote || readRemote(record, git), { refs: remoteRefs, tips: remoteTips } = seen;
   // 원격에 이미 있는 커밋은 공개 여부와 상관없이 뺀다. 비공개 원격은 경계 커밋을 refs/synk-backup에 고정하고,
   // 공개 원격은 쓰지 않으므로 경계 커밋에 닿는 공개 ref만 적는다. 공개 원격도 전체 이력을 담으면 SYNK-appsscript는
   // 실행마다 6.9GB 묶음이 됐다(10-19). 공개 원격의 끝이 이 저장소에 하나도 없을 때만 예전처럼 전체 이력을 담는다.
-  const remoteTips = presentCommits(git, remoteRefs);
   if (info.private && !remoteTips.length && remoteRefs.length) throw new Error('BUNDLE_REMOTE_PREREQUISITES_MISSING');
   // 증분(10-20): Drive 검증을 마친 앞 묶음들의 머리도 선행 조건으로 뺀다. 미게시 가지 약 100개(138MiB)가 2시간마다 새
   // 묶음에 통째로 다시 들어가 10-19 뒤 23개·3.9GB가 쌓였다. 이제는 그 뒤에 생긴 객체만 묶고, 모두 앞 묶음에 들었으면 묶지 않는다.
@@ -488,7 +486,7 @@ async function preserveRecord(record, vault, cryptoTool, onProgress = () => {}, 
   const { sourceMappings, selectionHash, relative, file, manifestFile } = named;
   if (named !== full && fs.existsSync(manifestFile)) {
     const again = await receiptFromManifest(record, vault, relative.replace(/\.bundle\.enc$/, '.manifest.json'));
-    if (again) { verifyPrerequisites(record, again); return again; }
+    if (again) { verifyPrerequisites(record, again, seen); return again; }
   }
   if (fs.existsSync(file)) throw new Error('BUNDLE_UNRECEIPTED_DESTINATION');
   const exclusions = [...new Set([...remoteTips, ...bases])];
@@ -528,6 +526,7 @@ async function preserveRecord(record, vault, cryptoTool, onProgress = () => {}, 
         if (!present) git(['push', '--porcelain', 'origin', `${sha}:${ref}`]);
         const verified = parseRefs(git(['ls-remote', '--refs', 'origin', ref]));
         if (verified.length !== 1 || verified[0].ref !== ref || verified[0].sha !== sha) throw new Error('BUNDLE_PREREQUISITE_VERIFY_FAILED');
+        if (!present) remoteRefs.push({ sha, ref }); // 이 회차의 확인도 같은 목록을 본다
         pinned.push({ sha, ref, verifiedAt: new Date().toISOString() });
         onProgress();
       }
@@ -563,7 +562,7 @@ async function preserveRecord(record, vault, cryptoTool, onProgress = () => {}, 
   if (path.dirname(staging) === stageDir && fs.existsSync(staging)) fs.unlinkSync(staging);
   return { ...receipt, manifestPath: manifestFile, filePath: file };
 }
-async function main(argv = process.argv.slice(2)) {
+async function main(argv = process.argv.slice(2), seen = new Map()) {
   let vault = path.join(os.homedir(), 'Documents', 'SYNK_원본창고'), state;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--vault') vault = path.resolve(argv[++i]);
@@ -585,7 +584,7 @@ async function main(argv = process.argv.slice(2)) {
         current = record.name;
         const receipt = await preserveRecord(record, vault, cryptoTool, () => {
           status.checkedAt = status.heartbeatAt = new Date().toISOString(); atomicJson(destination, status);
-        });
+        }, { remote: seen.get(record.name) });
         if (receipt?.coveredOnly) {
           // 새 객체가 없다 — 모든 머리가 Drive 검증을 마친 앞 묶음에 들었다. 새 묶음을 만들지 않는다(10-20).
           (status.covered ||= []).push({ repository: receipt.repository, heads: receipt.coveredHeads.length, chainBundles: receipt.chain.length });
