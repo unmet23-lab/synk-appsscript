@@ -253,10 +253,11 @@ export function installTodo(core) {
   function firstrunPlan(files = null) {
     const api = options.solioBizplan;
     if (!api || (files ? typeof api.dropFiles !== 'function' || !files.length : typeof api.act !== 'function') || frPlanReading()) return false;
-    const mine = core.fr, at = now();
+    // 화면이 받은 FileList는 앱의 다리를 건너면 빈 값이 된다. 배열로 펴서 건넨다(2026-12-26)
+    const mine = core.fr, at = now(), given = files ? [...files] : null;
     core.fr.planWait = at;
     core.render();
-    void Promise.resolve().then(() => (files ? api.dropFiles(files) : api.act('pick', {}))).catch(() => null).then(res => {
+    void Promise.resolve().then(() => (given ? api.dropFiles(given) : api.act('pick', {}))).catch(() => null).then(res => {
       // 그사이 계정이 바뀌었으면(fr을 새로 만든다) 그 계정의 카드와 줄을 건드리지 않는다
       if (core.disposed || mine !== core.fr || core.fr.planWait !== at) return;
       core.fr.planWait = 0;

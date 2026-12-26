@@ -319,7 +319,14 @@ async function walk(browser, port, width, theme) {
   };
   try {
     for (const id of PARTS) {
-      try { await parts[id](); } catch (e) { bad.push(`${id} ${tag}: ${e.message.split('\n')[0]}`); await look('막힘').catch(() => null); }
+      // 되돌리기 알림은 몇 초면 걷힌다. 이 PC가 바빠 그림을 찍는 사이에 걷혔으면 그날만 한 번 더 걷는다
+      for (let left = 1; ; left--) {
+        try { await parts[id](); } catch (e) {
+          if (left && /tl-toast|되돌리기 알림이 걷혔/.test(e.message)) { console.log(`${tag} ${id}: 되돌리기 알림이 먼저 걷혀 한 번 더 걷습니다`); continue; }
+          bad.push(`${id} ${tag}: ${e.message.split('\n')[0]}`); await look('막힘').catch(() => null);
+        }
+        break;
+      }
     }
   } finally { await ctx.close().catch(() => null); }
 }

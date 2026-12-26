@@ -637,8 +637,10 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     }
     if(panel&&!panel.isDestroyed()){panel.show();panel.focus();return {ok:true};}
     const ses=session.fromPartition('estimate-private');
-    ses.setPermissionRequestHandler((_wc,_permission,answer)=>answer(false));
-    ses.setPermissionCheckHandler(()=>false);
+    // 「복사」는 이 창의 첫 화면이 글을 쓰는 것만 연다(2026-12-26). 클립보드를 읽는 것과 그 밖의 허락은 모두 닫아 둔다.
+    const copying=(wc,permission,details)=>permission==='clipboard-sanitized-write'&&!!panel&&!panel.isDestroyed()&&wc===panel.webContents&&details?.isMainFrame!==false&&(details?.requestingUrl||wc.getURL())===entry;
+    ses.setPermissionRequestHandler((wc,permission,answer,details)=>answer(copying(wc,permission,details)));
+    ses.setPermissionCheckHandler((wc,permission,_origin,details)=>copying(wc,permission,details));
     ses.webRequest.onBeforeRequest((details,answer)=>answer({cancel:!allowed.has(details.url)}));
     if(watch)version++;else invalidate();
     let store;

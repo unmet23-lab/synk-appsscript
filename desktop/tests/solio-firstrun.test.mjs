@@ -180,6 +180,8 @@ function fakeView() {
   return view;
 }
 /* answer: 판. take: 놓거나 고른 파일을 본체가 어떻게 답할지(받음 · 거절 · 창 닫음). hold: 답을 붙잡아 두는 약속(읽는 동안의 카드를 본다) */
+/* 화면이 놓은 파일을 받는 꼴(FileList). 배열이 아니라서 그대로 건네면 앱의 다리(contextBridge)에서 빈 값이 된다 */
+const dropped = (...files) => ({ length: files.length, ...files, item: i => files[i] || null, [Symbol.iterator]: () => files[Symbol.iterator]() });
 function bizFake(answer, { take = 'ok', hold = null } = {}) {
   const calls = [], listeners = new Set();
   let current = answer;
@@ -190,7 +192,7 @@ function bizFake(answer, { take = 'ok', hold = null } = {}) {
     current = { ...current, pending: { plan: { name } } }; return { ok: true, ask: 'consent' };
   };
   return { calls, set: v => { current = v; for (const fn of listeners) fn({ type: 'changed' }); },
-    api: { snapshot: async () => { calls.push('snapshot'); return current; }, act: async a => { calls.push('act:' + a); return a === 'pick' ? reply('고른 계획.docx') : { ok: true }; }, dropFiles: async files => { calls.push('drop:' + files.length); return reply(files[0].name); }, onChanged: fn => { listeners.add(fn); return () => listeners.delete(fn); } } };
+    api: { snapshot: async () => { calls.push('snapshot'); return current; }, act: async a => { calls.push('act:' + a); return a === 'pick' ? reply('고른 계획.docx') : { ok: true }; }, dropFiles: async files => { if (!Array.isArray(files)) { calls.push('drop:빈 값'); return { ok: false, code: 'PLAN_FORMAT' }; } calls.push('drop:' + files.length); return reply(files[0].name); }, onChanged: fn => { listeners.add(fn); return () => listeners.delete(fn); } } };
 }
 /* open: 들어온 뒤 오늘의 「처음 안내 시작하기」를 눌러 안내를 연다. 이미 마친 회원의 시험은 열지 않는다 */
 async function enter(t, { storage = memoryStorage(), office = null, backup = null, biz = bizFake(bizEmpty()), pc = pcOf(), rooms = {}, prefs = null, extra = {}, open = true } = {}) {
@@ -433,7 +435,7 @@ test('dropping a plan: the step reads it, then the one-click plan room opens; th
   const biz = bizFake(bizEmpty(), { hold });
   const h = await enter(t, { biz, office, backup });
   assert.equal(h.face.handle('firstrun-drop', null), false, '파일이 없으면 받지 않는다');
-  assert.equal(h.face.handle('firstrun-drop', [{ name: 'plan.docx' }]), true);
+  assert.equal(h.face.handle('firstrun-drop', dropped({ name: 'plan.docx' })), true);
   await settle();
   // 본체가 읽는 동안: 카드에 남아 「읽고 있습니다」, 더 놓거나 고르지 않는다
   assert.deepEqual([h.view.last().room.prog === 'bizplan', h.todo().firstrun.steps[0].value, h.todo().firstrun.steps[0].act.off], [false, '계획서를 읽고 있습니다.', true]);

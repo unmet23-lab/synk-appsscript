@@ -615,6 +615,58 @@ test('해낸 일이 있거나 직접 하실 일이 있으면 첫인사가 아니
   assert.equal(rig().do('ask'), false, '본체가 서지 않았으면 열지 않는다');
 });
 
+/* 가게를 처음 켠 사람 누구에게나 서는 「처음 넣기」 카드(장부의 첫 파일)가 있다. 그 카드 하나 때문에 첫인사가 사라지면 안 된다(2026-12-26) */
+test('누구에게나 서는 「처음 넣기」 카드만 있으면 첫인사를 하고, 그 카드는 첫 문의 뒤에 선다. 다른 할 일이 하나라도 있으면 보통 날의 인사다', () => {
+  const FILES = row('ops:tax-files', 'money', '홈택스와 통장 파일 넣기'), starting = new Set([FILES.id]);
+  const h = rig({ now: [FILES], setup: [CANON], ask: askCtl(), starting });
+  assert.deepEqual([h.deck.hello.go, h.deck.head.l1], ['첫 문의 넣어 보기', '반갑습니다.']);
+  h.do('start');
+  assert.equal(h.deck.phase, 'ask');
+  h.ctl.askLater(); h.draw();
+  const seen = [h.deck.card.id]; h.do('next'); seen.push(h.deck.card.id);
+  assert.deepEqual([h.deck.phase, seen.sort()], ['card', [FILES.id, CANON.id].sort()], '그 카드도 빠지지 않는다');
+  assert.equal(rig({ now: [FILES, HAND], setup: [CANON], ask: askCtl(), starting }).deck.hello.go, '하나씩 보기');
+  // 다달이 넣는 파일은 쓰던 분의 할 일이다. 이미 답장을 보내 본 분께도 첫인사를 하지 않는다
+  assert.equal(rig({ now: [FILES], setup: [CANON], ask: askCtl() }).deck.hello.go, '하나씩 보기');
+  assert.equal(rig({ now: [FILES], setup: [CANON], ask: askCtl(), starting, firsts: { quote: '2026-12-08' } }).deck.hello.go, '하나씩 보기');
+});
+
+test('가게 정보나 장부가 늦게 와도 첫날의 차례는 같다: 아직 누르기 전이면 첫인사로 바꾸고, 「처음 넣기」 카드는 보던 차례의 맨 뒤에 선다', () => {
+  const FILES = row('ops:tax-files', 'money', '홈택스와 통장 파일 넣기'), starting = new Set([FILES.id]), FOLDER = row('setup:ops-folder', 'work', '업무 폴더 고르기');
+  // 장부가 먼저 오고 가게 정보가 보통 날의 기다림보다 늦었다
+  const h = rig({ now: [FILES], ask: askCtl(), starting, loading: true });
+  h.pass(BOOT_MS + 40);
+  assert.deepEqual([h.deck.phase, h.deck.hello.go], ['hello', '하나씩 보기']);
+  h.setup = [CANON]; h.extra.loading = false; h.draw();
+  assert.deepEqual([h.deck.phase, h.deck.hello.go, h.deck.head.l1], ['hello', '첫 문의 넣어 보기', '반갑습니다.']);
+  // 누른 뒤에 왔거나, 쓰던 분이거나, 늦게 온 것이 할 일이면 보던 인사 그대로다
+  const busy = rig({ now: [FILES], ask: askCtl(), starting, loading: true });
+  busy.pass(BOOT_MS + 40); busy.skipHello(); busy.setup = [CANON]; busy.extra.loading = false; busy.draw();
+  assert.equal(busy.deck.phase, 'card');
+  for (const [more, extra] of [[{ setup: [CANON] }, { firsts: { quote: '2026-12-08' } }], [{ setup: [CANON], now: [FILES, HAND] }, {}], [{}, {}]]) {
+    const o = rig({ now: [FILES], ask: askCtl(), starting, loading: true, ...extra });
+    o.pass(BOOT_MS + 40); Object.assign(o, more); o.extra.loading = false; o.draw();
+    assert.equal(o.deck.hello.go, '하나씩 보기');
+  }
+  // 첫인사를 듣는 사이 직접 하실 일이 늦게 왔다. 아직 누르기 전이면 그 일부터 보이고, 이미 문의를 쓰고 계시면 그대로 둔다
+  const late = rig({ now: [FILES], setup: [CANON], ask: askCtl(), starting });
+  assert.equal(late.deck.hello.go, '첫 문의 넣어 보기');
+  late.now = [HAND, FILES]; late.draw();
+  assert.deepEqual([late.deck.phase, late.deck.hello.go], ['hello', '하나씩 보기']);
+  late.do('start');
+  assert.deepEqual([late.deck.phase, late.deck.card.id], ['card', HAND.id]);
+  const typing = rig({ now: [FILES], setup: [CANON], ask: askCtl(), starting });
+  typing.do('start'); typing.now = [HAND, FILES]; typing.draw();
+  assert.equal(typing.deck.phase, 'ask');
+  // 카드를 보는 중에 장부가 왔다. 다른 새 일은 보던 카드 바로 뒤에 끼지만, 「처음 넣기」는 맨 뒤다
+  const d = rig({ setup: [CANON, FOLDER], ask: askCtl(), starting });
+  d.do('start'); d.ctl.askLater(); d.draw();
+  assert.equal(d.deck.card.id, CANON.id);
+  d.now = [HAND, FILES]; d.draw();
+  const seen = [d.deck.card.id]; for (let i = 0; i < 3; i++) { d.do('next'); seen.push(d.deck.card.id); }
+  assert.deepEqual(seen, [CANON.id, HAND.id, FOLDER.id, FILES.id]);
+});
+
 /* ── 복사해 오신 문의(solio-copy-turn.mjs) ── */
 test('복사해 오신 문의는 하시던 자리를 두고 먼저 내민다. 나중에 하면 보시던 카드로 돌아간다', () => {
   const ask = askCtl(), h = rig({ now: [HAND, MONEY, JOB], ask });
