@@ -562,6 +562,24 @@ test('다음 면접이나 다음 발표를 물으면 아직 지나지 않은 날
   assert.deepEqual(wrongOf(rows), []);
 });
 
+test('면접, 발표, 등록금 날짜가 모두 지난 뒤에 물으면 나중 차수의 줄이 먼저고, 차수를 콕 집으면 그 차수의 줄이 첫 답이다', () => {
+  const wrong = []; let seen = 0;
+  for (const p of programs) for (const [lang, asks] of [['ko', [['면접', '면접 언제예요?', '1차 면접 언제였어요?'], ['합격 발표', '합격 발표 언제예요?', '1차 합격 발표 언제였어요?'], ['등록금', '등록금 언제 내요?', '1차 등록금 언제 내요?']]],
+    ['en', [['interview', 'When is the interview?', 'When was the round 1 interview?'], ['results', 'When do results come out?', 'When did round 1 results come out?'], ['tuition', 'When is tuition due?', 'When is round 1 tuition due?']]]]) for (const [thing, q, one] of asks) {
+    const told = rowsOf(`prog-${p.id}-apply`, lang).filter((s) => /^(\d차에 원서를 낸 뒤|After applying in round \d): /.test(s)).flatMap((s) => { const day = s.split(', ').map((x) => x.replace(/^.*: /, '')).find((x) => x.startsWith(thing))?.match(/\d{4}-\d\d-\d\d/g)?.at(-1); return day ? [[day, s]] : []; });
+    if (told.length < 2) continue;
+    const [day, last] = [...told].sort().at(-1), now = new Date(Date.parse(`${day}T12:00:00+09:00`) + 864e5);
+    for (const [ask, want] of [[q, last], [one, told[0][1]]]) {
+      const { hits } = findEvidence(ask, { lang, programs, rules, target: p.id, now });
+      if (!hits.length) continue; // 확인한 지 오래되어 근거에서 빠졌다
+      seen++;
+      if (hits[0].line !== want) wrong.push(`${p.id} ${ask} (${day} 다음 날): ${say(hits[0])}`);
+    }
+  }
+  assert.ok(seen > 10, `${seen}`);
+  assert.deepEqual(wrong, []);
+});
+
 test('서류 기한, 서류 보낼 곳, 원서 접수 비용, 계열을 물으면 그 값이 적힌 줄이 첫 답이다', () => {
   const rows = [];
   for (const p of programs) {
