@@ -1,6 +1,6 @@
 // 문의 답장 비공개 원장(2026-12-12) — 저장소 밖(%LOCALAPPDATA%\synk\문의답장)에만 둔다. 메일 주소와 이름은 적지 않는다.
 //   groups[묶음열쇠]: 마지막으로 쓴 서명, 카드 지문, 올린 카드 수(posts), 상태(drafted, posted, post-failed, draft-failed, redraft),
-//                    거절 서명(행 id와 글 지문, 핵심.mjs 거절서명), 실패 횟수와 다음 시도 시각
+//                    거절 서명(행 id와 글 지문, 핵심.mjs 거절서명), 실패 횟수(failures, 그 가운데 모델이 답하지 못한 것은 modelFailures)와 다음 시도 시각
 //   cards[카드 지문(iq3)]: 답할 행 id와 내용 지문(rowSigs), 글 지문(rowTexts), 거절 서명(rejectSig), 보낼 제목과 본문,
 //                    가린 뜻, 맥락, 확인할 것과 말 검사, 상태와 보낸 시각, 보낸 행(sendRowId), 나갔을 수도 있음(maybeSent),
 //                    답장함으로 아직 못 옮긴 행(unmoved)

@@ -831,19 +831,16 @@ test('회차 마감: 마감이 가까우면 새 묶음을 시작하지 않고, �
   시각 = 0;
   r = await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기(쓴), 시계: () => 시각 });
   assert.equal(쓴.length, 2);
-  // 시간부족으로 멈춘 묶음은 실패 횟수를 늘리지 않고 20분만 쉰다
+  // 앞 묶음이 시간을 써서 모자란 회차에 시작했다가 시간부족으로 멈춘 묶음은 실패 횟수를 늘리지 않고, 멈춘 때부터 20분만 쉰다(GPT GC10)
   const q = 판(t);
-  await 실행(q, ['동기화', '--실행', '--최대', '1'], { ws: 가짜작업실(고정행들()), 초안쓰기: async () => ({ ok: false, problems: ['이번 회차 시간이 모자라 다음 회차에 이어 써요'], 시간부족: true }), 시계: () => 0 });
-  const g = Object.values(원장읽기(q.dir).groups)[0];
-  assert.deepEqual([g.state, g.failures, Date.parse(g.nextTryAt) - 지금], ['draft-failed', 0, 20 * 60_000]);
-  // 쉬는 시각은 멈춘 때부터 잰다: 모델을 25분 기다리다 멈췄으면 회차 시작부터 45분 뒤다(GPT GC10)
-  {
-    const q2 = 판(t);
-    let 벽 = 0;
-    await 실행(q2, ['동기화', '--실행', '--최대', '1'], { ws: 가짜작업실(고정행들()), 초안쓰기: async () => { 벽 += 25 * 60_000; return { ok: false, problems: ['시간이 모자라요'], 시간부족: true }; }, 시계: () => 벽 });
-    const g2 = Object.values(원장읽기(q2.dir).groups)[0];
-    assert.equal(Date.parse(g2.nextTryAt) - 지금, 45 * 60_000);
-  }
+  let 벽 = 0; let 순번 = 0;
+  await 실행(q, ['동기화', '--실행'], { ws: 가짜작업실(고정행들()), 초안쓰기: async (맥락) => {
+    if (++순번 === 1) { 벽 += 10 * 60_000; return 가짜초안쓰기()(맥락); }
+    벽 += 16 * 60_000; return { ok: false, problems: ['이번 회차 시간이 모자라 다음 회차에 이어 써요'], 시간부족: true };
+  }, 시계: () => 벽 });
+  assert.equal(순번, 2);
+  const g = Object.values(원장읽기(q.dir).groups).find((x) => x.state === 'draft-failed');
+  assert.deepEqual([g.failures, g.modelFailures, Date.parse(g.nextTryAt) - 지금], [0, 0, 46 * 60_000]);
   // 카드에 올리기 전 검사(이름 든 초안)에 걸린 묶음도 실패로 세어 쉬게 한다(회차마다 모델을 다시 부르지 않게)
   const w = 판(t);
   const 이름든 = [];
@@ -856,6 +853,44 @@ test('회차 마감: 마감이 가까우면 새 묶음을 시작하지 않고, �
   assert.match(학생원장.lastError, /손님 이름이 있다/);
   await 실행(w, ['동기화', '--실행'], { ws: 가짜작업실(고정행들()), 초안쓰기: 이름초안 });
   assert.equal(이름든.length, 2, '쉬는 동안 다시 쓰지 않는다');
+});
+
+test('모델이 답하지 못한 초안은 두 번까지 바로 다음 회차에 다시 쓰고, 그 뒤로는 길게 쉰다', async (t) => {
+  // 붐비는 PC에서 모델 부르기가 한도에 걸린 것도 글 탓의 실패와 같이 세어, 첫 손님의 초안이 두 시간 밀릴 수 있었다(12-26).
+  // 예약처럼 30분마다 회차를 돌려, 12분을 기다리다 멈춘 묶음도 다음 회차를 건너뛰지 않는지 본다. 회차를 통째로 받고도 시간이 모자란 것은 모델이 늦은 것이라 함께 센다
+  for (const [못함, 분들] of [[{ modelError: true }, 12], [{ 검사못함: true }, 24], [{ 시간부족: true }, 26]]) {
+    const p = 판(t);
+    const 쓴회차 = [];
+    for (let 회차 = 0; 회차 <= 210; 회차 += 30) {
+      let 벽 = 0;
+      await 실행(p, ['동기화', '--실행'], { ws: 가짜작업실(고정행들().filter((r) => r.id === 'b1')), 초안쓰기: async () => { 쓴회차.push(회차); 벽 += 분들 * 60_000; return { ok: false, problems: ['초안을 받지 못했어요(Error)'], attempts: 1, ...못함 }; }, 시계: () => 벽, now: 지금 + 회차 * 60_000 });
+    }
+    assert.deepEqual(쓴회차, [0, 30, 60, 210], JSON.stringify(못함));
+  }
+});
+
+test('초안 실패는 모델 탓과 글 탓을 따로 세어 쉰다', async (t) => {
+  for (const [순서, 바람] of [['모모글', [20, 20, 120]], ['글모', [120, 20]], ['글글모', [120, 240, 20]], ['글모모모', [120, 20, 20, 120]]]) {
+    const p = 판(t);
+    const 쉼들 = [];
+    let now = 지금;
+    for (const 탓 of 순서) {
+      await 실행(p, ['동기화', '--실행'], { ws: 가짜작업실(고정행들().filter((r) => r.id === 'b1')), 초안쓰기: async () => ({ ok: false, problems: ['x'], attempts: 1, ...(탓 === '모' ? { modelError: true } : {}) }), 시계: () => 0, now });
+      const g = Object.values(원장읽기(p.dir).groups)[0];
+      쉼들.push((Date.parse(g.nextTryAt) - now) / 60_000);
+      now = Date.parse(g.nextTryAt) + 1;
+    }
+    assert.deepEqual(쉼들, 바람, 순서);
+  }
+});
+
+test('몽골어 답장은 모델을 한 번에 12분까지 기다리고, 한국어와 영어는 예전 한도 그대로다', async (t) => {
+  const p = 판(t);
+  const 한도 = [];
+  await 실행(p, ['동기화', '--실행'], { ws: 가짜작업실(고정행들()), 초안쓰기: async (맥락, o) => { 한도.push([맥락.답장말짐작, o.한번한도ms]); return 가짜초안쓰기()(맥락); }, 시계: () => 0 });
+  assert.equal(한도.length, 2);
+  assert.ok(한도.some(([말]) => 말 === 'mn') && 한도.some(([말]) => 말 !== 'mn'), JSON.stringify(한도));
+  for (const [말, ms] of 한도) assert.equal(ms, ['ko', 'en'].includes(말) ? undefined : 12 * 60_000, 말);
 });
 
 test('시험 회차: 기능 점검 문의 하나로 카드를 올리고, 승인해도 메일을 보내지 않으며 문의 상태도 그대로 둔다', async (t) => {

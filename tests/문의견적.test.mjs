@@ -174,6 +174,14 @@ test('개수를 적지 않은 이름 선물은 아래에 붙는 견적이 이름
   for(const rows of [[name],[training]]) assert.match(안내(...rows),/주문하시면 받는 것[\s\S]*링크로 수락하기 전에 먼저 이 메일에 답장/);
   assert.match(안내(name),/Үнийн санал: хангыль нэрийн бэлэг/);
 });
+test('이름 선물의 답장은 화면이 약속한 대로 한글 표기를 만들기 전에 메일로 확인한다고 알리게 한다',()=>{
+  // 몽골어 이름 카드의 견적 칸이 보내는 글 그대로다(experiences/name-hangul-mn/gift-form.mjs의 buildGiftQuoteBody). 이메일, 예산, 받고 싶은 날만 받고 이름은 묻지 않는다
+  const 새칸=row('[Hangul name gift quote]\nТөлбөртэй хангыль нэрийн постер ба дагаж бичих хуудас бүхий хоёр хуудас PDF-ийн үнэгүй үнийн санал хүсэж байгаа бөгөөд үндсэн хэсэгт нэр, холбоо барих мэдээллээ бичээгүй болно.\nBudget (with currency): 150000 MNT\nPurchase timing: 2027-01-20\nSent from: /korean/name/ in-page');
+  const 안내=(...rows)=>견적안내(견적대상({rows}));
+  for(const rows of [[name],[새칸],[training,name]]) assert.match(안내(...rows),/이름은 지금 보내지 않아도 되고, 한글로 어떻게 적을지는 만들기 전에 이 메일로 함께 확인/);
+  assert.doesNotMatch(안내(training),/한글로 어떻게 적을지/);
+  assert.deepEqual(견적대상({rows:[새칸]}).map(x=>[x.kind,x.budget,x.when]),[['name','150,000 MNT','2027-01-20']]);
+});
 test('잘못된 날짜와 통화, 중복, 임의 문구나 개인정보를 견적에 복사하지 않는다',()=>{
   const [x,y,z]=견적대상({rows:[row('[한글 이름 선물 견적]\n예산(통화 포함): USD 50 send now\n희망 구매 시기: 2026-02-29'),
     row('[호텔 프런트 교육 견적]\n예산(통화 포함): 9999\n희망 구매 시기: 연락은 test@example.org'),
