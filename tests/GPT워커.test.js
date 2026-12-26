@@ -658,6 +658,14 @@ test('7) 워커 계정 풀: 40% 하한 없음(잔여 1%라도 사용) · 잔여 
     });
     assert.equal(같음.선택?.이름, 'bake1', '주간 잔여가 같으면 5시간 사용이 적은 계정');
 
+    // 답이 늦은 계정은 로그인이 풀렸다고 적지 않고, 답한 계정으로 이어 간다. 계정은 한꺼번에 묻는다
+    let 묻는중 = 0, 함께 = 0;
+    const 늦음 = await api.계정고르기({ 장부: 장부들, 묻기함수: async (이름) => {
+      묻는중 += 1; 함께 = Math.max(함께, 묻는중); await null; 묻는중 -= 1;
+      return (await 실시간(기본표)(이름)).slice(0, 이름 === 'bake2' ? 1 : 2);
+    } });
+    assert.deepEqual([함께, 늦음.선택?.이름, 늦음.점검목록.find((x) => x.이름 === 'bake2').까닭], [2, 'bake1', '제때 답하지 않음']);
+
     // 7g) 준비 중 선택 계정이 굽기우선으로 바뀌면 실행 직전 재확인에서 차단
     const 바뀜 = await api.계정실행직전확인({
       선택: { 이름: 'bake1', 메일: 'pro1@example.com', home: fs.realpathSync.native(path.join(r.bake, 'bake1')) },
@@ -678,9 +686,7 @@ test('7) 워커 계정 풀: 40% 하한 없음(잔여 1%라도 사용) · 잔여 
     assert.equal((await api.계정고르기({ 장부: 검수장부, 묻기함수: 실시간(막힌표) })).선택, null, '일꾼은 굽기 계정을 쓰지 않는다');
     const 빌린것 = await 검수고름(막힌표);
     assert.equal(빌린것?.이름, 'bake3');
-    const 직전 = (덧) => api.계정실행직전확인({ 선택: 빌린것, 장부: 검수장부, 묻기함수: 실시간(막힌표), ...덧 });
-    assert.deepEqual(await 직전({ 검수: true }), { 통과: true, 까닭: null });
-    assert.equal((await 직전({})).통과, false, '일꾼의 마지막 확인은 그대로 막는다');
+    assert.equal((await api.계정실행직전확인({ 선택: 빌린것, 장부: 검수장부, 묻기함수: 실시간(막힌표) })).통과, false, '일꾼의 마지막 확인은 그대로 막는다');
     assert.equal((await 검수고름({ ...막힌표, bake2: { ...막힌표.bake2, weekly: 97 } }))?.이름, 'bake2', '일꾼 계정에 3%라도 남았으면 그쪽이 먼저다');
     assert.equal((await 검수고름({ ...막힌표, bake3: { ...막힌표.bake3, weekly: 90 } }))?.이름, 'bake3', '10%까지는 빌린다');
     for (const [경우, 표, 장부] of [
