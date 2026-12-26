@@ -310,6 +310,8 @@ test('사장님 업무실', {timeout:200000}, async t => {
     assert.doesNotMatch((await receive(p,p.locator('#prof-dl-store'))).bytes.toString(),/확인 ?필요|장부/);
     await p.locator('#prof-inquiry').fill('기장 얼마예요?'); await p.locator('#prof-run').click();
     assert.equal((await p.locator('#prof-draft-text').innerText()).split('\n\n').length,3,'아는 것만 물으셨으면 덧붙이지 않는다');
+    await p.locator('#prof-inquiry').fill('기장 값은요?'); await p.locator('#prof-run').click();
+    assert.match(await p.locator('#prof-draft-text').innerText(),/대표 가격 기준은 기장 5,000원입니다/,'「값」이라고 물어도 값을 답한다');
     await jump(p,'order');
     for(const [id,v] of [['item','바지 기장'],['cap','10'],['conf','2'],['req','3'],['cutoff','18:00'],['inquired','10:00']]) await p.locator('#ord-'+id).fill(v);
     await p.locator('.desk-root button.primary').first().click();

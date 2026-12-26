@@ -960,7 +960,7 @@ function detectInquiryTopics(inquiry) {
   const s = String(inquiry || '').trim();
   if (!s) return [];
   const topics = [];
-  if (/가격|얼마|비용|금액|단가|할인|추가|원|결제|카드|계좌|입금/.test(s)) topics.push('가격');
+  if (/가격|값|얼마|비용|금액|단가|할인|추가|원|결제|카드|계좌|입금/.test(s)) topics.push('가격');
   if (/시간|언제|몇\s*시|영업|휴무|오픈|마감|오늘|내일|주말|평일|일요일|토요일|오전|오후/.test(s)) topics.push('시간');
   if (/메뉴|상품|종류|가능|제작|주문|예약|포장|구성|사이즈|추천|있나요|되나요/.test(s)) topics.push('서비스');
   if (/배송|배달|택배|수령|픽업|취소|환불|변경|교환|주차|보관|알레르기|당일|규정|규칙|최소/.test(s)) topics.push('규칙');
