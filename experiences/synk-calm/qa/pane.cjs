@@ -1,4 +1,4 @@
-// 유리창(김 서린 창)을 하나씩 해 본다: 열기, 적기, 걷힘, 입김, 다녀오기, 도움 전화, 소리, 글쇠, 끊긴 그림 장치, 늦는 파일, 돌리기.
+// 유리창(김 서린 창)을 하나씩 해 본다: 열기, 적기, 걷힘, 입김, 다녀오기, 도움 전화, 소리, 글쇠, 드문 손길, 끊긴 그림 장치, 늦는 파일, 돌리기.
 // 숨을 이끌지 않는 방이라 hands.cjs의 차례(고르기, 읽기, 이끌기, 끝)가 없다. 손짓은 진짜 빠르기로 넣고, 걷히는 서른여덟 초만 방의 시간을 앞당긴다(run)
 let PART = '';
 let flaw = console.log;
@@ -375,6 +375,34 @@ const parts = {
     ok('쉬는 소리는 조르지 않고, 다시 대면 켜진다', rest && !nag && await till(pg, () => window.__synkCalmDebug.sound.on, null, 4000), `${rest} ${nag}`);
     await pg.context().close();
 
+    // 소리를 그냥 내주는 브라우저
+    const free = await open('?room=window', 1440, 900, { init: () => { window.__tones = []; const make = AudioContext.prototype.createOscillator; AudioContext.prototype.createOscillator = function () { const o = make.call(this); window.__tones.push(o); return o; }; } });
+    await (await free.context().newCDPSession(free)).send('Runtime.evaluate', { expression: 'window.__synkCalmDebug.shell.stir()', userGesture: true });
+    const loose = await till(free, () => window.__synkCalmDebug.sound.on && window.__synkCalmDebug.sound.room.full, null, 4000);
+    await nap(free, 1500);
+    ok('소리를 그냥 내주는 브라우저에서도 손이 닿기 전에는 조용하다', loose && (await see(free)).rung === 0, await see(free));
+    await (await finger(free)).tap(0.5, 0.7);
+    ok('손이 닿으면 풍경이 운다', await till(free, () => window.__synkCalmDebug.sound.room.rung === 1, null, 3000));
+    const tones = [];
+    for (const protocolId of ['sleep', 'focus']) {
+      await S(free, (id) => window.__synkCalmDebug.app.applyPreset({ protocolId: id, layers: { rain: 0.2 }, binauralEnabled: true }), protocolId);
+      await nap(free, 2300);
+      tones.push(...await S(free, () => window.__tones.slice(-2).map((o) => Math.round(o.frequency.value))));
+    }
+    ok('저장한 소리를 고르면 이어폰 주파수도 그 장면의 것이 된다', tones.join() === '136,139,170,184' && (await where(free)) === 'room - - idle 1', tones.join());
+    await free.context().close();
+
+    const away = await open('', 1440, 900, { net: ['**/assets/window/*.webp', async (r) => { await new Promise((k) => { setTimeout(k, 2500); }); await r.continue().catch(() => {}); }] });
+    await S(away, () => { window.__synkCalmDebug.session.setMix({ layers: { rain: 0.6 } }); });
+    await away.click('.way.window strong');
+    await nap(away, 1200);
+    await S(away, () => window.__hide(true));
+    await nap(away, 3200);
+    const hush = await S(away, () => window.__synkCalmDebug.getTelemetry());
+    await S(away, () => window.__hide(false));
+    ok('여는 사이에 다른 앱으로 가면 소리가 도로 켜지지 않고, 돌아오면 들린다', hush.resting && await till(away, () => window.__synkCalmDebug.sound.on && !window.__synkCalmDebug.sound.resting, null, 4000), { resting: hush.resting, state: hush.contextState });
+    await away.context().close();
+
     const dumb = await open('?room=window', ...PHONE.slice(0, 2), { ...PHONE[2], init: SPY, net: ['**/assets/window/*.mp3', (r) => r.abort()], quiet: /mp3|소리|decode/i });
     const quiet = await finger(dumb);
     await quiet.line([0.2, 0.5], [0.8, 0.5], 500);
@@ -421,9 +449,13 @@ const parts = {
     await hand.line([0.3, 0.7], [0.6, 0.7], 400);
     await hand.up();
     ok('다시 선 창에도 적힌다', (await fog(cut, 0.45, hand.on(0.7, 0.5))) < 0.2);
+    await hand.line([0.3, 0.8], [0.6, 0.8], 400);
+    const rubbing = await S(cut, () => window.__synkCalmDebug.sound.room.hands.size);
     await lose();
     await nap(cut, 1500);
     ok('잇달아 끊기면 멈춘 그림으로 바꾼다', await S(cut, () => window.__synkCalmDebug.own.flat && document.querySelector('.own').style.backgroundImage.includes('/home/window')));
+    ok('문지르던 소리도 그때 멎는다', rubbing === 1 && !(await S(cut, () => window.__synkCalmDebug.sound.room.hands.size + window.__synkCalmDebug.own.room.hands.size)), rubbing);
+    await hand.up();
     await cut.context().close();
 
     const torn = await open('', 1440, 900, { net: ['**/assets/window/*.webp', (r) => r.abort()], quiet: /그림|webp|image|decode|Failed to fetch/i });
@@ -432,6 +464,28 @@ const parts = {
     await nap(torn, 500);
     ok('창밖의 그림이 안 와도 멈춘 창으로 열린다', await S(torn, () => window.__synkCalmDebug.own.flat));
     await torn.context().close();
+
+    // 돌리느라 부른 그림이 뒤늦게 실패한다
+    let fall = null;
+    const turned = await open('?room=window', ...PHONE.slice(0, 2), { ...PHONE[2], quiet: /그림|webp|image|decode|Failed to fetch/i, net: ['**/assets/window/pc.webp', (r) => { fall = () => r.abort().catch(() => {}); }] });
+    const sound = () => S(turned, () => [window.__synkCalmDebug.own.flat, document.querySelectorAll('.own canvas').length, window.__synkCalmDebug.own.room.pane.art].join());
+    const swing = async () => { fall = null; await turned.setViewportSize({ width: 844, height: 390 }); for (let i = 0; !fall && i < 60; i += 1) await nap(turned, 50); };
+    await swing();
+    await turned.setViewportSize({ width: 390, height: 844 });
+    await nap(turned, 500);
+    await fall();
+    await nap(turned, 500);
+    ok('돌렸다 도로 세운 뒤 가로 그림이 실패해도 창은 그대로다', (await sound()) === 'false,1,ph', await sound());
+    await swing();
+    await S(turned, () => window.__synkCalmDebug.app.goHome());
+    await turned.setViewportSize({ width: 390, height: 844 });
+    await nap(turned, 1200);
+    await turned.tap('.way.window strong');
+    await settled(turned);
+    await fall();
+    await nap(turned, 500);
+    ok('나갔다 다시 들어온 창은 앞서 부른 그림이 실패해도 그대로다', (await sound()) === 'false,1,ph', await sound());
+    await turned.context().close();
 
     const late = await open('', 1440, 900, { net: ['**/assets/window/*.webp', async (r) => { await new Promise((k) => { setTimeout(k, 2500); }); await r.continue().catch(() => {}); }] });
     await late.click('.way.window strong');
@@ -446,6 +500,99 @@ const parts = {
     await nap(late, 2500);
     ok('늦게 열린 창이 다른 방에 놓이지 않는다', waiting && (await S(late, () => [document.querySelector('.calm').dataset.room, document.querySelectorAll('#stage canvas').length, document.querySelectorAll('.own').length].join())) === 'curtain,1,0', await where(late));
     await late.context().close();
+  },
+
+  // 드문 손길: 미끄러진 톡, 짧은 획, 입김부터 분 손님, 휴대폰을 쥔 엄지, 창이 보이는 채 다른 앱으로
+  async odd({ open }) {
+    const state = (pg) => S(pg, () => { const { S: s, hands } = window.__synkCalmDebug.own.room; return { wrote: s.wrote, clear: s.clear, breath: Boolean(s.breath && !s.breath.end), hands: hands.size, shut: s.shut }; });
+    const pg = await open('?room=window', ...PHONE.slice(0, 2), { ...PHONE[2], init: SPY });
+    /** 손가락 여럿을 따로 놓고 떼려고 손길을 그림판에 바로 넣는다 */
+    const point = (type, id, x, y) => S(pg, ([t, i, u, v]) => { document.querySelector('.own canvas').dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: i, pointerType: 'touch', clientX: u, clientY: v, button: 0, buttons: t === 'pointerup' ? 0 : 1 })); }, [type, id, x, y]);
+    const stroke = async (x, y, dx, n = 24) => { await point('pointerdown', 1, x, y); for (let i = 1; i <= n; i += 1) { await point('pointermove', 1, x + dx * i / n, y); await nap(pg, 16); } await point('pointerup', 1, x + dx, y); };
+    const blank = () => S(pg, () => { window.__hide(true); window.__hide(false); });
+    await nap(pg, 1200);
+    await stroke(190, 560, 7, 2);
+    await nap(pg, 200);
+    ok('처음 톡 건드린 손이 조금 미끄러져도 적은 것이 되지 않고 안내가 남는다', !(await state(pg)).wrote && await told(pg, HINT.hand), await state(pg));
+    await stroke(190, 560, 16, 2);
+    await nap(pg, 1700);
+    ok('짧게 그은 획도 적은 것이고, 조금 뒤 걷히기 시작한다', (await state(pg)).wrote && (await state(pg)).clear > 0.2, await state(pg));
+
+    /** 번갈아 쓰는 그림판 두 장의 그 자리에 서린 김. x와 y는 화면의 몫이다 */
+    const both = (page, x, y) => S(page, ([u, v]) => { const { gl, now, next } = window.__synkCalmDebug.own.room.pane; return [now, next].map((sheet) => { const out = new Float32Array(4); gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.f); gl.readPixels(Math.floor(u * sheet.w), Math.floor((1 - v) * sheet.h), 1, 1, gl.RGBA, gl.FLOAT, out); return Math.round(out[0] * 100) / 100; }); }, [x, y]);
+    await blank();
+    await stroke(100, 420, 190);
+    await nap(pg, 60);
+    const inked = await fog(pg, 0.5, 420 / 844);
+    await S(pg, () => window.__hide(true));
+    const gone = await both(pg, 0.5, 420 / 844);
+    await S(pg, () => window.__hide(false));
+    ok('다른 앱으로 가는 순간 그림판 두 장에서 모두 지워진다', inked < 0.2 && gone.every((v) => v > 0.99), `${inked} → ${gone.join()}`);
+
+    // 휴대폰을 쥔 엄지가 가장자리에 얹혀 있다
+    await point('pointerdown', 2, 14, 700);
+    await nap(pg, 120);
+    await stroke(100, 300, 190);
+    await nap(pg, 700);
+    const held = [await state(pg), await fog(pg, 0.5, 300 / 844)];
+    ok('엄지가 얹혀 있어도 적은 글이 입김에 덮이지 않는다', held[1] < 0.2 && !held[0].breath && !held[0].hands, held);
+    await nap(pg, 1100);
+    ok('얹혀만 있는 엄지는 기다리지 않고 걷힌다', (await state(pg)).clear > 0.2, await state(pg));
+    await point('pointerup', 2, 14, 700);
+    await blank();
+    await point('pointerdown', 2, 14, 700);
+    await nap(pg, 900);
+    const blew = (await state(pg)).breath;
+    await stroke(100, 300, 190);
+    await nap(pg, 700);
+    await stroke(100, 340, 190);
+    await nap(pg, 700);
+    const stayed = [await state(pg), await fog(pg, 0.5, 340 / 844)];
+    ok('엄지가 먼저 얹혀 있어도 적기 시작하면 입김이 멎고 글이 남는다', blew && !stayed[0].breath && stayed[1] < 0.2, stayed);
+    await point('pointerup', 2, 14, 700);
+    await pg.context().close();
+
+    const first = await open('?room=window', ...PHONE.slice(0, 2), { ...PHONE[2], init: SPY });
+    const hand = await finger(first);
+    await hand.down(0.5, 0.6);
+    await nap(first, 900);
+    await hand.up();
+    await nap(first, 700);
+    ok('입김부터 불면 처음 글이 덮이고, 적는 법은 그대로 알린다', await till(first, () => window.__synkCalmDebug.own.room.S.shut === 1, null, 4000) && await told(first, HINT.hand), await state(first));
+    await run(first, 70);
+    await nap(first, 700);
+    ok('그대로 두어 다 걷히면 다시 서리는 법을 알린다', (await fog(first, 0.5, 0.5)) < 0.05 && await told(first, HINT.again), (await see(first)).hint);
+    await hand.down(0.5, 0.6);
+    await nap(first, 700);
+    await run(first, 7);
+    await hand.up();
+    await nap(first, 700);
+    await hand.line([0.3, 0.5], [0.7, 0.5], 300);
+    await hand.up();
+    await run(first, 31);
+    await hand.line([0.3, 0.5], [0.7, 0.5], 300);
+    await hand.up();
+    const late = await told(first, HINT.again, 3000);
+    await S(first, () => { window.__hide(true); window.__hide(false); });
+    ok('거의 걷힌 창에 적다 다녀와 다시 하얗게 서렸으면 그 안내를 거둔다', late && await told(first, '') && (await fog(first, 0.5, 0.5)) > 0.98, (await see(first)).hint);
+    await first.context().close();
+
+    // PC에서는 창이 보이는 채 다른 앱으로 간다
+    const pc = await open('?room=window', 1440, 900);
+    const mouse = await finger(pc);
+    await mouse.line([0.3, 0.6], [0.7, 0.6], 400);
+    await mouse.up();
+    await nap(pc, 80);
+    const wrote = await fog(pc, 0.5, mouse.on(0.6, 0.5));
+    await S(pc, () => window.dispatchEvent(new Event('blur')));
+    await nap(pc, 700);
+    const white = await both(pc, 0.5, mouse.on(0.6, 0.5));
+    ok('창이 보이는 채 다른 앱으로 가도 적은 글이 하얗게 덮인다', wrote < 0.2 && white.every((v) => v > 0.99), `${wrote} → ${white.join()}`);
+    await mouse.tap(0.5, 0.4);
+    await nap(pc, 1700);
+    ok('돌아오느라 누른 것은 점으로 남지 않고 창도 그대로다', (await fog(pc, 0.5, 0.4)) > 0.98 && (await state(pc)).clear === 0, await state(pc));
+    ok('쉬는 동안에는 화면을 천천히 그린다', await till(pc, () => window.__synkCalmDebug.own.room.pacing.still === true, null, 5000));
+    await pc.context().close();
   },
 
   // 돌리기와 움직임을 줄인 기기, 버거운 기기

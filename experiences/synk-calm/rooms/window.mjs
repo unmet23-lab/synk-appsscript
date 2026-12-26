@@ -22,7 +22,8 @@ const HINT = {
 const CLEAR = [[0, -0.06], [3, 0.26], [7, 0.58], [13, 0.8], [21, 1], [30, 1.21], [38, 1.6]];
 const END = CLEAR.at(-1)[0];
 const HOLD_SEC = 0.42; // 이만큼 가만히 누르면 입김이다
-const WROTE_PX = 40; // 이만큼 문질렀으면 적은 것이다
+const WET_PX = 40; // 이만큼 문지른 획에는 물이 모여 한 줄기 흘러내린다
+const MIST_SEC = 0.35; // 보이는 채로 적은 것을 지울 때는 이만큼에 걸쳐 하얗게 덮는다
 const GAZE_SEC = 60; // 다 걷힌 밤을 바라보는 동안 화면이 꺼지지 않게 둔다
 const FOG = ['#383a42', '#42444a']; // 김이 서린 화면의 위아래 끝 빛깔과, 다 걷힌 밤의 것
 const NIGHT = ['#07060c', '#131217'];
@@ -45,7 +46,7 @@ class Frost {
     this.S = {
       t: 0, now: 0, // 처음 그린 뒤, 그리고 창이 다 드러난 뒤 흐른 초
       light: tools.grown ? 1 : 0, shut: 1, fill: true,
-      wrote: false, went: 0, rest: 0, clear: 0, quiet: 0, gaze: 0, again: false,
+      used: false, wrote: false, went: 0, rest: 0, clear: 0, quiet: 0, gaze: 0, again: false, mist: 0, // used는 적거나 입김을 불어 처음 글이 덮였는지, went는 적은 길이
       breath: null, blown: false, wet: [], drips: [], trail: [], dripped: 0, drawn: [],
       bell: false, turn: [0, 0], lean: [0, 0], sway: [0, 0], greeted: false, tried: false, deaf: false, begged: 0,
     };
@@ -55,12 +56,12 @@ class Frost {
     this.pacing = { grain: 1, gaps: [], slow: 0, easy: 0, was: 0, bound: false };
     this.edges = '';
     this.up = (e) => { if (e.key === ' ' || e.key === 'Enter') this.exhale(); };
-    this.away = () => this.exhale();
+    this.away = () => this.see(false, true);
     this.turned = () => {
       if (this.held) return;
       this.canvas.classList.toggle('is-away', artOf(readView(tools.root)) !== this.pane?.art);
       clearTimeout(this.waiting);
-      this.waiting = setTimeout(() => this.fit().catch((e) => tools.fail(e)), 160);
+      this.waiting = setTimeout(() => this.fit().catch((e) => { if (!this.over) tools.fail(e); }), 160);
     };
     this.ready = this.light();
   }
@@ -77,7 +78,8 @@ class Frost {
       const all = e.getCoalescedEvents?.() ?? [];
       for (const one of all.length ? all : [e]) this.drag(e.pointerId, ...this.spot(one));
     });
-    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(name, (e) => this.lift(e.pointerId));
+    c.addEventListener('pointerup', (e) => this.lift(e.pointerId));
+    for (const name of ['pointercancel', 'lostpointercapture']) c.addEventListener(name, (e) => this.lift(e.pointerId, true));
     for (const name of ['contextmenu', 'touchstart', 'touchmove', 'dragstart', 'selectstart']) c.addEventListener(name, (e) => e.preventDefault(), { passive: false });
     c.addEventListener('webglcontextlost', (e) => {
       if (c !== this.canvas || this.over) return; // 방을 나오며 스스로 놓은 그림판
@@ -103,7 +105,7 @@ class Frost {
     if (this.raf) return;
     window.addEventListener('resize', this.turned);
     window.addEventListener('keyup', this.up);
-    window.addEventListener('blur', this.away); // 누른 채 다른 창으로 가면 떼는 소식이 오지 않는다
+    window.addEventListener('blur', this.away); // 창이 보이는 채 다른 앱으로 간다. 누른 채 가면 떼는 소식도 오지 않는다
     this.before = 0;
     this.raf = requestAnimationFrame((now) => this.frame(now));
   }
@@ -113,6 +115,7 @@ class Frost {
     const often = performance.now() - this.lostAt < 20000;
     this.lostAt = performance.now();
     this.held = true;
+    this.free();
     try {
       if (often) throw new Error('그림 장치가 잇달아 끊겼습니다');
       await pause(250);
@@ -126,7 +129,7 @@ class Frost {
   async fit() {
     const { pane, canvas, tools } = this;
     const view = readView(tools.root);
-    await pane.load(artOf(view));
+    try { await pane.load(artOf(view)); } catch (error) { if (artOf(readView(tools.root)) === artOf(view)) throw error; } // 그사이 돌려서 쓰지 않게 된 그림이면 괜찮다
     if (this.over || pane !== this.pane) return;
     const { w, h, phone } = readView(tools.root);
     if (w !== view.w || h !== view.h) { await this.fit(); return; } // 받는 사이에 창이 또 바뀌었다
@@ -178,7 +181,7 @@ class Frost {
       return;
     }
     const d = Math.hypot(x - h.x, y - h.y);
-    if (d < (h.way === 'touch' ? 5 : 0.4)) return; // 가만히 누른 손끝도 조금씩 떨린다
+    if (d < (h.way === 'write' ? 0.4 : S.wrote ? 5 : 10)) return; // 가만히 누른 손끝도 조금씩 떨리고, 처음 톡 건드린 손은 조금 미끄러진다
     if (h.way === 'touch') { h.way = 'write'; this.begin(); }
     h.far += d;
     h.went += d;
@@ -200,28 +203,33 @@ class Frost {
     Object.assign(h, { x, y, mx, my });
   }
 
-  lift(id) {
+  /** cut이면 손님이 뗀 것이 아니라 끊긴 손길이다. 점을 찍지도, 풍경을 건드리지도 않는다 */
+  lift(id, cut = false) {
     const { S } = this;
     const h = this.hands.get(id);
     if (!h) return;
     this.hands.delete(id);
     this.tools.voice?.lift(id);
-    if (h.way === 'touch' && !this.chime(h) && S.wrote) S.drawn.push(h.x, h.y, h.x + 0.01, h.y, h.r * 1.2, h.r * 1.2); // 톡 찍은 점
+    if (h.way === 'touch' && !cut && !this.chime(h) && S.wrote && (S.went || S.blown)) S.drawn.push(h.x, h.y, h.x + 0.01, h.y, h.r * 1.2, h.r * 1.2); // 톡 찍은 점. 다녀와서 창을 깨우느라 누른 것은 점이 아니다
     if (h.way === 'write') {
       S.drawn.push(h.mx, h.my, h.x, h.y, h.r, h.r * 0.9);
-      if (h.far > WROTE_PX) S.wet.push([...h.low, h.r]);
+      if (h.far > WET_PX) S.wet.push([...h.low, h.r]);
     }
     if (S.breath?.id === id) this.hush();
     S.rest = 0;
   }
+
+  /** 닿아 있던 손끝을 모두 놓는다. 스치던 소리와 입김도 함께 멎는다 */
+  free() { for (const id of [...this.hands.keys()]) this.lift(id, true); }
 
   /** 첫 획이면 적혀 있던 한마디가 김에 덮이고 안내도 물러난다 */
   begin() {
     const { S, tools } = this;
     tools.buzz(6);
     tools.claim();
-    if (S.wrote && S.clear > 26) S.again = true;
-    S.wrote = true;
+    if (S.breath && !S.breath.end) { this.hands.delete(S.breath.id); this.hush(); } // 다른 손끝이 적기 시작했다. 불고 있던 것은 휴대폰을 쥔 엄지다
+    if (S.clear > 26) S.again = true; // 김이 거의 걷힌 데는 적어도 보이지 않는다
+    S.used = S.wrote = true;
     S.quiet = 0;
   }
 
@@ -229,7 +237,7 @@ class Frost {
   blow(id, x, y) {
     const { S, tools } = this;
     tools.claim();
-    Object.assign(S, { breath: { id, x, y, t: 0, out: 1, end: false }, clear: 0, went: 0, blown: true, bell: false, again: false, quiet: 0, wet: [], drips: [], trail: [], dripped: 0 });
+    Object.assign(S, { breath: { id, x, y, t: 0, out: 1, end: false }, clear: 0, went: 0, used: true, blown: true, bell: false, again: false, quiet: 0, wet: [], drips: [], trail: [], dripped: 0 });
     if (tools.live) tools.voice.blow(x / this.w);
     tools.buzz(10);
   }
@@ -252,16 +260,23 @@ class Frost {
   exhale() {
     if (!this.hands.has('key')) return;
     this.lift('key');
-    this.S.went = WROTE_PX + 1; // 글쇠로는 적을 수 없으니 입김이 걷히는 것까지 바로 이어진다
+    this.S.went = 1; // 글쇠로는 적을 수 없으니 입김이 걷히는 것까지 바로 이어진다
   }
 
   // ---------------------------------------------------------------- 시간
-  /** 꾹 누르고 있나. 그린 장마다 많아야 30분의 1초씩 센다. 첫 손끝에 소리를 켜느라 화면이 멈칫한 시간까지 세면, 적으려던 손이 꾹 누른 것이 된다 */
+  /**
+   * 꾹 누르고 있나. 그린 장마다 많아야 30분의 1초씩 센다. 첫 손끝에 소리를 켜느라 화면이 멈칫한 시간까지 세면, 적으려던 손이 꾹 누른 것이 된다.
+   * 다른 손끝이 적는 동안 가만히 얹혀만 있는 것은 휴대폰을 쥔 엄지다. 입김으로 치지 않고 잊는다
+   */
   press(dt) {
-    for (const [id, h] of this.hands) {
-      if (h.way !== 'touch' || this.S.breath) continue;
+    const { S, hands } = this;
+    const writing = [...hands.values()].some((h) => h.way === 'write');
+    for (const [id, h] of hands) {
+      if (h.way !== 'touch' || S.breath) continue;
+      h.grip ||= writing;
       h.held += Math.min(dt, 1 / 30);
-      if (h.held > HOLD_SEC) { h.way = 'breath'; this.blow(id, h.x, h.y); }
+      if (h.held <= HOLD_SEC) continue;
+      if (h.grip) hands.delete(id); else { h.way = 'breath'; this.blow(id, h.x, h.y); }
     }
   }
 
@@ -271,17 +286,22 @@ class Frost {
     S.now += dt;
     S.quiet += dt;
     if (S.light < 1) S.light = rise(0, 1.3, S.t);
-    S.shut = S.wrote ? Math.min(1, S.shut + dt / 1.5) : 1 - rise(0.5, 2.3, S.now);
+    S.shut = S.used ? Math.min(1, S.shut + dt / 1.5) : 1 - rise(0.5, 2.3, S.now);
     for (const [id, h] of this.hands) {
       h.speed += (h.went / dt / this.short - h.speed) * near(dt, 0.05);
       h.went = 0;
       if (h.way === 'write' && tools.live) tools.voice.slide(id, h.speed, h.x / this.w, S.clear > 0 && h.y / this.h < along(CLEAR, S.clear) - 0.2 ? 0.1 : 1);
     }
     this.weep(dt);
-    const breath = this.breathe(dt);
+    let breath = this.breathe(dt);
+    if (S.mist > 0) { // 창 전체에 한꺼번에 서린다. 끝에는 남은 테두리까지 지운다
+      S.mist = Math.max(0, S.mist - dt);
+      S.fill = !S.mist;
+      breath = [this.w / 2, this.h / 2, (this.w + this.h) * 9, 5 / MIST_SEC];
+    }
     S.rest = this.hands.size ? 0 : S.rest + dt;
     // 적었으면 1.2초 뒤에, 입김만 불었으면 진짜 입김처럼 한참 뒤에 저절로 걷힌다
-    const wait = S.went > WROTE_PX ? 1.2 : S.clear ? 0 : S.blown ? 24 : Infinity;
+    const wait = S.went ? 1.2 : S.clear ? 0 : S.blown ? 24 : Infinity;
     if (!this.hands.size && S.rest > wait && !S.breath && S.clear < END) S.clear = Math.min(END, S.clear + dt);
     const front = S.breath || !S.clear ? -0.6 : along(CLEAR, S.clear);
     pane.step(dt, { hand: S.drawn, front, breath, fill: S.fill });
@@ -364,6 +384,7 @@ class Frost {
   greet() {
     const { S, tools } = this;
     if (S.greeted || S.now < 1.1 || !tools.live || !tools.voice.full) return;
+    if (!tools.grown && !S.tried && !S.wrote) return; // 주소로 바로 열렸다. 소리를 그냥 내주는 브라우저에서도 손이 닿기 전에는 조용하다
     const on = [...this.hands.values()];
     if (on.length && on.every((h) => h.way === 'touch')) return; // 톡 건드린 손을 뗀 뒤에 운다
     S.greeted = true;
@@ -378,8 +399,9 @@ class Frost {
     if (!tools.silent || !tools.voice?.full || S.begged > 16) S.deaf = false; else if (S.tried && !this.hands.size && S.rest > 0.8) S.deaf = true;
     if (S.deaf) { S.begged += dt; return HINT.sound; }
     const [a, b] = mouse ? [1.8, 6.5] : [2.6, 7.6];
-    if (!S.wrote) return S.now < a ? '' : S.now < b ? HINT.first : mouse ? HINT.mouse : HINT.hand;
-    return S.again || (S.clear >= END - 1 && S.quiet > 6) ? HINT.again : '';
+    if (S.again || (S.clear >= END - 1 && S.quiet > 6)) return HINT.again;
+    if (S.wrote || S.clear) return '';
+    return S.now < a ? '' : S.now < b ? HINT.first : mouse ? HINT.mouse : HINT.hand;
   }
 
   say(text) {
@@ -402,7 +424,7 @@ class Frost {
     if (this.held || this.over) return;
     if (this.tools.covered) { this.before = 0; return; } // 첫 화면의 그림이 자라며 덮고 있다. 다 걷히기 시작한 때부터 센다
     const { S, hands, pacing } = this;
-    const still = S.t > 3 && !hands.size && !S.breath && !S.drips.length && (S.wrote ? S.shut === 1 : S.now > 3) && (!S.clear || S.clear === END) && Math.abs(S.turn[0]) + Math.abs(S.turn[1]) < 0.02;
+    const still = S.t > 3 && !hands.size && !S.breath && !S.drips.length && !S.mist && (S.used ? S.shut === 1 : S.now > 3) && (!S.clear || S.clear === END) && Math.abs(S.turn[0]) + Math.abs(S.turn[1]) < 0.02;
     const gap = now - (this.before || now);
     // 손끝이 닿아 있을 때는 120장까지, 눈만 내릴 때는 30장, 오래 손이 없으면 20장만 그린다
     if (this.before && gap < (hands.size ? 6 : !still ? 10.5 : S.rest > 180 ? 45 : 28)) return;
@@ -443,28 +465,29 @@ class Frost {
   }
 
   // ---------------------------------------------------------------- 들고 나기
-  /** 적은 자국을 지우고 처음처럼 하얗게 서린 창으로 돌린다 */
-  wipe() {
-    for (const id of [...this.hands.keys()]) this.lift(id);
-    Object.assign(this.S, { fill: true, clear: 0, went: 0, gaze: 0, bell: false, shut: this.S.wrote ? 1 : this.S.shut, breath: null, blown: false, wet: [], drips: [], trail: [], dripped: 0, drawn: [] });
+  /** 적은 자국을 지우고 처음처럼 하얗게 서린 창으로 돌린다. soft면 단번에 바뀌지 않고 하얗게 덮이며 사라진다 */
+  wipe(soft = false) {
+    this.free();
+    Object.assign(this.S, { fill: !soft, mist: soft ? MIST_SEC : 0, clear: 0, went: 0, gaze: 0, again: false, bell: false, shut: this.S.used ? 1 : this.S.shut, breath: null, blown: false, wet: [], drips: [], trail: [], dripped: 0, drawn: [] });
   }
 
-  /** 화면이 숨으면 적은 자국을 곧바로 지운다. 다 걷힌 밤이면 그대로 둔다 */
-  see(yes) {
-    this.before = 0;
-    if (yes || !this.raf) return;
-    if (this.S.wrote && this.S.clear < END) {
-      this.wipe();
-      if (this.held) return;
-      this.step(1e-4);
-      this.draw();
-    } else for (const id of [...this.hands.keys()]) this.lift(id);
+  /** 다른 앱으로 가면 적은 자국을 곧바로 지운다. 다 걷힌 밤이면 그대로 둔다. soft는 창이 아직 보이는 채 간 때다 */
+  see(yes, soft = false) {
+    if (yes) { this.before = 0; return; }
+    this.free();
+    if (!this.raf || this.held || !this.S.wrote || this.S.clear >= END) return;
+    this.wipe(soft);
+    if (soft) return;
+    for (let i = 0; i < 2; i += 1) this.step(1e-4); // 그림판 둘을 번갈아 쓴다. 두 번 넘겨야 뒤에 있던 장의 자국까지 사라진다
+    this.draw();
   }
 
   /** 그리지 못하는 기기. 멈춘 그림은 껍데기가 깔고 여기서는 까닭과 도움 단추만 남긴다 */
   flat() {
     this.held = true;
+    this.free();
     this.canvas?.remove();
+    this.tools.awake(false);
     this.say(HINT.flat);
   }
 

@@ -168,11 +168,12 @@ export function mountCalm(root) {
   /** 한 단계 되돌아간다. 숨을 쉬는 중이거나 끝 화면이면 그 방의 고르는 화면으로, 고르는 화면이면 첫 화면으로. to가 0이면 어디서든 첫 화면까지 */
   app.goBack = (to = 1) => { if (app.view !== 'home' && (!shell.back() || !to)) app.goHome(); };
 
-  /** 저장한 소리를 고르면 섞은 소리가 바뀐다. 아직 숨을 시작하지 않았으면 그 장면으로도 간다 */
+  /** 저장한 소리를 고르면 섞은 소리가 바뀐다. 아직 숨을 시작하지 않았으면 그 장면으로도 간다. 숨을 이끌지 않는 방에서는 화음과 이어폰 주파수만 그 장면의 것이 된다 */
   app.applyPreset = (preset) => {
     session.applyPreset(preset);
     if (app.view === 'home') app.enter(roomOfScene(preset.protocolId), { scene: preset.protocolId });
-    else if (!own.active) shell.choose(preset.protocolId);
+    else if (own.active) session.selectMode(preset.protocolId);
+    else shell.choose(preset.protocolId);
   };
   app.mute = (on) => {
     sound.mute(on);

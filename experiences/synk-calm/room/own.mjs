@@ -21,6 +21,9 @@ export function createOwn(app) {
   let raf = 0;
   let before = 0;
 
+  /** 지금 이 껍데기의 방에 들어와 있는지. 아직 열리는 중인 방도 친다 */
+  const active = () => app.view !== 'home' && root.dataset.step === 'own';
+
   /** 소리 단추의 선 */
   function listen(now) {
     raf = requestAnimationFrame(listen);
@@ -38,7 +41,7 @@ export function createOwn(app) {
   }
 
   /** 방이 쓰는 것. grown은 첫 화면의 그림이 자라며 들어올 때다 */
-  const tools = (grown) => ({
+  const tools = (grown, mine) => ({
     root, grown,
     get still() { return app.still; },
     /** 첫 화면의 그림이 아직 덮고 있는지 */
@@ -54,7 +57,8 @@ export function createOwn(app) {
     buzz: (ms) => { if (!app.still) app.device.buzz(ms); },
     awake: (on) => { app.device.stay(on); },
     edge: (head, foot) => { app.paint([head, foot]); },
-    fail,
+    /** 끝내 그리지 못한다. 떠난 방에서 늦게 온 소식은 지금 방의 일이 아니다 */
+    fail: (error) => { if (mine === visit) fail(error); },
   });
 
   /** 끝내 그리지 못하는 기기에서는 멈춘 그림을 깐다 */
@@ -92,13 +96,15 @@ export function createOwn(app) {
     app.paint(kind.edge);
     await shown();
     if (mine !== visit) return false;
-    sound.enter(kind.voice, null, session.getState().mix);
+    const { protocol, mix } = session.getState();
+    sound.enter(kind.voice, protocol, mix);
+    if (document.hidden) sound.rest(0); // 여는 사이에 다른 앱으로 갔다
     await pause();
     if (mine !== visit) return false;
     place = document.createElement('div');
     place.className = 'own';
     stage.append(place);
-    room = kind.open(place, tools(grown));
+    room = kind.open(place, tools(grown, mine));
     try { await room.ready; } catch (error) {
       if (mine !== visit) return false;
       fail(error);
@@ -109,7 +115,7 @@ export function createOwn(app) {
     await shown();
     if (mine !== visit) return false;
     app.paint();
-    shell.stir(); // 손이 없으면 소리를 거둘 때를 잰다
+    if (!document.hidden) shell.stir(); // 손이 없으면 소리를 거둘 때를 잰다
     return true;
   }
 
@@ -134,14 +140,13 @@ export function createOwn(app) {
     chores: () => Object.values(KINDS).flatMap((k) => [k.warm, () => rehearse(k.shaders)]),
     /** 화면이 숨거나 다시 보인다. 숨으면 소리도 곧바로 물러난다 */
     seen(yes) {
-      if (!room) return;
-      room.see(yes);
+      room?.see(yes);
+      if (!active()) return;
       if (yes) shell.stir(); else sound.rest(0);
     },
     key(e) { if (e.key === 'Escape') app.goBack(); else if (!flat) room?.key(e); },
     focus() { room?.focus(); },
-    /** 지금 이 껍데기의 방에 들어와 있는지 */
-    get active() { return app.view !== 'home' && root.dataset.step === 'own'; },
+    get active() { return active(); },
     get room() { return room; },
     get flat() { return flat; },
   };
