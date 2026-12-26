@@ -86,11 +86,27 @@ const ok = (name, yes, more = '') => { if (!yes) bad++; console.log(`${yes ? '�
     const was = page.viewportSize(); await page.setViewportSize({ width: was.height, height: was.width }); await page.waitForTimeout(600); await page.setViewportSize(was); await page.waitForTimeout(900);
     ok('눕혔다 세워도 사라진 글이 돌아오지 않는다', await page.evaluate(() => __물.words() < 0.02));
   }
-  if (a.again) { await page.waitForTimeout(700); if (phone) await page.tap('#again'); else await page.click('#again'); await page.waitForTimeout(quiet ? 1500 : 400); a = await see(); ok('처음으로 돌아간다', a.step === 'hold' && !a.again, a.step); if (quiet) ok('처음부터를 누른 손길에 소리도 켜진다', a.sound); }
+  if (kind === '안드로이드') await page.evaluate(() => { window.__손 = () => [-10, 0]; });      // 처음부터를 누를 때는 폰을 다른 자세로 들고 있기도 한다
+  if (a.again) { await page.waitForTimeout(kind === '안드로이드' ? 1500 : 700); if (phone) await page.tap('#again'); else await page.click('#again'); await page.waitForTimeout(quiet ? 1500 : 400); a = await see(); ok('처음으로 돌아간다', a.step === 'hold' && !a.again, a.step); if (quiet) ok('처음부터를 누른 손길에 소리도 켜진다', a.sound); }
+  if (kind === '안드로이드') { await page.waitForTimeout(4600); a = await see(); ok('다른 자세로 처음부터를 눌러도 가만히 있으면 첫 글이 남는다', a.step === 'hold' && await page.evaluate(() => __물.words() > 0.5), `${a.step} ${a.x} ${a.y}`); }
+  if (kind === '마우스') {                                    // 기기가 칠한 바닥의 일부를 잃어도 저절로 낫는다
+    const floor = (wipe) => page.evaluate((wipe) => {
+      const { gl, floorFb, floorSize: [W, H] } = __물.pic, was = gl.getParameter(gl.FRAMEBUFFER_BINDING), v = new Float32Array(4); gl.bindFramebuffer(gl.FRAMEBUFFER, floorFb);
+      if (wipe) { gl.enable(gl.SCISSOR_TEST); gl.scissor(W >> 2, H >> 2, W >> 1, H >> 1); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST); }
+      gl.readBuffer(gl.COLOR_ATTACHMENT2); gl.readPixels(W >> 1, H >> 1, 1, 1, gl.RGBA, gl.FLOAT, v); gl.bindFramebuffer(gl.FRAMEBUFFER, was); return v[3];
+    }, wipe);
+    const whole = await floor(), torn = await floor(true); await page.waitForTimeout(4000); const healed = await floor(); ok('바닥 그림이 지워져도 저절로 다시 칠한다', whole === 1 && torn === 0 && healed === 1, `${whole} → ${torn} → ${healed}`);
+  }
   if (kind === '손끝') {                                      // 소리 장치를 여느라 화면이 붙들리면 click이 1초 넘게 늦게 온다. 그래도 한 손길은 한 번만 듣는다
     await page.evaluate(() => document.getElementById('sound').addEventListener('pointerup', () => { const t = performance.now(); while (performance.now() - t < 1300); }));
     const was = await page.getAttribute('#sound', 'aria-pressed'); await page.tap('#sound'); await page.waitForTimeout(400); const now = await page.getAttribute('#sound', 'aria-pressed');
     ok('click이 늦게 와도 소리 단추는 한 번만 듣는다', was !== now, `${was} → ${now}`);
+    const cdp = await ctx.newCDPSession(page), box = await page.locator('#sound').boundingBox(), at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }, touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+    await touch('touchStart', [at]); for (let i = 1; i < 9; i++) await touch('touchMove', [{ x: at.x, y: at.y + i * 22 }]); await touch('touchEnd', []); await page.waitForTimeout(1700); const left = await page.getAttribute('#sound', 'aria-pressed');
+    await page.evaluate(() => { window.__누름 = 0; document.getElementById('sound').addEventListener('click', () => { window.__누름++; }); });   // 가장자리에서 조금만 나가면 떼는 자리가 밖이어도 click이 온다
+    const low = box.y + box.height - 1; await touch('touchStart', [{ x: at.x, y: low }]); await touch('touchMove', [{ x: at.x, y: low + 3 }]); await touch('touchEnd', []); await page.waitForTimeout(500);
+    const edge = await page.getAttribute('#sound', 'aria-pressed'), clicks = await page.evaluate(() => window.__누름); ok('가장자리에서 조금 밀어 나가 떼도 그대로다', edge === left && clicks === 1, `${left} → ${edge}, 뒤따른 click ${clicks}`);
+    await page.evaluate(() => document.getElementById('sound').click()); const read = await page.getAttribute('#sound', 'aria-pressed'); ok('밖으로 밀어 그만두면 그대로이고, 그다음 화면 읽기의 누름은 듣는다', left === now && read !== now, `${now} → ${left} → ${read}`); await page.evaluate(() => document.getElementById('sound').click());
     await page.focus('#sound'); await page.keyboard.press('Enter'); await page.waitForTimeout(200); const key = await page.getAttribute('#sound', 'aria-pressed'); ok('글쇠로도 켜고 끈다', key === was, `${now} → ${key}`);
   }
   const f = await page.evaluate(() => __장.sort((x, y) => x - y)); 
