@@ -398,7 +398,8 @@ export function createBlocks({ doc, ctl, reduced = () => false }) {
   return { textBlock, headOf, tableOf, draftOf, actsOf, noteOf, workOf, patchWork, forget: () => rolled.clear() };
 }
 
-export function createTodayListView(host, send, doc, { reduced = () => false } = {}) {
+/* writer: 고쳐 적는 글(자세히의 write)을 그리는 손(solio-today-reply-view.mjs). 이 뷰는 다른 모듈을 가져오지 않으므로 본체가 넘겨준다. 단추는 그리지 않는다 */
+export function createTodayListView(host, send, doc, { reduced = () => false, writer = null } = {}) {
   if (!host || !doc) return { render() {}, focusHead() {}, dispose() {} };
   host.replaceChildren();
   host.classList.add('room-list');
@@ -454,6 +455,7 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
   }
 
   const { textBlock, headOf, tableOf, draftOf, actsOf, noteOf, workOf, patchWork, forget } = createBlocks({ doc, ctl, reduced });
+  const pen = writer?.(doc, { mk, num: numText, table: tableOf, send }) || null;
 
   let last = { list: '', detail: '', foot: '', toast: '', menu: '' };
   let rowsBefore = [], detailId = '', wasOpen = false, follow = false, weekWas = null, menuFor = '', menuAt = null, narrowSent = null;
@@ -631,11 +633,21 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     h.append(mk(doc, 'b', '', cur.who));
     if (cur.when) h.append(numText(doc, mk(doc, 'span'), cur.when));
     sec.append(h);
-    const said = String(cur.said || '').split(/\r?\n/).map(t => t.trim()).filter(Boolean);
+    const w = pen && d.write, said = w ? [] : String(cur.said || '').split(/\r?\n/).map(t => t.trim()).filter(Boolean);
     if (said.length) { const q = mk(doc, 'div', 'd-quote'); for (const t of said) q.append(mk(doc, 'p', '', t)); sec.append(q); }
     const say = textBlock('d-lead', cur.lead);
     if (say) sec.append(say);
-    sec.append(...[tableOf(cur.table), ...draftOf(d.draft), ...actsOf(d), noteOf(d), factsOf(cur.facts)].filter(Boolean));
+    // 글을 고쳐 적는 자세히에서는 단추와 누른 결과의 말을 한 덩이로 묶는다. 목록에서는 그 덩이가 판 아래에 붙어, 글이 길어도 늘 보인다.
+    // 그 글과 상관없는 단추(aside)와 넘기기는 붙은 줄에 넣지 않고 바로 뒤에 이어 세운다
+    let end = [...actsOf(d), noteOf(d)].filter(Boolean);
+    if (w && end.length) {
+      const bar = mk(doc, 'div', 'd-end'), aside = mk(doc, 'div', 'd-btns d-aside'), off = new Set(d.acts.filter(a => a.aside || a.kind === 'skip').map(a => `act:${a.id}`));
+      const row = end.find(n => n.classList.contains('d-btns'));
+      if (row) { aside.append(...[...row.children].filter(b => off.has(b.dataset.c))); if (!row.childElementCount) end = end.filter(n => n !== row); }
+      bar.append(...end);
+      end = [bar, aside].filter(n => n.childElementCount);
+    }
+    sec.append(...[tableOf(cur.table), ...(w ? pen.build(w, cur) : draftOf(d.draft)), ...end, factsOf(cur.facts)].filter(Boolean));
     out.push(sec);
     const others = d.asks.filter(a => a.key !== d.cur);
     if (others.length) {
@@ -745,7 +757,7 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
   }
   function renderDetail({ detail: d, run, open, narrow, controls }) {
     const mine = controls.filter(c => c.slot === 'act' || c.slot === 'open' || c.id === 'back' || c.id === 'prev' || c.id === 'next');
-    const key = sig([d, d ? null : run, open, narrow, mine]);
+    const w = pen && d?.write, key = sig([w ? { ...d, write: pen.sig(w) } : d, d ? null : run, open, narrow, mine]);
     pane.hidden = narrow && !open;
     if (key === last.detail) return;
     const id = d ? `${d.kind}:${d.id}` : run ? 'run' : '';
@@ -759,7 +771,10 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     if (id !== detailId) forget();
     const parts = !d ? (run ? runOf(run) : []) : d.kind === 'fine' ? fineOf(d) : d.kind === 'reply' ? replyOf(d) : d.kind === 'form' ? formOf(d) : d.kind === 'work' ? workOf(d) : cardOf(d);
     wrap.append(...parts);
-    pane.replaceChildren(...(open ? [sheetTop(d)] : []), wrap);
+    // 글을 고쳐 적는 동안에는 적던 칸을 그대로 두고 둘레만 새것으로 바꾼다
+    const top = pane.querySelector('.sheet-top'), at = w && id === detailId && !open === !top && wrapNow?.contains(doc.activeElement) ? doc.activeElement : null;
+    if (at?.dataset.field && pen.graft(wrapNow, wrap, at)) top?.replaceWith(sheetTop(d)); else pane.replaceChildren(...(open ? [sheetTop(d)] : []), wrap);
+    if (w) pen.settle(pane, w);
     if (id !== detailId) pane.scrollTop = 0;
     detailId = id;
   }
@@ -912,7 +927,8 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     const t = e.target;
     if (!inView(t)) return;
     const ctrl = e.ctrlKey || e.metaKey;
-    if (ctrl && e.key === 'Enter') { e.preventDefault(); send({ act: 'key', key: 'go' }); return; }
+    // 꾹 누르고 있는 것은 한 번으로 친다. 손님께 나가는 글이 잇달아 나가지 않게 한다
+    if (ctrl && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) send({ act: 'key', key: 'go' }); return; }
     // 메뉴 안: 위아래로 옮기고 Esc로 닫는다. 누르기는 단추의 Enter다
     if (!menuEl.hidden && menuEl.contains(t)) {
       const items = [...menuEl.querySelectorAll('button:not([disabled])')];

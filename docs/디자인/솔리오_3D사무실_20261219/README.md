@@ -61,7 +61,9 @@ python 묶기.py <낮 폴더> <나갈 폴더> --저녁 <저녁 폴더>
 - `solio-today-deck.mjs`가 그 장면을 받아 지금 내밀 카드와 친구의 말, 끝낸 순간, 저녁, 선반을 정한다. 줄과 단추를 새로 만들지 않는다.
 - `solio-today-deck-view.mjs`와 `solio-today-deck.css`는 목록 뷰가 그린 자세히를 카드로 보이게 하고 큰 단추 하나를 고른다. 목록 뷰 파일은 고치지 않는다.
 - `solio-today-ask.mjs`와 `solio-today-ask-view.mjs`가 첫날의 문의 카드를, `solio-today-work.mjs`가 가게 일감을 카드로 바꾸는 일을 맡는다. 주문은 「가게 업무」 방과 같은 함수로 읽는다.
-- `orb-face/today-deck.mjs`가 이 셋을 앱의 얼굴 화면에 세운다.
+- `solio-today-reply.mjs`와 `solio-today-reply-view.mjs`가 메일 답장의 자세히(받은 글, 견적 한 줄, 고쳐 적는 칸)를 맡고, 겉모양은 `solio-today-reply.css`에 둔다. 화면이 본체의 답장 책상(`src/solio-reply-desk.cjs`)과 만나는 곳은 앞의 파일 하나다.
+- `solio-copy-turn.mjs`가 복사해 오신 문의를 언제 열지 정한다. 문의인지 가르는 일은 본체(`src/solio-copy-catch.cjs`, `src/solio-copy-read.cjs`)만 하고, 문의로 보이지 않은 글은 본체를 나가지 않는다.
+- `orb-face/today-deck.mjs`가 이들을 앱의 얼굴 화면에 세운다.
 - 카드 차례는 직접 하실 일이 먼저, 처음 할 일이 그다음이다. 이번 주 일은 카드로 내밀지 않는다. 「오늘은 넘기기」는 그날에만 숨기고, 내용이 바뀌면 같은 날에도 다시 선다.
 - 앱 창은 960x680까지 작아지고 화면 크기를 150%까지 키울 수 있어, 실제 화면은 640x453까지 줄어든다. 폭 860px 아래의 세로로 긴 창에서만 방이 위의 띠로 남고, 나머지는 방 위에 카드가 뜬다.
 

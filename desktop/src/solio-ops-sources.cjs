@@ -63,7 +63,7 @@ function fromApp({plan,sites,estimate,calls,orderRules,hours},notices){
   }));
   const cards=[],items=inbox(estimate);
   if(estimate?.ok){
-    if(estimate.data?.watchStopped)notices.push('창을 닫은 뒤 새 메일 확인이 중지되었습니다. '+estimate.data.watchStopped);
+    if(estimate.data?.watchStopped)notices.push(estimate.data.watchStopped);
     if(estimate.data?.closedAt)notices.push('견적 비서 창이 닫혀 있습니다. '+new Date(estimate.data.closedAt).toLocaleString('ko-KR')+'에 확인한 목록입니다. 새 메일 확인과 답장 준비는 창을 다시 열면 이어집니다.');
     for(const item of items){
       const t=item.t;
@@ -96,8 +96,9 @@ function fromApp({plan,sites,estimate,calls,orderRules,hours},notices){
         draft,label:'답장 자료 저장',outputs:[{name:'문의와 답장 준비.txt',bytes:detail+'\n\n'+draft}]});
     }
   }
-  const boxes=estimate?.ok&&!estimate.data?.closedAt?estimate.data?.boxes||[]:[];
-  return {canon,hours:hours||null,sites:urls,cards,inbox:items,boxes,watch:estimate?.ok&&estimate.data?.watch,calls:callRows(calls)};
+  // 끝까지 읽은 메일함은 새 메일을 다시 확인하는 동안에도 다 읽은 것으로 본다. 훑을 때마다 자료가 바뀐 것으로 세지 않는다
+  const boxes=(estimate?.ok&&!estimate.data?.closedAt?estimate.data?.boxes||[]:[]).map(b=>b.phase==='scanning'&&b.settled?{...b,phase:'complete'}:b);
+  return {canon,hours:hours||null,sites:urls,cards,inbox:items,boxes,watch:estimate?.ok&&estimate.data?.watch,scope:estimate?.ok&&estimate.data?.scope||'',calls:callRows(calls)};
 }
 // 앞사람 글을 뺀, 그 사람이 쓴 말. 날짜를 읽지 못한 글은 가장 나중에 온 것으로 본다
 const address=from=>(from.match(/<([^>]+)>/)?.[1]||from).toLowerCase();

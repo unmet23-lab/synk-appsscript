@@ -143,6 +143,18 @@ test('예시는 읽기와 셈까지만 하고 장부에 남기지 않는다. 받
   assert.match(askSample(TODAY).text, /금요일/, '예시의 요일은 늘 사흘 뒤다');
 });
 
+test('예시는 쉬시는 날이나 열지 않으시는 시각에 걸려도 답장과 견적까지 보이고, 붙여 넣어 두신 글은 예시를 보고 오셔도 남아 있다', async t => {
+  const canon = pricing => ({ identity: { industry: '가게' }, essence: { products: '', pricing } });
+  for (const [pricing, home] of [['딸기 케이크 1호 45,000원;영업시간: 09:00~18:00;휴무일: 금요일', 'mine'], ['파스타 18,000원;영업시간: 17:00~23:00', 'later'], ['식빵 5,000원;영업시간: 07:00~13:00', 'back']]) {
+    const h = rig(t, { canon: canon(pricing) });
+    await h.do('text', ASKING); await h.do('sample');
+    assert.equal(h.see().sample, true);
+    if (home !== 'back') { await h.do('make'); assert.deepEqual([h.see().step, h.see().note, (await h.orders()).length], ['made', '', 0], pricing); }
+    await h.do(home);
+    assert.deepEqual([h.see().step, h.see().text, h.see().sample], ['paste', ASKING, false], home);
+  }
+});
+
 test('나중에 하면 다시 권하지 않고, 읽은 내용은 고칠 수 있다. 다른 문의 넣기를 누르면 적은 글이 남아 있다', async t => {
   const h = rig(t);
   await h.do('text', ASKING); await h.do('read');
@@ -183,7 +195,7 @@ test('받을 수 없는 날과 가격표와 다른 금액은 만들기 전에 �
   await h.do('text', '딸기 케이크 1호 12월 27일 오후 3시에 하나 될까요?'); await h.do('read');
   assert.equal(h.see().facts[1][1], '42,000원', '가격표에 있는 품목은 가격까지 읽는다');
   await h.do('make');
-  assert.deepEqual([h.see().step, h.see().fail, h.see().want], ['fill', true, 'time'], '일요일은 쉬는 날이다');
+  assert.deepEqual([h.see().step, h.see().fail, h.see().want], ['fill', true, 'date'], '일요일은 쉬는 날이라 고치실 것은 받는 날이다');
   assert.match(h.see().note, /받는 날이나 시각을 바꿔 주세요/);
   assert.deepEqual(h.see().fields.map(f => f.key), ['date', 'time'], '날과 시각을 다시 여쭌다');
   await h.do('fix'); h.fill({ date: '2026-12-28', price: '40000' }); await h.do('make');
@@ -308,7 +320,7 @@ test('요일마다 값이 다른 가게: 손님이 날을 적지 않았으면 �
   const own = rig(t, { canon: studioOf('가족사진 250,000원;주말 가족사진 300,000원') });
   await own.do('text', '토요일에 가족사진이요'); await own.do('read');
   own.fill({ price: '280,000', date: '2026-12-28' });
-  assert.deepEqual(own.see().fields.filter(f => ['item', 'price'].includes(f.key)).map(f => f.value), ['주말 가족사진', '280,000']);
+  assert.deepEqual(own.see().fields.filter(f => ['item', 'price'].includes(f.key)).map(f => f.value), ['주말 가족사진', '280000']);
 });
 
 /* 모르는 말이 섞여 다 읽지 못한 가격표의 인쇄 가게 */
@@ -323,7 +335,7 @@ test('다 읽지 못한 가격표: 찾은 값은 넣어 확인을 받고 가격�
   h.fill({ item: '단체티셔츠' });
   assert.deepEqual([of('price'), h.see().title, h.see().total, h.see().tip.includes('「단체 티셔츠」 것')], ['12000', '읽은 내용이 맞는지 봐 주세요', '합계 120,000원', true]);
   h.fill({ price: '11,000' }); h.fill({ item: '맨투맨' });
-  assert.deepEqual([of('price'), sheet()], ['11,000', TEES], '손으로 적은 값은 품목을 고쳐도 그대로다');
+  assert.deepEqual([of('price'), sheet()], ['11000', TEES], '손으로 적은 값은 품목을 고쳐도 그대로다');
   // 30장부터는 값이 달라진다고 적어 두셨으니 비워 두고, 가격표를 보며 적으시게 한다
   const many = rig(t, { canon: printer });
   await many.do('text', '단체 티셔츠 40장 1월 5일 오후 2시까지 될까요?'); await many.do('read');
@@ -499,6 +511,34 @@ test('추가금이 붙는 주문이면 가격을 비운 까닭을 말하고, 받
   await fee.do('text', '28일 오후 2시에 가족사진 예약할게요'); await fee.do('read');
   await fee.do('fix'); fee.fill({ item: '가족사진', date: '2026-12-26' }); await fee.do('make');
   assert.equal(fee.see().note, '250,000원은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다. 지금 적힌 250,000원으로 만들려면 한 번 더 눌러 주세요.');
+});
+
+test('가격 칸에 한 글자씩 적으셔도 적으신 값 그대로고, 칸을 떠나면 읽은 숫자가 보인다. 하나로 읽지 못하는 말은 숫자만 골라 남기지 않는다', async t => {
+  const h = rig(t), { window, document } = createMiniWindow({ width: 1200, height: 800 }), body = document.createElement('div');
+  document.body.append(body);
+  const mk = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const view = createTodayAskView(body, m => { h.do(m.do, m.value); view.render(h.see()); }, document, { mk, num: (n, text) => { n.textContent = text; return n; }, icon: () => mk('i'), reduced: () => true });
+  await h.do('text', ASKING); await h.do('read'); await h.do('fix'); view.render(h.see(), { enter: true });
+  assert.deepEqual(['min', 'max'].map(k => view.el.querySelector('[data-af="date"]')[k]), ['2026-12-22', '9999-12-31'], '끝나는 날이 없으면 이어 치신 연도가 여섯 자리로 들어간다');
+  const box = view.el.querySelector('[data-af="price"]'), say = value => { box.value = value; const e = new window.Event('input', { bubbles: true }); e.inputType = 'insertText'; box.dispatchEvent(e); };
+  // 「4.5만」의 점을 적는 중에 지우면 45만이 되고, 「3~4만」의 물결표를 지우면 34만이 된다
+  for (const [typed, shown, price] of [['4.5만', '45,000', '45000'], ['12.5만', '125,000', '125000'], ['3.8만원', '38,000', '38000'], ['4.5천', '4,500', '4500'], ['4만5천', '45,000', '45000'], ['4만5', '45,000', '45000'], ['4만 5천원 정도', '45,000', '45000'], ['1200만', '12,000,000', '12000000'],
+    ['45000', '45,000', '45000'], ['45,000원', '45,000', '45000'], ['45.000', '45,000', '45000'], ['3~4만', '3~4만', '3~4만'], ['3-4만', '3-4만', '3-4만'], ['4,5만', '4,5만', '4,5만'], ['4.5', '4.5', '4.5'], ['4만원대', '4만원대', '4만원대'], ['500원 2개', '500원 2개', '500원 2개']]) {
+    box.focus(); say('');
+    for (const c of typed) say(box.value + c);
+    view.el.querySelector('[data-af="item"]')?.focus(); box.dispatchEvent(new window.Event('focusout', { bubbles: true }));
+    assert.deepEqual([box.value, h.see().fields.find(f => f.key === 'price').value], [shown, price], typed);
+  }
+  // 다른 데서 적어 두신 「45000원 2개」를 붙여 넣으셔도 450,002원이 되지 않는다. 읽지 못한 글은 다른 칸을 적으셔도 지워지지 않고, 그 값으로는 견적을 만들지 않으며 그 칸을 짚어 여쭌다
+  box.focus(); say('45000원 2개');
+  const item = view.el.querySelector('[data-af="item"]'), kept = [box.value];
+  if (item) { item.focus(); item.value = '딸기 케이크 1호'; item.dispatchEvent(new window.Event('input', { bubbles: true })); kept.push(box.value); }
+  await h.do('make'); view.render(h.see());
+  assert.deepEqual([[...new Set(kept)], box.value, h.see().step, h.see().want, h.see().fail, h.see().note, h.cmds.includes('issue')], [['45000원 2개'], '45000원 2개', 'fill', 'price', true, '가격은 숫자 하나로 적어 주세요.', false]);
+  h.do('field:price', '45000'); await h.do('make');
+  assert.equal(h.see().note, '', '고쳐 적으시면 더 짚지 않는다');
+  view.dispose();
+  assert.deepEqual(window.__errors, []);
 });
 
 test('답을 기다리는 동안에는 글과 칸이 바뀌지 않는다. 예시를 읽는 사이 글을 쳐도 예시 그대로다', async t => {

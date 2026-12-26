@@ -35,6 +35,8 @@ const {ID: MEMBER} = require('./site-visits.cjs');
 const {fail, grantText, current: checkSignal, jsonRequest, bearer} = require('./office-mail-http.cjs');
 const {browserCode} = require('./office-mail-oauth.cjs');
 const {readRegular, checkRegular, sameFile, sameKey, syncOf, CREATE_FLAGS} = require('./solio-member-file.cjs');
+// 주소와 제목, 본문의 규칙과 글 짓기는 견적 비서의 답장과 같이 쓴다
+const {LIMIT, addressOK, subjectOK, bodyOK, encodeSubject, encodeRfc2822} = require('./mail-letter.cjs');
 
 const PROVIDERS = Object.freeze(['gmail', 'outlook']);
 const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send';
@@ -50,7 +52,6 @@ const SEND_ENDPOINTS = Object.freeze({
   outlook: Object.freeze({auth: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize', token: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
     scope: OUTLOOK_REQUEST, host: 'localhost', send: 'https://graph.microsoft.com/v1.0/me/sendMail'}),
 });
-const LIMIT = Object.freeze({address: 254, subject: 200, body: 3000});
 const FILE = 'send-grants.enc';
 const same = (a, b) => !!a && !!b && a.synk_user_id === b.synk_user_id && a.sessionGeneration === b.sessionGeneration;
 const problem = e => ({ok: false, code: typeof e?.code === 'string' && /^(MAIL_|AUTH_CHANGED|NOT_ALLOWED|CANCELLED)/.test(e.code) ? e.code : 'MAIL_NETWORK'});
@@ -119,55 +120,6 @@ async function readSendClients(dir = defaultSendClientDir(), env = process.env, 
     if (!clients.outlook) { const m = microsoftClient(bundled.outlook); if (m) clients.outlook = m; }
   }
   return clients;
-}
-
-// ───────────── 메일 글 짓기 ─────────────
-
-/* 받는 사람 하나. 화면(office-auto-reply-model.mjs replyAddressOK) · preload(officeSendAddress)와 같은 규칙이다.
-   점으로 이은 보통 글자 local-part(o'connor 같은 따옴표 글자는 된다), 연속 점 · 앞뒤 점 · 빈칸 · 꺾쇠 · 쉼표 · 제어 글자 · 숫자뿐인 끝 이름은 받지 않는다 */
-const LOCAL = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/;
-const DOMAIN = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
-function addressOK(value) {
-  if (typeof value !== 'string' || !value || value.length > LIMIT.address || /[\x00-\x20\x7f-\x9f\u2028\u2029]/.test(value)) return false;
-  const at = value.lastIndexOf('@');
-  if (at < 1 || at !== value.indexOf('@')) return false;
-  const local = value.slice(0, at), domain = value.slice(at + 1);
-  return local.length <= 64 && LOCAL.test(local) && DOMAIN.test(domain) && !/^\d+$/.test(domain.split('.').at(-1));
-}
-/* 헤더에 넣을 한 줄: 줄바꿈, 제어 글자, 보이지 않는 방향 글자를 받지 않는다 */
-const HEADER_BAD = /[\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
-function subjectOK(value) {
-  return typeof value === 'string' && !!value.trim() && [...value].length <= LIMIT.subject && !HEADER_BAD.test(value) && value === value.toWellFormed();
-}
-const BODY_BAD = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
-function bodyOK(value) {
-  return typeof value === 'string' && !!value.trim() && [...value].length <= LIMIT.body && !BODY_BAD.test(value) && value === value.toWellFormed();
-}
-/* 제목을 UTF-8 encoded-word(=?UTF-8?B?…?=)로. 「Subject: 」를 붙인 첫 줄도 78자를 넘지 않게 한 낱말을 39바이트까지 글자 단위로 끊고 CRLF + 빈칸으로 접는다 */
-function encodeSubject(subject) {
-  if (/^[\x20-\x7e]*$/.test(subject) && !/=\?/.test(subject) && subject.length <= 900) return subject;
-  const words = [];
-  let chunk = '';
-  for (const ch of subject) {
-    if (Buffer.byteLength(chunk + ch, 'utf8') > 39) { words.push(chunk); chunk = ''; }
-    chunk += ch;
-  }
-  if (chunk) words.push(chunk);
-  return words.map(w => '=?UTF-8?B?' + Buffer.from(w, 'utf8').toString('base64') + '?=').join('\r\n ');
-}
-/* RFC 2822 글 하나. 받는 사람 · 보내는 사람 · 제목이 헤더 규칙을 어기면 짓지 않는다(MAIL_ADDRESS · MAIL_SUBJECT · MAIL_BODY).
-   RFC 2822 3.6이 꼭 있으라는 Date 헤더를 date(밀리초, 없으면 지금)로 단다. 시간대는 RFC 5322 3.3의 숫자 오프셋(+0000)으로 적는다(GMT는 옛 꼴이다) */
-function encodeRfc2822({from, to, subject, body, date = Date.now()}) {
-  if (!addressOK(to) || (from !== undefined && from !== '' && !addressOK(from))) throw fail('MAIL_ADDRESS');
-  if (!subjectOK(subject)) throw fail('MAIL_SUBJECT');
-  if (!bodyOK(body)) throw fail('MAIL_BODY');
-  const when = new Date(date);
-  if (!Number.isFinite(when.getTime())) throw fail('MAIL_BODY');
-  const text = body.replace(/\r\n?/g, '\n').replace(/\n/g, '\r\n');
-  const encoded = Buffer.from(text, 'utf8').toString('base64').replace(/.{1,76}/g, '$&\r\n').trimEnd();
-  const headers = [...(from ? ['From: ' + from] : []), 'To: ' + to, 'Subject: ' + encodeSubject(subject.trim()), 'Date: ' + when.toUTCString().replace(/ GMT$/, ' +0000'), 'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64'];
-  return headers.join('\r\n') + '\r\n\r\n' + encoded + '\r\n';
 }
 
 // ───────────── 동의와 토큰 ─────────────
@@ -526,8 +478,10 @@ function createAutoReplyMailSend({userData, secrets, current = () => null, autho
   }
   /* 한 통을 보낸다. provider와 fromAddress는 꼭 있어야 하고, 저장된 연결의 주소가 fromAddress와 달라지면 MAIL_SENDER_CHANGED다.
      beforeDispatch는 보내기 요청 바로 앞에 한 번 기다리는 함수다(보내는 중이라는 기록을 디스크에 남긴다). 실패하면 요청을 보내지 않는다.
-     답에는 늘 dispatched(보내기 요청이 나갔는지)가 붙는다. 같은 회원의 발송은 한 번에 하나다 */
-  async function sendMessage(a, {provider, fromAddress, to, subject, body, signal, beforeDispatch} = {}) {
+     답에는 늘 dispatched(보내기 요청이 나갔는지)가 붙는다. 같은 회원의 발송은 한 번에 하나다.
+     letter는 손님 글에 이어 보내는 답장일 때 글에 더 적을 것이다: fromName(가게 이름), messageId(이 글의 번호), inReplyTo와 references(앞선 글), most(글자 한도).
+     Outlook은 머리글을 받지 않아 제목(Re:)으로만 이어진다 */
+  async function sendMessage(a, {provider, fromAddress, to, subject, body, letter = {}, signal, beforeDispatch} = {}) {
     const key = member(a), gkey = key + '/' + provider;
     let op, dispatched = false, mine = false, grant = null;
     /* MAIL_RECONNECT일 때 볼트의 그 연결(이 발송을 시작한 grantId)이 실제로 다시 연결 필요로 적혀 있는지 */
@@ -555,7 +509,8 @@ function createAutoReplyMailSend({userData, secrets, current = () => null, autho
         if (!usable(grant, conf[provider])) { reconnectMarked = true; throw fail('MAIL_RECONNECT'); }
         if (grant.address.toLowerCase() !== fromAddress.toLowerCase()) throw fail('MAIL_SENDER_CHANGED');
         // 짓지 못할 글이면 토큰을 받기 전에 멈춘다
-        const raw = encodeRfc2822({from: grant.address, to, subject, body, date: now()});
+        const {fromName, messageId: ownId, inReplyTo, references, most} = letter;
+        const raw = encodeRfc2822({fromName, messageId: ownId, inReplyTo, references, most, from: grant.address, to, subject, body, date: now()});
         /* 아직 같은 연결인지: 세대, 중단 신호, 저장된 연결(같은 grantId · 주인 · 주소, 다시 연결 표시 없음) */
         const still = async () => {
           const halted = () => { if (op.controller.signal.aborted) throw fail(present(a) ? op.reason || 'MAIL_DISCONNECTED' : 'AUTH_CHANGED'); if (generation(gkey) !== gen || disconnecting.has(gkey)) throw fail('MAIL_DISCONNECTED'); };

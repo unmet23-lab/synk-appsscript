@@ -18,6 +18,8 @@ import { mountSolioShortform } from '../solio-shortform-view.mjs';
 import { createCommandPaletteView } from '../solio-oneclick-hub-view.mjs';
 import { createTodayListView } from '../solio-today-list-view.mjs';
 import { createTodayDeckView } from '../solio-today-deck-view.mjs';
+import { createReplyView } from '../solio-today-reply-view.mjs';
+import { noteOwnCopies } from '../solio-copy-ask.mjs';
 import { createCustomMenuView } from '../solio-custom-menu-view.mjs';
 import { mountSolioDesign } from '../solio-design-view.mjs';
 import { createShopView } from '../solio-shop-view.mjs';
@@ -495,9 +497,13 @@ export function installViewWindows(core) {
     /* ── 원클릭 통합 허브(data-room="solio-oneclick")와 전역 명령 팔레트(Ctrl+K, solio-oneclick-hub-view.mjs). 솔리오_로비리디자인_20261206 설계 4절 ── */
     core.ocEl = $('[data-room="solio-oneclick"]'); core.pkEl = $('[data-command-palette]'); core.pkBtn = $('[data-palette-btn]'); core.subnavEl = $('[data-office-subnav]');
     // 이 자리는 「오늘」 한 목록(solio-today-list-view.mjs, 2026-12-15)이다. 왼쪽 줄과 오른쪽 자세히이고, 누름은 모두 조정기(solio-today-list-ctl.mjs)로 간다
-    core.ocView = createTodayListView(core.ocEl, msg => { onAction('today-list', msg); }, doc, { reduced: () => core.reduced() });
+    core.ocView = createTodayListView(core.ocEl, msg => { onAction('today-list', msg); }, doc, { reduced: () => core.reduced(), writer: createReplyView });
     // 같은 판 위에 얹히는 한 장씩 보기(solio-today-deck-view.mjs). 목록 자리에는 3D 방이 서고, 자세히가 카드가 된다
     core.dkView = createTodayDeckView(core.ocEl, msg => { onAction('today-list', msg); }, doc, { reduced: () => core.reduced() });
+    // 이 창에서 복사하거나 붙여 넣은 글은 「복사한 글 알아서 넣기」가 받은 문의로 다시 열지 않는다(solio-copy-turn.mjs)
+    core.copyNotes = noteOwnCopies(win, text => { onAction('own-copy', text); });
+    // 글을 적고 계신 칸이 있는지. 받은 문의 카드의 칸은 세지 않는다: 비었으면 거기에 넣어 드리고, 적던 것이 있으면 카드가 마칠 때까지 기다린다
+    core.typing = () => { const a = doc.activeElement; return !!a?.matches?.('textarea,select,[contenteditable="true"],input:not([type="checkbox"],[type="radio"],[type="button"],[type="file"],[type="range"])') && !a.closest('.tk'); };
     /* 셋째 축 「커스텀」의 목록 한 장(solio-custom-menu-view.mjs). 커스텀 목록(prog custom)이 열린 동안만 선다 */
     core.cuEl = $('[data-room="solio-custom"]');
     core.cuView = createCustomMenuView(core.cuEl, p => { onAction('custom-menu', p); }, doc, { reduced: () => core.reduced() });

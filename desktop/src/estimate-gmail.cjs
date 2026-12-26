@@ -4,6 +4,7 @@ const { createHash } = require('node:crypto');
 const { fault, inspectThread, headerDisplayName, headerAddresses, submissionFlags, sameCurrentBody, originalBodyVersions } = require('./estimate-domain.cjs');
 const {fromMessage}=require('./solio-cake-inquiry.cjs');
 const {mailProof,supplement}=require('./solio-order-mail.cjs');
+const {envelopeOf,wordsOf}=require('./estimate-outbox.cjs');
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 const SCAN_BODY_DATA_LIMIT = 131072;
@@ -170,6 +171,7 @@ function gmailMessage(item) {
   const senderName = senders.length === 1 ? headerDisplayName(senders[0].value) : '';
   const automatic = headerOf(payload, 'auto-submitted').trim().toLowerCase();
   const to = headerOf(payload, 'to');
+  const replyTo = (payload?.headers || []).filter(h=>String(h.name).toLowerCase()==='reply-to').map(h=>h.value).join(', ');
   const addresses=names=>(payload?.headers || []).filter(h=>names.includes(String(h.name).toLowerCase()))
     .flatMap(h=>headerAddresses(h.value)).map(deliveryAddress);
   const body = messageBody(payload);
@@ -185,6 +187,7 @@ function gmailMessage(item) {
     customerAddresses:addresses(['from','reply-to']),
     recipients:addresses(['to','cc','bcc']),
     messageId:headerOf(payload,'message-id').trim(),
+    replyTo, replyName:require('./estimate-naver.cjs').nameIn(replyTo,true),
     parents:(headerOf(payload,'in-reply-to')+' '+headerOf(payload,'references')).match(/<[^<>\s]+>/gu)||[],
   };
 }
@@ -279,6 +282,17 @@ function fromThread(box, item) {
   const classified = inspectThread(messages,text=>createHash('sha256').update(text).digest('hex'),
     (a,b)=>(order.ranks.get(a)??0)-(order.ranks.get(b)??0));
   const evidence=classified && messages.find(m=>m.id===classified.evidenceId);
+  if(classified){
+    const replyTo=envelopeOf(evidence,box.label);
+    if(replyTo){
+      classified.replyTo=replyTo;
+      // 마지막 글과, 우리가 마지막으로 보낸 편지 뒤에 온 앞 글
+      classified.words=messages.filter(m=>m===evidence||m.at>classified.repliedAt&&m.at<=evidence.at).map(m=>({id:m.id,from:envelopeOf(m,box.label)?.address,said:wordsOf(m)}))
+        .filter(w=>w.from);
+    }
+    // 우리가 보낸 답장이 보낸메일함에 있는지 금고가 이 번호로 본다
+    classified.sentMail=messages.filter(m=>m.outgoing&&!m.draft&&m.messageId).slice(-20).map(m=>m.messageId);
+  }
   if(classified?.reading?.complete && evidence){
     const change=require('./estimate-order-events.cjs').historyAlert([...messages].sort((a,b)=>(order.ranks.get(a)??0)-(order.ranks.get(b)??0)),evidence);
     if(change)classified.orderAlert=change;
