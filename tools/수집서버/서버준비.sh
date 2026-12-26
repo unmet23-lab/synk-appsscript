@@ -48,9 +48,9 @@ MUSE_HOME=/var/lib/synk-collect-muse
 # muse를 받는 곳: PC(설치.mjs --도구 muse)가 Meta 안정판 매니페스트에서 고른 x86_linux 주소는 이 접두로 시작하는 https만 받는다.
 MUSE_URL_PREFIX='https://lookaside.facebook.com/lookaside/muse/download/?'
 LOGIN_LOGS=/run/synk-collect-login
-TIMERS=(synk-collect-lane@gpt.timer synk-collect-lane@grok.timer synk-collect-lane@docs.timer synk-collect-lane@muse.timer synk-collect-screen.timer synk-collect-push.timer)
+TIMERS=(synk-collect-lane@gpt.timer synk-collect-lane@grok.timer synk-collect-lane@docs.timer synk-collect-lane@muse.timer synk-collect-screen.timer synk-collect-push.timer synk-collect-list.timer)
 PATHS=(synk-collect-screen.path)
-SERVICES=(synk-collect-lane@gpt.service synk-collect-lane@grok.service synk-collect-lane@docs.service synk-collect-lane@muse.service synk-collect-screen.service synk-collect-push.service)
+SERVICES=(synk-collect-lane@gpt.service synk-collect-lane@grok.service synk-collect-lane@docs.service synk-collect-lane@muse.service synk-collect-screen.service synk-collect-push.service synk-collect-list.service)
 # 도는 회차를 기다리는 한도(초). 설치.mjs의 WAIT_SEC와 같다. 넘기면 바꾸지 않고 처음대로 켠 채 끝난다(다음에 다시 부른다).
 WAIT_DEFAULT=1200
 
