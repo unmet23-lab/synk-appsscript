@@ -86,7 +86,9 @@ float twig(vec2 p, float lod) {        // 1이면 빛이 지나가고 0이면 �
   return textureLod(uTwig, vec2(0.5 - u.x * 0.5, 0.5 + u.y * 0.5), lod).r;
 }`;
 
-// 바닥: 유약이 고인 청자에 달빛이 고인 자리와 가지 그늘. 움직이지 않으므로 화면 크기가 바뀔 때만 칠해 두고 다시 쓴다
+// 바닥: 유약이 고인 청자에 달빛이 고인 자리와 가지 그늘. 움직이지 않으므로 칠해 두고 다시 쓴다.
+// 그런데 기기가 잠깐 멎는 사이 칠한 것의 일부가 사라져 검은 덩어리로 끝까지 남은 적이 있다(가상 아이폰 18). 칠하는 일은 가벼우니 FRESH초마다 새로 칠해 저절로 낫게 한다
+const FRESH = 2.5;
 const FLOOR_FS = `#version 300 es
 precision highp float;
 uniform vec2 uDom; uniform vec3 uShore;
@@ -245,7 +247,7 @@ export class Picture {
     if (!gl) throw new Error('webgl2');
     this.half = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
     if (!this.half) throw new Error('float');
-    Object.assign(this, { gl, canvas, water, shape, sign: gl.getExtension('KHR_parallel_shader_compile'), built: null, able: false });
+    Object.assign(this, { gl, canvas, water, shape, sign: gl.getExtension('KHR_parallel_shader_compile'), built: null, able: false, stale: true, baked: 0 });
     this.quad = gl.createVertexArray(); gl.bindVertexArray(this.quad);
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -328,14 +330,14 @@ export class Picture {
     gl.bindVertexArray(null);
   }
 
-  bake() {
+  bake(time) {
     const { gl, shape } = this, { p, at } = this.floor;
     gl.bindVertexArray(this.quad); gl.bindFramebuffer(gl.FRAMEBUFFER, this.floorFb); gl.viewport(0, 0, ...this.floorSize);
     gl.useProgram(p); this.bind(0, this.pics.twig, at.uTwig);
     gl.uniform2f(at.uDom, shape.dx, shape.dy); gl.uniform3f(at.uShore, shape.sx, shape.sy, shape.up);
     gl.uniform4f(at.uTwigAt, ...LOOK.twig); gl.uniform4f(at.uBeam, ...LOOK.beam);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    this.stale = false;
+    this.stale = false; this.baked = time;
   }
 
   bind(unit, tex, loc) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(loc, unit); }
@@ -346,7 +348,7 @@ export class Picture {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sim);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, water.nx, water.ny, gl.RG, gl.FLOAT, water.out);
     gl.disable(gl.BLEND);
-    if (this.stale) this.bake();
+    if (this.stale || Math.abs(s.time - this.baked) > FRESH) this.bake(s.time);
 
     gl.bindVertexArray(this.quad);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.topFb); gl.viewport(0, 0, ...this.topSize);
