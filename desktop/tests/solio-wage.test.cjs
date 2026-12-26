@@ -804,7 +804,7 @@ test('통장의 급여 한 줄을 두 분에게 이미 나간 돈이라고 하�
 test('받는 칸과 동작의 이름이 같고, 적은 것은 이 갈래의 것만이다', () => {
   assert.equal(part.key, 'wage'); assert.deepEqual(Object.keys(part), ['key', 'takes', 'acts', 'spends', 'snap']); assert.deepEqual(Object.keys(part.takes).sort(), Object.keys(part.acts({bad: Error})).sort());
   // 주민등록번호와 생년월일은 받는 칸이 없다
-  assert.deepEqual(Object.keys(part.takes.staff).sort(), ['age', 'base', 'days', 'end', 'family', 'from', 'id', 'kids', 'kind', 'lag', 'meal', 'mins', 'name', 'on', 'pay', 'payday', 'start']);
+  assert.deepEqual(Object.keys(part.takes.staff).sort(), ['age', 'aided', 'base', 'days', 'end', 'family', 'from', 'id', 'kids', 'kind', 'lag', 'meal', 'mins', 'name', 'on', 'pay', 'payday', 'start']);
 });
 test('진짜 장부에서: 급여 이체와 보험료를 두 번 세지 않고, 되돌리기와 다시 켜기를 견딘다', async t => {
   const F = require('./helpers/solio-tax-files.cjs'), x = seat(t, '2026-12-01'), {id} = await good(x, 'staff', MONTHLY), rows = async () => (await x.tax.ledger({})).rows, sum = async () => (await rows()).filter(r => r.io === 'out').reduce((n, r) => n + r.g, 0);

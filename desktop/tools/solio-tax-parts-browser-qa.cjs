@@ -6,7 +6,7 @@ const fs = require('node:fs'), path = require('node:path');
 const { C, ROOT, look, settle } = require('./solio-today-browser-check.cjs').kit;
 const F = require('../tests/helpers/solio-tax-files.cjs'), { brief } = require('../src/solio-daily-brief.cjs');
 
-const PANE = `${ROOT} .tl-detail`, q = JSON.stringify;
+const PANE = `${ROOT} .tl-detail`, q = JSON.stringify, PAYS = /^ops:tax-wage-pay-/;
 
 module.exports = h => {
   const { x, tell, press, shots, idle, rowOf, tab, bookNow, onBook, wait, capture, check, poll, BOOK, SHOP, inbox, ops } = h;
@@ -75,6 +75,30 @@ module.exports = h => {
     // 다음 달 10일 앞: 4대보험료
     const v4 = await H.on('2027-02-05', /^ops:tax-wage-ins-/), ins = v4?.rows.find(r => /^ops:tax-wage-ins-/.test(r.id)); check('tax wage the social insurance of the month stands before the tenth', !!ins, v4?.rows.map(r => [r.id, r.title]));
     if (ins) { await press(w, C('row:' + ins.id)); await shots(w, 'wage-ins', { row: ins.id, scroll: 360 }); await H.tap('냈어요'); check('tax wage saying it was paid ends that row', !(await idle(w)).rows.some(r => r.id === ins.id), (await idle(w)).rows.map(r => r.id)); }
+    await report(w, H);
+  }
+
+  /* 직원 신고: 새로 오신 분의 가입 신고와 보험료 지원 신청을 적고, 정해지면 더 떼신 금액을 다음 급여에 더하고, 3월의 보수총액과 퇴사까지 */
+  async function report(w, H) {
+    const { sizes, hit, fill, send } = onBook(w, 'report'), ID = k => `ops:tax-wage-${k}`, has = async k => rowOf(await idle(w), ID(k)), see = async (date, k, scroll = 420) => { const v = await H.on(date, new RegExp(`^${ID(k)}$`)), r = v && rowOf(v, ID(k)); if (r) { await press(w, C('row:' + r.id)); await shots(w, 'report-' + k, { row: r.id, scroll, light: k === 'join' }); } return r; };
+    const base = { kind: 'month', pay: 2300000, days: '월화수목금', mins: '8시간', payday: 10, lag: true, age: '' };
+    x.at = when('2027-02-05'); await say('wage.staff', { ...base, name: '박새롬', start: '2027-02-03' }); await say('wage.staff', { ...base, name: '최새봄', pay: 2900000, start: '2027-02-04' });
+    // 두 분이면 한 줄에 모이고, 한 분만 신고하셨다고 적을 수 있다
+    const two = await see('2027-02-05', 'join'); check('tax report two new workers stand in one row with the first deadline', !!two && /직원 2명 4대보험 가입 신고하기/.test(two.title) && /2월 17일까지/.test(two.line), two || (await look(w)).rows.map(r => [r.id, r.title, r.line]));
+    const n0 = x.urls.length; await H.tap('4대보험 누리집 열기'); await poll(() => x.urls.length, n => n > n0, { timeout: 5000 }); check('tax report the social insurance site opens by its own address', x.urls.at(-1) === 'https://www.4insure.or.kr/', x.urls.slice(n0));
+    await H.tap('신고했어요', { nth: 1 }); const n1 = await H.note(/최새봄님의 가입을 신고했다고/), one = await has('join'); check('tax report one of two can be marked alone', !!n1 && /^박새롬님 4대보험 가입 신고하기/.test(one?.title || ''), { n1: n1?.toast, one });
+    await press(w, C('row:' + ID('join'))); await shots(w, 'report-one', { row: ID('join'), scroll: 480 }); check('tax report the row tells what to write and how much the support saves', /자격취득일/.test(await H.text()) && /월 보수/.test(await H.text()) && digits(await H.row('사장님이 덜 내실 금액')) > 50000 && /박새롬님, 이가짜님/.test(await H.text()), await H.text());
+    const both = await H.tap('신고와 지원 신청을 했어요'), n2 = await H.note(/가입 신고와 보험료 지원 신청을 적었습니다/); check('tax report marking the report and the request takes the row off', both && !!n2 && !(await has('join')) && !(await has('aid')), n2?.toast); await H.undo(); check('tax report undo brings the row back', !!(await poll(() => look(w), v => v.rows.some(r => r.id === ID('join')), { timeout: 6000 })), (await look(w)).rows.map(r => r.id));
+    await press(w, C('row:' + ID('join'))); await H.tap('신고와 지원 신청을 했어요'); await H.note(/가입 신고와 보험료 지원 신청을 적었습니다/);
+    // 3월: 지난해의 보수총액, 신청한 지원의 답. 급여를 먼저 보내시고 답이 오면 더 떼신 금액이 다음 급여에 붙는다
+    const total = await see('2027-03-10', 'total'); check('tax report the yearly total stands before the fifteenth of March', !!total && /3월 15일까지/.test(total.line) && /보수총액/.test(await H.text()), total); await H.tap('신고했어요'); check('tax report marking the yearly total takes it off', !!(await H.note(/2026년 보수총액을 신고했다고/)) && !(await has('total')), (await look(w)).toast);
+    for (const p of (await seat('wage')).pays.filter(p => p.month === '2027-02' && p.name === '박새롬')) await say('wage.sent', { id: p.id, date: '2027-03-10' }); tell();
+    const ask = await see('2027-03-10', 'answer', 0); check('tax report the answer is asked for everyone who was in the request', !!ask && /직원 2명 보험료 지원, 정해졌나요/.test(ask.title), ask); await H.tap('지원받게 됐어요', { nth: 1 }); const n3 = await H.note(/지원받는 것으로 다시 계산했습니다/); check('tax report the support counts the pay again and says what goes back', !!n3 && /더 떼신 [\d,]+원은 3월 급여에 더해 두었습니다/.test(n3.toast), n3?.toast);
+    const v = await H.on('2027-04-09', PAYS), back = v?.rows.find(r => PAYS.test(r.id) && r.title.startsWith('박새롬님')); if (back) { await press(w, C('row:' + back.id)); await shots(w, 'report-back', { row: back.id, scroll: 420 }); } check('tax report the next pay carries the money back', !!back && digits(await H.row('돌려 드리는 보험료')) > 0, await H.text()); if (back) { const c0 = x.copied.length; await H.tap('복사하고 카카오톡 열기'); await poll(() => x.copied.length, n => n > c0, { timeout: 8000 }); check('tax report the slip tells the money back and the support', /돌려 드리는 보험료/.test(x.copied.at(-1) || '') && /나라에서 지원하는/.test(x.copied.at(-1) || ''), (x.copied.at(-1) || '').slice(0, 700)); }
+    // 직원 칸: 지원받는 분에게만 지원 칸이 선다
+    await H.book(); await hit('급여', '.tb-v button', 700); await sizes('staff', [[1440, 940], [390, 844]]); const at = (await seat('wage')).staff.findIndex(p => p.name === '박새롬'); await w.js(`([...document.querySelectorAll('${BOOK} .tb-p button')].filter(b=>b.textContent.trim()==='고치기')[${at}])?.click()`); await wait(700); await settle(w); const f = (await bookNow(w)).form, cell = await w.js(`document.querySelector('${BOOK} .tb-form [data-k="aided"]')?.value??null`); check('tax report the support stands in the worker form as given', !!f && cell === 'on', { f, cell }); await sizes('form', [[1440, 940], [390, 844]]);
+    // 그만두신 날을 적으면 퇴사 신고가 선다
+    await fill({ end: '2027-04-08' }); await send(); await H.told(/박새롬님/); const quit = await see('2027-04-09', 'quit'); check('tax report the leaving is reported with the last day and the pay so far', !!quit && /박새롬님 4대보험 퇴사 신고하기/.test(quit.title) && /4월 23일까지/.test(quit.line) && /4월 9일/.test(await H.text()) && digits(await H.row('2027년 보수총액')) > 4000000, { quit, text: await H.text() }); await H.tap('신고했어요'); check('tax report marking the leaving takes it off', !!(await H.note(/박새롬님의 퇴사를 신고했다고/)) && !(await has('quit')), (await look(w)).toast);
   }
 
   /* 세금계산서: 장부에서 한 장 적고, 우리 가게를 채우고, 엑셀을 만들어 홈택스를 열고, 끊었다고 적는다. 현금영수증과 못 받은 돈까지 */
