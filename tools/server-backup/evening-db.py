@@ -7,6 +7,7 @@ The rows of the two run logs are left out: they are most of what Supabase sends 
 two complete dumps a day would take more than half of the free plan's 5 GB a month. A failed run leaves the earlier copies
 alone and is mailed the way a failed morning backup is.
 """
+import contextlib
 import datetime as dt
 import json
 import pathlib
@@ -32,7 +33,8 @@ def client(tool, *args):
     return result.stdout.decode()
 
 
-def copy(config, started):
+def copy(started):
+    config = watch.read(pathlib.Path('/etc/synk-server-backup/config.json'))
     PLACE.mkdir(mode=0o700, exist_ok=True)
     part = PLACE / 'db.part'
     client('pg_dump', '-h', config['dbHost'], '-p', '5432', '-U', config['dbUser'], '-d', 'postgres', '-w', '-Fc', '-Z', '6',
@@ -42,35 +44,41 @@ def copy(config, started):
     if tables < 50: raise RuntimeError('EVENING_DUMP_INVALID')
     target = PLACE / f'db-{started.astimezone(KST):%Y%m%d}.dump'
     part.replace(target)
-    for old in sorted(PLACE.glob('db-*.dump'))[:-KEEP]: old.unlink()
+    for old in sorted(PLACE.glob(f'db-{"[0-9]" * 8}.dump'))[:-KEEP]:  # not one set aside under another name
+        with contextlib.suppress(OSError): old.unlink()
     return {'status': 'success', 'file': target.name, 'bytes': target.stat().st_size, 'tables': tables}
 
 
-def report(error, started):
-    """The event the morning backup's alert policy mails."""
+def report(failure):
+    """The event the morning backup's alert policy mails. The policy's text names the morning's files, so the error names ours."""
+    error = failure['error'] + ' (see evening/state.json and synk-server-backup-evening.service)'
     token = watch.request('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token',
                           headers={'Metadata-Flavor': 'Google'})['access_token']
-    event = {'event': 'SYNK_SERVER_BACKUP_FAILED', 'role': 'company', 'error': error,
-             'runId': f'evening-{started:%Y%m%d}', 'occurredAt': watch.now().isoformat()}
     watch.request('https://logging.googleapis.com/v2/entries:write', {
         'logName': f'projects/{watch.PROJECT}/logs/synk_server_backup',
         'resource': {'type': 'global', 'labels': {'project_id': watch.PROJECT}},
-        'entries': [{'severity': 'ERROR', 'jsonPayload': event}]},
+        'entries': [{'severity': 'ERROR', 'jsonPayload': dict(failure, error=error, event='SYNK_SERVER_BACKUP_FAILED', role='company')}]},
         {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
 
 
 def main():
-    config, started = watch.read(pathlib.Path('/etc/synk-server-backup/config.json')), watch.now()
+    started, unsent = watch.now(), PLACE / 'unsent.json'
     for wait in (0, 600, 3600):  # a short network fault must not cost the evening
         time.sleep(wait)
-        try: state = copy(config, started); break
-        except RuntimeError as e: state = {'status': 'failed', 'error': str(e)}
-        except (OSError, KeyError, subprocess.SubprocessError): state = {'status': 'failed', 'error': 'EVENING_COPY_FAILED'}
-    watch.save(PLACE / 'state.json', dict(state, startedAt=started.isoformat(), completedAt=watch.now().isoformat()))
+        try: state = copy(started); break
+        except Exception as e:  # its text can quote the configuration, so only a code of ours is told
+            state = {'status': 'failed', 'error': str(e) if type(e) is RuntimeError else 'EVENING_COPY_FAILED'}
     print(json.dumps(state))
-    if state['status'] == 'success': return 0
-    report(state['error'], started)
-    return 1
+    failed = state['status'] == 'failed'
+    failure = {'error': state['error'], 'runId': f'evening-{started:%Y%m%d}', 'occurredAt': watch.now().isoformat()} if failed else watch.read(unsent)
+    with contextlib.suppress(OSError):  # a full disk must not keep the failure from being mailed
+        (PLACE / 'db.part').unlink(missing_ok=True)
+        watch.save(PLACE / 'state.json', dict(state, startedAt=started.isoformat(), completedAt=watch.now().isoformat()))
+        if failure: watch.save(unsent, failure)
+    if failure:  # tonight's, or an earlier one that could not be sent
+        report(failure)
+        unsent.unlink(missing_ok=True)
+    return int(failed)
 
 
 if __name__ == '__main__': sys.exit(main())
