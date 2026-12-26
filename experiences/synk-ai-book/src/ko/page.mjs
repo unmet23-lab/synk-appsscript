@@ -276,8 +276,9 @@ function buyYear(T, UI, route, plans, answersFrom) {
   const terms = [T.buy_fee, T.buy_period, T.buy_once, T.buy_note].map((s, i) => (s ? `<div><dt>${esc(UI.yearTerms[i])}</dt><dd>${esc(s)}</dd></div>` : ''));
   // 질문과 화면 공유까지 파는 동안에는 언제부터 도와드리는지 단추에서 가까운 수수료 바로 다음에 적는다. 그때가 지나면 book-ko.mjs가 이 칸을 걷는다
   if (answersFrom && !T.buy_note && plans.some((p) => p.share)) terms.splice(1, 0, `<div data-until="${esc(answersFrom)}"><dt>${esc(T.buy_start_name)}</dt><dd>${keep(T.buy_start)}</dd></div>`);
-  // 단추 셋이 모두 같은 크몽 화면을 열고, 거기서는 구성 이름이 영어이며 가운데 값이 먼저 골라져 있다. 어느 이름을 눌러야 하는지 단추에서 가장 가까운 칸에 적는다
-  if (T.buy_pick && plans.length === 3 && plans.every((p) => p.kmong)) terms.splice(1, 0, `<div><dt>${esc(T.buy_pick_name)}</dt><dd>${esc(T.buy_pick)}</dd></div>`);
+  // 단추 셋이 모두 같은 크몽 화면을 열고, 거기서는 구성 이름이 영어이며 가운데 값이 먼저 골라져 있다. 어느 이름을 눌러야 하는지 단추와 바로 아래 칸에 적는다
+  const label = (p, i) => (p.kmong ? UI.buyKmong.replace('{구성}', p.kmong) : T[`plan${i + 1}_btn`]);
+  if (T.buy_pick) terms.splice(1, 0, `<div><dt>${esc(T.buy_pick_name)}</dt><dd>${esc(T.buy_pick)}</dd></div>`);
   return `
 <section class="buy dark" id="buy" aria-labelledby="buy-h">
   <div id="cmp-h" class="wrap">
@@ -289,14 +290,14 @@ function buyYear(T, UI, route, plans, answersFrom) {
         <p class="per">${esc(T.plan1_week)}</p>` : ''}
         <div class="lines" aria-hidden="true">${'<i></i>'.repeat(main.weeks)}</div>
         <p class="for">${esc(T.plan1_for)}</p>
-        <a class="btn" ${a}>${esc(T.plan1_btn)}</a>
+        <a class="btn" ${a}>${esc(label(main, 0))}</a>
       </article>${more.map((p, i) => `
       <article class="plan">
         <h3>${esc(yearName(UI, p))}</h3>
         ${price(p)}
         <p class="for">${esc(T[`plan${i + 2}_for`])}</p>${T[`plan${i + 2}_note`] ? `
         <p class="how">${esc(T[`plan${i + 2}_note`])}</p>` : ''}
-        <a class="btn line" ${a}>${esc(T[`plan${i + 2}_btn`])}</a>
+        <a class="btn line" ${a}>${esc(label(p, i + 1))}</a>
       </article>`).join('')}
     </div>
     <dl class="terms">${terms.join('')}</dl>

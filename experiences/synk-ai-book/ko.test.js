@@ -223,12 +223,20 @@ test('공개하는 한국어 판은 방문을 한 번 세고, 영어와 몽골�
   }
 });
 
-test('단추 셋이 같은 크몽 화면을 여니, 거기서 누를 이름을 값과 함께 구매 칸에 적는다', async () => {
+test('단추 셋이 같은 크몽 화면을 여니, 거기서 누를 이름을 단추마다 적고 값과 함께 구매 칸에도 적는다. 값과 이름은 구성표를 따른다', async () => {
   const { PLANS } = await text_mjs();
-  const { html } = build('pick');
-  const w = words_year(), won = (n) => n.toLocaleString('ko-KR');
-  assert.ok(textOf(html).includes(normalized(w.buy_pick)), w.buy_pick);
-  for (const p of PLANS) assert.match(w.buy_pick, new RegExp(`${won(p.price)}원[^,.]{0,14}${p.kmong}|${p.kmong}[^,.]{0,14}${won(p.price)}원`), `${p.kmong} ${p.price}`);
+  const w = words_year(), pick = (html) => textOf(html).match(new RegExp(`${w.buy_pick_name} (.*?)(?: ${w.buy_start_name}|$)`))[1];
+  const buttons = (html) => [...html.matchAll(/<article class="plan(?: big)?">[\s\S]*?<a class="btn(?: line)?" [^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
+  // 이름은 그대로 두고 값만 바꾼 구성표도 함께 짓는다
+  const changed = PLANS.map((p, i) => ({ ...p, price: [62000, 109000, 219000][i] }));
+  for (const [name, table] of [['pick', null], ['pick-값', changed]]) {
+    const { html, code, log } = build(name, { table });
+    assert.equal(code, 0, log);
+    assert.deepEqual(buttons(html), PLANS.map((p) => `크몽에서 ${p.kmong} 고르기`));
+    for (const p of table || PLANS) assert.match(pick(html), new RegExp(`${won(p.price)}원[^,.]{0,14}${p.kmong}`), `${p.kmong} ${p.price}`);
+    if (table) for (const p of PLANS) assert.ok(!pick(html).includes(won(p.price)), `옛 값 ${p.price}`);
+  }
+  const { html } = build('pick-지금');
   // 글을 여는 코드는 결제 뒤 메시지로 따로 온다. 사자마자 읽는다고 적지 않는다
   assert.match(w.year_lead, /코드/);
   assert.doesNotMatch(textOf(html), /구매하면 이미 나온 글부터 바로/);
