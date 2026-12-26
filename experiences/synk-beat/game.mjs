@@ -35,10 +35,14 @@ export function breakRows(words, W, H, starts = null) {
 
 /** 묶음을 받으면 그 묶음의 노래로 연다 */
 const songFor = (list, deck, pick) => list.find((s) => s.id === pick) ?? list.find((s) => !deck || s.decks.includes(deck.id)) ?? list[0];
-/** 앱이 고르는 화면에서 부른다. 첫 그림과 첫 소리에 드는 파일을 받아만 두고 화면, 그림판, 소리판은 건드리지 않는다. 노래는 mount가 첫 그림을 세운 뒤에 받는다. 못 받아도 조용하다 */
+/** 첫 그림과 첫 소리에 드는 파일을 한꺼번에 받아 둔다. 답: 온 것들 */
+const gather = (w, h) => Promise.all(['songs/index.json', 'art/stage.json', 'art/foley.json', 'art/foley.wav', ...(worn() ? [] : ['beat.css']), ...pictures(fit(w, h).tall).map((x) => `art/${x}`)].map((x) => keep(new URL(x, HERE))));
+/** 앱이 고르는 화면에서 부른다. 첫 그림에 드는 것과 노래를 받아만 두고 화면, 그림판, 소리판은 건드리지 않는다. 고르지 않고 나갈 수도 있으니 모두 합쳐 5MB를 넘기지 않는다. 못 받아도 조용하다 */
 export async function warm({ deck = null, song: pick = null } = {}) {
-  const at = (x) => new URL(x, HERE), rest = ['art/stage.json', 'art/foley.json', 'art/foley.wav', ...(worn() ? [] : ['beat.css']), ...pictures(fit(innerWidth, innerHeight).tall).map((x) => `art/${x}`)].map((x) => keep(at(x))), list = await keep(at('songs/index.json'));
-  try { const { id } = songFor(JSON.parse(await list.text()), deck, pick); rest.push(...['song.json', ...(deck ? [] : ['deck.json'])].map((x) => keep(at(`songs/${id}/${x}`)))); } catch { /* 목록을 못 받았으면 앉힐 때 다시 받는다 */ } await Promise.all(rest);
+  const first = gather(innerWidth, innerHeight); try {
+    const { id } = songFor(JSON.parse(await (await keep(new URL('songs/index.json', HERE))).text()), deck, pick), folder = new URL(`songs/${id}/`, HERE), got = (await Promise.all([keep(new URL('song.json', folder)), deck ? null : keep(new URL('deck.json', folder)), first])).flat();
+    const { audio } = JSON.parse(await got[0].text()); let room = got.reduce((a, x) => a - (x?.size ?? 0), 5e6); for (const x of [audio.back, audio.vocal]) room -= (await keep(new URL(x, folder), room))?.size ?? 0;
+  } catch { /* 목록이나 악보를 못 받았으면 앉힐 때 다시 받는다 */ } await first;
 }
 
 /** 연 것을 놓는 일들. 앉히면서 하나씩 쌓고, 나갈 때나 앉히다 넘어졌을 때 거꾸로 모두 놓는다 */
@@ -46,7 +50,7 @@ const empty = (bin) => { while (bin.length) { try { bin.pop()(); } catch { /* �
 export async function mount(el, options) { const bin = []; try { return await seat(el, bin, options); } catch (e) { empty(bin); throw e; } }
 
 async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = false, mute = false, best = null, onward = null, onEnd = () => {}, onLeave = () => {}, song: pick = null, options = {} } = {}) {
-  const T = say(lang), still = calm || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const T = say(lang), still = calm || matchMedia('(prefers-reduced-motion: reduce)').matches, at0 = el.getBoundingClientRect(), arrived = gather(at0.width || innerWidth, at0.height || innerHeight);
   // ── 겉 ──
   const root = document.createElement('div'); root.className = `beat beat-${skin}`; root.dataset.state = 'load'; root.lang = lang; if (!options.alone) root.dataset.app = '';
   root.innerHTML = `<canvas class="b-stage"></canvas><i class="b-run"></i><button class="b-pause" type="button" aria-label="${T.pause}"><i></i></button>${options.alone ? '' : `<button class="b-close" type="button" data-do="leave" aria-label="${T.leave}"><i></i></button>`}<div class="b-keys" aria-hidden="true"></div><p class="b-hint" hidden></p><p class="b-mean" aria-hidden="true"></p><div class="b-front"></div><div class="b-songs" role="group" aria-label="${T.songs}" hidden></div><div class="b-back" hidden></div><div class="b-end" hidden></div><p class="b-live" aria-live="polite"></p>`;
@@ -65,8 +69,9 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     ({ lineAt, turnAt, again } = paging(song)); peekAt = []; beside = [];
     const old = audio, mine = audio = createAudio({ song, base: folder, foley: { url: new URL('art/foley.wav', HERE), marks }, mute, latency: options.offset ?? 0, log: options.log ?? null, ctx: old?.ctx ?? null, held: old?.held ?? false, wait }); if (old) { old.untaste(); later(() => old.part(), 400); }
     mine.ready.catch(() => {});      // 못 받은 것은 시작을 누를 때 다시 받는다
+    if (wait) arrived.then(() => { if (!gone && root.dataset.state !== 'none') for (const x of [song.audio.back, song.audio.vocal]) keep(new URL(x, folder)); });      // 그림이 다 왔으면 무대를 짓는 사이에 노래를 받아 둔다. 그림과 함께 받으면 좁은 길에서 그림이 밀린다
   }
-  let rise; const risen = new Promise((r) => { rise = r; }), taken = take(first.id, risen); taken.catch(() => {});        // 악보와 무대를 나란히 받는다. 큰 소리 파일은 첫 그림이 선 뒤에 받아, 좁은 길에서 그림이 밀리지 않게 한다
+  let rise; const risen = new Promise((r) => { rise = r; }), taken = take(first.id, risen); taken.catch(() => {});        // 악보와 무대를 나란히 받는다. 노래는 첫 그림이 선 뒤에 푼다
   await Promise.all([document.fonts?.load?.('800 100px "SUIT"', '한글'), document.fonts?.load?.('700 100px "Inter Tight"', 'A1Ө')].map((p) => p?.catch?.(() => {})));
   const raise = () => createStage(canvas, { art: new URL('art/', HERE), info, calm: still }); let stage = await raise(), lost = false; bin.push(() => stage?.close());
   if (!stage) { root.dataset.state = 'none'; $('.b-front').textContent = T.noStage; root.addEventListener('click', (e) => { if (e.target.closest('[data-do=leave]')) leave(); }); return { pause() {}, resume() {}, leave }; }
