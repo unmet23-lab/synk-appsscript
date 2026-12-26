@@ -70,7 +70,7 @@ jobs:
       SYNK_READ_TRACE_DIR: ${{ github.workspace }}/synk-wide-reads
     steps:
       - uses: actions/checkout@v5
-        with:
+        with: &files
           fetch-depth: 1
           persist-credentials: false
           path: SYNK-appsscript
@@ -135,13 +135,23 @@ jobs:
             /docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**
         id: files
         continue-on-error: true
-        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
-      # 받던 연결이 멈추면 git은 스스로 놓지 않아, 작업의 한도까지 서 있다가 「취소」로 끝났다(12-25부터 이틀에 넓은 시험 40분 세 번, 기록 검사 10분 한 번).
-      # 2분 동안 거의 오지 않으면 놓게 하고 한 번 더 받는다(현장노트 배포_공개 gate-fetch-stall-1226).
+        timeout-minutes: 5
+        env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: http.postBuffer, GIT_CONFIG_VALUE_0: '33554432' }
+      # 저장소를 받던 연결이 아주 느려지거나 멈춰도 git은 스스로 놓지 않아, 작업의 한도까지 서 있다가 「취소」로 끝났다(12-25부터 이틀에 넓은 시험 40분 네 번, 기록 검사 10분 한 번).
+      # 받을 파일의 목록은 통째로 보내 3분의 1로 압축되게 하고, 5분 안에 못 받으면 무엇을 기다리던 중인지 적고 끝낸 뒤 새 연결로 커밋부터 한 번 더 받는다(현장노트 배포_공개 gate-fetch-stall-1226).
+      - name: show and end the stalled download
+        if: steps.files.outcome == 'failure' && runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          here=$(for p in $(pgrep -x 'git|git-remote-http'); do if [ "$(readlink "/proc/$p/cwd")" = "$PWD" ]; then echo "$p"; fi; done)
+          for p in $here; do ps -o pid=,etimes=,stat=,wchan:24=,args= -p "$p"; ss -tnpio | grep -A1 "pid=$p,"; done || true
+          for p in $here; do kill -9 "$p" || true; done
       - name: fetch the files again after a stalled download
         if: steps.files.outcome == 'failure'
-        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
-        run: git checkout --force -B "$GITHUB_REF_NAME" "refs/remotes/origin/$GITHUB_REF_NAME"
+        timeout-minutes: 10
+        env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: http.postBuffer, GIT_CONFIG_VALUE_0: '33554432' }
+        uses: actions/checkout@v5
+        with: *files
       # desktop 묶음의 금지 파일 경계 시험(solio-chief-host.test.cjs)은 커밋 이력으로 판정하고 얕은 사본에서는 실패한다(12-13).
       # 그 묶음만 이 커밋과 master의 이력을 이어 받는다. 파일 내용은 받지 않는다(blob:none, 실측 약 12초 · 36MB 추가).
       - name: fetch commit history for the desktop boundary test

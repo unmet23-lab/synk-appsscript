@@ -143,7 +143,6 @@ test('🔴 「돈」 열쇠를 부르는 자리는 목록에 있는 것뿐이다
   const fs = require('node:fs');
   const 허용 = {
     'tools/lib/이미지굽기.js': '그림 1컷 — 공짜 몫이 없다(가격표 Not available). 쓰는 도구 = 펠트색굽기',
-    'tools/음성실측.js': '몽골어 음성(TTS) 실측 — 오디오는 공짜 몫 밖. 제품에 안 붙은 «재보는» 도구다',
   };
   const 훑기 = (상대) => {
     const 절대 = path.join(ROOT, 상대);
@@ -229,7 +228,7 @@ test('🔑 env 로 그 자리만 덮어쓸 수 있다 — 되돌리기는 변수
 test('🔴 주소를 하드코딩한 파일이 없다 — 문은 모델정책 한 곳만 안다', () => {
   const fs = require('node:fs');
   const 볼것 = [
-    'tools/모델정책.js', 'tools/lib/제미나이호출.js', 'tools/lib/이미지굽기.js', 'tools/음성실측.js',
+    'tools/모델정책.js', 'tools/lib/제미나이호출.js', 'tools/lib/이미지굽기.js',
   ];
   const 걸린 = [];
   for (const rel of 볼것) {

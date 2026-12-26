@@ -554,5 +554,5 @@ function finish(bundle, 누가 = '', { onOrigin = originHas } = {}) {
 }
 function release(bundle) { try { fs.rmSync(lockFile(bundle), { force: true }); } catch { /* 없으면 그만 */ } }
 
-module.exports = { required, problem, changed, 보조자산해시, 자산상태, write, read, videos, recordFile, FINAL_FROM, LAB_FINAL_FROM, LAB_FOLDER_FROM, BRANDS, FILE, OPEN, KINDS, HISTORY, historyFile, 원본판들,
+module.exports = { required, problem, changed, sha256, 보조자산해시, 자산상태, write, read, videos, recordFile, FINAL_FROM, LAB_FINAL_FROM, LAB_FOLDER_FROM, BRANDS, FILE, OPEN, KINDS, HISTORY, historyFile, 원본판들,
   ready, 검사문제, allBooked, isRotationPlate, registrationBlocked, 단일정규경로, 경로같음, repoRoot, fingerprint, stage, mainVideo, scan, needsFix, lockDir, readLock, lockOf, take, originHas, finish, release, LOCK_HOURS, FIX_LOOKBACK_DAYS };

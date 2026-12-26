@@ -717,9 +717,7 @@ function summarize({ ledger, now, unregistered = [], unmapped = [], index = null
     .sort((a, b) => String(a.publishedAt).localeCompare(String(b.publishedAt)));
   const lastAt = ledger.map(l => l.at).filter(Boolean).sort().pop();
   const test = 시험.시험판정({ ledger: usableLedger, screens: screensOf(usableLedger), index, accounts, now });
-  // 관문과 실제 반응(11-08) — 재기만 하는 표라 읽다 막혀도 요약 전체를 멈추지 않는다
-  let 관문절 = [];
-  try { 관문절 = 관문.요약절(관문.표({ judgments: latest, index, now })); } catch { 관문절 = []; }
+  // 새 방향 편의 반응(11-09). 재기만 하는 표라 읽다 막혀도 요약 전체를 멈추지 않는다
   let 새방향 = [];
   try { 새방향 = 관문.새방향절(관문.새방향표({ judgments: latest })); } catch { 새방향 = []; }
   // LAB 칸별 표의 편 형식(11-11 Fable 5.2 P2-12) — 판정 줄의 편(색인 → 줄에 적힌 폴더)의 준비.json 「돌림」.형식, 편을 못 찾으면 null
@@ -744,7 +742,6 @@ function summarize({ ledger, now, unregistered = [], unmapped = [], index = null
     `- **훅 이름표:** ${hooks.filter(h => h.m72n >= 2).length ? hooks.filter(h => h.m72n >= 2).map(h => `${h.key} ${배글(h.m72)}(${h.m72n}판)`).join(' · ') : '72시간 배수가 둘 이상 쌓인 이름표가 아직 없다'} — 판이 적은 이름표는 우연일 수 있다. 이름표·역할 없는 판 ${noHook}·${noRole}(10-21 전 편은 첫 줄에 이름표가 없다).`,
     '',
     ...시험절(test),
-    ...관문절,
     ...새방향,
     ...나라.절({ ledger: usableLedger, accounts: labAccounts, now, 편형식 }),
     '## 훅 이름표별',

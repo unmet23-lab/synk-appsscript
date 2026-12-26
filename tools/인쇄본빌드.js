@@ -55,7 +55,7 @@ const MANIFEST = [
    *      「대외에 건넬 일이 생기는 날」이 있고, 그때 매니페스트를 다시 짜게 만들면 그 자리가 낡는다. */
   { src: 'docs/제품방향.md',               title: 'SYNK 제품 방향',             sub: '로드맵·「출시」의 정의·핵심 등식·설계 불변식', group: '경영 정본', 기본: false },
   { src: 'docs/SYNK_철학.md',              title: 'SYNK 철학 — 내부·운영 / 교육 / 대외', sub: '철학 3벌 — 유호님 확정 화법 · 새 슬로건', group: '경영 정본', 기본: false },
-  { src: 'docs/오리진/조직과_홈페이지_20261213.md',       title: 'SYNK 조직 계보',             sub: '두 사업부 여섯 부서와 대표 홈페이지 구조', group: '경영 정본', 기본: false },
+  { src: 'docs/오리진/조직과_홈페이지_20261213.md',       title: 'SYNK 조직 계보',             sub: '두 사업부 일곱 부서와 대표 홈페이지 구조', group: '경영 정본', 기본: false },
   // D. 교육 설계
   { src: 'docs/커리큘럼_정본_v1.md',       title: 'SYNK 커리큘럼 정본',         sub: '6레벨 학습설계·실라버스·평가 루브릭',    group: '교육 설계' },
 ];
