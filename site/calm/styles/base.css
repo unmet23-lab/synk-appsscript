@@ -1,0 +1,214 @@
+/* SYNK Calm: 글꼴, 색, 그리고 어느 화면에나 나오는 부품
+ * 화면의 주인은 방의 사진이다. 그 위에는 글과 1px 선만 얹는다. 색 판, 그림자 카드, 번지는 빛은 쓰지 않는다. */
+@font-face {
+  font-family: 'SUIT Variable';
+  src: url('../assets/fonts/SUIT-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter Tight Var';
+  src: url('../assets/fonts/InterTight-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root { color-scheme: dark; }
+html, body { margin: 0; height: 100%; background: #000; overscroll-behavior: none; }
+body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+/* 아이폰의 상태 줄과 주소창은 이 요소의 바탕색을 따르고, 그림은 그 빛으로 스며든다(calm.mjs paint). 사파리는 높이가 10px를 넘는 것만 본다 */
+.rim { display: none; }
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 559px), (max-height: 559px) {
+    .rim { position: fixed; z-index: 8; left: 0; right: 0; height: 24px; display: block; pointer-events: none; }
+    .rim.head { top: 0; -webkit-mask-image: linear-gradient(#000, transparent); }
+    .rim.foot { bottom: 0; -webkit-mask-image: linear-gradient(transparent, #000); }
+  }
+}
+
+.calm {
+  --ink: #fff;
+  --ink-2: rgba(255, 255, 255, 0.72);
+  --ink-3: rgba(255, 255, 255, 0.56);
+  --rule: rgba(255, 255, 255, 0.14);
+  --kr: 'SUIT Variable', system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif;
+  --num: 'Inter Tight Var', 'SUIT Variable', system-ui, sans-serif;
+
+  /* 방의 글과 단추. 까만 방(가야금, 노야)의 값이고, 커튼은 창밖의 때에 따라 아래에서 바꾼다 */
+  --fg: #fff;
+  --soft: rgba(255, 255, 255, 0.82);
+  --faint: rgba(255, 255, 255, 0.66);
+  --edge: rgba(255, 255, 255, 0.14);
+  --on: #fff;
+  --off: #0a0a0a;
+  --plate: rgba(12, 12, 14, 0.34);
+  --hair: rgba(255, 255, 255, 0.42);
+  --press: rgba(255, 255, 255, 0.16);
+  --halo: 0 0 26px #000, 0 0 10px rgba(0, 0, 0, 0.7);
+  --ground: #000;
+
+  --go: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --give: cubic-bezier(0.2, 1.4, 0.4, 1);
+  --slide: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip; /* 초점이 옮겨 가도 판이 옆으로 밀리지 않는다 */
+  background: #000;
+  color: var(--ink);
+  font: 500 16px/1.5 var(--kr);
+  letter-spacing: -0.03em;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.calm[data-room="curtain"] {
+  --soft: rgba(255, 255, 255, 0.9);
+  --faint: rgba(255, 255, 255, 0.84);
+  --edge: rgba(255, 255, 255, 0.18);
+  --plate: rgba(12, 15, 20, 0.24);
+  --hair: rgba(255, 255, 255, 0.4);
+  --press: rgba(255, 255, 255, 0.2);
+  --halo: 0 0 22px rgba(16, 19, 24, 0.5);
+  --ground: #1c2026;
+}
+/* 밝은 천 위의 글은 짙다. 글의 색은 껍데기가 창밖의 때에 맞춰 다시 적는다(room/shell.mjs label) */
+.calm[data-tone="light"] {
+  --fg: #0b0c0e;
+  --soft: rgba(11, 12, 14, 0.8);
+  --faint: rgba(11, 12, 14, 0.7);
+  --edge: rgba(11, 12, 14, 0.14);
+  --on: #0b0c0e;
+  --off: #fff;
+  --plate: rgba(255, 255, 255, 0.3);
+  --hair: rgba(11, 12, 14, 0.36);
+  --press: rgba(255, 255, 255, 0.72);
+  --halo: 0 0 22px rgba(255, 255, 255, 0.55);
+  --ground: #eceef0;
+}
+
+/* 초기화는 세기를 0으로 둔다(:where). 아래 부품의 한 겹 규칙이 언제나 이긴다 */
+:where(.calm) *, :where(.calm) *::before, :where(.calm) *::after { box-sizing: border-box; }
+.calm [hidden] { display: none !important; }
+:where(.calm) :is(h1, h2, h3, p, ul) { margin: 0; padding: 0; font-weight: inherit; }
+:where(.calm) ul { list-style: none; }
+:where(.calm) button { appearance: none; margin: 0; border: 0; padding: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; touch-action: manipulation; }
+:where(.calm) a { color: inherit; text-decoration: none; }
+.calm :focus { outline: none; }
+:where(.calm) svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.num { font-family: var(--num); font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------------------------ 초점은 굵기로
+ * 고리나 판을 두르지 않고 같은 색의 글이 굵어진다. 굵어질 폭은 처음부터 잡아 두어 옆이 밀리지 않는다.
+ * 손가락이나 마우스로 다니는 동안(by-hand)에는 알리지 않는다. 글을 적는 칸만은 늘 알린다 */
+.calm [data-label] { display: inline-grid; place-content: center; justify-items: center; }
+.calm [data-label]::after { content: attr(data-label); height: 0; overflow: hidden; visibility: hidden; font-weight: 900; }
+.calm:where(:not(.by-hand)) [data-label]:focus-visible,
+.calm:where(:not(.by-hand)) :focus-visible > :is([data-label], .menu-label),
+.calm:where(:not(.by-hand)) :focus-visible > .menu-text > .menu-label { font-weight: 900; }
+.calm:where(:not(.by-hand)) .icon-btn:focus-visible svg { stroke-width: 3; }
+@media (forced-colors: active) { .calm :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; } }
+
+/* ------------------------------------------------------------------ 누르는 것
+ * 모두 같은 꼴이다: 1px 선, 옅은 바탕, 모서리 8px. 누르면 바탕이 차오른다. 가장 큰 일 하나만 속이 찬다 */
+.key {
+  position: relative;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.25s, box-shadow 0.25s, transform 0.25s var(--give);
+}
+.key::before { content: ''; position: absolute; inset: -5px 0; } /* 손가락이 닿는 자리는 48px이다 */
+.key:active { background: var(--press); transform: scale(0.97); }
+.has-fine-pointer .key:hover { background: var(--press); }
+.key.solid { background: var(--on); box-shadow: none; color: var(--off); font-weight: 700; }
+.has-fine-pointer .key.solid:hover { background: var(--on); }
+.icon-btn { width: 48px; height: 48px; display: grid; place-items: center; transition: opacity 200ms linear; }
+.has-fine-pointer .icon-btn:hover { opacity: 0.6; }
+/* 촘촘한 화면에서는 선을 한 점 굵기로 그려 사진 위에 얹힌 상자처럼 보이지 않게 한다 */
+@media (min-resolution: 1.5dppx) { .key { box-shadow: inset 0 0 0 0.5px var(--hair); } }
+
+/* ------------------------------------------------------------------ 켜고 끄기 */
+.switch { flex: none; position: relative; width: 48px; height: 28px; border-radius: 999px; box-shadow: inset 0 0 0 1px currentColor; opacity: 0.62; transition: background 220ms linear, opacity 220ms linear; }
+.switch span { position: absolute; top: 5px; left: 5px; width: 18px; height: 18px; border-radius: 50%; background: currentColor; transition: transform 360ms var(--slide), filter 220ms linear; }
+[aria-checked="true"] > .switch { opacity: 1; background: currentColor; }
+[aria-checked="true"] > .switch span { transform: translateX(20px); filter: invert(1); }
+
+/* ------------------------------------------------------------------ 가는 선 막대: 고른 만큼 선이 굵어지고 동그란 손잡이가 따라간다 */
+.line {
+  --at: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background:
+    linear-gradient(currentColor, currentColor) 0 50% / calc((100% - 22px) * var(--at) + 11px) 3px no-repeat,
+    linear-gradient(var(--track, var(--ink-3)), var(--track, var(--ink-3))) 0 50% / 100% 1px no-repeat;
+  color: inherit;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.line::-webkit-slider-runnable-track { height: 44px; background: none; }
+.line::-moz-range-track { height: 44px; background: none; }
+.line::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: 11px; border: 0; border-radius: 50%; background: currentColor; transition: transform 0.25s var(--give); }
+.line::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: currentColor; transition: transform 0.25s var(--give); }
+.line:active::-webkit-slider-thumb { transform: scale(1.18); }
+.line:active::-moz-range-thumb { transform: scale(1.18); }
+.calm:where(:not(.by-hand)) .line:focus-visible::-webkit-slider-thumb { transform: scale(1.27); }
+.calm:where(:not(.by-hand)) .line:focus-visible::-moz-range-thumb { transform: scale(1.27); }
+
+/* ------------------------------------------------------------------ 더보기 메뉴. 밝은 천 위에서는 희고 까만 방에서는 까맣다 */
+.menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--safe-t) + 60px);
+  right: calc(var(--safe-r) + 24px);
+  width: max-content;
+  min-width: 232px;
+  max-width: min(340px, calc(100vw - 48px));
+  max-height: calc(100% - var(--safe-t) - var(--safe-b) - 72px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 6px;
+  border-radius: 12px;
+  background: #0a0a0a;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  color: #fff;
+  opacity: 0;
+  transform: translate3d(0, -6px, 0);
+  transition: opacity 180ms linear, transform 360ms var(--slide);
+  pointer-events: none;
+}
+[data-tone="light"] .menu { background: #fff; box-shadow: inset 0 0 0 1px rgba(10, 10, 10, 0.16); color: #0a0a0a; }
+.menu.is-open { opacity: 1; transform: none; pointer-events: auto; }
+.menu-item { width: 100%; min-height: 48px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 22px; border-radius: 8px; text-align: left; font: 500 16px/1.35 var(--kr); letter-spacing: -0.03em; transition: background 160ms linear; }
+.has-fine-pointer .menu-item:hover { background: rgba(127, 127, 127, 0.16); }
+.menu-text { display: grid; gap: 2px; }
+.menu-hint { font-size: 13.5px; line-height: 1.45; opacity: 0.72; }
+.menu-key { font: 500 13px/1 var(--num); opacity: 0.6; }
+.calm:not(.has-fine-pointer) .menu-key, .calm:not(.can-fullscreen) .only-fullscreen { display: none; }
+@media (min-aspect-ratio: 4/5) { .menu { top: calc(var(--safe-t) + 86px); right: calc(var(--safe-r) + 48px); } }
+@media (min-aspect-ratio: 4/5) and (max-height: 559px) { .menu { top: calc(var(--safe-t) + 52px); right: calc(var(--safe-r) + 16px); max-height: calc(100% - 60px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .calm *, .calm *::before, .calm *::after { transition-duration: 1ms !important; }
+}

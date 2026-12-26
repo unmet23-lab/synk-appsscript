@@ -1,0 +1,52 @@
+name: calm-phone-check
+
+# 시험용 가지에만 있는 흐름이다. SYNK Calm을 iOS 시뮬레이터의 사파리와 안드로이드 에뮬레이터의 크롬에서 눌러 본다.
+# 비밀값을 쓰지 않고 저장소에 쓰지 않는다.
+on:
+  push:
+    branches:
+      - 'claude/calm-phone-check-*'
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 가상 휴대폰의 그림 장치마다 WebGL2를 다루는 것이 다르다. swangle_indirect만 화면에 올리고, 기본값(swiftshader_indirect)은 WebGL을 꺼도 기기째 굳는다
+          - { name: android, gpu: swangle_indirect, flags: '', flat: '', only: '첫 화면,curtain,strings,noya,오류' }
+          - { name: androidpane, gpu: swangle_indirect, flags: '', flat: '', only: '첫 화면,유리창,오류' }
+          - { name: androidout, gpu: swangle_indirect, flags: '', flat: '', only: '장면과 소리,눕히기,다른 앱과 전원 단추,뒤로 가기,오류' }
+    env:
+      MODE: android
+      APIS: '36 35 34'
+      GPU: ${{ matrix.gpu }}
+      CHROME_FLAGS: ${{ matrix.flags }}
+      FLAT: ${{ matrix.flat }}
+      ONLY: ${{ matrix.only }}
+      LIMIT_MIN: 26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 에뮬레이터 켜기
+        timeout-minutes: 25
+        run: bash android.sh
+      - name: 점검
+        timeout-minutes: 32
+        run: node phone.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: calm-${{ matrix.name }}
+          path: out
+          retention-days: 7
