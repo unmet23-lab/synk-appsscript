@@ -27,6 +27,9 @@ test('WORLD callback payload freezes real account storage and all dynamic wardro
   assert.ok(css.includes('./assets/'+font),font);
   assert.ok(manifest.files['assets/'+font],font);
  }
+ // 화면이 부르는 글꼴과 대본이 빠지면 올린 뒤에 404가 된다(고르신 말의 글꼴과 먼저 뜨는 작은 묶음)
+ const asked=[...css.matchAll(/url\('\.\/(assets\/[\w.-]+\.woff2)'\)/g),...html.matchAll(/\bsrc="\.\/(dist\/[\w.-]+)/g)].map(match=>match[1]);
+ assert.ok(asked.includes('dist/early.js')&&asked.includes('dist/client.js'));assert.deepEqual(asked.filter(name=>!manifest.files[name]),[]);
  for(const name of ['wardrobe.css','world.webmanifest','dist/wardrobe-three.js'])assert.ok(manifest.files[name]);
  assert.deepEqual(JSON.parse(await fs.readFile(path.join(payload,'config.json'),'utf8')),config);await assert.rejects(prepare(input,out),/EEXIST/);
  const invalid=path.join(dir,'invalid.json');await fs.writeFile(invalid,JSON.stringify({...config,authorizationClients:[]}));await assert.rejects(prepare(invalid,path.join(dir,'invalid')),/WORLD_PUBLIC_CONFIG_NOT_VERIFIED/);

@@ -1,9 +1,7 @@
 import { createAccountClient } from './generated/account-client.cjs';
 import { PRODUCTS, readConfig, beginOAuth, consumeCallback, tokenRequest } from './core.mjs';
 import { createAccountView } from './account-view.mjs';
-import { accountLanguage, startEnglishOverlay } from './english-overlay.mjs';
-// 영어 판은 플랫폼 연결 화면에만 쓴다(WORLD 연결 화면은 그대로).
-if (typeof location !== 'undefined' && (new URLSearchParams(location.search).get('product') || 'platform') === 'platform' && accountLanguage() === 'en') startEnglishOverlay();
+import { speakSignIn } from './sign-in-words.mjs';
 import { createDesktopAccountClient, createDesktopClassroomClient, authMessage } from './desktop-account.mjs';
 import { createClassroomTransport } from './classroom-client.mjs';
 import { createAccountWorkspace } from './account-classroom.mjs';
@@ -25,6 +23,8 @@ import {
 import { createPortalOrb } from '../../../desktop/renderer/portal-orb.mjs';
 export { PLATFORM_LOGIN_NOTICE, takePlatformLoginNotice };
 const isClientDocument = typeof window !== 'undefined' && typeof document?.getElementById === 'function' && !!document.getElementById('connect') && !!document.getElementById('notice');
+// 로그인 요청(consumeCallback이 지운다)에 적힌 말을 읽어야 하므로 다른 일보다 먼저 부른다
+if (isClientDocument) speakSignIn({ sorry: '계정 연결을 확인하지 못했어요. 다시 시도해 주세요.' });
 if (isClientDocument) rememberWorldPlayEntry();
 const $ = id => document.getElementById(id);
 let platformBootOrb = null;

@@ -37,6 +37,10 @@
     "assets/InterTight-Medium.woff2": "3f79a810283d78922a31ce5167f2875d40ae19ba8f7688110de0e63cfe359494",
     "assets/InterTight-SemiBold.woff2": "354af8ae232a7132e66a4d023e18b1fbb6e36e0793976cffbe09e82891101f55",
     "assets/DMMono-Medium.woff2": "69108e2080a3ffb271187d6d913a51b6faa4faf895d8cf15fc64879f8906cd8e",
+    "assets/SYNKLatin-Regular.woff2": "6b303b0fd95d0eaedab9cf451725271d9046c59c32f4b444babf54db089ca865",
+    "assets/SYNKLatin-SemiBold.woff2": "baaf020fbb1df04c31246321e8008dafc1f4d1656ab16b1986afffef25f11c71",
+    "assets/SYNKCyrillic-Regular.woff2": "3b456392c5fd1ce3b772464bb80d703d558ee0b4c84b45db65fc4eedaf1db676",
+    "assets/SYNKCyrillic-SemiBold.woff2": "be7d87e74d41fb5c3694a157021ad8ec80346a2b80c237e3b4a8cea176676ef8",
     "assets/path-app-cards.webp": "c00e44de8a4eae4db0aab4521bfb42618feb8a51db71856f4183fb0aedb7e7e8",
     "assets/home-solio.webp": "7c8f8e8d7c97d0d02a044fdc09f3ab1febde01413778c3f68d7e5fc51d4d1c75",
     "assets/home-path.webp": "907f5c71c694ca257d1b7185992770673d11215997378e6406fffcc9ebf86504",
@@ -69,13 +73,14 @@
     "assets/InterTight-Medium.ttf": "04a8f56b61c7c10447693b50074c1e55290069c00509b3656ba9f91f527e36b1",
     "assets/DMMono-Medium.ttf": "fd327daf461db87b44a87def475d251bf03b997f7c07d9680592d75dbbfaad0b",
     "dist/wardrobe-three.js": "dba92d5835477d89a68c90dc6bcc1026d78c8bfa1b3aaa0c8dd47d9b83aa7e9a",
-    "dist/app.js": "730682179de63699155b549fc01ddf4abe0f005bdedf53f2faa813291a70234f",
-    "dist/client.js": "920933810b59fb1fc96f7596520a76950fabd39d64be5d53518f777fb9b568c4",
-    "dist/preview.js": "c2e2e9201ef6980b8f73f34818305c11ec4c9e9142e42ba719381ace54647bab",
-    "dist/platform.js": "228ccabd6b1ffb712a118b310518ac9a16521141618173b98ab3ab3f16f532b2",
+    "dist/app.js": "c58677f9fa70b849f812d20ef646b5db5b6e441c3110e51bf3621cb403121350",
+    "dist/client.js": "ed0a9c1ebd304bfcf68bd916304d637c13c454332fb2e73fe2683e74bde6a779",
+    "dist/preview.js": "f29d9bec0282f379eec4f2fc601f95183cb1e1d31b1d7fdb02c02990e47fff4f",
+    "dist/platform.js": "e8df2de9066833739b39804825d7ec39bce060d788fdebc15ade7d603ea105cd",
     "dist/local-world.js": "2d04e5ba3f361a6be228657713cc2f3e6060cba536856ddbc7306dc5e7e9078f",
     "dist/teacher.js": "5f62304d565a6361cc27dad6b3e717a9d598b67a79c96bb40551e11101e40156",
-    "dist/mongle.js": "adeebc5790804e2ed7c8965091d8b28a707e2e55b5666405cb2e6b42f9d38cf6",
-    "preview.html": "6d110b24bb51f7faa99c48c8ac79dd30820d8927b8ebe5efce50abd5b02cff10"
+    "dist/mongle.js": "0d7cd6eafb83ed69778b90fb07c485978e8c7882c94579cc4feeb940a0e63584",
+    "dist/early.js": "be68fbff0da752aaf026de0f76b9250eda1b2867329c54844af6e71abb8807b0",
+    "preview.html": "fb2cc9563e935c6e2a35b0943a62041d6ff82e72ba286f0d5b3865d417f9ac03"
   }
 }

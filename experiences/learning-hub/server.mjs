@@ -27,7 +27,7 @@ const classroomPublic={
 };
 const accountPublic = new Set(['index.html', 'client.html', 'teacher.html', 'teacher.css', 'preview.html', 'platform.html', 'platform.css', 'config.json', 'style.css',
   'id.css', 'portal-entry.css', 'src/platform-library.css', 'theme.js',
-  'assets/SYNKSans-rest.woff2', 'assets/SYNKSans-ui.woff2', 'assets/SYNKArrow.woff2', 'assets/DMMono-Medium.woff2',
+  'assets/SYNKSans-rest.woff2', 'assets/SYNKSans-ui.woff2', ...['Latin-Regular', 'Latin-SemiBold', 'Cyrillic-Regular', 'Cyrillic-SemiBold'].map(name => `assets/SYNK${name}.woff2`), 'assets/SYNKArrow.woff2', 'assets/DMMono-Medium.woff2',
   'assets/InterTight-Regular.woff2', 'assets/InterTight-Medium.woff2', 'assets/InterTight-SemiBold.woff2',
   'assets/NotoSerifDisplay-Light-latin.woff2',
   'assets/world-annyeong.webp', 'assets/laptop.webp', 'assets/path-vr-felt.webp', 'assets/path-app-cards.webp', 'assets/world-qr.svg',
@@ -35,7 +35,7 @@ const accountPublic = new Set(['index.html', 'client.html', 'teacher.html', 'tea
   ...['mongle-basic.webp', 'yuzu-basic.webp', 'noya-base.webp', 'noya-scarf.webp', 'noya-headphones.webp', 'noya-apron.webp', 'noya-summer-deel.webp', 'noya-winter-deel.webp', 'felt-paper.webp', 'felt-night.webp', 'felt-lapis.webp', 'cushion-cream.webp', 'cushion-blush.webp'].map(name => `assets/wardrobe/${name}`),
   'benefits.css', 'member-insight.css', 'assets/member/world-book.avif', ...['gift', 'insight', 'subscriptions', 'care', 'fortune'].map(id => `assets/member/benefit-${id}.webp`), 'assets/member/solio-object.webp', 'assets/member/wide-lapis.webp', 'assets/member/wide-butter.webp',
   'platform.webmanifest', 'world.webmanifest', 'world-classroom.css', 'assets/app-platform.png', 'assets/app-world.png',
-  'dist/app.js', 'dist/client.js', 'dist/teacher.js', 'dist/preview.js', 'dist/platform.js',
+  'dist/early.js', 'dist/app.js', 'dist/client.js', 'dist/teacher.js', 'dist/preview.js', 'dist/platform.js',
   'assets/SUIT-Variable.woff2', 'assets/InterTight-700.woff2', 'assets/scrapbook.css', 'assets/sticker-book.webp',
   'assets/thread-shift.webp', 'assets/slab-coral-long.webp', 'assets/slab-cream-long.webp', 'assets/chip-blush-long.webp', 'assets/badge-cream.webp', 'assets/badge-check.webp',
   'assets/tex-blush.webp', 'assets/laptop-felt.webp', 'assets/sticker-search.webp', 'assets/sticker-person.webp', 'assets/synk-logo.svg', 'assets/favicon.svg',

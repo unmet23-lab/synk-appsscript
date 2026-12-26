@@ -19,7 +19,7 @@ function fixture(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-portal-prepare-')), root = path.join(directory, 'repository');
   t.after(() => { assert.equal(fs.realpathSync(directory), directory);assert.equal(path.dirname(directory), fs.realpathSync(os.tmpdir()));fs.rmSync(directory, { recursive: true, force: true }); });
   fs.mkdirSync(path.join(root, 'experiences/synk-account'), { recursive: true });
-  for (const file of ['index.html', 'id.css', 'src/core.mjs', 'dist/app.js', 'assets/SYNKSans-rest.woff2', 'assets/SYNKSans-ui.woff2']) {
+  for (const file of ['index.html', 'id.css', 'src/core.mjs', 'dist/app.js', 'dist/early.js', ...['Sans-rest', 'Sans-ui', 'Latin-Regular', 'Latin-SemiBold', 'Cyrillic-Regular', 'Cyrillic-SemiBold'].map(name => `assets/SYNK${name}.woff2`)]) {
     const destination = path.join(root, 'experiences/synk-account', file);fs.mkdirSync(path.dirname(destination), { recursive: true });fs.copyFileSync(path.join(sourceRoot, 'experiences/synk-account', file), destination);
   }
   fs.mkdirSync(path.join(root, 'experiences/learning-hub'), { recursive: true });
@@ -55,7 +55,10 @@ test('explicit generated configuration preserves Fortune browser/native and lega
   assert.equal(learningScript.pathname, '/id/vendor/atlas-learning.js');
   assert.ok(learningScript.searchParams.get('v'));
   assert.doesNotMatch(html, /href="\.\/platform.html"/);
-  assert.equal(result.files.length, 7);assert.equal(result.clients, 4);
+  assert.equal(result.files.length, 12);assert.equal(result.clients, 4);
+  const asked = [...(html + fs.readFileSync(path.join(result.output, 'id.css'), 'utf8')).matchAll(/(?:\bsrc="|url\(')\.\/([^"'?]+)/g)].map(([, file]) => file);
+  assert.ok(asked.includes('dist/early.js') && asked.includes('assets/SYNKCyrillic-Regular.woff2'));
+  assert.deepEqual(asked.filter(file => !fs.existsSync(path.join(result.output, file))), [], '올린 뒤 404가 되는 파일');
   큰견줌(fs.readFileSync(path.join(result.output, 'dist/app.js')), fs.readFileSync(path.join(options.root, 'experiences/synk-account/dist/app.js')));
 });
 
