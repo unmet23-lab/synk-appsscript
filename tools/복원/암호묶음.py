@@ -1936,14 +1936,18 @@ def make_context(home, public_key=None, big=True):
                    stop_file=vault / 'upload.stop', public_key=public_key, hold=hold)
 
 
+def running(prior):
+    """도는 중인 회차의 영수증."""
+    return {'schemaVersion': 1, 'status': 'running', 'pid': os.getpid(), 'startedAt': stamp(), 'heartbeatAt': stamp(),
+            'lastSuccessAt': prior.get('lastSuccessAt'), 'bundles': {}, 'issues': []}
+
+
 class Receipt:
     """통합 감시(tools/backup-health.py)가 읽는 영수증. 도는 동안 30초마다 숨소리를 남긴다."""
 
     def __init__(self, path):
         self.path = Path(path)
-        prior = read_json(self.path, {}) or {}
-        self.body = {'schemaVersion': 1, 'status': 'running', 'pid': os.getpid(), 'startedAt': stamp(), 'heartbeatAt': stamp(),
-                     'lastSuccessAt': prior.get('lastSuccessAt'), 'bundles': {}, 'issues': []}
+        self.body = running(read_json(self.path, {}) or {})
         self.stop = threading.Event()
         self.lock = threading.Lock()
         self.save()
@@ -1991,9 +1995,18 @@ def up_seconds():
     return clock() / 1000
 
 
-def wait_after_boot(ctx):
-    """밤새 굳었던 노트북을 켜면 놓친 예약이 한꺼번에 시작한다. 12-23에는 열여섯 개가 겹쳐 이 묶음만 3.7시간이 걸렸다. 건너뛰지 않고 늦춘다."""
-    while not ctx.stopped() and (left := AFTER_BOOT_SECONDS - up_seconds()) > 0:
+def wait_after_boot(ctx, receipt):
+    """밤새 굳었던 노트북을 켜면 놓친 예약이 한꺼번에 시작한다. 12-23에는 열여섯 개가 겹쳐 이 묶음만 3.7시간이 걸렸다. 건너뛰지 않고 늦춘다.
+    회차가 아무것도 살피기 전에 부른다. 두 시간 전에 본 것(핫스팟, 다른 PC, 묶을 자리)을 믿고 시작하지 않게."""
+    body, mine = running(read_json(receipt, {}) or {}), None
+    while (left := AFTER_BOOT_SECONDS - up_seconds()) > 0:
+        if mine is None or read_json(receipt) == mine:  # 그새 손으로 돌린 회차의 영수증은 덮지 않는다
+            beat = dict(body, heartbeatAt=stamp())
+            try:
+                write_json(receipt, beat)
+                mine = beat
+            except OSError:
+                pass  # 다음 숨소리가 다시 쓴다
         ctx.sleep(min(left, 30))
 
 
@@ -2053,8 +2066,10 @@ def main(argv=None):
     ctx = make_context(home, big=args.명령 != '열쇠')
     ctx.allow_shrink = args.줄어듦허용
     ctx.force_now = args.지금
-    table = define_bundles(home)
     root = state_root(home)
+    if args.명령 == '전부' and not args.지금:
+        wait_after_boot(ctx, root / '묶음.json')
+    table = define_bundles(home)
     if (root / OTHER_PC_MARKER).exists():
         # 다른 노트북이 작업 방식을 먼저 올렸다. 이 PC가 옛 노트북이면 드라이브를 덮으면 안 된다(작업방식.cjs가 push 거절 때 쓴다).
         print(json.dumps({'issues': ['ANOTHER_PC_AHEAD']}), flush=True)
@@ -2070,8 +2085,6 @@ def main(argv=None):
     names = ['열쇠'] if args.명령 == '열쇠' else (args.대상 or list(DAILY))
     # 열쇠만 도는 30분 회차는 매일 회차의 영수증을 덮지 않는다.
     receipt = Receipt(root / ('열쇠.json' if args.명령 == '열쇠' else '묶음.json'))
-    if args.명령 == '전부' and not args.지금:
-        wait_after_boot(ctx)
     issues, reports = [], {}
     for name in names:
         if ctx.stopped():

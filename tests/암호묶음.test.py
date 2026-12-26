@@ -3044,25 +3044,27 @@ class Order(Base):
         self.assertEqual(calls[-3:], ['대조대기', '창고장부', '대조대기'])
 
     def test_daily_run_starts_two_hours_after_the_pc_is_switched_on(self):
-        receipt = M.state_root(self.home) / '묶음.json'
-        stop = self.ctx.stop_file = self.base / 'upload.stop'
+        root = M.state_root(self.home)
+        stop, marker = self.base / 'upload.stop', root / M.OTHER_PC_MARKER
+        self.ctx.stop_file = stop
 
-        def run(up, *argv, nap=0, stopped_at=None):
-            """켠 지 up초에 부른다. 묶음이 시작한 때(켠 뒤 초)와, 기다리는 동안 감시가 볼 상태, 끝난 뒤의 상태를 준다."""
+        def status(name='묶음.json'):
+            return json.loads((root / name).read_text(encoding='utf-8'))['status']
+
+        def run(up, *argv, nap=0, code=0, meanwhile=lambda now: None):
+            """켠 지 up초에 부른다. 묶음이 시작한 때(켠 뒤 초), 기다리는 동안 감시가 볼 상태, 끝난 뒤의 상태를 준다. meanwhile은 기다리는 사이 일어난 일이다."""
             clock, started, seen = [up], [], set()
 
             def sleep(seconds):
-                seen.add(json.loads(receipt.read_text(encoding='utf-8'))['status'])
-                clock[0] += seconds + (nap if len(seen) == 1 and clock[0] == up else 0)
-                if stopped_at and clock[0] >= stopped_at:
-                    stop.write_text('{}', encoding='utf-8')
+                seen.add(status())
+                clock[0] += seconds + (nap if clock[0] == up else 0)
+                meanwhile(clock[0])
             self.ctx.sleep = sleep
             with mock.patch.dict(os.environ, {'SYNK_복원_집': str(self.home)}), mock.patch.object(M, 'make_context', lambda *a, **k: self.ctx), \
                     mock.patch.object(M, 'run_bundle', lambda ctx, b, beat=None: started.append(clock[0]) or {'bundle': b.name, 'issues': []}), \
                     mock.patch.object(M, 'settle', lambda *a, **k: None), mock.patch.object(M, 'up_seconds', lambda: clock[0]):
-                self.assertEqual(M.main(list(argv)), 0)
-            stop.unlink(missing_ok=True)
-            return (started or [None])[0], seen, json.loads((receipt.parent / ('열쇠.json' if argv[0] == '열쇠' else '묶음.json')).read_text(encoding='utf-8'))['status']
+                self.assertEqual(M.main(list(argv)), code)
+            return (started or [None])[0], seen, status('열쇠.json' if argv[0] == '열쇠' else '묶음.json')
 
         self.assertEqual(run(480, '전부'), (7200, {'running'}, 'success'))              # 켜고 8분
         self.assertEqual(run(480, '전부', nap=3600), (7200, {'running'}, 'success'))    # 기다리다 한 시간 잠
@@ -3070,7 +3072,20 @@ class Order(Base):
         self.assertEqual(run(7200, '전부'), (7200, set(), 'success'))
         self.assertEqual(run(480, '전부', '--지금'), (480, set(), 'success'))
         self.assertEqual(run(480, '열쇠'), (480, set(), 'success'))
-        self.assertEqual(run(480, '전부', stopped_at=600), (None, {'running'}, 'paused'))  # 기다리다 핫스팟으로 옮김
+        # 기다리는 사이 바뀐 것은 시작할 때 새로 본다: 잠깐 핫스팟이었다 돌아옴, 핫스팟인 채로 있음, 다른 PC가 먼저 올림
+        self.assertEqual(run(480, '전부', meanwhile=lambda now: stop.write_text('{}') if now < 900 else stop.unlink(missing_ok=True)), (7200, {'running'}, 'success'))
+        self.assertEqual(run(480, '전부', meanwhile=lambda now: stop.write_text('{}')), (None, {'running'}, 'paused'))
+        stop.unlink()
+        self.assertEqual(run(480, '전부', code=1, meanwhile=lambda now: marker.write_text('')), (None, {'running'}, 'running'))
+        marker.unlink()
+
+        after = []  # 기다리는 사이 손으로 돌린 회차의 결과는 숨소리가 덮지 않는다
+        def by_hand(now):
+            if now == 510:
+                self.assertEqual(M.main(['전부', '--지금']), 0)
+            after.append(status())
+        run(480, '전부', meanwhile=by_hand)
+        self.assertEqual((len(after), set(after)), (224, {'success'}))
 
     def export(self, body):
         """가짜 원본창고 도구를 두고 매일 회차를 돌린다. 창고장부가 나가는 순간 폴더에 있던 복원 목록의 글을 준다(없으면 None)."""
