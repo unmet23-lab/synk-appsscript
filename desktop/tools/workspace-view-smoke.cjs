@@ -5,7 +5,7 @@
 // 회사 문서(https://workspace.synk.im/…)는 시험 통의 https를 가로채 이 파일이 준다. 마이크와 화면은 실제로 열지 않는다
 // (관리자의 허락 판정만 적고 Electron에는 늘 거절을 준다. 화면 고르기는 아무것도 고르지 않는다).
 // 보는 것: 뷰 preload와 통의 회사 입구 preload가 같이 도는지, native 연결 일곱 이름과 「내 수업」의 teacher가 최상위 회사 문서에만 서는지,
-// 메신저 iframe의 마이크 요청이 소리만일 때 그 판정에 닿는지, 회사 화면의 복사 단추가 두 자리에서 허락되는지, iframe의 화면 공유가 보이는 동안만 고르기로 가는지,
+// 메신저 iframe의 마이크 요청이 소리만일 때 그 판정에 닿는지, 회사 화면의 복사 단추가 두 자리에서 허락되는지, 회사 화면의 파일이 제 이름으로 받아지는지, iframe의 화면 공유가 보이는 동안만 고르기로 가는지,
 // 바깥 최상위 문서를 거르는지, 창을 닫을 때 PULSE와 Workspace의 문이 차례로 묻는지, 계정이 바뀌면 뷰를 닫는지.
 // 숨은 분류 창(company-entry.cjs)은 이 시험의 범위가 아니다(설치본에서 본다).
 const {app,BrowserWindow,WebContentsView,session}=require('electron');
@@ -42,6 +42,7 @@ function prepareJar(scope,log){
     if(url.origin!=='https://workspace.synk.im')return new Response('not here',{status:404});
     if(url.pathname==='/')return new Response(COMPANY_TOP,{headers:{'content-type':'text/html; charset=utf-8'}});
     if(url.pathname==='/messenger/')return new Response(COMPANY_MESSENGER,{headers:{'content-type':'text/html; charset=utf-8'}});
+    if(url.pathname==='/messenger/api/files/1')return new Response('첨부한 견적',{headers:{'content-type':'application/octet-stream','content-disposition':"attachment; filename=\"download\"; filename*=UTF-8''"+encodeURIComponent('가온 견적.pdf')}});
     return new Response('',{status:404});
   });
   // 화면을 담는 요청(장치 종류가 빈 media)은 관리자의 판정을 그대로 준다. 그 판정은 고르기를 거친다. 마이크와 카메라는 늘 거절해 장치를 열지 않는다
@@ -61,9 +62,9 @@ app.whenReady().then(async()=>{
     const win=await platformWindow();
     const pulseHost=createSpaceViewHost({WebContentsView,getWindow:()=>win});
     const workspaceHost=createSpaceViewHost({WebContentsView,getWindow:()=>win});
-    const asked=[],externals=[],shares=[],log={permissions:[],displays:[],contents:()=>null};
+    const asked=[],notes=[],externals=[],shares=[],log={permissions:[],displays:[],contents:()=>null};
     let answer=0,account={signedIn:true,status:'signed-in',account:{synk_user_id:'smoke-'+process.pid}};
-    const dialog={showMessageBoxSync(parent,options){asked.push({parent,title:options.title});return answer;},showMessageBox:async()=>({response:0})};
+    const dialog={showMessageBoxSync(parent,options){asked.push({parent,title:options.title});return answer;},showMessageBox:async(_parent,options)=>{notes.push(options.message);return {response:0};}};
     const scope='account:smoke-'+process.pid;
     const jar=prepareJar(scope,log);
     const nativeStatus={configured:true,signedIn:true,status:'signed-in',account:{synk_user_id:'smoke-'+process.pid,display_name:'시험'}};
@@ -115,6 +116,24 @@ app.whenReady().then(async()=>{
     contents.debugger.detach();
     const copyAsk=log.permissions.find(entry=>entry.permission==='clipboard-sanitized-write');
     check('the company page may write text to the clipboard and may not read it',copyStates.every(pair=>pair[0]==='granted'&&pair[1]==='denied')&&copyAsk?.allowed===true&&copyAsk.sameContents===true&&wrote==='NotAllowedError',{copyStates,wrote,copyAsk:copyAsk||null});
+
+    // 파일 받기: 메신저 첨부(https), 만들고 바로 거둔 파일(blob), 화면에 적힌 표(data)는 받고 실행 파일은 받지 않는다. 저장 창을 띄우지 않으려고 관리자 다음에 도는 처리기가 시험 폴더로 돌린다(12-26)
+    const files=[];
+    jar.on('will-download',(event,item)=>{
+      const row={name:item.getFilename(),refused:event.defaultPrevented};files.push(row);if(row.refused)return;
+      const at=path.join(userData,'받은 파일 '+files.length);row.asks=path.basename(item.getSaveDialogOptions().defaultPath||'');item.setSavePath(at);
+      item.once('done',(_event,state)=>{row.text=state==='completed'?fs.readFileSync(at,'utf8'):null;row.state=state;});
+    });
+    const link=(href,name)=>`{const a=document.createElement('a');a.href=${href};a.download=${JSON.stringify(name)};document.body.append(a);a.click();a.remove();}`;
+    await messenger.executeJavaScript(link("'/messenger/api/files/1'",'가온 견적.pdf')+'1',true);
+    await contents.executeJavaScript(`{const url=URL.createObjectURL(new Blob(['첫 줄']));${link('url','영상_ko.srt')}URL.revokeObjectURL(url);}1`,true);
+    await contents.executeJavaScript(link("'data:text/csv;charset=utf-8,'+encodeURIComponent('날짜,채널')",'빈양식.csv')+'1',true);
+    await contents.executeJavaScript(link("'data:application/octet-stream,MZ'",'설치.exe')+'1',true);
+    for(let i=0;i<50&&files.filter(row=>row.refused||row.state).length<4;i++)await wait(100);
+    const got=name=>files.find(row=>row.name===name)||{};
+    check('the files of the company page are saved under their own names and a program is refused with a note',
+      [['가온 견적.pdf','첨부한 견적'],['영상_ko.srt','첫 줄'],['빈양식.csv','날짜,채널']].every(([name,text])=>got(name).state==='completed'&&got(name).text===text&&got(name).asks===name)
+      &&got('설치.exe').refused===true&&files.length===4&&notes.length===1,{files,notes});
 
     // 화면 공유: 보이는 동안 iframe이 청하면 권한 단계에서 본체의 고르기를 한 번 묻고, 고른 것만 영상으로 받는다. 소리는 주지 않는다
     const STREAM=".then(s=>{const kinds=s.getTracks().map(t=>t.kind).join('+');s.getTracks().forEach(t=>t.stop());return 'granted:'+kinds;},e=>e.name)";
