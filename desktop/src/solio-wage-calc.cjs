@@ -6,7 +6,7 @@
 //   payday: 1~31(31은 말일), lag: 0 그달 치 | 1 지난달 치, start, end, from: 급여를 적는 첫 달, family, kids, age: '' | 'old' 60세부터 | 'late' 65세를 넘겨 들어온 분,
 //   long: 석 달 이상 일하는지(일당은 사람이 아니라 일한 것에 적는다. 한 달 이상 이어 오는지다), enrolled: 국민연금과 건강보험에 든 분인지(한 주 15시간과 한 달 60시간이 엇갈릴 때만 본다), base: 고지서에 적힌 한 달 보수,
 //   np, hi, ei: 그 보험을 떼는지 직접 고르신 것(적지 않으면 규칙대로), aid: 보험료 지원(두루누리)을 신청한 날. 이날이 든 달부터 지원한다, aided: 지원받기로 정해졌는가. 정해지기 전에는 적지 않고 다 떼는 것으로 센다,
-//   lost: 그달에 지원받지 못하는 보험(np, ei). 다음 달에 그 보험료를 낼 분이 없을 때다(solio-wage.cjs의 aidsOf가 넣는다)}
+//   lost: 그달에 지원받지 못하는 보험(np, ei). 다음 달에 그 보험료를 낼 분이 없을 때다(solio-wage.cjs의 aidsOf가 넣는다), given: 그달 지원금을 이미 따로 돌려 드린 보험. 거두고 다시 적으실 때 두 번 빼지 않게 한다}
 //   드리는 방법과 금액과 시간, 가족 수와 나이는 달마다 바뀔 수 있어 terms에 적는다: [{on: 바뀐 첫 달, kind, pay, meal, days, mins, base, family, kids, age}]. 첫 줄에는 모든 칸이, 뒤의 줄에는 그달부터 달라진 칸만 있다. 셀 때 그달의 것으로 편다(personAt)
 // 달(rec): {work: 실제로 일한 분, over, night: 분, holi: 쉬는 날에 일한 분을 날마다 적은 글('480,600'), miss: 빠진 날이 있는 주의 수, amt: 이번 달 월급, more: 더 드릴 돈}. 적지 않은 칸은 약속대로 센다
 const D = require('./solio-tax-days.cjs');
@@ -101,8 +101,8 @@ function overLeft(p, plan, gone) {
 }
 /* 쉬는 날에 일한 분을 날마다. 하루 8시간까지와 넘은 것을 나눈다(근로기준법 제56조 제2항). n: 며칠 */
 const holiOf = text => String(text || '').split(',').map(Number).filter(n => n > 0).reduce((t, m) => ({n: t.n + 1, in8: t.in8 + Math.min(m, 480), past: t.past + Math.max(0, m - 480)}), {n: 0, in8: 0, past: 0});
-/* 며칠 오셨는가. 시급은 일한 시간(work)만 적으시니 약속한 하루 시간으로 나눈 가까운 수로 어림한다. 하루에 더 오래 일하셨을 수 있어, 약속한 날과 쉬는 날에 나오신 날을 더한 것보다 많게는 세지 않는다. 월급은 그 둘을 더한 것이다 */
-function cameOf(p, plan, rec, work) { const most = plan.days + holiOf(rec.holi).n; return p.kind === 'hour' ? Math.max(1, Math.min(most, Math.round(work / p.mins))) : most; }
+/* 며칠 오셨는가. 시급은 일한 시간(work)만 적으시니 약속한 하루 시간으로 나눈 가까운 수로 어림한다. 하루에 더 오래 일하셨을 수 있어, 약속한 날과 쉬는 날에 나오신 날을 더한 것보다 많게는 세지 않는다. 월급은 그 둘을 더한 것이다. 앞달에 채우신 주의 주휴수당만 드린 달처럼 일한 시간이 없으면 0이다 */
+function cameOf(p, plan, rec, work) { const most = plan.days + holiOf(rec.holi).n; return p.kind !== 'hour' ? most : work ? Math.max(1, Math.min(most, Math.round(work / p.mins))) : 0; }
 
 /* ── 최저임금 ── */
 /* 모자라면 {min: 그날의 최저임금 시급, now: 지금 한 시간에 드리는 돈, need: 고쳐 적을 금액}. 아니면 null */
@@ -137,8 +137,8 @@ function cover(p, month, steady) {
   // 시간이 짧고 석 달보다 짧게 일하면 나이와 상관없이 고용보험법에서 아예 빠져(제10조 제1항 제2호) 사장님의 고용안정 몫도 없다. 65세를 넘겨 들어온 분은 그 몫만 달라지니 여쭙지 않고 내는 쪽으로 센다
   why.ei = light && long === false && !brief ? 'three' : p.age === 'late' ? 'age' : '';
   for (const k of ['np', 'hi', 'ei']) if (p[k] === true) why[k] = k === 'ei' ? '' : join; else if (p[k] === false) why[k] = 'told';
-  // out: 고용보험에 아예 들지 않는 분. 65세를 넘겨 들어온 분은 사장님만 고용안정 몫을 낸다. line: 아직 예고뿐인 보수 기준이 지금의 주 15시간 기준과 다르게 갈렸는가, turned: 석 달보다 짧게 일한다던 분이 이달에 석 달을 채웠는가
-  return {np: !why.np, hi: !why.hi, ei: !why.ei, why, gray, asks: [...(gray.length ? ['enrolled'] : []), ...(light && long === undefined && open ? ['long'] : [])], out: !!why.ei && why.ei !== 'age',
+  // out: 고용보험에 아예 들지 않는 분. 65세를 넘겨 들어온 분은 사장님만 고용안정 몫을 낸다. light: 시간이나 보수만으로는 고용보험에 들지 않는 달인가. line: 아직 예고뿐인 보수 기준이 지금의 주 15시간 기준과 다르게 갈렸는가, turned: 석 달보다 짧게 일한다던 분이 이달에 석 달을 채웠는가
+  return {np: !why.np, hi: !why.hi, ei: !why.ei, why, gray, light, asks: [...(gray.length ? ['enrolled'] : []), ...(light && long === undefined && open ? ['long'] : [])], out: !!why.ei && why.ei !== 'age',
     line: !!line.plan && open && !long && !brief && light !== thin, turned: light && open && over3 && p.long === false && quarter(p.start).slice(0, 7) === month};
 }
 const coverAt = (p, month) => { const q = personAt(p, month); return cover(q, month, steadyOf(q)); };
@@ -149,15 +149,14 @@ function insure(c, month, steady, paid) {
   return {cuts: {np: pension, hi: health, lc: care, ei: job}, shop: {np: pension, hi: health, lc: care, ei: job + (c.out ? 0 : share(paid, ei.plus)), wc: share(paid, wc.rate)}, more: {...(ei.plan && c.ei ? {plan: true} : {}), ...(wc.plan ? {shopPlan: true} : {}), ...(caps.length ? {caps} : {})}};
 }
 /* 보험료 지원. 지원받기로 정해진 분(aided)의 국민연금과 고용보험에서 나라가 내는 몫이다. np는 직원과 사장님이 저마다 같은 금액이고, ei는 직원의 고용보험, shop은 사장님의 고용보험 몫이다. 받지 않는 달이면 null.
-   바탕은 신고한 한 달 보수(steady)라, 그달에 더 일해 늘어난 고용보험료는 지원받는 것으로 세지 않는다. cuts와 shop: 지원을 빼기 전의 몫. 다음 달 고지서에서 빼 주는 돈이라, 다음 달에 낼 보험료가 없는 보험(lost)의 것은 받지 못한다 */
+   바탕은 신고한 한 달 보수(steady)라, 그달에 더 일해 늘어난 고용보험료는 지원받는 것으로 세지 않는다. cuts와 shop: 지원을 빼기 전의 몫(bareOf). 다음 달 고지서에서 빼 주는 돈이라, 다음 달에 낼 보험료가 없는 보험(lost)의 것은 받지 못한다 */
 function helpOf(p, month, steady, {cuts, shop}) {
   const since = (p.aid || '').slice(0, 7), day = month + '-01', t = R.on(R.AID, day);
   if (!p.aided || !since || month < since || month >= D.monthShift(since, R.AID_MONTHS) || steady >= t.pay) return null;
   const ei = R.on(R.EI, day), base = Math.min(t.top, steady), job = share(base, ei.rate), part = (n, most) => ten(Math.min(n, most) * t.part / 100);
-  return kept({np: part(cuts.np, share(t.top, R.on(R.NP, day).rate)), ei: part(cuts.ei, job), shop: cuts.ei ? part(shop.ei, job + share(base, ei.plus)) : 0}, p.lost);
+  const off = [...(p.lost || []), ...(p.given || [])], h = {np: off.includes('np') ? 0 : part(cuts.np, share(t.top, R.on(R.NP, day).rate)), ...(off.includes('ei') ? {ei: 0, shop: 0} : {ei: part(cuts.ei, job), shop: cuts.ei ? part(shop.ei, job + share(base, ei.plus)) : 0})};
+  return h.np + h.ei ? h : null;
 }
-/* 지원금(help)에서 받지 못하는 보험(lost)의 몫을 뺀 것. 남는 것이 없으면 null */
-function kept({np, ei, shop}, lost = []) { const h = {np: lost.includes('np') ? 0 : np, ...(lost.includes('ei') ? {ei: 0, shop: 0} : {ei, shop})}; return h.np + h.ei ? h : null; }
 /* 지원을 뺀 보험료. 직원에게서는 그달부터 덜 떼고, 고지서에서는 앞달의 지원금(last)이 빠진다. 그달 보험료를 기한 안에 다 내야 다음 달 고지서에서 빼 준다. 그래서 사장님 몫은 고지서 금액에서 직원에게 뗀 돈을 뺀 것이고, 지원이 끝난 다음 달에는 0보다 작을 수 있다 */
 const NONE = Object.freeze({np: 0, ei: 0, shop: 0}), helpAll = h => h.np * 2 + h.ei + h.shop;
 function eased({cuts, shop}, help, last) {
@@ -166,6 +165,8 @@ function eased({cuts, shop}, help, last) {
 }
 /* 보낸 급여의 고지서에서 빠지는 앞달 지원금을 last로 바꾼다. 직원에게 뗀 돈은 보낸 그대로고 사장님 몫만 달라진다 */
 function billed({less, ...s}, last) { const a = less || NONE, b = last || NONE; return {...s, ...(last ? {less: last} : {}), shop: {...s.shop, np: s.shop.np + (a.np - b.np) * 2, ei: s.shop.ei + a.ei + a.shop - b.ei - b.shop}}; }
+/* 보낸 급여에서 지원을 빼기 전의 몫. 그때 덜 뗀 것(help)을 직원 몫에, 고지서에서 뺀 앞달 지원금(less)을 사장님 몫에 되돌려 놓는다 */
+function bareOf({cuts, shop, help, less}) { const h = help || NONE, l = less || NONE; return {cuts: {...cuts, np: cuts.np + h.np, ei: cuts.ei + h.ei}, shop: {...shop, np: shop.np - h.np + l.np * 2, ei: shop.ei - h.ei + l.ei + l.shop}}; }
 /* 이달 급여가 없는 분의 앞달 지원금(last)만 담은 셈. 그만두셨거나 이달을 넘기셨어도, 앞달 지원금은 함께 일하는 분의 이달 고지서에서 빠진다 */
 const relief = last => billed({cuts: {np: 0, hi: 0, lc: 0, ei: 0, a: 0, b: 0}, shop: {np: 0, hi: 0, lc: 0, ei: 0, wc: 0}}, last);
 /* 지원을 받으면 온 한 달에 덜 내는 금액 {staff: 직원, shop: 사장님}. 받을 수 없는 분이면 null */
@@ -223,16 +224,17 @@ const briefly = (p, month) => p.kind === 'hour' && p.long !== true && (p.end ? p
 /* 하루 일당에서 뗄 세금. dayTax: 날마다 센 세금의 합. 한 번에 보내는 돈에서 뗄 세금(sum)이 1천 원이 안 되면 떼지 않는다. dayOff: 지방소득세까지 더한 것 */
 const ten = n => Math.floor(n / 10 + 1e-9) * 10, dayTax = r => Math.max(0, r.pay - R.DAILY.free) * R.DAILY.part * r.n / 1000, dayCut = sum => (sum < R.DAILY.small ? 0 : ten(sum)), dayOff = sum => dayCut(sum) + ten(dayCut(sum) / 10);
 /* 월급과 시급의 한 달. crew: 일하는 분이 다섯 명 이상인지. 모르면 다섯 명 이상으로 센다. idle: 앞달에서 이어진 첫 주를 다 나오지 않으셨는지. payday는 명세서에 적을 월급날이다.
-   lost: 지원받는 분인데 이달 몫은 받지 못하는 보험. last: 앞달의 보험료 지원(helpOf). 이달 고지서에서 빠진다(less). owed: 지원이 정해지기 전에 다 떼고 보낸 달의 지원금 [{m, np, ei}]. 떼는 돈과 따로 이번에 보낼 돈에 더해 돌려 드린다(back) */
+   help: 이달 급여에서 덜 뗀 지원금. lost: 지원받는 분인데 이달 몫은 받지 못하는 보험. last: 앞달의 보험료 지원(helpOf). 이달 고지서에서 빠진다(less). owed: 지원받는데 더 떼고 보낸 달의 지원금 [{m, np, ei}]. 떼는 돈과 따로 이번에 보낼 돈에 더해 돌려 드린다(back: {np, ei, list: 달마다의 금액}) */
 function slip(p, month, rec = {}, {crew, idle = false, last = null, owed = []} = {}) {
   const plan = planOf(p, month, crew !== false, idle), {lines, meal, ...time} = linesOf(p, month, rec, crew !== false, plan), g = lines.reduce((n, x) => n + x.n, 0), free = Math.min(meal, R.MEAL), taxed = g - free;
   const steady = steadyOf(p), c = cover(p, month, steady), full = insure(c, month, steady, taxed), help = helpOf(p, month, steady, full), ins = eased(full, help, last), most = p.lost ? helpOf({...p, lost: []}, month, steady, full) : null, lost = most ? p.lost.filter(k => most[k]) : [];
   // 석 달보다 짧거나 아직 모르는 시급은, 월급의 표와 하루 일당 가운데 세금이 더 나오는 쪽으로 센다. 하루가 15만 원을 넘는데 며칠만 오셨으면 일당 쪽이 더 나온다.
   // 하루 15만 원은 일한 날에만 빼고, 주휴수당과 쉬는 날의 유급은 일한 날의 일급에 더한다(소득세법 시행령 제104조 제3항, 국세청 서면-2022-소득관리-5649)
-  const unsure = p.kind === 'hour' && !p.end && p.long === undefined && D.monthEnd(month) < quarter(p.start), days = cameOf(p, plan, rec, time.work), table = R.monthTax(taxed, p.family || 1, p.kids || 0), byDay = briefly(p, month) || unsure ? dayCut(dayTax({pay: taxed / days, n: days})) : 0;
+  const unsure = p.kind === 'hour' && !p.end && p.long === undefined && D.monthEnd(month) < quarter(p.start), days = Math.max(1, cameOf(p, plan, rec, time.work)), table = R.monthTax(taxed, p.family || 1, p.kids || 0), byDay = briefly(p, month) || unsure ? dayCut(dayTax({pay: taxed / days, n: days})) : 0;
   // 석 달 이상 일하실지에 따라 세금이 달라지면 여쭙는다(byDay)
   const a = Math.max(table, byDay), b = ten(a / 10), cuts = {...ins.cuts, a, b}, cut = total(cuts), split = unsure && byDay > table;
-  const back = owed.length ? {np: owed.reduce((n, x) => n + x.np, 0), ei: owed.reduce((n, x) => n + x.ei, 0), months: owed.map(x => x.m)} : null, due = back ? cut - back.np - back.ei : cut;
+  // 드릴 돈이 없는 달은 보냈다고 적지 못한다. 돌려 드릴 돈도 그달에 더하지 않고 다음 급여로 미룬다
+  const back = owed.length && g ? {np: owed.reduce((n, x) => n + x.np, 0), ei: owed.reduce((n, x) => n + x.ei, 0), list: owed} : null, due = back ? cut - back.np - back.ei : cut;
   const sized = crew === undefined && (time.over > 0 || rec.night > 0 || holiOf(rec.holi).in8 > 0 || p.kind === 'hour' && plan.red > planOf(p, month, false).red || plan.over > 0 && lines.some(x => x.k === 'fill'));
   return {month, payday: paydayIn(p, month), from: plan.from, to: plan.to, lines, g, free, taxed, cuts, cut, send: Math.max(0, g - due), ...(due > g ? {lack: due - g} : {}), ...(help ? {help} : {}), ...(lost.length ? {lost} : {}), ...(last ? {less: last} : {}), ...(back ? {back} : {}), shop: ins.shop, steady, why: c.why, asks: [...new Set([...(sized ? ['crew'] : []), ...c.asks, ...(split ? ['long'] : [])])], ...(split ? {byDay: true} : {}), ...(c.gray.length ? {gray: c.gray} : {}), ...full.more, ...(c.line ? {line: true} : {}), ...(c.turned ? {turned: true} : {}), ...(plan.evened && time.weeks && !rec.miss ? {evened: true} : {}), ...(month > R.KNOWN ? {old: true} : {}), ...time, red: plan.red};
 }
@@ -300,4 +302,4 @@ const tenth = month => D.nextOpen(D.monthShift(month, 1) + '-10');
 /* 한 해가 되는 날. 한 주 15시간 이상 일한 분은 이날부터 퇴직금이 생긴다(근로자퇴직급여보장법 제4조 제1항) */
 const yearDay = start => D.shift(fullOn(start, 12), 1);
 
-module.exports = {won, dow, timeKo, minsOf, wonOf, daysOf, daysKo, personAt, weekOf, hoursOf, planOf, cameOf, low, cover, coverAt, helpOf, helpAll, kept, billed, relief, gainOf, clashOf, steadyOf, briefly, slip, firstOf, dayTax, dayOff, daySlip, dayRun, leans, CUTS, total, paydayOf, deemed, taxedIn, paperIn, paperOf, tenth, quarter, yearDay, fullOn};
+module.exports = {won, dow, timeKo, minsOf, wonOf, daysOf, daysKo, personAt, weekOf, hoursOf, planOf, cameOf, low, cover, coverAt, helpOf, helpAll, billed, bareOf, relief, gainOf, clashOf, steadyOf, briefly, slip, firstOf, dayTax, dayOff, daySlip, dayRun, leans, CUTS, total, paydayOf, deemed, taxedIn, paperIn, paperOf, tenth, quarter, yearDay, fullOn};

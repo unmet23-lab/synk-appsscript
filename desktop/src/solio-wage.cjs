@@ -210,12 +210,12 @@ function levyOf(text) {
   const rest = text.replace(OFFICE, ' '), ks = NAMED.filter(([re]) => re.test(rest)).flatMap(([, l]) => l); return ks.length ? ALL.filter(k => ks.includes(k)) : HOUSE.find(([re]) => re.test(text))?.[1] || null;
 }
 /* 일한 달마다 보험별 직원 몫과 사장님 몫. 장기요양은 건강보험과 한 고지서로 나온다. 보험료 지원이 끝난 다음 달에는 고지서가 직원에게 뗀 돈보다 적을 수 있다. 그때는 고지서만큼이 직원 몫이고, 0보다 작아지지는 않는다.
-   back: 비용을 셀 때 쓴다. 고지서보다 많이 뗀 돈(over)은 사장님께 남으므로 다른 보험의 사장님 몫에서 빼고, 앞의 급여에서 더 떼었던 것을 돌려 드렸으면 그만큼 직원 몫이 줄고 사장님 몫이 는다 */
-const shareOf = (slips, back = false) => {
+   cost: 비용을 셀 때 쓴다. 고지서보다 많이 뗀 돈은 사장님께 남으므로 다른 보험의 사장님 몫에서 뺀다. 그러고도 남은 것(over)은 그달 급여의 비용에서 뺀다(sparesOf) */
+const shareOf = (slips, cost = false) => {
   const s = {np: 0, hi: 0, ei: 0, wc: 0}, b = {...s}; for (const {cuts: c, shop: h} of slips) { s.np += c.np; s.hi += c.hi + c.lc; s.ei += c.ei; b.np += h.np; b.hi += h.hi + h.lc; b.ei += h.ei; b.wc += h.wc; }
   let over = 0; for (const k of ['np', 'ei']) if (b[k] < 0) { const n = Math.min(-b[k], s[k]); s[k] -= n; over += n; b[k] = 0; }
-  if (back) { for (const k of ['hi', 'wc', 'np', 'ei']) { const n = Math.min(over, b[k]); s[k] += n; b[k] -= n; over -= n; } for (const x of slips) if (x.back) for (const k of ['np', 'ei']) { s[k] -= x.back[k]; b[k] += x.back[k]; } }
-  return {staff: s, shop: b};
+  if (cost) for (const k of ['hi', 'wc', 'np', 'ei']) { const n = Math.min(over, b[k]); s[k] += n; b[k] -= n; over -= n; }
+  return {staff: s, shop: b, ...(cost && over ? {over} : {})};
 };
 const amount = (o, ks) => sum(ks, k => o[k]);
 /* 고지서와 계산이 이만큼까지 다른 것은 같은 것으로 본다. 몇천 원이나 5%까지다 */
@@ -225,38 +225,53 @@ const slack = n => Math.max(5000, n * .05), size = x => amount(x.staff, ALL) + a
    20일부터 그달 말일까지 나간 줄은, 기한이 다음 달인 그달 것보다 이달 10일이 기한이던 앞달 것을 늦게 내신 것이기 쉽다. 그 무렵부터 뒤에 냈다고 적으신 달(mark)이나 그 기한 무렵의 통장 자료가 있는데 나간 적이 없는 달(seen)이 있고, 금액이 그달 것보다 멀지 않으면 적으신 달, 앞의 달의 차례로 채운다. 이미 내신 달을 한 번 더 여쭙는 것보다 낼 달을 빠뜨리는 것이 나쁘다.
    waiting: 그달에 다니셨지만 급여를 보냈다고 적지 않으신 분들의 몫. 고지서에는 함께 들어 있어 사장님 본인 것으로 보지 않는다. 그분의 급여가 아직 장부에 없으니 직원 몫까지 비용이다. 그 가운데 shares에 이미 든 것(held)은 두 번 넣지 않는다. 그달 급여를 한 분도 보냈다고 적지 않으셨으면 앞달의 것으로 넘기지 않고 통장 줄 그대로 둔다.
    고지서가 모두 직원에게 뗀 돈이면 비용(g)은 0이다. 보험료 지원이 끝난 다음 달이 그렇다. 그래도 그 보험을 낸 줄이다. 빼 두면 통장 줄이 그대로 비용이 된다
+   bits: 계산보다 조금 적게 나가 다 내신 것으로 본 보험의 나머지. 나눠 내신 것일 수 있어, 뒤에 그만큼이 나가면 그달 것으로 잇는다
    broad: 「건강보험」이라고만 적힌 줄을 네 가지를 한 번에 내신 것으로 어림한 달 */
 function levied(outs, shares, {waiting = () => null, seen = () => false, mark = () => ''} = {}) {
   const rows = outs.flatMap(row => { const want = levyOf(told(row)); return want ? [{row, want, at: day8(D.shift(row.date, -19))}] : []; }), list = [], full = new Set(), broad = new Set();
   // 달과 보험마다 아직 안 나간 [직원 몫, 사장님 몫]
-  const left = new Map([...shares].map(([m, x]) => [m, new Map(ALL.filter(k => x.staff[k] + x.shop[k] > 0).map(k => [k, [x.staff[k], x.shop[k]]]))]));
+  const left = new Map([...shares].map(([m, x]) => [m, new Map(ALL.filter(k => x.staff[k] + x.shop[k] > 0).map(k => [k, [x.staff[k], x.shop[k]]]))])), bits = new Map([...shares.keys()].map(m => [m, new Map()]));
   for (const {row, want, at} of rows) {
     const alone = rows.filter(x => x.at === at).length === 1, last = D.monthShift(at, -1), prior = D.monthShift(at, -2), owed = m => { const x = left.get(m), w = x ? null : waiting(m); return x ? sum(want, k => sum(x.get(k) || [], n => n)) : w ? amount(w.staff, want) + amount(w.shop, want) : 0; };
     const behind = day8(row.date) !== at ? [] : [prior, last].filter(m => { const on = mark(m); return left.has(m) && owed(m) > 0 && (on ? on >= D.shift(row.date, -EARLY) && (m === last || seen(m)) : seen(m)) && Math.abs(row.g - owed(m)) <= Math.abs(row.g - owed(at)); }).sort((x, y) => !mark(x) - !mark(y));
     for (const m of new Set([...behind, at, last, prior])) {
-      const x = left.get(m); if (!left.has(m) && size(waiting(m) || shareOf([]))) break; if (!x?.size) continue;
+      const x = left.get(m); if (!left.has(m) && size(waiting(m) || shareOf([]))) break; if (!x) continue;
+      const bit = bits.get(m), few = want.some(k => x.has(k)) ? [] : (broad.has(m) ? ALL : want).filter(k => bit.has(k)), [mine0, shop0] = [0, 1].map(i => sum(few, k => bit.get(k)[i])), small = mine0 + shop0;
+      if (small && row.g <= small + Math.min(small, slack(small))) {
+        const {held = {}} = shares.get(m), part = Math.min(1, row.g / small); list.push({m, ks: few, row, g: Math.floor(shop0 * part) + Math.max(0, row.g - Math.ceil(small)), theirs: few.some(k => held[k] > 0), own: 0});
+        for (const k of few) if (part < 1) bit.set(k, bit.get(k).map(n => n * (1 - part))); else bit.delete(k); break;
+      }
+      if (!x.size) continue;
       // 「건강보험」이라고만 적혔어도 남은 네 가지를 더한 금액이 다 나갔고 다른 보험료 줄이 없으면 한 번에 내신 것이다
       const every = [...x.keys()], rest = (ks, i) => sum(ks, k => x.get(k)[i]), whole = rest(every, 0) + rest(every, 1), wide = want !== ALL && alone && want.includes('hi') && x.has('hi') && row.g >= whole - slack(whole), ks = wide ? every : want.filter(k => x.has(k)), mine = rest(ks, 0), shop = rest(ks, 1), all = mine + shop;
       if (!all) continue;
       const {held = {}} = shares.get(m), past = Math.max(0, row.g - all), others = past ? waiting(m) : null, theirs = others ? Math.min(past, sum(ks, k => Math.max(0, others.staff[k] + others.shop[k] - (held[k] || 0)))) : 0, g = row.g < all ? Math.floor(row.g * shop / all) : Math.round(ks.includes('np') ? shop + theirs : row.g - mine);
-      if (row.g >= all - slack(all)) ks.forEach(k => x.delete(k)); else for (const k of ks) x.set(k, x.get(k).map(n => n * (1 - row.g / all)));
+      const less = Math.max(0, 1 - row.g / all), done = row.g >= all - slack(all); for (const k of ks) { const rest = x.get(k).map(n => n * less); if (done) x.delete(k); if (less) (done ? bit : x).set(k, rest); }
       // 네 가지를 더한 것보다 훨씬 많으면 사장님 본인 것까지 건강보험만 내신 것일 수도 있다. 비용은 적게 잡히는 쪽으로 세되, 네 가지를 다 내셨다고 보지는 않는다
       if (!x.size && !(wide && row.g > whole + slack(whole))) full.add(m); if (wide) broad.add(m); list.push({m, ks, row, g, theirs: theirs > 0 || ks.some(k => held[k] > 0), own: Math.max(0, Math.round(past - theirs))}); break;
     }
   }
   return {list, full, broad};
 }
+/* 앞달에 하루도 나오지 않으셨는가. 넘기신 달이거나 「0시간」이라고 적으신 달이다. 그러면 두 달에 걸친 첫 주의 주휴가 없다 */
+const idleAt = (recs, p, m) => { const was = recs.get(keyOf(p.id, D.monthShift(m, -1))); return !!was && (!!was.off || was.work === 0); };
 /* 보험료 지원금(solio-wage-calc.cjs의 helpOf)을 세는 한 곳. 그달 보험료를 기한 안에 다 내시면 다음 달 고지서에서 빼 주는 돈이다. 그래서 다음 달에 그 보험료를 낼 분이 가게에 한 분도 없으면 그달 몫은 지원받지 못한다(국민연금공단 「사업장 실무안내」의 보험료 지원 방법)
    as(사람, 달): 그달 조건의 사람. 지원받지 못하는 보험(lost)까지 적는다
-   of(사람, 달): 그달 지원금. 보내신 달은 그때 뺀 것이고, 지원이 정해지기 전이라 다 떼고 보내셨으면 뺐어야 할 금액이다. 받지 않는 달이나 넘기신 달이면 null
-   rest(달): 그달 급여가 없는 분의 앞달 지원금. 그만두셨어도 함께 일하는 분의 고지서에서 빠진다 → [{p: 사람, slip: 그것만 담은 셈}] */
+   of(사람, 달): 그달 지원금. 보내실 때 얼마를 덜 떼셨는지와 상관없이, 지금 적힌 직원과 지원으로 센다. 뒤에 오신 분의 입사일을 고치시면 앞에 보내신 달의 지원금도 달라진다. 받지 않는 달이나 넘기신 달이면 null
+   gives(사람, 달): 아직 안 보낸 그달에 드릴 돈이 있는가. 없으면 그달은 넘기시게 되니, 돌려 드릴 돈을 거기에 더하지 않는다
+   left(사람, 달): 그달 급여가 없는 분의 앞달 지원금. 그만두셨어도 함께 일하는 분의 고지서에서 빠진다. 그 고지서를 내셨거나 기한의 달이 지났으면 그때 굳혀 둔 것(slip.rest)이다(lay). 그달 급여가 있는 분이면 undefined
+   rest(달): 그달의 left를 모두 모은 것 → [{p: 사람, slip: 그것만 담은 셈}] */
 function aidsOf({staff = [], month = [], day = []}, crew) {
-  const recs = new Map(month.map(r => [r.id, r])), seen = new Map(), here = (p, m) => worked(p, m) && !recs.get(keyOf(p.id, m))?.off;
-  /* 그달에 국민연금과 고용보험의 보험료가 저마다 나오는가 */
-  const paid = m => { let v = seen.get(m); if (!v) { const l = staff.filter(p => here(p, m)).map(p => C.coverAt(p, m)); seen.set(m, v = {np: l.some(c => c.np), ei: l.some(c => !c.out) || day.some(r => day8(r.last) === m)}); } return v; };
-  const as = (p, m) => { const q = C.personAt(p, m), next = p.aided && paid(D.monthShift(m, 1)), lost = next ? ['np', 'ei'].filter(k => !next[k]) : []; return lost.length ? {...q, lost} : q; };
-  const of = (p, m) => { if (!p.aided || !p.aid || m < day8(p.aid) || !here(p, m)) return null; const r = recs.get(keyOf(p.id, m)), q = as(p, m); return r?.sent ? r.slip.help ? C.kept(r.slip.help, q.lost) : C.helpOf(q, m, r.slip.steady, C.billed(r.slip, null)) : C.slip(q, m, r || {}, {crew}).help || null; };
-  return {as, of, rest: m => staff.filter(p => p.aided && !here(p, m)).flatMap(p => { const h = of(p, D.monthShift(m, -1)); return h ? [{p, slip: C.relief(h)}] : []; })};
+  const recs = new Map(month.map(r => [r.id, r])), seen = new Map(), made = new Map(), runs = new Map(), here = (p, m) => worked(p, m) && !recs.get(keyOf(p.id, m))?.off;
+  /* 지원을 빼기 전의 그달 보험료. 보내셨으면 그때의 셈이고, 아니면 약속대로 센다 */
+  const bare = (p, m) => { const id = keyOf(p.id, m), r = recs.get(id); let v = made.get(id); if (!v) made.set(id, v = r?.sent ? {steady: r.slip.steady, ...C.bareOf(r.slip)} : C.slip({...C.personAt(p, m), aided: false}, m, r || {}, {crew, idle: idleAt(recs, p, m)})); return v; };
+  const daily = r => { if (r.sent) return r.slip; let v = runs.get(r.who); if (!v) runs.set(r.who, v = C.dayRun(staff.find(p => p.id === r.who) || {}, day.filter(x => x.who === r.who))); return v.get(r.id).slip; };
+  /* 그달에 국민연금과 고용보험의 보험료가 저마다 나오는가. 하루 일당만 있는 달과, 들어오셨지만 일할 날이 하루도 없는 달이 있어 금액으로 본다 */
+  const due = m => { let v = seen.get(m); if (!v) { const l = [...staff.filter(p => here(p, m)).map(p => bare(p, m)), ...day.filter(r => day8(r.last) === m).map(daily)], has = k => l.some(x => x.cuts[k] + x.shop[k] > 0); seen.set(m, v = {np: has('np'), ei: has('ei')}); } return v; };
+  const as = (p, m) => { const q = C.personAt(p, m), next = p.aided && due(D.monthShift(m, 1)), lost = next ? ['np', 'ei'].filter(k => !next[k]) : []; return lost.length ? {...q, lost} : q; };
+  const of = (p, m) => { if (!p.aided || !p.aid || m < day8(p.aid) || !here(p, m)) return null; const x = bare(p, m); return C.helpOf(as(p, m), m, x.steady, x); };
+  const held = (p, m) => recs.get(keyOf(p.id, D.monthShift(m, -1)))?.slip?.rest, left = (p, m) => (!steady(p) || here(p, m) ? undefined : held(p, m) ?? of(p, D.monthShift(m, -1)));
+  return {as, of, gives: (p, m) => bare(p, m).g > 0, left, rest: m => staff.filter(p => p.aided || held(p, m)).flatMap(p => { const h = left(p, m); return h && C.helpAll(h) ? [{p, slip: C.relief(h)}] : []; })};
 }
 /* 그달에 다니셨지만 급여를 보냈다고 적지 않으신 분들의 보험료 몫. 요율을 모르는 앞의 달은 null. closed: 보낸 급여가 있는 달들. 급여가 없는 분의 앞달 지원금(rest)은 그런 달이면 보낸 급여의 몫에서 이미 뺐다 */
 function waitingOf({staff = [], month = []}, aids, closed) {
@@ -277,9 +292,9 @@ function marksOf({ins = [], staff = [], month = [], day = []}) {
 function matched(things, raws, began, crew) {
   const outs = outsOf(raws), sent = sentOf(things, began), ins = marksOf(things), aids = aidsOf(things, crew), paid = D.index(sent, r => r.work), waiting = waitingOf(things, aids, paid), shares = new Map([...paid].map(([m, l]) => [m, shareOf([...l, ...aids.rest(m)].map(x => x.slip), true)]));
   for (const {id, rows} of ins) {
-    const {staff: s, shop: h} = shares.get(id) || shareOf([]); if (shares.has(id) && size({staff: s, shop: h}) >= sum(rows, ([, x, y]) => x + y)) continue;
+    const {staff: s, shop: h, over} = shares.get(id) || shareOf([]); if (shares.has(id) && size({staff: s, shop: h}) >= sum(rows, ([, x, y]) => x + y)) continue;
     const late = waiting(id) || shareOf([]), held = Object.fromEntries(rows.map(([k, x, y]) => [k, Math.max(0, Math.min(late.staff[k] + late.shop[k], x + y - s[k] - h[k]))]));
-    shares.set(id, {staff: s, shop: Object.fromEntries(rows.map(([k, x, y]) => [k, Math.max(h[k], x + y - s[k])])), held});
+    shares.set(id, {staff: s, shop: Object.fromEntries(rows.map(([k, x, y]) => [k, Math.max(h[k], x + y - s[k])])), held, ...(over ? {over} : {})});
   }
   const names = [...new Set((things.staff || []).map(p => p.name))].sort(), found = paidRows(outs, [], sent.map(paidOf), names), used = new Set([...found.values()].map(x => x.row.id)), marks = new Map(ins.map(x => [x.id, x.at]));
   return {sent, ins, names, aids, pays: sent.map(r => ({r, ...found.get(r.id)})), used, shares, levies: levied(outs.filter(x => !used.has(x.id)), shares, {waiting, seen: reachOf(raws).seen, mark: m => marks.get(m) || ''}).list};
@@ -287,8 +302,8 @@ function matched(things, raws, began, crew) {
 
 /* ── 장부에 더할 나간 돈 ── */
 /* 급여 줄. 세금과 보험료를 떼기 전 금액이 비용이고, 통장에서는 뗀 금액이 나간다. 뗄 돈이 더 많아 보낸 돈이 없는 급여는 통장에서 찾지 않는다(got이 없다). 여럿을 한 번에 보내셨으면 첫 급여(lead)만 그 줄과 한 건이 되고 나머지는 비용만 센다.
-   통장에서 찾았으면 적으신 날이 아니라 통장의 날로 적는다. 장부는 앞뒤 이레에서 금액이 같은 가장 가까운 줄과 한 건으로 합치므로, 날이 다르면 짝이 어긋난다 */
-const backOf = slip => (slip.back ? slip.back.np + slip.back.ei : 0), word = m => `${monthNo(m)}월`, payLine = ({r, row, n = 1, lead = true, whole}) => ({id: r.id, date: row?.date || r.sent, name: r.daily ? `${r.name} 일당` : `${r.name} ${word(r.work)} 급여`, g: r.slip.g, cat: '급여', why: '인건비', ...(r.slip.send && lead ? {got: row?.g ?? r.slip.send} : {}), who: row && !near(r.name, told(row)) ? row.name : r.name, account: '급료', proof: '원천징수', say: (!r.slip.cut ? '떼는 돈 없이 보낸 급여입니다.' : r.slip.send ? `${won(r.slip.g)}에서 세금과 보험료 ${won(r.slip.cut)}을 ${whole && n < 2 ? `떼고 보내는 급여인데, 통장에서는 떼지 않은 ${won(row.g)}이 나갔습니다.` : '떼고 보낸 급여입니다.'}` : `${won(r.slip.g)}에서 떼는 세금과 보험료가 ${won(r.slip.cut)}이라 보낸 돈이 없는 급여입니다.`) + (r.slip.back ? ` 앞의 급여에서 더 떼었던 보험료 지원금 ${won(backOf(r.slip))}을 더해 보냈습니다.` : '') + (n > 1 ? ` 통장에서는 급여 ${n}건을 더한 ${won(row.g)}이 한 번에 나갔습니다.` : '')});
+   통장에서 찾았으면 적으신 날이 아니라 통장의 날로 적는다. 장부는 앞뒤 이레에서 금액이 같은 가장 가까운 줄과 한 건으로 합치므로, 날이 다르면 짝이 어긋난다. spare: 떼신 보험료 가운데 고지서에 없어 사장님께 남은 돈. 비용에서 뺀다 */
+const backOf = slip => (slip.back ? slip.back.np + slip.back.ei : 0), word = m => `${monthNo(m)}월`, wordsOf = list => list.map(x => word(x.m)).join(', '), payLine = ({r, row, n = 1, lead = true, whole}, spare = 0) => ({id: r.id, date: row?.date || r.sent, name: r.daily ? `${r.name} 일당` : `${r.name} ${word(r.work)} 급여`, g: r.slip.g - spare, cat: '급여', why: '인건비', ...(r.slip.send && lead ? {got: row?.g ?? r.slip.send} : {}), who: row && !near(r.name, told(row)) ? row.name : r.name, account: '급료', proof: '원천징수', say: (!r.slip.cut ? '떼는 돈 없이 보낸 급여입니다.' : r.slip.send ? `${won(r.slip.g)}에서 세금과 보험료 ${won(r.slip.cut)}을 ${whole && n < 2 ? `떼고 보내는 급여인데, 통장에서는 떼지 않은 ${won(row.g)}이 나갔습니다.` : '떼고 보낸 급여입니다.'}` : `${won(r.slip.g)}에서 떼는 세금과 보험료가 ${won(r.slip.cut)}이라 보낸 돈이 없는 급여입니다.`) + (r.slip.back ? ` 앞의 급여에서 더 떼었던 보험료 지원금 ${won(backOf(r.slip))}을 더해 보냈습니다.` : '') + (spare ? ` 떼신 보험료가 고지서보다 ${won(spare)} 많아 그만큼은 비용에서 뺐습니다.` : '') + (n > 1 ? ` 통장에서는 급여 ${n}건을 더한 ${won(row.g)}이 한 번에 나갔습니다.` : '')});
 /* 4대보험료 줄. 통장의 그 출금과 한 건이 되어(got) 직원 몫을 뺀 만큼만 비용으로 남는다. 급여를 떼기 전 금액으로 적으므로, 이 줄이 없으면 통장의 보험료에 든 직원 몫을 두 번 세게 된다 */
 const INS = Object.freeze({np: '국민연금 보험료', hi: '건강보험료', ei: '고용보험료', wc: '산재보험료'});
 /* 보험료 줄의 열쇠. 같은 달 같은 보험을 나눠 내셨으면 뒤의 줄에 번호를 붙인다 */
@@ -297,16 +312,21 @@ function feesOf({levies, shares, ins}) {
   const told4 = ks => (ks.length > 2 ? '4대보험료' : ks.map(k => INS[k]).join('와 '));
   return [
     ...levies.map(({m, ks, row, g, theirs, own}, i) => ({id: levyId(levies, i), date: row.date, name: `${word(m)} ${told4(ks)}${theirs || !g ? '' : ' 사장님 몫'}`, g, cat: '보험', why: '면세', got: row.g, who: row.name,
-      say: `통장에서 ${won(row.g)}이 나갔습니다.${!g ? ' 모두 급여에서 이미 뗀 직원 몫이라 비용으로 세지 않았습니다.' : g < row.g ? ' 직원 몫은 급여에 이미 들어 있어 뺐습니다.' : theirs ? '' : g > row.g ? ' 급여와 함께 직원에게 돌려 드린 보험료 지원금까지 비용입니다.' : ' 모두 사장님 몫입니다.'}${theirs ? ' 아직 보냈다고 적지 않으신 급여의 보험료는 그대로 비용에 넣었습니다.' : ''}${own && ks.includes('np') ? ` 사장님 본인의 보험료로 보이는 ${won(own)}도 비용으로 세지 않았습니다.` : ''}`})),
+      say: `통장에서 ${won(row.g)}이 나갔습니다.${!g ? ' 모두 급여에서 이미 뗀 직원 몫이라 비용으로 세지 않았습니다.' : g < row.g ? ' 직원 몫은 급여에 이미 들어 있어 뺐습니다.' : theirs ? '' : ' 모두 사장님 몫입니다.'}${theirs ? ' 아직 보냈다고 적지 않으신 급여의 보험료는 그대로 비용에 넣었습니다.' : ''}${own && ks.includes('np') ? ` 사장님 본인의 보험료로 보이는 ${won(own)}도 비용으로 세지 않았습니다.` : ''}`})),
     // 냈다고 적으신 달은 통장에서 찾지 못한 보험만 계산한 금액으로 적는다. 그 뒤에 적으신 급여가 있으면 그 몫까지다. 기한이 지나 적으셨으면 기한에 내신 것으로 본다. 자동이체로 내시는 분이 많고, 해를 넘겨 적으셔도 그해의 비용이다
     // 통장에서 계산보다 적게 나간 보험의 나머지는 적지 않는다. 보험료를 지원받는 가게는 고지서가 계산보다 적어, 더 적으면 내지 않은 돈이 비용이 된다
     ...ins.flatMap(x => { const {staff, shop, held = {}} = shares.get(x.id), met = levies.filter(l => l.m === x.id).flatMap(l => l.ks), rest = ALL.filter(k => shop[k] > 0 && !met.includes(k)), g = amount(shop, rest), mixed = rest.some(k => held[k] > 0); return g ? [{id: 'ins.' + x.id, date: [x.at, C.tenth(x.id)].sort()[0], name: `${word(x.id)} ${told4(rest)}${mixed ? '' : ' 사장님 몫'}`, g, cat: '보험', why: '면세', say: `솔리오가 계산한 금액이라 고지서와 조금 다를 수 있습니다.${amount(staff, rest) ? ' 직원 몫은 급여에 이미 들어 있어 뺐습니다.' : ''}${mixed ? ' 아직 보냈다고 적지 않으신 급여의 보험료는 그대로 비용에 넣었습니다.' : ''}`}] : []; }),
   ];
 }
-/* 그만두신 분께 따로 돌려 드린 보험료(told의 back). 고지서에서 빠진 지원금 가운데 그분의 몫이라, 돌려 드린 만큼 비용이다 */
-const backsOf = ({told = []}) => told.filter(x => x.id.startsWith('back.')), backLine = ({id, at, name, months, np, ei}) => ({id, date: at, name: `${name}님께 돌려 드린 보험료`, g: np + ei, got: np + ei, cat: '보험', why: '면세', who: name, say: `${months.map(word).join(', ')} 급여에서 더 떼었던 나라의 보험료 지원금을 돌려 드린 것입니다.`});
+/* 직원에게 돌려 드린 보험료. 고지서에서 빠진 지원금 가운데 직원의 몫이라, 돌려 드린 만큼 비용이다. backLine: 그만두신 분께 따로 보내신 것(told의 back), addLine: 급여에 더해 보내신 것. 통장에서는 그 급여와 한 줄이라 got을 주지 않는다 */
+const backsOf = ({told = []}) => told.filter(x => x.id.startsWith('back.')), backName = name => `${name}님께 돌려 드린 보험료`, backLine = ({id, at, name, list, np, ei}) => ({id, date: at, name: backName(name), g: np + ei, got: np + ei, cat: '보험', why: '면세', who: name, say: `${wordsOf(list)} 급여에서 더 떼었던 나라의 보험료 지원금을 돌려 드린 것입니다.`});
+const addLine = ({r, row}) => ({id: 'back.' + r.id, date: row?.date || r.sent, name: backName(r.name), g: backOf(r.slip), cat: '보험', why: '면세', say: `${wordsOf(r.slip.back.list)} 급여에서 더 떼었던 나라의 보험료 지원금입니다. ${word(r.work)} 급여에 더해 보냈습니다.`});
+/* 고지서를 모두 더한 것보다 더 떼신 보험료(over)를 그달 급여에 나눈 것 → Map(급여의 열쇠, 비용에서 뺄 금액). 그만두신 분의 지원금이 남은 분들의 고지서보다 클 때 생긴다. 저마다 떼신 보험료까지만 뺀다 */
+function sparesOf({sent, shares}) {
+  const left = new Map([...shares].map(([m, x]) => [m, x.over || 0])), out = new Map(); for (const {id, work, slip: {cuts, g}} of sent) { const n = Math.min(left.get(work), cuts.np + cuts.hi + cuts.lc + cuts.ei, g - 1); if (n > 0) { out.set(id, n); left.set(work, left.get(work) - n); } } return out;
+}
 /* 장부는 드린 차례대로 짝을 짓는다. 이름이 적힌 줄과 맞은 급여부터 드려, 「일당」 줄과 맞은 것이 같은 날 같은 금액의 「한일용 일당」 줄을 먼저 갖지 않게 한다 */
-const spends = (things, raws) => { const m = matched(things, raws), named = ({r, row}) => !!row && near(r.name, told(row)); return [...[...m.pays.filter(named), ...m.pays.filter(x => !named(x))].map(payLine), ...feesOf(m), ...backsOf(things).map(backLine)]; };
+const spends = (things, raws) => { const m = matched(things, raws), spare = sparesOf(m), named = ({r, row}) => !!row && near(r.name, told(row)); return [...[...m.pays.filter(named), ...m.pays.filter(x => !named(x))].map(x => payLine(x, spare.get(x.r.id))), ...feesOf(m), ...backsOf(things).map(backLine), ...m.pays.filter(x => x.r.slip.back).map(addLine)]; };
 
 /* ── 지금 할 일 ── */
 /* 아직 안 보낸 달과 월급날. until: 이 날까지 월급날이 오는 달만 */
@@ -334,12 +354,13 @@ const atLeast = (terms, on, least) => (on <= terms[0].on ? [{...terms[0], least}
 const SEEN = new WeakMap(), weigh = b => { let v = SEEN.get(b); if (!v) SEEN.set(b, v = weighed(b)); return v; };
 function weighed(b) {
   const T = b.things, crew = b.set.crew, {today} = b, staff = T.staff || [], began = b.set.began || '', recs = new Map((T.month || []).map(r => [r.id, r])), by = (l = []) => new Map(l.map(x => [x.id, x])), {sent, ins, names, aids, pays, used} = matched(T, b.data.read, began, crew), marks = {ins: by(ins), doc: by(T.doc), told: by(T.told)};
-  // 지원받는 달인데 다 떼고 보내신 급여의 지원금은, 그 뒤에 아직 안 보낸 첫 급여에 더해 돌려 드린다(owedIn). 정해지기 전에 보내셨거나, 받고 계신 것을 늦게 적으셨을 때다. 그 뒤에 보낼 급여가 없으면 따로 돌려 드려야 한다(owes). gave: 이미 돌려 드린 급여. 그 급여를 거두고 다시 적으실 때는 지원을 빼지 않고 센다. 두 번 돌려 드리지 않는다
-  const gave = new Set([...[...recs.values()].filter(r => r.sent && r.slip.back).map(r => ({who: r.who, months: r.slip.back.months})), ...backsOf(T)].flatMap(x => x.months.map(m => keyOf(x.who, m))));
-  const owedIn = (p, m) => { let out = []; if (p.aided && p.aid) for (let x = [day8(p.aid), p.from].sort()[1]; x < m; x = D.monthShift(x, 1)) { const id = keyOf(p.id, x), r = recs.get(id); if (!r?.sent) { if (!r?.off) out = []; continue; } const h = r.slip.help || gave.has(id) ? null : aids.of(p, x); if (h) out.push({m: x, np: h.np, ei: h.ei}); } return out; }, owes = p => (p.end ? owedIn(p, D.monthShift(day8(p.end), 1)) : []);
+  // 지원받는 달인데 더 떼고 보내신 급여의 지원금은, 그 뒤에 아직 안 보낸 첫 급여에 더해 돌려 드린다(owedIn). 정해지기 전에 보내셨거나, 받고 계신 것을 늦게 적으셨거나, 뒤에 오신 분의 입사일을 고쳐 받게 된 보험이 는 때다. 그 뒤에 보낼 급여가 없으면 따로 돌려 드려야 한다(owes).
+  // gave: 달마다 이미 돌려 드린 보험들. 한 달의 국민연금과 고용보험을 따로 돌려 드리실 수도 있어 보험마다 본다. 그 급여를 거두고 다시 적으실 때는 돌려 드린 보험의 지원을 빼지 않고 센다. 두 번 돌려 드리지 않는다. 뒤에 고시된 값으로 지원금이 몇십 원 달라져도 이미 덜 떼신 보험의 차액은 말하지 않는다
+  const gave = new Map(); for (const {who, list} of [...[...recs.values()].filter(r => r.sent && r.slip.back).map(r => ({who: r.who, list: r.slip.back.list})), ...backsOf(T)]) for (const x of list) { const id = keyOf(who, x.m); gave.set(id, [...(gave.get(id) || []), ...['np', 'ei'].filter(k => x[k])]); }
+  const owedIn = (p, m) => { let out = []; if (p.aided && p.aid) for (let x = [day8(p.aid), p.from].sort()[1]; x < m; x = D.monthShift(x, 1)) { const id = keyOf(p.id, x), r = recs.get(id); if (!r?.sent) { if (!r?.off && aids.gives(p, x)) out = []; continue; } const h = aids.of(p, x), [np, ei] = ['np', 'ei'].map(k => (h && !r.slip.help?.[k] && !gave.get(id)?.includes(k) ? h[k] : 0)); if (np + ei) out.push({m: x, np, ei}); } return out; }, owes = p => (p.end ? owedIn(p, D.monthShift(day8(p.end), 1)) : []);
   /* 한 달을 센다. 앞달을 넘기셨거나 하루도 안 나오셨으면 두 달에 걸친 첫 주의 주휴는 없다. 앞달에 빠진 날이 있으면 그 주였는지 여쭙고(edge), 정하시기 전에는 다 나오신 것으로 센다 */
   const slipOf = (p, m, rec) => {
-    const last = D.monthShift(m, -1), was = recs.get(keyOf(p.id, last)), q = {...aids.as(p, m), ...(gave.has(keyOf(p.id, m)) ? {aided: false} : {})}, help = {last: aids.of(p, last), owed: owedIn(p, m)}, at = idle => C.slip(q, m, rec, {crew, idle, ...help}), none = !!was && (!!was.off || was.work === 0), missed = !none && (was?.miss > 0 || was?.slip?.gone > 0), cut = missed && rec.edge === 'cut', slip = at(none || cut);
+    const last = D.monthShift(m, -1), was = recs.get(keyOf(p.id, last)), given = gave.get(keyOf(p.id, m)), q = {...aids.as(p, m), ...(given ? {given} : {})}, help = {last: aids.of(p, last), owed: owedIn(p, m)}, at = idle => C.slip(q, m, rec, {crew, idle, ...help}), none = idleAt(recs, p, m), missed = !none && (was?.miss > 0 || was?.slip?.gone > 0), cut = missed && rec.edge === 'cut', slip = at(none || cut);
     if (!missed || at(!cut).g === slip.g) return slip;
     const mon = D.shift(m + '-01', -((C.dow(m + '-01') + 6) % 7)); return {...slip, edge: {from: mon, to: D.shift(mon, 6), told: rec.edge || ''}, asks: rec.edge ? slip.asks : [...slip.asks, 'edge']};
   };
@@ -412,7 +433,7 @@ const liveOf = list => { const live = list.filter(x => !x.before); return live.l
 /* ── 급여명세서 엑셀 ── */
 /* 근로기준법 시행령 제27조의2가 적으라고 한 것: 누구의 것인지, 월급날, 총액, 항목마다의 금액과 계산한 법, 뗀 것마다의 금액과 합. 보내는 날은 월급날과 다르거나 정해 둔 월급날이 없을 때 적는다 */
 function paySheet({name, shop, sent, slip}) {
-  const cuts = C.CUTS.filter(([k]) => slip.cuts[k]), back = slip.back ? [['돌려 드리는 보험료', backOf(slip), `${slip.back.months.map(word).join(', ')} 급여에서 더 떼었던 나라의 보험료 지원금`]] : [], span = slip.from === slip.to ? `${slip.to} 하루` : `${slip.from}부터 ${slip.to}까지${slip.n ? ` ${slip.n}일` : ''}`;
+  const cuts = C.CUTS.filter(([k]) => slip.cuts[k]), back = slip.back ? [['돌려 드리는 보험료', backOf(slip), `${wordsOf(slip.back.list)} 급여에서 더 떼었던 나라의 보험료 지원금`]] : [], span = slip.from === slip.to ? `${slip.to} 하루` : `${slip.from}부터 ${slip.to}까지${slip.n ? ` ${slip.n}일` : ''}`;
   const top = [['급여명세서', `${slip.month.slice(0, 4)}년 ${monthNo(slip.month)}월`, shop || null], ['이름', name, null], ['일한 기간', span, null], ...(slip.payday ? [['월급날', slip.payday, null]] : []), ...(slip.payday === sent ? [] : [['보내는 날', sent, null]]), [null, null, null]], at = top.length + 1 + slip.lines.length, end = at + 5 + cuts.length + back.length;
   const rows = [...top, ['드리는 돈', '금액', '계산한 법'], ...slip.lines.map(x => [x.name, x.n, x.how || null]), ['더한 금액', slip.g, null], [null, null, null], ['떼는 돈', '금액', null], ...cuts.map(([k, name]) => [name, slip.cuts[k], slip.help?.[k] ? `나라에서 지원하는 ${won(slip.help[k])}을 뺀 금액` : null]), ['뗀 금액', slip.cut, null], ...back, [null, null, null], ['보내 드리는 돈', slip.send, null], ...(slip.lack ? [['따로 받을 돈', slip.lack, null]] : [])];
   return [{name: '급여명세서', head: 1, widths: [18, 26, 48], bold: [top.length, at, at + 2, at + 3 + cuts.length, end], rows}];
@@ -467,11 +488,18 @@ function acts(kit) {
   }
   /* 적으시던 칸을 장부에 남긴다. 앱을 끄셔도 다시 적지 않게 글을 복사하거나 파일을 만들 때 부른다 */
   function settle(a, id) { const d = draftsOf(a); if (!d[id] || !id.includes('.')) return; const {r} = drawn(a, id); if (!r.sent && !r.off) kit.put(a, 'month', id, r); delete d[id]; }
-  /* 사람과 급여를 적는다. list: [종류, 열쇠, 값], 값이 없으면 지운다. 이것이 바뀌면 고지서에서 빠지는 앞달 지원금도 달라진다. 급여를 벌써 보내셨어도 이달부터 내실 고지서에서는 지금 아는 대로 다시 빼고, 이미 내신 고지서와 직원에게 뗀 돈은 그대로 둔다. 되돌리기는 하나다 */
+  /* 사람과 급여를 적는다. list: [종류, 열쇠, 값], 값이 없으면 지운다. 이것이 바뀌면 고지서에서 빠지는 앞달 지원금도 달라진다. 급여를 벌써 보내셨어도 이달부터 내실 고지서에서는 지금 아는 대로 다시 빼고, 이미 내셨거나 기한의 달이 지난 고지서와 직원에게 뗀 돈은 그대로 둔다. 되돌리기는 하나다.
+     그런 고지서에 그달 급여가 없는 분의 앞달 지원금이 들어 있었으면, 그 금액을 마지막 급여에 굳혀 둔다(slip.rest). 그만두신 분의 지원을 뒤에 켜거나 끄셔도 내신 고지서의 금액이 바뀌지 않는다 */
   function lay(a, list, more = () => {}) {
     const b = kit.book(a), w = weigh(b), next = {...b.things}, out = new Map(list.map(x => [x[0] + x[1], x])); for (const [kind, id, v] of list) next[kind] = [...(next[kind] || []).filter(x => x.id !== id), ...(v ? [{...v, id}] : [])];
-    const aids = aidsOf(next, w.crew), who = new Map((next.staff || []).map(p => [p.id, p])), open = new Set(w.insured.filter(x => !x.paid && day8(x.due) >= day8(kit.today())).map(x => x.month));
-    for (const r of next.month || []) if (r.sent && open.has(r.m) && who.has(r.who)) { const last = aids.of(who.get(r.who), D.monthShift(r.m, -1)); if (['np', 'ei', 'shop'].some(k => (last?.[k] || 0) !== (r.slip.less?.[k] || 0))) out.set('month' + r.id, ['month', r.id, {...r, slip: C.billed(r.slip, last)}]); }
+    const aids = aidsOf(next, w.crew), who = new Map((next.staff || []).map(p => [p.id, p])), was = new Map(w.staff.map(p => [p.id, p])), open = new Map(w.insured.map(x => [x.month, !x.paid && day8(x.due) >= day8(kit.today())])), even = (x, y) => ['np', 'ei', 'shop'].every(k => (x?.[k] || 0) === (y?.[k] || 0));
+    for (const r of next.month || []) {
+      const p = who.get(r.who), old = was.get(r.who), after = D.monthShift(r.m, 1); if (!r.sent || !p) continue; let {slip} = r;
+      if (open.get(r.m)) { const last = aids.of(p, D.monthShift(r.m, -1)); if (!even(last, slip.less)) slip = C.billed(slip, last); }
+      if (open.get(after)) { if (slip.rest) { const {rest, ...live} = slip; slip = live; } }
+      else if (open.has(after) && old) { const [x, y] = [w.aids.left(old, after), aids.left(p, after)]; if (x !== undefined && y !== undefined && !even(x, y)) slip = {...slip, rest: x || {np: 0, ei: 0, shop: 0}}; }
+      if (slip !== r.slip) out.set('month' + r.id, ['month', r.id, {...r, slip}]);
+    }
     return kit.many(a, y => { for (const [kind, id, v] of out.values()) y.put(kind, id, v); more(y); });
   }
   const edit = (a, id, make) => { const p = person(now(a), id); return lay(a, [['staff', id, {...p, ...make(p)}]]); };
@@ -482,8 +510,8 @@ function acts(kit) {
   const paidAs = (w, x) => ({at: kit.today(), rows: x.rows, who: w.inside(x.month)}), filedAs = (x, tax) => ({at: kit.today(), rows: lineUp(x), ...(x.work && tax ? {tax} : {}), ...(x.who ? {who: x.who} : {})}), sheet = (w, key) => w.papers.find(p => p.key === key && !p.before) || (() => { throw gone(); })();
   /* 직원 정보의 보험료 지원 칸. 어느 달 보험료부터 받는지(aided)를 고르시고, 빈 글이면 받지 않는다. 그대로 두셨으면 아무것도 바꾸지 않는다 */
   const helped = (was, aided) => (!was || aided === undefined || aided === (was.aided ? day8(was.aid) : '') ? {} : !aided ? {aided: false} : {aided: true, aid: was.aid && day8(was.aid) === aided ? was.aid : aided + '-01'});
-  /* 지원을 켜신 뒤, 다 떼고 보내신 급여의 지원금(back). 다음에 보내실 급여가 있으면 그달(month) 것에 더해 두었고, 없으면 따로 돌려 드리셔야 한다. 없으면 빈 것이다 */
-  const owedTo = (a, p) => { const w = now(a), next = nextOf(p, w.recs, kit.today()), put = next ? backOf(w.slipOf(p, next.m, w.recs.get(keyOf(p.id, next.m)) || {})) : 0, back = put || w.report.owed.find(x => x.id === p.id)?.back || 0; return {...(back ? {back} : {}), ...(put ? {month: next.m} : {})}; };
+  /* 지원을 켜신 뒤, 다 떼고 보내신 급여의 지원금(back). 다음에 보내실 급여가 있으면 그달(month) 것에 더해 두었고, 없으면 따로 돌려 드리셔야 한다. 하루도 일하지 않아 드릴 돈이 없는 달은 건너뛴다. 없으면 빈 것이다 */
+  const owedTo = (a, p) => { const w = now(a), slipAt = m => { const id = keyOf(p.id, m); return w.slipOf(p, m, recOf(w.recs.get(id), draftsOf(a)[id]).rec); }, next = openOf(p, w.recs, D.shift(kit.today(), 400)).find(({m}) => slipAt(m).g), put = next ? backOf(slipAt(next.m)) : 0, back = put || w.report.owed.find(x => x.id === p.id)?.back || 0; return {...(back ? {back} : {}), ...(put ? {month: next.m} : {})}; };
   /* 그달부터 금액만 바꾼 사람 */
   const lifted = (p, month, pay) => ({...p, terms: reterm(p.terms, {on: month, pay}, ['pay'])});
   return {
@@ -610,9 +638,10 @@ function acts(kit) {
     /* 입사, 퇴사, 한 달이 안 된 근로내용, 한 해 보수를 신고하셨다고 적는다. aid: 보험료 지원도 함께 신청하셨는가. 신청은 가게가 한 번에 하므로 앞서 신고하신 분(report.aid)도 함께 적고, 이미 신청해 둔 가게면 새로 오신 분은 공단이 함께 보므로 신청한 것으로 적는다(auto) */
     reported(a, {kind, list, aid}) {
       const w = now(a), {report} = w, at = kit.today(), told = new Map((kit.book(a).things.told || []).map(x => [x.id, x])); if (!list.length) throw gone();
-      if (kind === 'total') { if (list[0] !== report.total?.year) throw gone(); return {n: 1, undo: kit.put(a, 'told', 'total.' + list[0], {at})}; }
+      if (kind === 'total') { if (list[0] !== report.total?.year) throw gone(); return {n: 1, undo: kit.put(a, 'told', 'total.' + list[0], {at, who: report.total.list.map(x => x.id)})}; }
       const all = list.map(id => report[kind].find(x => x.id === id) || (() => { throw gone(); })()), asked = kind === 'join' && (aid || report.applied) ? [...all.filter(x => x.gain), ...(aid ? report.aid : [])] : [], was = x => { const t = told.get('join.' + x.id); return t?.start === x.start ? t.ks : []; };
-      return {n: all.length, name: all[0].name, asked: asked.length, ...(asked.length && !aid ? {auto: true} : {}), undo: kit.many(a, y => { for (const x of all) y.put('told', `${kind}.${x.id}`, kind === 'join' ? {at, start: x.start, ks: [...was(x), ...x.list.map(v => v.k)]} : {at, end: x.end}); for (const x of asked) y.put('staff', x.id, {...person(w, x.id), aid: at}); })};
+      // apart: 가입을 신고하신 분과 지원을 신청하신 분이 다르다. 보수가 많아 지원받지 못하는 분이 섞였거나, 앞서 가입만 신고하신 분을 함께 신청하셨을 때다
+      return {n: all.length, name: all[0].name, asked: asked.length, ...(asked.length && !aid ? {auto: true} : {}), ...(asked.length === all.length && all.every(x => asked.includes(x)) ? {} : {apart: true}), undo: kit.many(a, y => { for (const x of all) y.put('told', `${kind}.${x.id}`, kind === 'join' ? {at, start: x.start, ks: [...was(x), ...x.list.map(v => v.k)]} : {at, end: x.end}); for (const x of asked) y.put('staff', x.id, {...person(w, x.id), aid: at}); })};
     },
     /* 보험료 지원을 신청하셨는지(on), 받을 수 없는 분인지. 신청하셨어도 공단이 정하기 전에는 다 떼는 것으로 센다 */
     aid(a, {list, on}) { const w = now(a), all = list.map(id => worker(w, id)); if (!all.length || all.some(p => p.aid || p.aided !== undefined)) throw gone(); return {n: all.length, name: all[0].name, undo: kit.many(a, y => { for (const p of all) y.put('staff', p.id, {...p, ...(on ? {aid: kit.today()} : {aided: false})}); })}; },
@@ -624,7 +653,7 @@ function acts(kit) {
     /* 더 보낼 급여가 없는 분께 더 떼었던 보험료를 따로 돌려 드렸다고 적는다 */
     repaid(a, {list}) {
       const {owed} = now(a).report, all = list.map(id => owed.find(x => x.id === id) || (() => { throw gone(); })()); if (!all.length) throw gone();
-      return {n: all.length, name: all[0].name, back: sum(all, x => x.back), undo: kit.many(a, y => { for (const {id, name, months, np, ei} of all) y.put('told', `back.${id}.${months[0]}`, {at: kit.today(), who: id, name, months, np, ei}); })};
+      return {n: all.length, name: all[0].name, back: sum(all, x => x.back), undo: kit.many(a, y => { for (const {id, name, list: [first, ...rest], np, ei} of all) y.put('told', `back.${id}.${first.m}.${first.np ? 'np' : 'ei'}`, {at: kit.today(), who: id, name, list: [first, ...rest], np, ei}); })};
     },
   };
 }

@@ -2,7 +2,7 @@
 // 솔리오의 직원 신고와 보험료 지원(2026-12-26). 이름과 금액은 모두 지어낸 값이고, 기한과 금액은 조문과 고시를 보고 손으로 계산해 적었다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const C = require('../src/solio-wage-calc.cjs'), {part} = require('../src/solio-wage.cjs');
+const C = require('../src/solio-wage-calc.cjs'), {part, weigh} = require('../src/solio-wage.cjs');
 const {answerOf} = require('../src/solio-wage-report.cjs');
 const {place} = require('./helpers/solio-tax-place.cjs');
 
@@ -170,7 +170,7 @@ test('진짜 장부에서: 신고와 신청을 적고, 지원이 정해지면 �
   assert.equal(one((await x.wage()).report.answer).since, '2026-12');
   // 12월의 80%는 9,608원이고 10원 아래를 버린다. 2월에 드리는 1월 급여에 더한다
   const yes = await good(x, 'aided', {id, on: true}); assert.deepEqual([yes.name, yes.back, yes.month], ['김가상', 9600, '2027-01']);
-  x.to('2027-02-05'); let w = await x.wage(); p = one(w.pays); assert.deepEqual([p.slip.cuts.np, p.slip.cuts.ei, p.slip.back], [46000, 9200, {np: 0, ei: 9600, months: ['2026-12']}]); assert.equal(p.slip.send, p.slip.g - p.slip.cut + 9600);
+  x.to('2027-02-05'); let w = await x.wage(); p = one(w.pays); assert.deepEqual([p.slip.cuts.np, p.slip.cuts.ei, p.slip.back], [46000, 9200, {np: 0, ei: 9600, list: [{m: '2026-12', np: 0, ei: 9600}]}]); assert.equal(p.slip.send, p.slip.g - p.slip.cut + 9600);
   // 1월 고지서: 국민연금은 12월에 없었으니 그대로고, 고용보험은 12월 지원금(9,600원과 15,340원의 80%인 12,270원)이 빠진다
   const jan = w.insured.find(q => q.month === '2027-01'); assert.deepEqual([jan.less, jan.help, jan.rows.find(q => q[0] === 'np'), jan.rows.find(q => q[0] === 'ei')], [21870, true, ['np', 46000, 184000], ['ei', 9200, 23000 + 28750 - 21870 - 9200]]);
   await good(x, 'sent', {id: id + '.2027-01', date: '2027-02-05'}); w = await x.wage(); assert.equal(w.slips[0].back, 9600);
@@ -181,8 +181,10 @@ test('돌려 드린 지원금까지 비용이 맞는다: 급여와 보험료의 
   // 12월 급여는 지원이 정해지기 전에 다 떼고 보냈고, 1월 급여에 그 지원금을 더해 보냈다
   const p = who({aid: '2026-12-20', aided: true}), row = (m, sent, slip) => ({id: 's1.' + m, who: 's1', name: '김가상', m, sent, slip}), dec = row('2026-12', '2027-01-08', C.slip({...C.personAt(p, '2026-12'), aided: undefined}, '2026-12')), {slip} = one(snapOf('2027-02-05', [p], {month: [dec]}).pays);
   assert.equal(slip.back.ei, 9600); const month = [dec, row('2027-01', '2027-02-05', slip)], bill = snapOf('2027-02-09', [p], {month}).insured.find(q => q.month === '2027-01'), all = bill.staff + bill.shop, bank = (id, date, g, name) => ({id, kind: 'bank', dir: 'out', date, g, name, memo: ''}), paid = slip.send + all + slip.cuts.a + slip.cuts.b;
-  const costs = raws => part.spends({staff: [p], month, ins: raws.length ? [] : [{id: '2027-01', at: '2027-02-09', rows: bill.rows, who: []}]}, raws).filter(v => v.id === 's1.2027-01' || v.id.startsWith('ins.2027-01')), sum = l => l.reduce((n, v) => n + v.g, 0);
+  const costs = raws => part.spends({staff: [p], month, ins: raws.length ? [] : [{id: '2027-01', at: '2027-02-09', rows: bill.rows, who: []}]}, raws).filter(v => v.id === 's1.2027-01' || v.id === 'back.s1.2027-01' || v.id.startsWith('ins.2027-01')), sum = l => l.reduce((n, v) => n + v.g, 0);
   assert.equal(sum(costs([bank('b1', '2027-02-05', slip.send, '김가상'), bank('b2', '2027-02-10', all, '사회보험통합징수')])), paid); assert.equal(sum(costs([])), paid, '통장 없이 냈다고만 적으셔도 같다');
+  // 더해 보낸 9,600원은 급여와 따로 한 줄로 선다. 통장에는 급여와 한 번에 나갔으니 거래와 따로 맞추지 않는다
+  const line = costs([]).find(v => v.id === 'back.s1.2027-01'); assert.deepEqual([line.date, line.g, line.got, line.cat, line.why], ['2027-02-05', 9600, undefined, '보험', '면세']); assert.equal(costs([]).find(v => v.id === 's1.2027-01').g, slip.g);
 });
 test('고지서보다 많이 뗀 달에도 비용이 맞는다', () => {
   // 받고 계신 지원을 12월 급여를 다 떼고 보낸 뒤에 적으셨다. 국민연금은 109,250원을 뗐는데 고지서는 43,700원이라, 남는 65,550원만큼 사장님이 덜 내신다
@@ -218,7 +220,7 @@ test('다음 달에 그 보험료를 낼 분이 없으면 이달 몫은 지원�
   assert.deepEqual([dec(who({id: 's2', start: '2027-01-04'})), dec(who({id: 's2', start: '2027-01-01'}))], [[['np'], 109250, 4140, true], [undefined, 21850, 4140, true]]);
   // 다 떼고 보내신 뒤에 1월부터 일할 분을 적으시면 지원받는 달이 된다. 더 보낼 급여가 없으니 따로 돌려 드리도록 알린다
   const x = seat(t, '2026-12-08'), v = {...MONTHLY, start: '2026-03-02', from: '2026-12'}, {id} = await good(x, 'staff', v); await good(x, 'staff', {...v, id, aided: '2026-10', end: '2026-12-31'}); x.to('2027-01-08'); await good(x, 'sent', {id: id + '.2026-12', date: '2027-01-08'});
-  const owed = async () => (await x.wage()).report.owed; assert.deepEqual(await owed(), []); await good(x, 'staff', {...MONTHLY, name: '박새로', start: '2027-01-01'}); assert.deepEqual(await owed(), [{id, name: '김가상', months: ['2026-12'], np: 87400, ei: 16560, back: 103960}]);
+  const owed = async () => (await x.wage()).report.owed; assert.deepEqual(await owed(), []); await good(x, 'staff', {...MONTHLY, name: '박새로', start: '2027-01-01'}); assert.deepEqual(await owed(), [{id, name: '김가상', months: ['2026-12'], list: [{m: '2026-12', np: 87400, ei: 16560}], np: 87400, ei: 16560, back: 103960}]);
   // 돌려 드렸다고 적으시면 내려가고, 되돌리면 다시 선다. 없는 것을 적지는 않는다
   const r = await good(x, 'repaid', {list: [id]}); assert.deepEqual([r.n, r.name, r.back, await owed()], [1, '김가상', 103960, []]); assert.equal((await x.act('repaid', {list: [id]})).ok, false); await x.undo(r); assert.equal((await owed()).length, 1); await good(x, 'repaid', {list: [id]});
   // 1월 고지서에서는 12월 몫이 그대로 빠지고, 12월 급여를 거두고 다시 적으셔도 두 번 돌려 드리지 않는다
@@ -227,10 +229,10 @@ test('다음 달에 그 보험료를 낼 분이 없으면 이달 몫은 지원�
 test('따로 돌려 드린 보험료도 비용이다: 모두 더하면 통장에서 나간 돈에 뗀 세금을 더한 것과 같다', () => {
   // 12월 말일에 그만두신 분의 12월 급여는 지원이 정해지기 전에 다 떼고 보냈고, 1월에 따로 돌려 드렸다. 1월 고지서에서는 그분의 12월 몫이 빠진다
   const p = who({start: '2026-03-02', from: '2026-12', made: '2026-12-01', aid: '2026-12-01', aided: true, end: '2026-12-31'}), q = who({id: 's2', name: '박나래', start: '2026-03-02', from: '2026-12', made: '2026-12-01', pay: 3000000}), row = (r, m, sent, slip) => ({id: `${r.id}.${m}`, who: r.id, name: r.name, m, sent, slip});
-  const month = [row(p, '2026-12', '2027-01-08', C.slip({...C.personAt(p, '2026-12'), aided: undefined}, '2026-12')), ...['2026-12', '2027-01'].map(m => row(q, m, m === '2026-12' ? '2027-01-08' : '2027-02-08', C.slip(C.personAt(q, m), m)))], told = [{id: 'back.s1.2026-12', at: '2027-01-26', who: 's1', name: '김가상', months: ['2026-12'], np: 87400, ei: 16560}], things = {staff: [p, q], month, told};
+  const month = [row(p, '2026-12', '2027-01-08', C.slip({...C.personAt(p, '2026-12'), aided: undefined}, '2026-12')), ...['2026-12', '2027-01'].map(m => row(q, m, m === '2026-12' ? '2027-01-08' : '2027-02-08', C.slip(C.personAt(q, m), m)))], told = [{id: 'back.s1.2026-12.np', at: '2027-01-26', who: 's1', name: '김가상', list: [{m: '2026-12', np: 87400, ei: 16560}], np: 87400, ei: 16560}], things = {staff: [p, q], month, told};
   const bank = (id, date, g, name) => ({id, kind: 'bank', dir: 'out', date, g, name, memo: ''}), sum = l => l.reduce((n, v) => n + v.g, 0), bills = snapOf('2027-02-09', [p, q], {month, told}).insured.map(x => [x.month, x.staff + x.shop]).filter(([m]) => m === '2026-12' || m === '2027-01'); assert.equal(bills.length, 2);
   const raws = [...month.map((r, i) => bank('b' + i, r.sent, r.slip.send, r.name)), ...bills.map(([m, g], i) => bank('i' + i, C.tenth(m), g, '사회보험통합징수')), bank('back', '2027-01-26', 103960, '김가상')], lines = part.spends(things, raws).filter(v => !/^ins\.2026-(?:0|1[01])/.test(v.id)); assert.equal(sum(lines), sum(raws) + month.reduce((n, r) => n + r.slip.cuts.a + r.slip.cuts.b, 0));
-  const {say, ...line} = lines.find(v => v.id.startsWith('back.')); assert.deepEqual(line, {id: 'back.s1.2026-12', date: '2027-01-26', name: '김가상님께 돌려 드린 보험료', g: 103960, got: 103960, cat: '보험', why: '면세', who: '김가상'}); assert.match(say, /^12월 급여에서 더 떼었던 나라의 보험료 지원금을/);
+  const {say, ...line} = lines.find(v => v.id.startsWith('back.')); assert.deepEqual(line, {id: 'back.s1.2026-12.np', date: '2027-01-26', name: '김가상님께 돌려 드린 보험료', g: 103960, got: 103960, cat: '보험', why: '면세', who: '김가상'}); assert.match(say, /^12월 급여에서 더 떼었던 나라의 보험료 지원금을/);
 });
 test('보험마다 따로 내신 고지서가 모두 직원 몫이면, 그 줄은 낸 것으로 보되 비용으로 세지 않는다', () => {
   // 위와 같이 국민연금은 109,250원을 뗐는데 고지서는 43,700원이다. 네 보험이 통장에서 저마다 따로 나갔다
@@ -251,6 +253,85 @@ test('지원받지 못하게 됐거나 대상이 아니라고 적으시면 더 �
   const no = await good(x, 'aid', {list: [id], on: false}); assert.deepEqual((await x.wage()).report.aid, []); await x.undo(no); await good(x, 'aid', {list: [id], on: true}); assert.equal((await x.act('aid', {list: [id], on: true})).ok, false);
   x.to('2026-12-26'); assert.equal((await x.wage()).report.answer.length, 1); await good(x, 'aided', {id, on: false}); const w = await x.wage(); assert.deepEqual([w.report.answer, w.report.applied], [[], false]); assert.equal(w.staff[0].aided, false);
 });
+/* ── 달마다의 형편이 바뀔 때 ── */
+const book = (today, staff, things = {}, set = {crew: false}) => ({today, things: {staff, month: [], ...things}, set, data: {read: [], raws: [], prefs: {}}, parts: {}}), mark = (p, m, slip, sent) => ({id: `${p.id}.${m}`, who: p.id, name: p.name, m, sent, slip}), LEAVING = {start: '2026-12-01', end: '2026-12-31', aid: '2026-12-01', aided: true};
+test('고용보험만 먼저 지원받은 달도, 함께 일할 분의 들어온 날을 바로잡으시면 국민연금의 차액을 돌려 드린다', async t => {
+  // 1월 4일에 오신 분은 첫 달에 고용보험만 내니, 12월 말에 그만두신 분의 12월 국민연금은 지원받지 못한다. 1일에 오신 것으로 고치시면 받는다
+  // [처음 적은 날, 다 떼고 보내신 뒤에 지원을 켜셨는가, 고친 날, 더 돌려 드릴 국민연금, 1월 고지서에서 빠지는 금액]
+  for (const [first, late, fix, np, less] of [['04', false, '01', 87400, 212520], ['04', true, '01', 87400, 212520], ['04', false, '02', 0, 37720], ['05', true, '03', 0, 37720]]) {
+    const x = seat(t, '2026-12-08'), v = {...MONTHLY, start: '2026-12-01'}, {id} = await good(x, 'staff', v), old = {...v, id, end: '2026-12-31'}; await good(x, 'staff', {...old, aided: late ? '' : '2026-12'});
+    x.to('2027-01-08'); const next = {...MONTHLY, name: '박새로', pay: 3000000, start: '2027-01-' + first}, {id: two} = await good(x, 'staff', next), {cuts} = (await x.wage()).pays.find(p => p.who === id).slip; assert.deepEqual([cuts.np, cuts.ei], [109250, late ? 20700 : 4140]); await good(x, 'sent', {id: id + '.2026-12', date: '2027-01-08'});
+    if (late) { await good(x, 'staff', {...old, aided: '2026-12'}); assert.equal((await good(x, 'repaid', {list: [id]})).back, 16560); }
+    await good(x, 'staff', {...next, id: two, start: '2027-01-' + fix}); const w = await x.wage(), owed = w.report.owed.find(r => r.id === id); assert.deepEqual([owed?.np || 0, owed?.ei || 0, w.insured.find(r => r.month === '2027-01').less], [np, 0, less], `${first} ${late} ${fix}`);
+    // 보험마다 따로 돌려 드린 기록은 저마다 남는다
+    if (late && np) { await good(x, 'repaid', {list: [id]}); assert.deepEqual((await x.wage()).report.owed, []); }
+  }
+});
+test('이미 내셨거나 기한의 달이 지난 고지서는, 그만두신 분의 지원을 끄셔도 그대로다', async t => {
+  for (const [day, paid, less] of [['2027-02-09', true, 212520], ['2027-03-08', false, 212520], ['2027-02-09', false, 0]]) {
+    const x = seat(t, '2026-12-08'), v = {...MONTHLY, start: '2026-12-01'}, {id} = await good(x, 'staff', v), old = {...v, id, end: '2026-12-31'}; await good(x, 'staff', {...old, aided: '2026-12'});
+    x.to('2027-01-05'); const {id: two} = await good(x, 'staff', {...MONTHLY, name: '박새로', start: '2027-01-01', pay: 3000000}); await good(x, 'sent', {id: id + '.2026-12', date: '2027-01-05'}); x.to('2027-02-09'); await good(x, 'sent', {id: two + '.2027-01', date: '2027-02-09'}); if (paid) await good(x, 'insured', {month: '2027-01'});
+    const bill = async () => { const r = (await x.wage()).insured.find(q => q.month === '2027-01'); return [r.less || 0, r.staff + r.shop]; }; assert.deepEqual(await bill(), [212520, 429160]); x.to(day); const off = await good(x, 'staff', {...old, aided: ''}); assert.deepEqual(await bill(), [less, 641680 - less], `${day} ${paid}`); await x.undo(off); assert.deepEqual(await bill(), [212520, 429160]);
+  }
+});
+test('다음 달에 그 보험료가 실제로 나오는지는, 하루 일당으로 오신 분과 아직 일하지 않은 분까지 금액으로 본다', () => {
+  const p = who(LEAVING), dec = w => w.slipOf(p, '2026-12', {}).cuts;
+  // 하루 일당으로 여드레 넘게 일하신 달에는 국민연금이 있다. 이레면 없다
+  for (const [n, mins, pay, np] of [[7, 480, 150000, 109250], [8, 480, 150000, 21850], [7, 540, 150000, 21850], [20, 480, 120000, 21850]]) {
+    const q = {id: 's9', kind: 'day', name: '이일당', made: '2027-01-01', mins: 480, age: ''}, r = {id: 'd1', who: 's9', name: '이일당', first: '2027-01-01', last: '2027-01-31', long: true, n, mins, pay}, {slip} = C.dayRun(q, [r], '2027-01-31').get('d1');
+    assert.equal(slip.cuts.np > 0, np === 21850, `${n}일`); assert.equal(dec(weigh(book('2027-01-31', [p, q], {day: [{...r, slip, sent: r.last}]}))).np, np, `${n}일`);
+  }
+  // 1월 말에 들어오셨지만 첫 근무일이 2월이면 1월 고용보험료가 없다
+  for (const [d, days, ei] of [['25', '1', 4140], ['26', '1', 20700], ['30', '12345', 20700], ['29', '12345', 4140]]) assert.equal(dec(weigh(book('2027-01-31', [p, who({id: 's2', start: '2027-01-' + d, kind: 'hour', pay: 12000, days, mins: 240, long: true})]))).ei, ei, `1월 ${d}일`);
+});
+test('한 해 치 보수총액: 신고하신 뒤에 그만두셔도 지난해 보수는 한 번만 실리고, 퇴사를 신고할 보험이 없던 분도 빠지지 않는다', () => {
+  for (const [filed, last] of [['01', '02'], ['08', '12'], ['10', '15'], ['12', '09']]) {
+    const at = '2027-03-' + filed, p = who({start: '2026-12-01', end: '2027-03-' + last}), month = [mark(p, '2026-12', C.slip(C.personAt(p, '2026-12'), '2026-12'), '2027-01-08')], {total} = report(at, [p], {month}), quit = one(report('2027-03-17', [p], {month, told: [{id: 'total.2026', at}]}).quit);
+    assert.deepEqual([...total.list, ...quit.years].filter(y => y.year === '2026').map(y => y.pay), [2300000], `${filed}일 신고, ${last}일 퇴사`);
+  }
+  for (const [start, end] of [['2026-11-01', '2026-12-10'], ['2026-12-01', '2027-01-05'], ['2026-12-21', '2027-02-12']]) {
+    const p = who({start, end, kind: 'hour', pay: 12000, long: false, days: '6', mins: 360}), slip = C.slip(C.personAt(p, '2026-12'), '2026-12', {}, {crew: false}), r = report('2027-03-05', [p], {month: [mark(p, '2026-12', slip, '2027-01-08')]});
+    assert.ok(slip.taxed > 0); assert.deepEqual([r.quit, r.brief, r.total.list.filter(y => y.other && y.pay >= slip.taxed).length], [[], [], 1], start);
+  }
+});
+test('급여에 더해 돌려 드린 돈과 고지서보다 많이 뗀 돈까지, 비용의 합은 나간 돈과 같다', () => {
+  const sum = (l, f) => l.reduce((n, v) => n + f(v), 0), gap = (staff, month) => { const raws = weigh(book('2027-02-10', staff, {month})).insured.filter(x => x.month <= '2027-01').map(x => ({id: x.month, kind: 'bank', dir: 'out', date: C.tenth(x.month), g: x.staff + x.shop, name: '사회보험통합징수', memo: ''})); return sum(part.spends({staff, month}, raws), v => v.g) - sum(raws, v => v.g) - sum(month, ({slip: x}) => x.send + x.cuts.a + x.cuts.b); };
+  for (const pay of [1200000, 1600000, 1800000, 2300000]) {
+    // 시간이 줄어 1월의 국민연금 고지액이 0원이어도, 12월 몫으로 돌려 드린 돈은 비용이다
+    const terms = [{on: '2026-12', kind: 'month', pay: 2300000, meal: 0, days: '12345', mins: 480, base: 0, family: 1, kids: 0, age: ''}], p = who({start: '2026-12-01', aid: '2026-12-20', aided: true, terms: [...terms, {...terms[0], on: '2027-01', pay, mins: 240}]}), dec = mark(p, '2026-12', C.slip({...C.personAt(p, '2026-12'), aided: undefined}, '2026-12'), '2027-01-05'), jan = weigh(book('2027-02-08', [p], {month: [dec]})).slipOf(p, '2027-01', {});
+    assert.deepEqual([jan.back.np, jan.back.ei], [87400, 16560]); assert.equal(gap([p], [dec, mark(p, '2027-01', jan, '2027-02-08')]), 0, `월급 ${pay}`);
+    // 그만두신 분의 지원금을 빼고 나니 가게 전체의 고지서가 남은 분께 뗀 돈보다 적다
+    const a = who(LEAVING), b = who({id: 's2', name: '박새로', start: '2027-01-01', pay, mins: 240}), w = weigh(book('2027-02-08', [a, b])); assert.equal(gap([a, b], [mark(a, '2026-12', w.slipOf(a, '2026-12', {}), '2027-01-08'), mark(b, '2027-01', w.slipOf(b, '2027-01', {}), '2027-02-08')]), 0, `남은 분의 월급 ${pay}`);
+  }
+});
+test('직원 몫뿐인 보험료를 두 번에 나눠 내셔도 장부의 비용은 급여뿐이다', () => {
+  const {open} = require('../src/solio-tax-domain.cjs'), {booksOf} = require('../src/solio-income-books.cjs'), p = who({start: '2026-07-01', from: '2026-11', aid: '2026-10-01', aided: true}), slip = C.billed(C.slip({...C.personAt(p, '2026-11'), aided: false}, '2026-11'), C.slip(C.personAt(p, '2026-10'), '2026-10').help), things = {staff: [p], month: [mark(p, '2026-11', slip, '2026-12-05')]};
+  assert.deepEqual(weigh(book('2026-12-10', [p], things)).insured.find(x => x.month === '2026-11').rows.find(x => x[0] === 'ei'), ['ei', 9430, 0]);
+  for (const pair of [[9430], [7000, 2430], [4720, 4710], [4420, 5010]]) {
+    const raws = pair.map((g, i) => ({id: 'b' + i, kind: 'bank', date: '2026-12-' + ['09', '10'][i], dir: 'out', g, name: '고용보험', memo: ''})), kinds = 'simple', ledger = open({spends: part.spends(things, raws).map(x => ({...x, part: 'wage'})), raws, kinds});
+    assert.equal(booksOf({kinds, book: ledger, entries: ledger.entries, today: '2026-12-31', shop: {}, data: {read: raws, files: []}}, '2026').now.cost, slip.g, pair.join());
+  }
+});
+test('석 달이 차는 달에 일하는 시간이 늘면, 고용보험은 그달 1일부터 든다', () => {
+  for (const start of ['2026-09-04', '2026-10-05', '2026-10-30']) {
+    const m = C.quarter(start).slice(0, 7), base = {kind: 'hour', pay: 12000, meal: 0, base: 0, family: 1, kids: 0, age: ''}, p = who({start, long: false, terms: [{...base, on: start.slice(0, 7), days: '6', mins: 360}, {...base, on: m, days: '12345', mins: 360}]});
+    for (const d of [m + '-01', C.quarter(start)]) assert.equal(report(d, [p]).join.flatMap(q => q.list).find(v => v.k === 'ei')?.on, m + '-01', d);
+  }
+});
+test('주휴수당이나 유급휴일 수당만 있는 달의 근로내용에는 일한 날을 만들지 않는다', () => {
+  for (const [start, end, crew, days] of [['2026-10-26', '2026-11-01', false, 0], ['2026-10-26', '2026-11-02', false, 1], ['2026-12-16', '2027-01-01', true, 0], ['2026-12-28', '2027-01-05', true, 2]]) {
+    const m = end.slice(0, 7), p = who({start, end, kind: 'hour', pay: 12000, mins: 240}), w = weigh(book(m + '-11', [p], {}, {crew})), slip = w.slipOf(p, m, {}), row = one(w.report.brief).list.find(v => v.m === m); assert.ok(slip.g > 0 && row.pay > 0); assert.deepEqual([slip.work, row.days], [240 * days, days], end);
+  }
+});
+test('드릴 급여가 0원인 달에는 돌려 드릴 돈을 더하지 않고, 그다음 급여에 더한다', async t => {
+  // 11월 급여는 지원이 정해지기 전에 다 떼고 보냈다. 12월은 통째로 쉬셨다
+  const x = seat(t, '2026-11-02'), {id} = await good(x, 'staff', {name: '김가상', kind: 'hour', pay: 11000, days: '토일', mins: '6시간', payday: 10, lag: true, start: '2026-11-01', age: ''}), {id: two} = await good(x, 'staff', {...MONTHLY, name: '박나래', start: '2026-11-01', pay: 3000000}), slipOf = async (who, m) => (await x.wage()).pays.find(p => p.id === `${who}.${m}`)?.slip; await good(x, 'long', {id, on: true}); await good(x, 'reported', {kind: 'join', list: [id], aid: true});
+  x.to('2026-12-10'); const ei = (await slipOf(id, '2026-11')).cuts.ei; await good(x, 'sent', {id: id + '.2026-11', date: '2026-12-10'}); x.to('2027-01-08'); const yes = await good(x, 'aided', {id, on: true}), {back} = yes; assert.ok(back > 0 && back < ei); assert.deepEqual([(await slipOf(id, '2026-12')).back.ei, yes.month], [back, '2026-12']);
+  // 일한 시간을 0으로 적으시면 이 달에는 보낼 돈이 없다. 넘기시면 1월 급여에 한 번만 더한다
+  await good(x, 'draft', {id: id + '.2026-12', k: 'work', v: '0시간'}); const none = await slipOf(id, '2026-12'); assert.deepEqual([none.g, none.back, none.send], [0, undefined, 0]);
+  // 0원 달이 아직 열려 있을 때 지원을 켜셔도, 어느 급여에 더하는지 바로 말한다
+  await good(x, 'keep', {id: id + '.2026-12'}); await x.undo(yes); assert.deepEqual([(({back, month}) => [back, month])(await good(x, 'aided', {id, on: true})), (await slipOf(id, '2026-12')).back], [[back, '2027-01'], undefined]); await good(x, 'off', {id: id + '.2026-12'}); x.to('2027-02-08'); assert.equal((await slipOf(id, '2027-01')).back.ei, back); await good(x, 'sent', {id: id + '.2027-01', date: '2027-02-08'}); x.to('2027-03-08'); assert.equal((await slipOf(id, '2027-02')).back, undefined); assert.ok(two);
+});
 test('받고 계신 지원은 직원 정보에서 받기 시작한 달을 고르고, 이번 고지서부터 지원금이 빠진다', async t => {
   const x = seat(t, '2026-12-08'), v = {...MONTHLY, start: '2026-03-02', from: '2026-11'}, {id} = await good(x, 'staff', v), of = async () => (await x.wage()).insured.find(q => q.month === '2026-11'); assert.equal((await of()).less, undefined);
   const on = await good(x, 'staff', {...v, id, aided: '2026-10'}); assert.equal(on.back, undefined); let w = await x.wage(); assert.deepEqual([w.staff[0].aided, w.staff[0].aid], [true, '2026-10-01']); assert.deepEqual([(await of()).less, one(w.pays).slip.cuts.np, one(w.pays).slip.back], [212520, 21850, undefined]);
@@ -259,7 +340,7 @@ test('받고 계신 지원은 직원 정보에서 받기 시작한 달을 고르
   // 그대로 두고 다른 칸만 고치셔도 신청한 날은 그대로고, 끄시면 다 뗀다
   await good(x, 'staff', {...v, id, aided: '2026-10', payday: 15}); assert.equal((await x.wage()).staff[0].aid, '2026-10-01'); await good(x, 'staff', {...v, id, aided: ''}); w = await x.wage(); assert.equal(one(w.pays).slip.cuts.np, 109250); assert.equal((await x.act('staff', {...v, id, aided: '10월'})).ok, false);
   // 받고 계신 것을 다 떼고 보내신 뒤에 적으시면, 고르신 달부터 더 떼신 금액을 다음 급여에 더한다. 그 뒤의 달을 고르시면 더하지 않는다
-  await good(x, 'sent', {id: id + '.2026-11', date: '2026-12-08'}); x.to('2027-01-08'); const late = await good(x, 'staff', {...v, id, aided: '2026-11'}); assert.deepEqual([late.back, late.month], [103960, '2026-12']); w = await x.wage(); assert.deepEqual([one(w.pays).id, one(w.pays).slip.back], [id + '.2026-12', {np: 87400, ei: 16560, months: ['2026-11']}]); await good(x, 'staff', {...v, id, aided: '2026-12'}); w = await x.wage(); assert.deepEqual([one(w.pays).slip.back, one(w.pays).slip.cuts.np], [undefined, 21850]);
+  await good(x, 'sent', {id: id + '.2026-11', date: '2026-12-08'}); x.to('2027-01-08'); const late = await good(x, 'staff', {...v, id, aided: '2026-11'}); assert.deepEqual([late.back, late.month], [103960, '2026-12']); w = await x.wage(); assert.deepEqual([one(w.pays).id, one(w.pays).slip.back], [id + '.2026-12', {np: 87400, ei: 16560, list: [{m: '2026-11', np: 87400, ei: 16560}]}]); await good(x, 'staff', {...v, id, aided: '2026-12'}); w = await x.wage(); assert.deepEqual([one(w.pays).slip.back, one(w.pays).slip.cuts.np], [undefined, 21850]);
   // 고지서에 지원금이 없어 끄시면, 그 고지서부터 지원금을 빼지 않는다
   await good(x, 'sent', {id: id + '.2026-12', date: '2027-01-08'}); const less = async () => (await x.wage()).insured.find(q => q.month === '2027-01').less; x.to('2027-02-05'); assert.equal(await less(), 212520); await good(x, 'staff', {...v, id, aided: ''}); assert.deepEqual([await less(), (await x.wage()).staff[0].helped], [undefined, undefined]);
   // 답을 기다리시는 분의 다른 칸을 고치셔도 기다리는 것은 그대로다

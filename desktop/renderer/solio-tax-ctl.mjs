@@ -287,14 +287,14 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
   }
   /* 갈래가 장부에 세우는 것: 볼 것, 판, 「적기」, 적는 칸, 거래에 설 말. 단추의 부탁은 found에만 두고 장면에는 열쇠만 싣는다 */
   function moreOf(s) {
-    const b = s.book, lost = front.lost(s.snap), pages = front.pages({ ...s.snap, lost }, s.ui), cur = pages.find(p => p.key === b.page) || null, at = b.form ? front.of(b.form.kind) : null, f = at?.part.forms?.[at.what]?.form ? front.form(at, s.snap, b.form) : null, v = b.form?.v || {};
+    const b = s.book, lost = front.lost(s.snap), pages = front.pages({ ...s.snap, lost }, s.ui), cur = pages.find(p => p.key === b.page) || null, at = b.form ? front.of(b.form.kind) : null, f = at?.part.forms?.[at.what]?.form ? front.form(at, s.snap, b.form) : null, { v: typed, hand } = b.form || {}, v = typed || {};
     s.found = new Map();
     const put = (id, a) => { s.found.set(id, a.run.tax); return id; };
     if (cur) for (const a of cur.view.acts) if (a) put(`page:${cur.key}:${a.id}`, a);
     return { names: front.nameOf, lost, tools: front.tools(), views: pages.length ? [{ key: '', label: '거래', on: !cur }, ...pages.map(p => ({ key: p.key, label: p.label, on: p === cur }))] : [],
       page: cur ? { ...front.drawn('page:' + cur.key, cur.view, b.note, b.going), label: cur.label } : null,
-      // 적으시던 글을 그대로 채운다. 고르는 칸이 바뀌어 없어진 값은 처음 값으로 둔다
-      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, stop: f.stop, fail: b.form.fail, tell: f.tell, fields: f.fields.filter(Boolean).map(x => (typeof v[x.key] === 'string' && (!x.options || x.options.some(([o]) => o === v[x.key])) ? { ...x, value: v[x.key] } : x)) } : null,
+      // 적으시던 글을 그대로 채운다. 고르는 칸이 바뀌어 없어진 값은 처음 값으로 둔다. 손대지 않으신 칸(hand에 없는 것)은 지금의 값을 따른다
+      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, stop: f.stop, fail: b.form.fail, tell: f.tell, fields: f.fields.filter(Boolean).map(x => (typeof v[x.key] === 'string' && (!hand || hand.has(x.key)) && (!x.options || x.options.some(([o]) => o === v[x.key])) ? { ...x, value: v[x.key] } : x)) } : null,
       told: r => { const l = front.told(r, s.snap); return { text: l.map(x => x.text).filter(Boolean).join(' '), acts: l.flatMap((x, i) => x.acts.map(a => { const id = put(`told:${i}:${a.id}`, a); return { id, label: a.label, off: a.disabled === true || b.going.includes(id) }; })) }; } };
   }
   function bookScene() {
@@ -356,8 +356,8 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
       case 'retry': s.lost = false; s.dirty = true; break;
       // 적는 칸을 여시면 앞의 일을 마쳤다는 알림은 거둔다. 좁은 화면에서 단추를 가린다. 되돌리기가 든 알림은 둔다
       case 'form': { const at = front.of(msg.kind), kind = at?.part.forms?.[at.what]?.form ? msg.kind : msg.kind === 'pay' ? 'pay' : 'add'; if (b.toast && !b.toast.undo) lower(s); b.form = { kind, id: '', fail: '', v: b.draft?.kind === kind && !b.draft.id ? b.draft.v : null }; break; }
-      // 고르는 칸이 바뀌면 그 값에 맞는 칸을 다시 짓는다
-      case 'typing': if (!b.form || !isObj(msg.values)) return false; b.form.v = msg.values; break;
+      // 고르는 칸이 바뀌면 그 값에 맞는 칸을 다시 짓는다. hand: 손대신 칸들. 열 때 채워 둔 글(v)이 있었으면 그것도 손대신 것으로 본다
+      case 'typing': if (!b.form || !isObj(msg.values)) return false; b.form.hand = new Set([...(b.form.hand || Object.keys(b.form.v || {})), ...(msg.hand || Object.keys(msg.values))]); b.form.v = msg.values; break;
       case 'close': b.form = null; b.draft = null; break;
       case 'pick': void bookAsk(s, { do: 'pick', group: str(msg.group), ans: str(msg.value), mark: str(msg.mark), id: str(msg.id) }); return true;
       case 'own': void bookAsk(s, { do: 'own', id: str(msg.id), own: msg.value === 'own' }, r => `${msg.value === 'own' ? '개인 돈으로 뺐습니다.' : '가게 돈으로 되돌렸습니다.'}${r.ruled ? ' 같은 곳은 다음부터 이렇게 적습니다.' : ''}`); return true;

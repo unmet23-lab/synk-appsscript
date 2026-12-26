@@ -58,7 +58,7 @@ function tellOf(kind, v, min, crew) {
 /* 일한 기간: 「12월 6일 하루」, 「12월 1일부터 12월 9일까지」. 하루 일당이면 며칠인지도 붙인다. today를 주지 않으면 해를 말하지 않는다(명세서는 머리에 이미 적혀 있다) */
 const spanKo = (q, today = q.to) => (q.from === q.to ? `${dayIn(q.to, today)} 하루` : `${daysIn(q.from, q.to, today)}${q.n ? ` ${q.n}일` : ''}`);
 /* 앞의 급여에서 더 떼었던 보험료 지원금. 지원이 정해진 뒤에 돌려 드린다 */
-const backOf = q => (q.back ? q.back.np + q.back.ei : 0), backIn = (q, today) => q.back.months.map(m => monthIn(m, today)).join(', ');
+const backOf = q => (q.back ? q.back.np + q.back.ei : 0), backIn = (q, today) => q.back.list.map(x => monthIn(x.m, today)).join(', ');
 /* 근로기준법 제48조 제2항과 시행령 제27조의2가 적으라고 한 것을 모두 넣는다: 이름, 월급날, 드리는 돈의 합, 항목마다의 금액과 계산한 법, 떼는 돈마다의 금액과 합. 보내는 날은 월급날과 다르거나 정해 둔 월급날이 없을 때 적는다. 나라에서 지원받는 보험료는 뺀 금액을 함께 적는다 */
 export function slipText(p, date, shop = '') {
   const q = p.slip, cuts = CUTS.filter(([k]) => q.cuts[k]), on = (word, d) => `${word}: ${yearKo(d)} ${dayKo(d)}`;
@@ -323,10 +323,10 @@ const NONE = { pays: [], staff: [], first: '2026-07', crew: null, min: [] }, isD
 const minOn = (w, day) => (w.min.filter(m => m.from <= day).at(-1) || w.min[0])?.hour || 0, wonBox = (key, label, hint, value) => ({ key, label, hint, max: 14, num: true, unit: '원', value: value ? num(value) : '' });
 /* 그날 보내는 급여가 지난달에 일한 몫인가. 새로 적으실 때는 월급날이 15일까지면 지난달 몫, 그 뒤면 그달 몫을 먼저 세운다. 칸을 둘(early, late)로 나눠, 월급날을 그 사이로 옮기시면 맞는 쪽이 다시 선다. 이미 적으신 분의 칸(lag)은 월급날을 바꾸셔도 고르신 대로다 */
 const sideOf = payday => (payday <= 15 ? 'early' : 'late'), lagOf = (v, payday) => (v.lag || v[sideOf(payday)] || (payday <= 15 ? 'last' : 'same')) === 'last';
-/* 나라의 보험료 지원을 어느 달 보험료부터 받는지. 들어오신 달부터 이번 달까지, 한 해 안에서 고른다. 그달부터 다 떼고 보낸 급여가 있으면 본체가 다음 급여에 더해 돌려 드린다. 들어온 날을 뒤로 고치셔도 이미 고르신 달은 목록에 남긴다. 빠지면 칸이 비어 그대로 저장하실 때 지원이 꺼진다 */
-function aidField(who, today) {
-  const now = who.aided ? monthOn(who.aid) : '', first = monthOn(who.start), till = [monthOn(today), now, first].sort().at(-1), ago = nextMonth(`${till.slice(0, 4) - 1}${till.slice(4)}`), months = now && (now < ago || now < first) ? [now] : []; for (let m = first > ago ? first : ago; m <= till; m = nextMonth(m)) months.push(m);
-  return { key: 'aided', label: '나라의 보험료 지원 (두루누리)', options: [['', who.aid && who.aided === undefined ? '신청하고 기다리는 중' : '받지 않음'], ...months.reverse().map(m => [m, `${monthIn(m, today)}${m === ago && first < ago ? '이나 그 전' : ''} 보험료부터 받는 중`])], value: now };
+/* 나라의 보험료 지원을 어느 달 보험료부터 받는지. 지금 적힌 들어온 날(start)의 달부터 이번 달까지, 한 해 안에서 고른다. 그달부터 다 떼고 보낸 급여가 있으면 본체가 다음 급여에 더해 돌려 드린다. 들어온 날을 고치셔도 이미 저장된 달은 목록에 남긴다. 빠지면 칸이 비어 그대로 저장하실 때 지원이 꺼진다. 아직 들어오지 않으신 분처럼 고르실 달이 없으면 칸을 세우지 않는다 */
+function aidField(who, start, today) {
+  const now = who.aided ? monthOn(who.aid) : '', first = monthOn(start), till = monthOn(today), ago = nextMonth(`${till.slice(0, 4) - 1}${till.slice(4)}`), months = new Set(now ? [now] : []); for (let m = first > ago ? first : ago; m <= till; m = nextMonth(m)) months.add(m);
+  return months.size ? { key: 'aided', label: '나라의 보험료 지원 (두루누리)', options: [['', who.aid && who.aided === undefined ? '신청하고 기다리는 중' : '받지 않음'], ...[...months].sort().reverse().map(m => [m, `${monthIn(m, today)}${m === ago && first < ago ? '이나 그 전' : ''} 보험료부터 받는 중`])], value: now } : null;
 }
 /* 적으시는 금액을 어느 날의 최저임금과 견줄지. 본체가 적을 때 보는 날과 같다(solio-wage.cjs의 staff와 daily): 이번 달과 새 금액을 쓰는 첫 달 가운데 늦은 달이고, 그 전에 그만두셨으면 그만두신 달이다 */
 function seenOn(s, v, { day, who }) {
@@ -358,7 +358,7 @@ function form(s, v, id) {
       { key: 'age', label: '나이', options: AGES, value: who?.age || '' },
       ...(who ? [{ key: 'on', label: '금액, 시간, 가족 수를 쓸 때', options: [['', '아직 안 보낸 급여부터'], ...[ahead, nextMonth(ahead)].filter(m => !left || m <= monthOn(left)).map(m => [m, from(m)])], value: '' }, { key: 'family', label: '부양가족 수 (본인까지)', hint: '모르시면 비워 두세요', max: 4, num: true, unit: '명', value: who.family ? String(who.family) : '' },
         { key: 'kids', label: '그 가운데 8세부터 20세까지 자녀', hint: '0', max: 4, num: true, unit: '명', value: who.kids ? String(who.kids) : '' }, wonBox('base', '고지서에 적힌 한 달 보수', '계산과 다를 때만', who.base),
-        ...(who.small ? [aidField(who, s.today)] : []), { key: 'end', label: '그만둔 날', date: true, max: shift(s.today, 90), value: who.end || '' }] : [])].filter(Boolean) };
+        ...(who.small ? [aidField(who, start, s.today)] : []), { key: 'end', label: '그만둔 날', date: true, max: shift(s.today, 90), value: who.end || '' }] : [])].filter(Boolean) };
 }
 function take(v, s, id) {
   const { day, who } = pickOf(wageOf(s), id), kind = day ? 'day' : v.kind || 'hour', month = kind === 'month', word = t => String(t ?? '').trim();
