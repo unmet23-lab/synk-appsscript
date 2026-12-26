@@ -9,6 +9,7 @@ const TEXT = {
     signIn: 'SYNK ID로 로그인', signOut: '로그아웃', retry: '다시 시도',
     notConfigured: '계정 기능이 아직 준비되지 않았습니다.',
     guestMode: '로그인하지 않은 상태입니다. 자료는 이 탭에만 저장되며 탭을 닫으면 사라질 수 있습니다.',
+    guestShared: '로그인하지 않은 상태입니다. 다른 SYNK 앱과 함께 쓰는 것만 이 기기에 남고, 나머지는 탭을 닫으면 사라질 수 있습니다.',
     loading: '계정 자료를 불러오는 중입니다…', saved: '계정 저장됨', pending: '동기화 대기 중',
     failed: '동기화에 실패했습니다.', conflict: '다른 곳에서 변경된 내용과 충돌합니다.',
     unknown: '상태를 확인하는 중입니다.',
@@ -32,6 +33,7 @@ const TEXT = {
     signIn: 'Sign in with SYNK ID', signOut: 'Sign out', retry: 'Retry',
     notConfigured: 'Account features are not ready yet.',
     guestMode: 'You are not signed in. Data is saved in this tab only and may be lost when the tab closes.',
+    guestShared: 'You are not signed in. Only what you share with other SYNK apps stays on this device; the rest may be lost when the tab closes.',
     loading: 'Loading account data…', saved: 'Saved to account', pending: 'Waiting to sync',
     failed: 'Sync failed.', conflict: 'Conflicts with changes made elsewhere.',
     unknown: 'Checking status.',
@@ -131,7 +133,7 @@ export function renderAccountNotice(status = {}, lang = 'ko') {
   const s = status || {};
   const base = stateOf(s);
   const st = base === 'guestMode' && (s.error || RETRY_STATUSES.has(s.syncStatus)) ? 'failed' : base;
-  let html = `<div class="notice" role="status" data-state="${esc(st)}"><span>${esc(t[st])}</span>`;
+  let html = `<div class="notice" role="status" data-state="${esc(st)}"><span>${esc(st === 'guestMode' && s.shared ? t.guestShared : t[st])}</span>`;
   if (!s.signedIn && s.error?.code === 'LOCAL_STORAGE_UNAVAILABLE') html = `<div class="notice" role="status" data-state="failed">`;
   if (s.error) html += ` <span class="meta">${esc(getAccountErrorMessage(s.error, lang))}</span>`;
   if ((st === 'failed' && canRetry(s)) || st === 'notConfigured') html += ` ${btn('accountRetry', t.retry, 'text-button')}`;
@@ -150,7 +152,7 @@ export function renderAccountPanel(status = {}, lang = 'ko', opts = {}) {
     out.push(`<div class="actions">${btn('accountRetry', t.retry, 'primary')}</div>`);
   } else if (!s.signedIn) {
     out.push(`<p>${esc(t.intro)}</p><p class="meta">${esc(t.recovery)}</p>`);
-    out.push(`<p class="notice">${esc(t.guestMode)}</p>`);
+    out.push(`<p class="notice">${esc(s.shared ? t.guestShared : t.guestMode)}</p>`);
     if (s.error) out.push(`<p class="notice">${esc(getAccountErrorMessage(s.error, lang))}</p>`);
     const gr = (s.error || RETRY_STATUSES.has(s.syncStatus)) && canRetry(s) ? btn('accountRetry', t.retry) : '';
     out.push(`<div class="actions">${btn('accountSignIn', t.signIn, 'primary')}${gr}</div>`);

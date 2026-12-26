@@ -25,6 +25,8 @@ const TEXT_GIFT_SENDING = 'Илгээж байна…';
 const TEXT_GIFT_SEND_ERROR =
   'Илгээж чадсангүй. Интернэт холболтоо шалгаад дахин дарна уу. Болохгүй бол hello@synk.im хаяг руу имэйл бичнэ үү.';
 
+// SYNK 앱들이 함께 쓰는 상자(play-common/me). 고르신 이름은 이 기기에만 적힌다. 상자를 못 받았으면 지금처럼 빈칸으로 연다.
+const me = globalThis.SynkMe?.start('name');
 const nameInput = document.getElementById('name');
 const errorEl = document.getElementById('error');
 const choicesEl = document.getElementById('choices');
@@ -613,6 +615,7 @@ function selectCandidate(word, activeButton) {
   setError('');
 
   selectedWord = word;
+  me?.pick('name', { ko: word, raw: nameInput.value.trim() });
   activeButton.classList.add('selected');
   activeButton.setAttribute('aria-pressed', 'true');
 
@@ -772,8 +775,38 @@ window.addEventListener('pageshow', (event) => {
   }
 });
 
+// 적으셨던 이름이 있으면 칸에 넣어 둔다. 다른 SYNK 앱에서 온 이름이면 까닭과 되돌리기를 칸 아래에 둔다.
+function fillKnownName() {
+  const known = nameInput.value ? null : me?.seat('이름 칸');
+  if (!known || extractCandidates(convert(known.value)).length === 0) return;
+  nameInput.value = known.value;
+  if (known.from.length === 0) return;
+  const line = document.createElement('p');
+  line.className = 'because';
+  const why = document.createElement('span');
+  why.textContent = known.why('mn');
+  const undo = document.createElement('button');
+  undo.type = 'button';
+  undo.textContent = me.words('mn').undo;
+  undo.addEventListener('click', () => {
+    known.undo();
+    line.remove();
+    nameInput.value = '';
+    resetPracticeAndResult();
+    choicesEl?.replaceChildren();
+    setError('');
+    nameInput.focus();
+  });
+  line.append(why, undo);
+  nameInput.after(line);
+  nameInput.addEventListener('input', () => line.remove(), { once: true });
+}
+
 if (nameInput) {
+  fillKnownName();
   nameInput.addEventListener('input', handleNameInput);
+  // 이름을 지우고 마치셨으면 다음에 다시 채우지 않는다.
+  nameInput.addEventListener('change', () => { if (!nameInput.value.trim()) me?.pick('name', null); });
   if (nameInput.value.length > 0) {
     handleNameInput();
   }

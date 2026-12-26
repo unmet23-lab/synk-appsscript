@@ -253,7 +253,8 @@ img{display:block;max-width:100%}
 .s-again:hover,.s-skip:hover{color:#fff;text-decoration-color:currentColor}
 /* 다시 물어보기는 각주가 아니라 누르는 단추로 보이게 옅은 고스트 알약(12-07 외부 맹검 K56). 질문 없이 볼게는 조용한 글 링크 그대로. */
 .s-again{padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.08);color:rgba(255,255,255,.92);text-decoration:none;font-size:14px;transition:background-color .2s,border-color .2s,color .2s}
-.s-again:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.45);color:#fff}
+.s-again:not(:disabled):hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.45);color:#fff}
+.s-again:disabled{opacity:.45;cursor:progress} /* 신청을 보내는 동안 */
 
 /* 추천한 앱 칸의 표: 어두운 유리 상태 표 안에 작은 솔리오 얼굴. 흰 알약은 소식 받기 단추 하나만 쓴다(12-07 외부 맹검 K56: 표와 단추가 같은 흰 알약이라 눈이 갈렸다). */
 .pn-pick{display:inline-flex;align-items:center;gap:8px;margin:0 0 12px;padding:5px 14px 5px 5px;border-radius:999px;background:rgba(11,10,10,.72);color:#fff;border:1px solid rgba(255,255,255,.2);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font:700 clamp(14px,1vw,15px)/1.1 var(--sans);letter-spacing:-.01em;box-shadow:none}

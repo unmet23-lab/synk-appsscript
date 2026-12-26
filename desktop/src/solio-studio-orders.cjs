@@ -416,14 +416,22 @@ function preview(ctx,store,v){
   // 앞 판에서 「수제 쿠키 1개」로 만든 주문을 다시 고칠 때는 그 이름을 그대로 둔다. 부탁하지 않은 품목이 바뀐 것처럼 보이지 않게 한다
   const kept=(name,entry)=>(previous?.lines||[previous]).some(l=>l&&same(l.item)===same(name))?name:entry.item;
   const menu=offers(ctx),week=weekOf(ctx.canon,menu),day={};
-  // 가격표의 값과 다른가. 요일마다 값이 다른 가게면 받는 날의 값과 견주고, 그날의 값을 모르면 평소 값 그대로일 때 여쭌다. name은 화면이 그 줄을 찾는 이름이다
+  // 날만 옮기고 앞 견적의 값을 그대로 둔 줄인가. 그사이 가격표의 단가가 바뀌었어도 손으로 새로 정하신 값이 아니다
+  const was=previous?previous.pending||previous:store.orders.find(o=>o.id===v.repeat?.id);
+  const asWas=(entry,price)=>!!was&&was.date!==date&&(was.lines||[was]).some((l,i)=>isOffer(entry,l.item)&&(l.price===price||!i&&was.tier?.regular===price));
+  // 이 견적에 든 상품들. 여러 날을 함께 적은 견적이면 줄마다 다른 날의 값이다. 그날의 값을 모를 때는 맨 앞의 것에서 여쭈므로, 손으로 정한 값은 뒤에 둔다
+  const goods=[{item,price:tier?.regular??price},...extras].filter(x=>!x?.fee&&typeof x?.item==='string').map(x=>({row:menu.find(e=>isOffer(e,x.item)),price:x.price})).filter(x=>x.row)
+    .map(x=>({row:x.row,own:x.price!==x.row.price&&!asWas(x.row,x.price)})).sort((a,b)=>a.own-b.own).map(x=>x.row);
+  // 가격표의 값과 다른가. 요일마다 값이 다른 가게면 받는 날의 값과 견주고, 그날의 값을 모르면 가격표나 앞 견적의 값 그대로일 때 여쭌다. name은 화면이 그 줄을 찾는 이름이다
   const differs=(entry,price,count,name=entry.item,rows=menu,days=week)=>{
-    const to=onDate(days,entry,date);
+    const to=onDate(days,entry,date,rows===menu?goods:[]);
     // 여러 개면 값이 다르다고 적은 가게다. 손으로 고른 한 개 값이 그대로일 때만 여쭌다
     if(!to&&stepped(ctx.canon,rows,entry,count))return price===entry.price?won(price)+'은 평소 가격입니다. 이 수량이면 가격이 다르다고 적어 두셨습니다.':'';
-    if(to)day[name]={item:to.price?to.item:'',price:to.price};
-    return !to?price===entry.price?'':'등록 단가 '+won(entry.price)+'과 다릅니다.':to.price?price===to.price?'':'받는 날의 가격은 「'+to.item+'」 '+won(to.price)+'입니다.':
-      price===entry.price?won(price)+'은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다.':'';
+    if(to)day[name]={item:to.price?to.item:'',price:to.price,...(to.dated&&to.price?{dated:true}:{})};
+    if(!to)return price===entry.price?'':'등록 단가 '+won(entry.price)+'과 다릅니다.';
+    if(to.price)return price!==to.price?'받는 날의 가격은 「'+to.item+'」 '+won(to.price)+'입니다.':to.dated?'받는 날의 상품은 「'+to.item+'」입니다.':'';
+    if(price!==entry.price&&!asWas(entry,price))return '';
+    return to.none?'가격표에 받는 날의 가격이 없습니다.':(price===entry.price&&!to.dated?won(price)+'은 평소 가격입니다. ':'')+'받는 날은 요일 때문에 가격이 다를 수 있습니다.';
   };
   // 더하는 돈도 받는 날의 값이 따로 있을 수 있다(「주말 출장비 50,000원」). 상품 목록에 없는 줄(「토퍼 추가금」)까지 이름이 있는 줄로 놓고 보아야, 「주말 토퍼 추가금」을 다른 줄의 주말 값으로 읽지 않는다.
   // 「품목 더하기」에서 고른 것(auto)은 품목처럼 견준다. 「비용 더하기」로 적은 것은 손으로 정한 값일 때가 많아, 가격표에 적힌 값(평소 값이나 다른 날의 값) 그대로인데 받는 날의 값이 다를 때만 여쭌다.
@@ -440,6 +448,8 @@ function preview(ctx,store,v){
     day[due.item]={item:to?to.item:row.item,price:right};
     return '받는 날의 가격은 「'+day[due.item].item+'」 '+won(right)+'입니다.';
   };
+  // 줄이 여럿이면 어느 줄의 말인지 이름을 앞에 적는다
+  const named=(name,off)=>name+(off.startsWith('등록')?' ':': ')+off;
   // 「인원 추가」와 「인원 추가 1인」은 가격표의 한 줄이다
   const called=name=>{const due=dues.length?plus().find(e=>isOffer(e,name)):null;return same(due?due.item:call(name));};
   for(const x of extras){
@@ -449,7 +459,7 @@ function preview(ctx,store,v){
     if(twin)fail(same(twin.item)===same(x.item)||!x.fee?'같은 품목은 한 줄에 수량을 합쳐 주세요.':'가격표의 같은 비용이 두 줄입니다(「'+twin.item+'」, 「'+x.item.trim()+'」). 한 줄만 남겨 주세요.');
     const entry=menu.find(e=>isOffer(e,x.item)),name=entry?kept(x.item.trim(),entry):x.item.trim();
     const off=x.fee?feeOff(x):entry?differs(entry,x.price,x.count):'';
-    if(off)warnings.push((x.fee?name:entry.item)+(off.startsWith('등록')?' ':': ')+off);
+    if(off)warnings.push(named(x.fee?name:entry.item,off));
     // auto는 「품목 더하기」에서 더하는 돈을 골라 비용이 된 줄이다. 다시 열어 이름을 상품으로 고치면 품목으로 돌아가야 해서 함께 적는다
     lines.push({item:name,price:x.price,count:x.count,fee:x.fee,...(x.fee&&x.auto===true?{auto:true}:{})});
     if(x.fee)fees+=x.price*x.count;
@@ -483,7 +493,8 @@ function preview(ctx,store,v){
   const forecast=require('./solio-daily-fulfillment.cjs').forecast(v.forecast,amount);
   // agree는 화면이 「이대로 만들기」에 실어 보낼 종류다. 지난 시각이 섞이면 비운다
   // asks는 화면이 여쭐 말이다. 깎아 드리기로 했으면 깎기 전 가격을 가격표와 견준다. 여러 개일 때의 값은 방금 정한 것이라 묻지 않는다
-  const settled=original&&tier&&!onDate(week,original,date)&&stepped(ctx.canon,menu,original,count),asks=[original&&!settled?differs(original,tier?.regular??price,count):'',...warnings].filter(Boolean).join('\n');
+  const settled=original&&tier&&!onDate(week,original,date,goods)&&stepped(ctx.canon,menu,original,count),first=original&&!settled?differs(original,tier?.regular??price,count):'';
+  const asks=[first&&lines.length>1?named(original.item,first):first,...warnings].filter(Boolean).join('\n');
   return {order,reason:check.reason,agree:check.kinds.every(Boolean)?check.kinds:[],options,others,previous,risk,forecast,
     asks,priceWarning:[asks,deal].filter(Boolean).join('\n'),
     // 요일마다 값이 다른 가게에서 받는 날의 값이 평소와 다른 품목과, 가격표에 적힌 그날의 이름과 값(얼마인지 모르면 null). 화면이 「가격표대로 고치기」에 쓴다

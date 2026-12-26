@@ -1,0 +1,114 @@
+// SYNK 비트를 앉혀 놓고 친다. 브라우저의 시계, 그림판, 소리판만 흉내 내고 악보, 판정, 종이, 뜻과 글자의 자리는 mount가 하는 그대로다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { AHEAD, glance, paging, READ } from '../experiences/synk-beat/chart.mjs';
+import { result } from '../experiences/synk-beat/judge.mjs';
+
+const read = (p) => JSON.parse(readFileSync(new URL(`../experiences/${p}`, import.meta.url), 'utf8')), foleys = read('synk-beat/art/foley.json');
+const noop = () => {}, fake = (own = {}) => new Proxy(own, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : noop) });
+// 시계와 소리판은 시험 전체에 하나다. 소리 코드는 처음 불릴 때 본 소리판을 끝까지 쓰니, 휴대폰마다 새로 만들면 뒤의 시험은 멈춘 시계로 돈다
+let now = 1000; const played = [], node = () => fake(Object.fromEntries(['gain', 'frequency', 'Q', 'threshold', 'ratio', 'attack', 'release', 'playbackRate'].map((k) => [k, fake()])));
+class Board {
+  state = 'running'; sampleRate = 44100; get currentTime() { return (this.stopped ?? now) / 1000 - (this.lost ?? 0); } createBuffer() { return { getChannelData: () => [] }; } createBufferSource() { const s = node(); s.start = (at, from, long) => played.push([from, long]); return s; }
+  suspend() { this.state = 'suspended'; this.stopped = now; } async resume() { if (this.stopped !== undefined) this.lost = (this.lost ?? 0) + (now - this.stopped) / 1000; delete this.stopped; this.state = 'running'; } async close() { this.state = 'closed'; } decodeAudioData(_, done) { done({ sampleRate: 44100, duration: 200, getChannelData: () => [] }); }
+}
+for (const k of ['createGain', 'createDynamicsCompressor', 'createConvolver', 'createBiquadFilter']) Board.prototype[k] = node;
+
+/** 휴대폰 한 대. open으로 노래를 앉히고, to로 노래의 그 때까지 흘려보낸다 */
+function phone(t, { width = 390, height = 844 } = {}) {
+  let serial = 0, glyph = null, resized = null, foley = null; const box = { width, height, top: 0, left: 0 }, timers = new Map(), frames = new Map(), events = {}, games = [];
+  const gl = fake({ LINK_STATUS: 1, getProgramParameter: (_, what) => (what === 1 ? true : 0), isContextLost: () => false, texSubImage2D: (...a) => { if (a.at(-1) instanceof Float32Array) glyph = a.at(-1); } }), pen = fake({ getImageData: () => ({ data: [] }), measureText: (s) => ({ actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 2, width: s.length * 30 }) });
+  const parts = {}, element = () => fake({ classList: { contains: () => false }, children: [], dataset: {}, style: { setProperty: noop }, addEventListener: (k, f) => { events[k] = f; }, getBoundingClientRect: () => box, getContext: (k) => (k === 'webgl2' ? gl : pen), querySelector: (k) => (parts[k] ??= element()) });
+  const world = {
+    AudioContext: Board, OfflineAudioContext: Board, devicePixelRatio: 1, localStorage: { getItem: () => null, setItem: noop }, document: { createElement: element, querySelector: () => true, addEventListener: noop, removeEventListener: noop, hidden: false }, matchMedia: (q) => ({ matches: q.includes('coarse') }), addEventListener: noop, removeEventListener: noop, ResizeObserver: class { constructor(f) { resized = f; } observe() {} disconnect() {} }, createImageBitmap: async () => ({ width: 1, height: 1, close: noop }),
+    fetch: async (url) => { if (String(url).endsWith('foley.wav')) await foley; return { ok: true, json: async () => JSON.parse(readFileSync(url, 'utf8')), blob: noop, arrayBuffer: noop }; }, requestAnimationFrame: (f) => { frames.set(serial += 1, f); return serial; }, cancelAnimationFrame: (id) => frames.delete(id), setTimeout: (f, ms = 0) => { timers.set(serial += 1, { f, at: now + ms }); return serial; }, clearTimeout: (id) => timers.delete(id),
+  };
+  const was = Object.keys(world).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]); for (const [k, value] of Object.entries(world)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true }); Object.defineProperty(performance, 'now', { value: () => now, configurable: true });
+  t.after(() => { for (const g of games) g.leave(); for (const [k, d] of was) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; } delete performance.now; });
+  const tick = (ms = 16) => { now += ms; for (const [id, { at, f }] of [...timers]) if (at <= now && timers.delete(id)) f(); for (const [id, f] of [...frames]) if (frames.delete(id)) f(now); }, settle = () => new Promise((done) => { setImmediate(done); });
+  return {
+    tick, settle, set foley(p) { foley = p; }, click: (dataset) => events.click({ target: { closest: () => ({ dataset, classList: { contains: () => false }, setAttribute: noop }) } }),
+    async resize(w, h) { Object.assign(box, { width: w, height: h }); await resized(); tick(); }, tapPaper: () => events.pointerdown({ target: { closest: () => null }, preventDefault: noop, clientX: 180, clientY: 70, timeStamp: now, pointerId: 2 }),
+    async open(id, { deck = null, lang = 'mn', ...options } = {}) {
+      const { mount } = await import('../experiences/synk-beat/game.mjs'), coming = mount(element(), { song: id, lang, deck, options: { skipCount: true, lanes: 2, word: 1, hand: 'normal', seed: 7, ...options } }); await settle(); tick(); tick();
+      const game = await coming, a = game.inside, slot = (li) => a.stage.slotOf(`l${li}.${a.stage.frame.tall}`), seen = { flies: [] }, { paint } = a.stage; games.push(game); a.stage.paint = (s) => { seen.flies = s.flies.filter((f) => !f.flat); paint(s); };
+      return { game, a, slot, seen, /** 노래를 시작한다 */ async start() { await a.begin(); tick(245); tick(30); }, to(time) { while (time - a.audio.at(now) > .0161) tick(); const left = (time - a.audio.at(now)) * 1000; if (left > 0) tick(left); }, /** 그 줄의 뜻이 드러난 만큼(0에서 1) */ meaning: (li) => glyph[(slot(li) * 64 + a.stage.footing(slot(li))?.mean) * 4] / .82, /** 종이에 앉은 글자의 [잉크, 번짐, 자국, 꼴] */ ink: (li, i) => { const s = a.stage.footing(slot(li)); return [...glyph.slice((slot(li) * 64 + s.marks.get(i)) * 4).slice(0, 4)]; } };
+    },
+  };
+}
+/** 첫 주의 말을 모두 배운 묶음. 줄마다 뜻이 감춰진 채 온다 */
+const learnt = () => { const deck = read('synk-games/decks/hangul-w1.json'); return { ...deck, known: deck.items.map((x) => x.id) }; };
+const asks = (c) => c.notes.filter((n) => n.part === 'choose' && n.right), wrongOf = (c, n) => c.notes[c.groups[n.group].notes.find((k) => k !== n.k)], lastItem = (a, deck) => result(a.run, a.song, a.chart, deck, 9).items.at(-1);
+
+test(`고르기 ${READ}초 앞이면 그 줄의 글이 다 드러나 있다. 넘어온 종이든, 앞 종이의 걷힌 아랫단이든`, async (t) => {
+  const p = phone(t), looked = { turn: 0, peel: 0 };
+  for (const id of ['arayo', 'meeting']) {
+    const { a, slot, start, to, game } = await p.open(id); await start(); const { peekAt } = glance(a.chart.notes, paging(a.song, a.chart.notes), 'normal');
+    for (const n of asks(a.chart)) { if (n.t - READ < a.t) continue; to(n.t - READ); const s = slot(n.line), { roll } = a.stage, how = peekAt[n.line] === Infinity ? 'turn' : 'peel', bare = how === 'turn' ? roll.up / .9 : (roll.up + roll.peek) / (a.stage.footing(s).lift * .9); assert.ok(roll.a === s || (roll.b === s && bare >= 1), `${id} 「${n.text}」 ${READ}초 앞에 ${{ turn: '종이', peel: '아랫단' }[how]}가 덜 드러났다(${bare.toFixed(2)})`); looked[how] += 1; }
+    game.leave();
+  }
+  assert.ok(looked.peel > 5 && looked.turn > 0, `살핀 물음이 ${JSON.stringify(looked)}뿐이다`);
+});
+
+test('늦게라도 제힘으로 맞힌 말은 도움받은 말이 되지 않는다. 답하기 전에 뜻이 저절로 열리지 않는다', async (t) => {
+  const p = phone(t); let looked = 0;
+  for (const id of ['green', 'meeting']) {
+    const { a, start, to, meaning, game } = await p.open(id, { width: 'slow' }), own = read(`synk-beat/songs/${id}/deck.json`), seen = new Set(); await start(); const { again } = paging(a.song);
+    for (const n of a.chart.notes) { if (n.part === 'recall' || n.follow !== undefined || n.t > 112) break; if (n.right === false) continue; const late = n.part === 'choose' && again[n.line] ? .22 : 0; to(n.t + late); if (a.run.done[n.k]) continue; const open = meaning(n.line); a.strike(n.lane, now); if (n.part !== 'choose') continue; const word = a.song.words[n.word]?.id, fresh = !seen.has(word); seen.add(word); if (!late) continue; looked += 1; assert.ok(open < .5, `${id} 「${n.text}」를 고르기 전에 뜻이 ${open.toFixed(2)}만큼 열렸다`); assert.equal(a.run.asked.at(-1).helped, false); if (fresh) assert.equal(lastItem(a, own).first, true); }
+    game.leave();
+  }
+  assert.ok(looked > 1, `다시 만난 줄의 물음이 ${looked}개뿐이다`);
+});
+
+test('미리 보이는 줄을 일찍 틀리면 뜻이 바로 열리고, 눌러서 연 뜻은 화면을 돌려도 열려 있다', async (t) => {
+  const p = phone(t), deck = learnt(); let looked = 0;
+  for (const text of ['버스', '떡볶', '안녕']) for (const how of ['early', 'turn']) {
+    const { a, start, to, meaning, game } = await p.open('arayo', { deck, width: 'slow', from: { 버스: 56, 떡볶: 61, 안녕: 80 }[text] }); await start(); const n = asks(a.chart).find((x) => x.text === text && x.t > a.t); assert.ok(n, `「${text}」를 묻지 않는다`); looked += 1;
+    if (how === 'early') { to(n.t - .18); assert.ok(meaning(n.line) < .1); a.strike(wrongOf(a.chart, n).lane, now); assert.equal(a.run.done[n.k].type, 'gone'); to(n.t + .27); assert.ok(meaning(n.line) > .5, `「${text}」를 일찍 틀렸는데 뜻이 닫혀 있다`); }
+    else { to(n.t - .8); p.tapPaper(); to(n.t - .55); assert.ok(meaning(n.line) > .5); await p.resize(844, 390); to(n.t); a.strike(n.lane, now); assert.ok(meaning(n.line) > .5, `「${text}」의 뜻이 화면을 돌리자 닫혔다`); assert.equal(lastItem(a, deck).first, false, '뜻을 보고 맞힌 말이다'); await p.resize(390, 844); }
+    game.leave();
+  }
+  assert.equal(looked, 6);
+});
+
+test('떼창에서 띄어쓰기가 든 말을 맞혀도 그 박의 글자가 빠짐없이 날아간다', async (t) => {
+  const p = phone(t); let spaced = 0;
+  for (const [id, from] of [['meeting', 124], ['green', 157]]) for (const hand of Object.keys(AHEAD)) {
+    const { a, seen, start, to, game } = await p.open(id, { from, hand }); await start();
+    for (const n of a.chart.notes.filter((x) => x.part === 'recall' && x.t > from)) {
+      const tile = a.chart.tiles[n.set], want = n.at.map((i) => a.song.notes[i][0]); to(n.t); a.strike(tile.lanes[tile.text.indexOf(n.text)], now); assert.equal(a.run.done[n.k].type, 'hit'); if (!n.text.includes(' ')) continue; spaced += 1;
+      const flown = new Set(), until = a.song.notes[n.at.at(-1)][1] + .2; while (a.t < until) { p.tick(8); for (const f of seen.flies) flown.add(f.text); } for (const ch of want) assert.ok(flown.has(ch), `「${n.text}」에서 「${ch}」가 날아가지 않았다(${[...flown]})`); assert.ok(!flown.has(' '));
+    }
+    game.leave();
+  }
+  assert.ok(spaced > 3, `띄어쓰기가 든 말이 ${spaced}개뿐이다`);
+});
+
+test('효과음이 늦게 와도 처음 누른 단추는 한 번 소리 나고, 한참 뒤에 온 것은 내지 않는다', async (t) => {
+  const p = phone(t), ticks = () => played.filter(([from, long]) => from === foleys.key[0] && long === foleys.key[1]).length;
+  for (const what of [{ set: 'lanes' }, { set: 'word' }, { set: 'hand' }, { song: 'meeting' }]) for (const [wait, want] of [[0, 1], [100, 1], [900, 0]]) {
+    let arrive; p.foley = new Promise((done) => { arrive = done; }); const { a, game } = await p.open('meeting'), before = ticks(); if (!wait) { arrive(); await a.audio.ready; }
+    p.click(what); p.tick(wait); arrive(); await a.audio.ready; p.tick(200); assert.equal(ticks() - before, want, `${JSON.stringify(what)} ${wait}ms 늦은 효과음`); game.leave();
+  }
+  let arrive; p.foley = new Promise((done) => { arrive = done; }); const { a, game } = await p.open('meeting'), from = played.length, begun = a.begin(); p.tick(35); arrive(); await begun; p.tick(240); assert.ok(played.slice(from).some(([at, long]) => at === foleys.squish[0] && long === foleys.squish[1]), '시작 젤리를 누른 첫 소리가 빠졌다'); game.leave();
+});
+
+test('폰을 눕힌 낮은 화면에서도, 조금씩 낮아져도 노랫말이 화면 안에 읽을 크기로 선다', async (t) => {
+  const p = phone(t, { width: 844, height: 390 }), { a, start, to } = await p.open('meeting', { from: 69.4 }); await start(); to(68.2); const li = a.song.lines.findIndex((l) => l.ko.startsWith('내일 일정을')), i = a.song.notes.findIndex((n) => n[4] === li), where = () => a.stage.spot(a.stage.roll.a, i);
+  for (const [w, h] of [[844, 340], [800, 304], [844, 290], [800, 280], [667, 281], [568, 232], [932, 310], [1280, 400], [1920, 500]]) { await p.resize(w, h); const { y, size } = where(); assert.ok(size > 18 && y - size / 2 > 0, `${w}x${h}에서 글자의 크기 ${size.toFixed(1)}, 높이 ${y.toFixed(1)}`); }
+  await p.resize(844, 390); for (let h = 388; h >= 280; h -= 2) await p.resize(844, h); const slow = where(); await p.resize(844, 390); await p.resize(844, 280); const once = where(); assert.ok(Math.abs(slow.y - once.y) < 4 && Math.abs(slow.size - once.size) < 4, `조금씩 줄이면 ${slow.y.toFixed(1)}px, 한 번에 줄이면 ${once.y.toFixed(1)}px`);
+  // 치는 동안 미리 짜 둔 다음 종이도 줄어든 높이에 맞춰 다시 짠다
+  await p.resize(844, 390); const next = await p.open('green'); await next.start(); next.to(5); await p.resize(844, 300); next.to(paging(next.a.song, next.a.chart.notes).turnAt[1] + .4); const first = next.a.stage.spot(next.slot(1), next.a.song.notes.findIndex((n) => n[4] === 1)); assert.equal(next.a.stage.roll.a, next.slot(1)); assert.ok(first.y - first.size / 2 > 0, `다음 줄의 글자가 ${first.y.toFixed(1)}px에 있다`);
+});
+
+test('이어 하거나 가운데서 시작하면 지금 들리는 줄의 종이가 걸린다', async (t) => {
+  const p = phone(t), on = (a) => { const { turnAt } = paging(a.song, a.chart.notes), li = turnAt.findLastIndex((x) => x <= a.t); return `l${li}.true`; };
+  for (const from of [14, 18, 22, 27, 31, 34, 37]) { const { a, start, game } = await p.open('meeting', { from }); await start(); do p.tick(); while (a.stage.roll.up); assert.equal(a.stage.slotOf(on(a)), a.stage.roll.a, `${from}초에서 시작`); game.leave(); }
+  const { a, game, start, to } = await p.open('arayo'); await start(); const { turnAt, lineAt } = paging(a.song, a.chart.notes); to(turnAt[1] + .36); assert.equal(a.stage.slotOf('l1.true'), a.stage.roll.a); game.pause(); p.tick(550); await game.resume(); for (let k = 0; k < 22; k += 1) p.tick(20); assert.ok(a.t < lineAt[0].last, '되감긴 데서 앞 줄을 다시 부르고 있어야 한다'); assert.equal(a.stage.slotOf('l0.true'), a.stage.roll.a, '앞 줄이 들리는데 다음 줄이 걸려 있다');
+});
+
+test('말로 먼저 익히는 줄에서 멈췄다 이어도 친 글자의 잉크와 놓친 글자의 테두리가 그대로다', async (t) => {
+  const p = phone(t), { a, game, ink, start, to } = await p.open('arayo'); await start(); const [hit, miss] = a.chart.notes; assert.equal(hit.part, 'talk'); to(hit.t); a.strike(hit.lane, now); to(miss.t + .36);
+  const marks = () => [ink(0, hit.at[0])[0], ink(0, miss.at[0])[3]]; assert.deepEqual(marks(), [1, 2]); game.pause(); p.tick(500); await game.resume(); p.tick(20); to(miss.t + .4); assert.deepEqual(marks(), [1, 2]);
+});

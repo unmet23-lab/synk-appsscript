@@ -35,7 +35,7 @@ test('안 읽는 기록, 모르는 축, 보내는 곳 없는 칸, 새는 칸, �
 
 test('설계서에 적은 수와 같다', () => {
   const a = audit(tables), doc = readFileSync(new URL('../../설계_회원이해_20261225.md', import.meta.url), 'utf8'), says = (...list) => { for (const t of list) assert.ok(doc.includes(t), `설계서에 없는 말: ${t}`); };
-  assert.deepEqual([a.today, a.shown, a.seats, a.apps], [43, 30, 150, 34]);
+  assert.deepEqual([a.today, a.shown, a.seats, a.apps], [43, 30, 158, 34]);
   says(`지금 | 설계대로 되면 |`, `| ${a.today}곳 | ${a.seats}곳 |`, `| ${a.shown}곳 | |`, `| ${a.reachToday.lang}곳 | ${a.reach.lang}곳 |`, `| ${a.reachToday.grade}곳 | ${a.reach.grade}곳 |`, `이 한 줄이 ${a.seats}개`);
   // 무엇으로 채우나. 고르신 것과 말씀하신 것과 놓친 말이 대부분이고, 하는 방식에서 본 것은 나머지다
   const old = new Set(apps.filter((x) => x.into).map((x) => x.id)), axisOf = Object.fromEntries(axes.map((x) => [x.id, x])), live = needs.filter((n) => !old.has(n.app) && axisOf[n.axis].from.some((r) => [r.app].flat().some((f) => f !== n.app && may(axisOf[n.axis], f, n.app, { open: true, kind }))));
@@ -242,7 +242,7 @@ test('쌓인 기록은 저마다 갈 곳이 있고, 건너가지 않는 것은 �
     assert.ok(s.way in WAYS && ids.has(s.app) && s.holds, s.key);
     for (const k of s.to) assert.ok(by[k], `${s.key} ${k}`);
     if (s.way === 'stay') assert.ok(s.to.length && s.to.every((k) => by[k].cross === 'stay'), s.key);
-    if (['first', 'tab', 'sign'].includes(s.way)) assert.ok(s.to.some((k) => by[k].cross !== 'stay') && s.to.every((k) => by[k].from.some((r) => [r.app].flat().includes(s.app))), `${s.key}에서 온 값을 받는 축이 없다`);
+    if (['first', 'tell', 'sign'].includes(s.way)) assert.ok(s.to.some((k) => by[k].cross !== 'stay') && s.to.every((k) => by[k].from.some((r) => [r.app].flat().includes(s.app))), `${s.key}에서 온 값을 받는 축이 없다`);
   }
 });
 
@@ -265,20 +265,20 @@ test('첫날: 옛 칸끼리 말이 다르면 비워 두고, 다음에 고르신 
 });
 
 test('첫날: 앱마다 다르게 적은 같은 말은 같은 말로 치고, 더 자세한 쪽을 쓴다', () => {
-  const shop = read(start({ 'synk.bossDiagnosis.v1': { pick: { role: 'store', bottleneck: 'ad', budget: 'mid' } }, 'synk.studioFit.v1': { pick: { cat: 'space', budget: 'b29', feel: 'hook' }, screen: 'pick' }, 'synk.aiOneTask.v1': { v: 1, runs: [{ date: '2026-12-20', role: 'shop', task: 'promo', before: 30, after: 10 }], kept: {}, last: { role: 'shop', task: 'promo' } } }), tables, T);
-  assert.deepEqual([shop.job.value, shop.budget.value, ...shop.look.value], ['shop', 'short', 'hook']);
+  const shop = read(start({ 'synk.bossDiagnosis.v1': { pick: { role: 'store', bottleneck: 'ad', budget: 'mid' } }, 'synk.aiOneTask.v1': { v: 1, runs: [{ date: '2026-12-20', role: 'shop', task: 'promo', before: 30, after: 10 }], kept: {}, last: { role: 'shop', task: 'promo' } } }), tables, T);
+  assert.deepEqual([shop.job.value, shop.budget.value], ['shop', 'short']);
   assert.deepEqual(shop.chore.value, ['ad']);
-  const study = { 'synk-path-guest-document-v1': { state: { primaryGoal: 'study', location: 'abroad' } } };
-  assert.equal(read(start({ ...study, 'synk.studyCostCheck.v1': { track: 'undergraduate' } }), tables, T).aim.value, 'degree', '유학과 대학 입학은 어긋나지 않는다');
-  assert.equal(read(start({ ...study, 'synk.studyCostCheck.v1': {} }), tables, T).aim.value, 'study');
+  const aims = (...list) => read(seed(empty(), tables, list.map(([app, pick]) => ({ key: app, app, to: ['aim'], read: () => [{ act: 'pick', what: 'aim', pick, by: 'said' }] })), () => '', T), tables, T).aim?.value;
+  assert.equal(aims(['path', 'study'], ['cost', 'undergraduate']), 'degree', '유학과 대학 입학은 어긋나지 않는다');
+  assert.deepEqual([aims(['path', 'study'], ['world', 'study']), aims(['path', 'job'], ['cost', 'language'])], ['study', undefined]);
   assert.equal(read(start({ 'synk.bossDiagnosis.v1': { pick: { role: 'store' } }, 'synk.aiOneTask.v1': { last: { role: 'teacher' } } }), tables, T).job, undefined, '정말 다르면 비워 둔다');
 });
 
 test('첫날: 옛 학교의 학습 목표는 켜 두신 것만, 고르신 날과 함께 읽는다', () => {
   const at = '2026-12-20T03:00:00.000Z', prov = (...ks) => Object.fromEntries(ks.map((k) => [k, { at }]));
-  const life = (status) => ({ 'synk.life-korean.progress.v1:guest': { version: 1, owner: 'guest', display: { version: 1, language: 'mn' }, hangul: { version: 1, answer: 'reads', at: T - 864e5, via: 'question' }, learningProfile: { profile: { status, consent: true, values: { reasons: ['exam'], primaryReason: 'exam', examDate: '2027-04-11', textSize: 'large', explanation: 'brief' }, provenance: prov('reasons', 'primaryReason', 'examDate', 'textSize', 'explanation') } } } });
+  const life = (status) => ({ 'synk.life-korean.progress.v1:guest': { version: 1, owner: 'guest', display: { version: 1, language: 'mn' }, hangul: { version: 1, answer: 'reads', at: T - 864e5, via: 'question' }, learningProfile: { profile: { scope: { personId: 'guest' }, status, consent: true, values: { reasons: ['exam'], primaryReason: 'exam', examDate: '2027-04-11', textSize: 'large', explanation: 'brief' }, provenance: prov('reasons', 'primaryReason', 'examDate', 'textSize', 'explanation') } } } });
   const me = read(start(life('active')), tables, T), off = read(start(life('paused')), tables, T);
-  assert.deepEqual([me.lang.value, me.script.value, me.aim.value, me.exam.value, me.text.value, me.dive.value], ['mn', true, 'exam', '2027-04-11', 'large', 'brief']);
+  assert.deepEqual([me.lang.value, me.script.value, me.aim.value, me.exam.value, me.dive.value], ['mn', true, 'exam', '2027-04-11', 'brief']);
   assert.equal(me.aim.at, Date.parse(at)); assert.equal(off.aim, undefined); assert.equal(off.lang.value, 'mn');
 });
 
@@ -302,7 +302,7 @@ test('첫날: 가진 급수와 배우는 자리를 섞지 않는다', () => {
   const level = start({ 'synk.level.v1': { v: 1, done: ['u13-01', 'u13-02'], scores: { exam: 2, listening: 52, writing: 30, reading: 48 }, plan: { round: 110, start: '2026-12-20', blocks: 4, at: T - 864e5 }, missed: {} } }); level.open = { v: true, at: T };
   assert.deepEqual([slot(level, 'path', '한국어 급수').value, slot(level, 'kitchen', '어느 말로 열까').value, slot(level, 'town', '언어 단계').value, slot(level, 'mock', '볼 시험').value, slot(level, 'mock', '먼저 볼 영역').value], [3, 'level-u13', 'L3', 'TOPIK II 전체', 'writing']);
   // 옛 학교에서 목표로 고르신 급은 가진 급수가 아니다
-  const goal = { version: 1, owner: 'guest', learningProfile: { profile: { status: 'active', consent: true, values: { primaryReason: 'exam', targetGrade: 4 }, provenance: { targetGrade: { at: '2026-12-20T03:00:00.000Z' } } } } }, me = read(start({ 'synk.life-korean.progress.v1:guest': goal }), tables, T);
+  const goal = { version: 1, owner: 'guest', learningProfile: { profile: { scope: { personId: 'guest' }, status: 'active', consent: true, values: { primaryReason: 'exam', targetGrade: 4 }, provenance: { targetGrade: { at: '2026-12-20T03:00:00.000Z' } } } } }, me = read(start({ 'synk.life-korean.progress.v1:guest': goal }), tables, T);
   assert.deepEqual([me.grade, me.course.value], [undefined, { grade: 4 }]);
   // 합격선에 못 미친 점수는 2급이 아니라 급수 없음이다
   const none = start({ 'synk.level.v1': { v: 1, done: [], scores: { exam: 2, listening: 30, writing: 10, reading: 30 }, missed: {} } }); none.open = { v: true, at: T };
@@ -316,15 +316,16 @@ test('첫날: 한글 이름을 미루신 분의 로마자 이름으로 부르지
 });
 
 test('첫날: 깨진 칸이나 켜져 있는 소리는 아무것도 지어내지 않는다', () => {
-  const box = start({ 'synk.level.v1': '{깨짐', 'synk.world.sound': 'true', 'synk.campusCafe.ui': 'null', 'synk-path-travel-planner-v4': { consent: false, query: { date: '2027-02-03' } }, 'synk.studyCostCheck.v1': [] });
+  const box = start({ 'synk.level.v1': '{깨짐', 'synk.world.seoul.sound': 'on', 'synk.campusCafe.ui': 'null', 'synk-path-travel-planner-v4': { consent: false, query: { date: '2027-02-03' } } });
   assert.deepEqual(box, empty());
+  assert.equal(read(start({ 'synk.world.sound': 'true' }), tables, T).sound.value, true, '학교의 소리 칸은 손님이 누르실 때만 적히므로 켜신 것도 고르신 것이다');
   assert.equal(gradeOf({ exam: 2, listening: 90, writing: null, reading: 90 }), undefined);
 });
 
 test('첫날 읽을 수 있는 칸을 모두 채워 넣어도 넘어지지 않고, 적어 둔 곳으로만 간다', () => {
   const all = { 'synk.level.lang': 'mn', 'synk.world.seoul.sound': 'off', 'synk.world.maru.reduced': 'true', 'synk.miri-week.v1': { prefs: { language: 'mn', tutor: 'noya', reduceMotion: 'on' }, from: 7, name: { ko: '사라', own: 'Sara' } }, 'synk.hangul-stage.v1': { v: 1, skipped: true },
     'synk.idiomDaily.v1': { review: [{ id: 'i12', from: '2026-12-24', format: 'blank' }] }, 'synk.world.arrival.v1:guest': { version: 1, name: '사라', nameEn: 'Sara' }, 'synk-path-travel-planner-v4': { consent: true, updatedAt: '2026-12-24T00:00:00.000Z', query: { date: '2027-02-03' }, confirmedPreferences: [{ key: 'walk', value: true, status: 'confirmed', confirmedAt: '2026-12-24T00:00:00.000Z' }] },
-    'synk.calm.v1': { history: [{ completedSec: 180, endedAt: '2026-12-24T14:00:00.000Z' }] }, 'synk.studyCostCheck.v1': { lang: 'mn', track: 'undergraduate', topik: 3, fundsManwon: 1200 }, 'synk.bossDiagnosis.v1': { pick: { role: 'store', bottleneck: 'ad', budget: 'undecided' } }, 'synk_owners_desk_v1': { profile: { shop: '달무리 카페', industry: '카페' } } };
+    'synk.calm.v1': { history: [{ completedSec: 180, endedAt: '2026-12-24T14:00:00.000Z' }] }, 'synk.bossDiagnosis.v1': { pick: { role: 'store', bottleneck: 'ad', budget: 'undecided' } }, 'synk_owners_desk_v1': { profile: { shop: '달무리 카페', industry: '카페' } } };
   const me = read(start(all), tables, T), by = Object.fromEntries(stores.map((s) => [s.key, s]));
   for (const k of Object.keys(all)) assert.ok(by[k].read, k);
   const may = new Set(Object.keys(all).flatMap((k) => by[k].to));
@@ -339,12 +340,10 @@ test('첫날: 기기 언어와 같은 말은 고르신 것으로 치지 않는�
   assert.equal(from('ko', { 'synk.level.lang': 'mn', 'synk.world.lang': 'ko' }), undefined, '칸끼리 다르면 비워 둔다');
 });
 
-test('첫날: 여럿이 쓰는 기기에서 주인이 다른 칸은 읽지 않는다', () => {
-  const study = { v: 1, topik: 3, fundsWon: 12000000, owner: 'u_other' }, later = { arrivalDate: '2027-02-20', owner: 'guest' };
-  for (const owner of [undefined, null, '', '!!']) assert.equal(read(start({ 'synk-path-study-v1': { ...study, owner } }), tables, T).grade, undefined, '주인 표시가 없거나 깨진 칸은 그 앱도 버린다');
-  assert.equal(read(start({ 'synk-path-study-v1': study }), tables, T).grade, undefined);
-  const me = read(start({ 'synk-path-study-v1': { ...study, owner: 'guest' }, 'synk-path-arrival-v1': later, 'synk-path-guest-document-v1': { state: { primaryGoal: 'job', location: 'unknown' } } }), tables, T);
-  assert.deepEqual([me.grade.value, me.fund.value, me.trip.value, me.aim.value, me.place], [3, 12000000, '2027-02-20', 'work', undefined]);
+test('첫날: 여럿이 쓰는 기기에서 주인이 다른 칸은 읽지 않고, 누구의 것인지 가릴 수 없는 칸은 아예 읽지 않는다', () => {
+  const school = (owner) => read(start({ 'synk.life-korean.progress.v1:guest': { version: 1, owner, learningProfile: { profile: { scope: { personId: 'guest' }, status: 'active', consent: true, values: { primaryReason: 'study' }, provenance: {} } } } }), tables, T).aim?.value;
+  assert.deepEqual(['guest', 'u_other', undefined, null, '', '!!'].map(school), ['study', undefined, undefined, undefined, undefined, undefined], '주인 표시가 없거나 깨진 칸은 그 앱도 버린다');
+  assert.deepEqual(stores.filter((s) => (s.way === 'tell' || s.key === 'synk.account.lang') && s.read).map((s) => s.key), []);
 });
 
 test('첫날: 짜 둔 서울 하루의 동네가 경주의 달릴 길이 되고, 고른 튜터가 다른 앱에서도 나온다', () => {

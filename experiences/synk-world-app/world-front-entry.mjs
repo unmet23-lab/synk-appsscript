@@ -301,6 +301,7 @@ export function createFrontEntry({client,life,home,worldUrl,launchGame,openLife,
    // 처음 동의하면 동의 전에 고른 동아리 튜터의 스타일(도움 방식 · 설명 길이)도 함께 저장한다(world-front-club.mjs valuesOf)
    try{progress.updateLearningProfile({consent:true,expectedRevision:profile?.revision,values:consentValues(profile,patch.values,club.valuesOf(who))});}
    catch(error){return {error:error?.message||'save'};}
+   window.__synkWorldMe?.me.pick('aim',reason); // SYNK 앱들이 함께 쓰는 상자(world-me.js)
    writeMark(who,{day2:true,goal});session.view='front';
    return stateOf('front');
   },

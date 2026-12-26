@@ -40,5 +40,10 @@ export const demoPart = () => ({
       ...d.buy.flatMap((i, n) => [x.inner('see' + n, '사진 보기', 'open', { ui: 'pick', id: i.id }), x.inner('cut' + n, '지우기', 'do', { do: 'cut', way: 'buy', id: i.id, tell: i.name })])] };
   },
   told(r, s, x) { return { text: `비품 기록의 ${r.refs.join(', ')}번입니다.`, acts: [x.act('cut', '비품 기록에서 지우기', 'do', { do: 'cut', way: r.part ? 'buy' : 'slip', id: r.refs[0], tell: r.name })] }; },
+  shop(s, x) {
+    if (this.boom.has('shop')) throw Error('SHOP');
+    const d = s.parts?.demo; if (!d?.buy.length) return [];
+    return [{ k: 'demo', label: '올해 산 비품', text: x.won(d.sum) }, { k: 'cash', text: '1월 5일 무렵 30만 원쯤 모자람', short: true }, null];
+  },
   drops: { ext: ['jpg', 'png'], row: 'list' },
 });

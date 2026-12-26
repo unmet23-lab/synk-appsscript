@@ -245,7 +245,7 @@
 }
 html[data-motion="reduced"] #portal-entry .room-design *{transition:none !important}
 
-/* ── 브랜드 팩(6번째 방): 프리셋 30종, 첫 3초 훅, 전속 보증서, 시그니처 사운드, QR 앰배서더, 굿즈 키트, CS 스티커, 광고 안심 키트, 다국어 해외몰, 운영 룰북 ──
+/* ── 브랜드 팩(6번째 방): 프리셋 30종, 첫 3초 훅, 전속 보증서, 시그니처 사운드, QR 앰배서더, 굿즈 키트, CS 스티커, 광고 표시 키트, 다국어 해외몰, 운영 룰북 ──
    카드는 헤어라인 한 줄로만 나누고(상자 안 상자 없음), 주 단추는 위쪽 실행 줄의 하나뿐이다. 좁은 창에서는 한 단으로 접는다 */
 #portal-entry .room-design .sdz-pack > .sdz-part > .sdz-seg{margin:0 0 18px}
 #portal-entry .room-design .sdz-pack-acts{margin:0 0 8px;gap:10px 18px}
@@ -304,7 +304,7 @@ html[data-motion="reduced"] #portal-entry .room-design *{transition:none !import
 #portal-entry .room-design .sdz-pack-stickers{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:26px}
 #portal-entry .room-design .sdz-pack-sticker .sdz-pack-caption{margin:2px 0 0}
 
-/* 광고 안심 문구와 현지화 대본: 이름표와 글 두 칸 */
+/* 광고 표시 문구와 현지화 대본: 이름표와 글 두 칸 */
 #portal-entry .room-design .sdz-pack-lines{display:grid;grid-template-columns:minmax(120px,max-content) minmax(0,1fr);gap:10px 20px;margin:26px 0 0;padding:16px 0 0;border-top:1px solid var(--sdz-hair)}
 #portal-entry .room-design .sdz-pack-lines dt{margin:0;font:500 12.5px/1.6 var(--orb-sans);color:var(--sdz-mute)}
 #portal-entry .room-design .sdz-pack-lines dd{margin:0;font:400 13.5px/1.65 var(--orb-sans);color:var(--sdz-ink);word-break:keep-all}

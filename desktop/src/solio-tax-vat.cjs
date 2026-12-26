@@ -38,6 +38,14 @@ function taxOf(t, p, {kind = p.kind || 'normal', rate = 0, corp = false, big = f
   return {...base, ...(held ? {held, ...(fresh ? {fresh} : {})} : {}), ...(early ? {early} : {}), ...(when && (held || early) ? {when} : {}), out, inn, credit, capped: credit > 0 && credit < cut && credit === room, due: exempt ? 0 : due, exempt, over: simple ? Math.max(0, t.prepaid - (exempt ? 0 : left - credit)) : Math.max(0, inn + t.prepaid + credit - out)};
 }
 const vatOf = (list, p, opts) => taxOf(within(list, p).reduce((t, e) => add(t, e), {...ZERO}), p, opts);
+/* ── 늦은 신고 ── */
+/* 늦게라도 스스로 신고하면 신고하지 않은 가산세를 덜어 준다(국세기본법 제48조 제2항 제2호): 한 달 안이면 절반, 석 달 안이면 30%, 여섯 달 안이면 20%, 2027년부터 일주일 안이면 75%. 지방세에는 일주일의 몫이 없다(week: false).
+   days: 기한에서 지난 날 수, months: 기한에서 몇 달째인가 → 덜고 남는 몫(%) */
+const keptOf = ({days, months}, week = true) => (week && days <= 7 ? 25 : months <= 1 ? 50 : months <= 3 ? 70 : months <= 6 ? 80 : 100);
+/* 늦게 내는 동안 하루에 10만분의 22씩 붙는 돈(국세기본법 제47조의4와 시행령 제27조의4, 지방세기본법 제55조) */
+const slowOn = (g, days) => Math.floor(g * days * 22 / 100000);
+/* 기한이 지난 부가세를 오늘 신고하고 내실 때 더 붙는 돈: 신고하지 않은 가산세(제47조의2: 낼 세금의 20%)에서 덜어 주는 몫을 뺀 것과, 늦게 내는 가산세 */
+const lateFine = (due, late) => Math.floor(Math.floor(due / 5) * keptOf(late) / 100) + slowOn(due, late.days);
 /* 사업자번호 가운데 두 자리로 아는 것: 81부터 88까지는 법인과 그 지점, 비영리와 외국 법인, 90~99는 면세 개인사업자 */
 const corpNo = no => /^\d{3}8[1-8]\d{5}$/.test(no || ''), freeNo = no => /^\d{3}9\d{6}$/.test(no || '');
 
@@ -139,4 +147,4 @@ function wage(pay, date, keep) {
 /* 뗀 세금은 다음 달 10일까지, 간이지급명세서는 다음 달 말일까지 */
 const wageDue = date => { const m = monthShift(date.slice(0, 7), 1); return {tax: nextOpen(m + '-10'), paper: nextOpen(monthEnd(m))}; };
 
-module.exports = {CREDIT, live, within, vatOf, corpNo, freeNo, formRows, net, months, byDay, Days, termsOf, vatIn, taxOf, counts, tallyOf, tally, wage, wageRate, wageWord, wageDue};
+module.exports = {CREDIT, live, within, vatOf, corpNo, freeNo, formRows, net, months, byDay, Days, termsOf, vatIn, taxOf, counts, tallyOf, tally, wage, wageRate, wageWord, wageDue, keptOf, slowOn, lateFine};

@@ -61,20 +61,23 @@ async function pageFor(t){
  const errors=[];page.on('pageerror',error=>errors.push(error.message));t.after(()=>assert.deepEqual(errors,[],'화면 오류 없음'));
  await page.goto(base+'/fixture');await page.waitForFunction(()=>window.ready);await page.evaluate(()=>window.setup());
  await page.waitForFunction(()=>document.querySelector('.home-tutor-action')?.textContent==='오늘의 학습 시작');
+ // 이제부터 화면의 시계는 시험이 돌린다. 진짜 시계로 재면 붐비는 기계에서 0.3초가 2초를 넘기도 한다
+ await page.clock.install({time:0});await page.clock.pauseAt(60000);
  return page;
 }
 const look=page=>page.evaluate(()=>window.look());
+// 단추의 전환(.12초)이 끝난 뒤에 잰다. 붐비는 기계에서는 정해 둔 시간보다 늦게 끝난다
+const settled=page=>page.evaluate(()=>Promise.allSettled(document.querySelector('.home-tutor-action').getAnimations().filter(move=>move instanceof CSSTransition).map(move=>move.finished)));
 
 test('0.3초 안에 열리지 않으면 단추가 눌린 모양으로 「여는 중이에요」를 보이고, 길이 끝나면 되돌린다 — 도는 표시 없이 초점은 단추에 남는다',async t=>{
  const page=await pageFor(t);const normal=await look(page);
  assert.equal(normal.waiting,false);assert.equal(normal.busy,null);assert.equal(normal.transform,'none');assert.notEqual(normal.arrow,'none','평소에는 화살표가 있다');
  await page.evaluate(()=>{window.pending();window.press();});
- await page.waitForTimeout(150);
+ await page.clock.runFor(299);
  assert.equal((await look(page)).text,'오늘의 학습 시작','0.3초 전에는 단추 그대로');
- await page.waitForFunction(()=>window.seen.length===1,null,{timeout:3000});
- const at=await page.evaluate(()=>window.seen[0]);
- assert.ok(at>=290&&at<900,`누르고 ${Math.round(at)}ms에 기다림이 선다`);
- await page.waitForTimeout(300);// 눌린 크기로 가는 전환(.12초)이 끝난 뒤에 잰다
+ await page.clock.runFor(1);
+ assert.deepEqual(await page.evaluate(()=>window.seen),[300],'누르고 0.3초에 기다림이 선다');
+ await settled(page);
  const held=await look(page);
  assert.equal(held.text,'여는 중이에요');assert.equal(held.busy,'true');assert.equal(held.metrics,true);
  assert.equal(held.disabled,false,'막지 않는다 — 초점이 그대로 남는다');assert.equal(held.focused,true);
@@ -85,7 +88,7 @@ test('0.3초 안에 열리지 않으면 단추가 눌린 모양으로 「여는 
  assert.equal((await look(page)).text,'여는 중이에요','기록이 새로 와 다시 그려도 기다림은 그대로');
  await page.evaluate(()=>window.runs[0].ok());
  await page.waitForFunction(()=>!document.querySelector('.home-tutor-action').hasAttribute('data-waiting'));
- await page.waitForTimeout(300);
+ await settled(page);
  const back=await look(page);
  assert.equal(back.text,'오늘의 학습 시작');assert.equal(back.busy,null);assert.equal(back.metrics,false);assert.equal(back.transform,'none');assert.equal(back.background,normal.background);
  assert.equal(await page.evaluate(()=>window.presses),1);
@@ -94,23 +97,23 @@ test('0.3초 안에 열리지 않으면 단추가 눌린 모양으로 「여는 
 test('그 자리에서 열리거나 0.3초 안에 끝난 길에는 기다림이 서지 않는다',async t=>{
  const page=await pageFor(t);
  await page.evaluate(()=>{window.opensAtOnce();window.press();});
- await page.waitForTimeout(700);
+ await page.clock.runFor(700);
  assert.deepEqual(await page.evaluate(()=>window.seen),[],'공부가 열려 홈이 가려지면 서지 않는다');
- await page.evaluate(()=>window.tutor.setActive(true));await page.waitForTimeout(400);
+ await page.evaluate(()=>window.tutor.setActive(true));await page.clock.runFor(400);
  assert.equal((await look(page)).text,'오늘의 학습 시작','홈으로 돌아와도 단추 그대로');
  await page.evaluate(()=>{window.quick();window.press();});
- await page.waitForTimeout(700);
+ await page.clock.runFor(700);
  assert.deepEqual(await page.evaluate(()=>window.seen),[],'0.3초 안에 끝난 길');
  assert.equal((await look(page)).text,'오늘의 학습 시작');
 });
 
 test('보이는 기다림은 공부가 열리거나(홈이 가려짐) · 계정이 바뀌거나 · 길이 실패하면 되돌린다',async t=>{
  const page=await pageFor(t);
- const shown=async()=>{await page.evaluate(()=>{window.pending();window.press();});await page.waitForFunction(()=>window.seen.length===1,null,{timeout:3000});};
+ const shown=async()=>{await page.evaluate(()=>{window.pending();window.press();});await page.clock.runFor(300);assert.deepEqual(await page.evaluate(()=>window.seen),[300]);};
  await shown();
  await page.evaluate(()=>window.tutor.setActive(false));
  assert.equal((await look(page)).waiting,false,'홈이 가려지면 거둔다');
- await page.evaluate(()=>{window.tutor.setActive(true);window.runs.at(-1).ok();});await page.waitForTimeout(50);
+ await page.evaluate(()=>{window.tutor.setActive(true);window.runs.at(-1).ok();});await page.clock.runFor(50);
  assert.equal((await look(page)).text,'오늘의 학습 시작','가려진 뒤 끝난 길은 아무것도 바꾸지 않는다');
 
  await shown();

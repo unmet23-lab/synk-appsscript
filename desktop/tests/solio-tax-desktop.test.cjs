@@ -9,7 +9,7 @@ const {readSheets} = require('../src/solio-tax-sheet.cjs');
 const {readZip} = require('../src/office-ooxml.cjs');
 const B = require('../src/solio-tax-book.cjs');
 const F = require('./helpers/solio-tax-files.cjs');
-const {place, bridgeOf} = require('./helpers/solio-tax-place.cjs');
+const {place, bridgeOf, later} = require('./helpers/solio-tax-place.cjs');
 
 /* 읽은 금액이 맞는지 여쭌 파일에 모두 「네, 맞습니다」라고 한다 */
 const agree = async x => { let s = await x.tax.snapshot(); for (let n = 0; n < 9 && s.doubts.length; n++) s = (await x.act('sure', {id: s.doubts[0].id, ok: true})).snap; assert.deepEqual(s.doubts, []); return s; };
@@ -74,12 +74,12 @@ test('장부 자리에서 개인 돈으로 빼기와 분류 바꾸기는 되돌�
   assert.equal((await x.act('dropMine', {id: add.id})).snap.now.vat.out, 300000);
   for (const wrong of [{io: 'in', date: '2026-12-20', name: 'a', g: 1}, {io: 'in', date: '2026-02-30', name: 'a', g: 1000}, {io: 'in', date: '2026-12-01', name: 'a', g: 0}, {io: 'x', date: '2026-12-01', name: 'a', g: 1}]) assert.equal((await x.act('add', wrong)).code, 'INVALID');
 });
-/* 화면에 보인 그대로 뗀 세금을 냈다고 적는다 */
-const owed = async (x, month) => { const {a, b} = (await x.tax.snapshot()).taxes.find(t => t.month === month); return x.act('paidTax', {month, a, b}); };
+/* 프리랜서에게서 뗀 세금은 한 해 세금 갈래가 맡는다(solio-year.cjs의 hold). holds: 아직 내지 않은 달, owed: 그달 것을 냈다고 적는다 */
+const holds = async x => (await x.tax.snapshot()).parts.year.dues.filter(v => v.type === 'hold' && !v.done), owed = (x, month) => x.act('year.paid', {key: 'hold-' + month});
 test('프리랜서 보수의 세율과 내는 달은 적은 날이 아니라 보낸 날로 정한다', async t => {
   const x = place(t, {at: new Date(2027, 0, 3, 9)}), made = await x.act('payNew', {name: '정가상', work: '', pay: 300000}); assert.deepEqual(made.snap.wageMonths, [{month: '2027-01', rate: 2, due: '2027-02-10'}, {month: '2026-12', rate: 3, due: '2027-01-11'}, {month: '2026-11', rate: 3, due: '2026-12-10'}]);
   x.at = new Date(2027, 0, 4, 9); for (const date of ['2027-01-05', '2026-02-30', '어제']) assert.equal((await x.act('paySent', {id: made.id, pay: 300000, date})).code, 'INVALID', date);
-  const sent = await x.act('paySent', {id: made.id, pay: 300000, date: '2026-12-31'}); assert.equal(sent.due.tax, '2027-01-11'); assert.deepEqual(sent.snap.taxes.map(y => [y.month, y.a, y.b]), [['2026-12', 9000, 900]]);
+  const sent = await x.act('paySent', {id: made.id, pay: 300000, date: '2026-12-31'}); assert.equal(sent.due.tax, '2027-01-11'); assert.deepEqual((await holds(x)).map(v => [v.key, v.date, v.g]), [['hold-2026-12', '2027-01-11', 9900]]);
   assert.equal((await x.tax.ledger({year: '2026'})).rows.find(e => e.pay).got, 290100);
 });
 test('프리랜서 보수는 보냈다고 하면 장부에 한 건이 되고, 다음 달 초에 뗀 세금을 알린다', async t => {
@@ -87,13 +87,12 @@ test('프리랜서 보수는 보냈다고 하면 장부에 한 건이 되고, �
   assert.deepEqual([made.snap.pays[0].a, made.snap.pays[0].b, made.snap.pays[0].send, made.snap.pays[0].due.tax], [9000, 900, 290100, '2027-01-11']);
   assert.equal((await x.act('paySet', {id: made.id, pay: 400000})).snap.pays[0].send, 386800);
   assert.match((await x.act('paySent', {id: made.id, pay: 300000})).message, /금액이 그 사이 바뀌었습니다/); const sent = await x.act('paySent', {id: made.id, pay: 400000});
-  assert.equal(sent.snap.pays.length, 0); assert.equal(sent.snap.tally.entries, 1); assert.equal(sent.snap.taxes.length, 0);
+  assert.equal(sent.snap.pays.length, 0); assert.equal(sent.snap.tally.entries, 1);
   assert.equal((await x.act('undo', {token: sent.undo})).snap.pays.length, 1);
   await x.act('paySent', {id: made.id, pay: 400000});
   x.at = new Date(2027, 0, 4, 9);
-  const s = await x.tax.snapshot();
-  assert.deepEqual(s.taxes.map(v => [v.month, v.n, v.a, v.b, v.tax, v.paper]), [['2026-12', 1, 12000, 1200, '2027-01-11', '2027-02-01']]);
-  assert.equal((await owed(x, '2026-12')).snap.taxes.length, 0);
+  assert.deepEqual((await holds(x)).map(v => [v.key, v.date, v.g]), [['hold-2026-12', '2027-01-11', 13200]]);
+  assert.equal((await owed(x, '2026-12')).ok, true); assert.deepEqual(await holds(x), []);
 });
 test('신고하는 달에는 세무사님께 드릴 세 파일과 옮겨 적을 숫자가 준비된다', async t => {
   const x = place(t); await x.act('drop', {paths: fill(x)});
@@ -118,6 +117,26 @@ test('신고하는 달에는 세무사님께 드릴 세 파일과 옮겨 적을 
   assert.equal(filed.snap.filing, null); assert.equal((await x.act('undo', {token: filed.undo})).snap.filing.key, '2026H2');
   assert.equal((await x.act('vatMail', {key: '2025H2', text: 'a'})).code, 'INVALID');
 });
+test('부가세 신고 기한을 넘겨도 두 달 동안은 그 기간을 신고하고 적으실 수 있고, 기한 뒤에 처음 넣으신 자료로는 여쭙지 않는다', async t => {
+  const x = place(t), at = async (m, d) => { x.at = new Date(2027, m - 1, d, 9); return x.tax.snapshot(); }; await x.act('drop', {paths: fill(x)}); await x.act('mail', {to: 'tax@example.com', name: '만든세무'});
+  assert.equal((await at(1, 25)).filing.late, undefined); const s = await at(1, 28); assert.deepEqual([s.filing.key, s.filing.vat.due, s.filing.form.length, s.filing.late, s.showVat], ['2026H2', 228000, 7, {days: 3, months: 1, fine: 11400 + 150}, false]);
+  // 늦은 신고도 세무사님께 드릴 파일을 만들 수 있고, 신고했다고 적으시면 내려간다
+  assert.equal((await x.act('vatMail', {key: '2026H2', mark: s.filing.mark, text: '늦었습니다.'})).files.length, 3); const done = await x.act('filed', {key: '2026H2'}); assert.deepEqual([done.ok, done.snap.filing], [true, null]); assert.equal((await x.act('undo', {token: done.undo})).snap.filing.key, '2026H2');
+  assert.deepEqual([(await at(3, 26)).filing.late.months, (await at(3, 27)).filing], [3, null]); assert.equal((await x.act('filed', {key: '2026H2'})).code, 'INVALID');
+  const y = place(t, {at: new Date(2027, 0, 28, 9)}); await y.act('drop', {paths: fill(y)}); assert.equal((await y.tax.snapshot()).filing, null);
+});
+test('신고할 기간이 다 가기 전에 받으신 자료면 그 뒤가 빠졌다고 알려 주고, 다시 받아 넣으시면 그 말이 사라진다', async t => {
+  const x = place(t), at = async (m, d) => { x.at = new Date(2027, m - 1, d, 9); return x.tax.snapshot(); }, paths = fill(x); assert.equal((await x.act('drop', {paths})).snap.now.gaps, undefined, '지금 채우는 기간');
+  let s = await at(1, 6); assert.deepEqual([s.filing.gaps.late, s.filing.gaps.wait, s.filing.gaps.sure, s.now.gaps], [{kinds: ['ii', 'biz', 'bank'], day: '2026-12-19', all: true}, '2027-01-15', true, undefined]);
+  s = await at(1, 18); assert.deepEqual([s.filing.gaps.wait, s.need], ['', ''], '빠진 파일은 신고 줄에서 한 번만 말한다'); for (const f of paths) fs.utimesSync(f, x.at, x.at);
+  let r = await x.act('drop', {paths: paths.slice(1)}); assert.deepEqual([r.read.map(f => f.code), r.snap.filing.gaps.late.kinds], [['SAME', 'SAME'], ['ii']]); r = await x.act('drop', {paths: paths.slice(0, 1)}); assert.deepEqual([r.snap.filing.gaps.late, r.snap.filing.gaps.empty, r.snap.filing.gaps.sure, r.snap.filing.vat.due], [null, ['2026-10'], false, 228000]);
+});
+test('지난달 파일을 그달이 다 가기 전에 받으셨으면, 다음 달 16일에 남은 날의 것을 청한다', async t => {
+  const x = place(t, {at: new Date(2026, 7, 16, 10)}), bank = (...rows) => F.csv(F.bank(rows)), at = async (m, d) => { x.at = new Date(2026, m - 1, d, 10); const s = await x.tax.snapshot(); return [s.need, s.since]; }, half = bank(['2026-07-20 10:00', '가나상사', 0, 110000, 1], ['2026-08-14 10:00', '가나상사', 0, 110000, 1]);
+  await x.act('drop', {paths: [x.put('통장.csv', half), x.put('쓴카드.csv', F.csv(F.bizCards([['2026-08-10', '만든문구', '101-02-03045', 10000, 1000]])))]}); assert.deepEqual([await at(8, 31), await at(9, 15)], [['', null], ['', null]]);
+  assert.deepEqual(await at(9, 16), ['rest', {kinds: ['biz', 'bank'], day: '2026-08-16', all: true}]); await x.act('drop', {paths: [x.put('통장.csv', half)]}); assert.deepEqual(await at(9, 17), ['rest', {kinds: ['biz'], day: '2026-08-16', all: false}]);
+  const off = await x.act('skip', {what: 'files'}); assert.equal(off.snap.need, ''); assert.deepEqual([(await x.act('undo', {token: off.undo})).snap.need, (await at(10, 16))[0]], ['rest', 'month'], '한 달이 통째로 없으면 그달을 청한다');
+});
 test('간편장부를 엑셀로 내고 폴더를 연다', async t => {
   const x = place(t); await x.act('drop', {paths: fill(x)});
   const r = await x.act('export', {year: '2026'});
@@ -137,7 +156,7 @@ test('과세 유형과 업종을 바꾸면 한 해로 묶어 다시 센다', asy
 });
 test('모르는 표는 칸을 고르면 읽고, 같은 모양은 다음부터 묻지 않는다', async t => {
   const x = place(t), odd = (n, g) => F.csv([['언제', '어디', '얼마', '메모장'], ['2026-07-0' + n, '만든문구', g, '']]);
-  const r = await x.act('drop', {paths: [x.put('이상한 표.csv', odd(3, '11,000')), x.put('그림.png', 'x'), x.put('잠긴 파일.xls', F.xls([ii], {locked: true}))]});
+  const r = await x.act('drop', {paths: [x.put('이상한 표.csv', odd(3, '11,000')), x.put('녹음.mp3', 'x'), x.put('잠긴 파일.xls', F.xls([ii], {locked: true}))]});
   assert.deepEqual(r.read.map(f => f.code), ['UNKNOWN', 'TYPE', 'LOCKED']); assert.equal(r.snap.unknown.length, 1); assert.deepEqual(r.snap.unknown[0].head, ['언제', '어디', '얼마', '메모장']);
   const {id} = r.snap.unknown[0];
   assert.equal((await x.act('map', {id, kind: 'biz', at: {shop: 1}})).code, 'INVALID');
@@ -240,10 +259,10 @@ test('손으로 적은 거래를 고친 뒤에는 처음 적을 때의 되돌리
   assert.equal((await x.act('undo', {token: m.undo})).code, 'INVALID'); assert.equal((await x.tax.ledger({})).rows[0].cat, '재료');
   assert.equal((await x.act('undo', {token: c.undo})).ok, true); assert.equal((await x.act('own', {id: m.id, own: true})).ruled, false);
 });
-test('작은 보수도 3.3%를 떼고, 보낸 보수는 지울 수 없으며, 낼 때가 된 세금만 냈다고 적는다', async t => {
+test('작은 보수도 3.3%를 떼고, 보낸 보수는 지울 수 없다', async t => {
   const x = place(t), p = await x.act('payNew', {name: '정가상', work: '', pay: 900}); assert.equal(p.ok, true); const tiny = (await x.tax.snapshot()).pays[0]; assert.deepEqual([tiny.a, tiny.b, tiny.send], [20, 0, 880], '10원 미만은 버린다'); await x.act('paySet', {id: p.id, pay: 10000}); const s = await x.tax.snapshot(), w = s.pays[0]; assert.deepEqual([w.a, w.b, w.send], [300, 30, 9670]);
-  await x.act('paySent', {id: p.id, pay: 10000}); assert.equal((await x.act('payDrop', {id: p.id})).code, 'INVALID'); assert.equal((await x.act('paidTax', {month: '2026-12', a: 300, b: 30})).code, 'INVALID', '아직 낼 때가 아니다');
-  x.at = new Date(2027, 0, 6, 9); assert.equal((await owed(x, '2026-12')).snap.taxes.length, 0);
+  await x.act('paySent', {id: p.id, pay: 10000}); assert.equal((await x.act('payDrop', {id: p.id})).code, 'INVALID');
+  x.at = new Date(2027, 0, 6, 9); assert.deepEqual((await holds(x)).map(v => v.g), [330]);
 });
 test('결제 장부나 매출 관리가 바뀌면 앱을 켜 둔 채로도 다시 세고, 사업자에게만 파는 곳은 카드 매출 공제가 없다', async t => {
   const x = place(t); await x.act('drop', {paths: [x.put('카드매출.csv', F.csv(F.cardMonths([['2026-10', 3, 11000000]])))]});
@@ -252,7 +271,7 @@ test('결제 장부나 매출 관리가 바뀌면 앱을 켜 둔 채로도 다�
   const {DatabaseSync} = require('node:sqlite'), kind = async () => (await x.tax.snapshot()).kind.type; assert.equal(await kind(), 'normal'); require('../src/revenue-ledger.cjs').runLedger(mine, 'taxKind', {kind: 'simple'}, x.at, undefined, path.join(x.dir, 'ud')); assert.equal(await kind(), 'simple', '매출 관리에서 고르신 과세 유형을 바로 따른다');
   const {openBillingStore} = require('../src/billing-assistant-store.cjs'), {normalizeParsedEvent} = require('../src/billing-assistant-schema.cjs'), mails = async () => (await rowsOf(x)).filter(r => r.raws.some(v => v.kind === 'mail') || /OpenAI/.test(r.name)).map(r => [r.date, r.g]); assert.deepEqual(await mails(), []);
   const store = openBillingStore(path.join(path.dirname(mine), 'billing.sqlite')); store.append([normalizeParsedEvent({mailId: 'm1', amountMinor: 29000, occurredOn: '2026-12-02', kind: 'receipt', service: 'OpenAI', senderDomain: 'openai.com', invoiceId: 'm1', currency: 'KRW', accountKey: 'acc'})]); store.close(); assert.deepEqual(await mails(), [['2026-12-02', 29000]], '새로 온 결제 메일을 바로 적는다');
-  const db = new DatabaseSync(path.join(mine, 'revenue.sqlite')); db.exec('DROP TABLE prefs'); db.close(); assert.equal(await kind(), 'normal', '못 읽어도 장부는 선다');
+  const db = new DatabaseSync(path.join(mine, 'revenue.sqlite')); db.exec('DROP TABLE prefs'); db.close(); later(path.join(mine, 'revenue.sqlite')); assert.equal(await kind(), 'normal', '못 읽어도 장부는 선다');
 });
 test('앞 해 매출 자료가 없으면 앞 해에 쓴 돈만 있어도 올해 매출로 10억 원을 견준다', async t => {
   const x = place(t), run = async rows => { await x.act('drop', {paths: [x.put(rows.length + '.csv', F.csv(F.cardMonths(rows)))]}); const v = (await x.tax.snapshot()).now.vat; return [v.slipG, v.credit, v.held || 0]; };
@@ -324,7 +343,7 @@ test('그 뒤에 바꾼 것이 있으면 옛 되돌리기로 지우지 않고, �
   assert.equal(late.code, 'INVALID'); assert.match(late.message, /그 뒤에/); assert.equal((await x.tax.snapshot()).tally.entries, 1);
   x.at = new Date(2027, 1, 5, 9); const b = await x.act('payNew', {name: '이가상', work: '', pay: 200000}); x.at = new Date(2027, 0, 5, 9); await x.act('paySent', {id: b.id, pay: 200000}); x.at = new Date(2027, 1, 5, 9);
   const jan = await owed(x, '2027-01'); await owed(x, '2026-12'); await x.act('undo', {token: jan.undo});
-  assert.deepEqual((await x.tax.snapshot()).taxes.map(t => t.month), ['2027-01'], '12월에 냈다고 적은 것은 남는다');
+  assert.deepEqual((await holds(x)).map(v => v.key), ['hold-2027-01'], '12월에 냈다고 적은 것은 남는다');
 });
 test('로그아웃한 사이에 받은 파일은 읽지 않고, 로그인이 이어져 있으면 앱을 껐다 켜도 읽는다', async t => {
   const x = place(t), [, b] = fill(x), drop = (name, when) => { const f = path.join(x.down, name); fs.copyFileSync(b, f); fs.utimesSync(f, when, when); }, T = Date.now();
@@ -403,6 +422,18 @@ test('한 거래를 개인 돈으로 빼도 같은 곳의 이미 적은 거래�
   await x.act('drop', {paths: [x.put('4.xls', bill('ii', '2026-09-01', 'a-3')), x.put('5.xls', bill('io', '2026-09-02', 'b-2'))]}); assert.deepEqual(await own(), [true, false, false, true, false]);
   await x.act('undo', {token: did.undo}); assert.deepEqual(await own(), [false, false, false, false, false]);
 });
+test('계산서의 대금으로 본 출금을 따로 쓴 돈이라고 바로잡으시면 그 거래만 지출로 서고, 되돌리거나 앱을 다시 켜도 그대로다', async t => {
+  const x = place(t), bills = F.invoices('ii', [['2026-03-20', 'a-1', '222-33-44444', '만든개발', 1000000, 100000, '임대료'], ['2026-04-20', 'a-2', '222-33-44444', '만든개발', 1000000, 100000, '임대료']]);
+  await x.act('drop', {paths: [x.put('계산서.xls', F.xls([bills])), x.put('통장.csv', F.csv(F.bank([['2026-05-25 09:00', '만든개발', 700000, 0, 900000], ['2026-05-26 09:00', '만든문구', 30000, 0, 870000]])))]});
+  const book = tax => tax.ledger({}).then(l => l.rows), pay = async (tax = x.tax) => (await book(tax)).find(r => r.g === 700000), spent = async (tax = x.tax) => (await book(tax)).reduce((n, r) => n + (r.io === 'out' && !r.own ? r.g : 0), 0), was = await pay(), all = await spent();
+  assert.deepEqual([was.io, was.dues, was.apart], ['move', {date: '2026-03-20', to: '2026-03-20', name: '만든개발', g: 1100000, n: 1}, undefined]);
+  // 계산서와 맞춘 적이 없는 거래와 모르는 값은 받지 않는다
+  assert.equal((await x.act('apart', {id: (await book(x.tax)).find(r => r.g === 30000).id, on: true})).ok, false); for (const on of [1, 'apart', null, undefined]) assert.equal((await x.act('apart', {id: was.id, on})).code, 'INVALID');
+  const did = await x.act('apart', {id: was.id, on: true}); assert.deepEqual([did.ok, (await pay()).io, (await pay()).apart, (await pay()).dues, await spent()], [true, 'out', true, undefined, all + 700000]);
+  const next = reopen(x); t.after(() => next.close()); assert.deepEqual([(await pay(next)).io, await spent(next)], ['out', all + 700000]);
+  await x.act('undo', {token: did.undo}); assert.deepEqual([(await pay()).io, await spent()], ['move', all]);
+  await x.act('apart', {id: was.id, on: true}); const back = await x.act('apart', {id: was.id, on: false}); assert.deepEqual([(await pay()).io, (await pay()).apart, await spent()], ['move', undefined, all]); await x.act('undo', {token: back.undo}); assert.equal((await pay()).io, 'out');
+});
 test('다시 들어오신 때부터 지켜보고, 로그인하지 않은 채 켜진 앱에서 손으로 들어오시면 그 앞의 파일은 읽지 않는다', async t => {
   const x = place(t), T = Date.now(), down = (name, ms, g) => { const f = path.join(x.down, name), w = new Date(T + ms); fs.writeFileSync(f, cards(NAMED.place('2026-10-18', g))); fs.utimesSync(f, w, w); };
   await myCards(x); x.at = new Date(T); await x.act('watch', {on: true}); x.user = null; x.tax.accountChanged(); x.user = 'member-a'; x.generation = 2; x.at = new Date(T + 60000); x.tax.accountChanged();
@@ -468,7 +499,7 @@ test('값이 돌고 돌아 처음과 같아져도 그 사이에 고치셨으면 
 test('달마다 표시한 것은 저마다 되돌아가고, 두 달에 보낸 보수가 모두 남는다', async t => {
   const x = place(t, {at: new Date(2026, 9, 20, 9)}), a = await x.act('payNew', {name: '정가상', work: '', pay: 100000}); await x.act('paySent', {id: a.id, pay: 100000});
   x.at = new Date(2026, 10, 20, 9); const b = await x.act('payNew', {name: '정가상', work: '', pay: 200000}); await x.act('paySent', {id: b.id, pay: 200000});
-  x.at = new Date(2026, 11, 8, 9); const due = async () => (await x.tax.snapshot()).taxes.map(v => v.month);
+  x.at = new Date(2026, 11, 8, 9); const due = async () => (await holds(x)).map(v => v.key.slice(5));
   assert.deepEqual(await due(), ['2026-10', '2026-11']); const oct = await owed(x, '2026-10'); await owed(x, '2026-11'); assert.deepEqual(await due(), []);
   assert.equal((await x.act('undo', {token: oct.undo})).ok, true); assert.deepEqual(await due(), ['2026-10']);
 });
@@ -800,10 +831,10 @@ test('과세와 면세를 나눠 적었던 매출이 모두 면세라고 고쳐�
   await x.act('drop', {paths: [x.put('먼저.csv', t1('10000', '909'))]}); assert.deepEqual(await now(), [909, 10000, 10000]); await x.act('drop', {paths: [x.put('고침.csv', t1('20000', '0'))]}); assert.deepEqual(await now(), [0, 0, 0]);
 });
 test('낸 뒤에 보수의 합은 같아도 뗄 세금이 달라졌으면 그 달을 다시 알린다', async t => {
-  const x = place(t), send = async pay => { const m = await x.act('payNew', {name: '정가상', work: '', pay}); return x.act('paySent', {id: m.id, pay}); }, a = await send(50500), b = await send(49500); assert.deepEqual([b.snap.taxes.length, a.ok, b.ok], [0, true, true]);
-  x.at = new Date(2027, 0, 4, 9); const due = async () => (await x.tax.snapshot()).taxes.map(y => y.a + y.b); assert.deepEqual(await due(), [3280]); assert.equal((await x.act('paidTax', {month: '2026-12', a: 3000, b: 279})).code, 'INVALID', '보신 금액과 다르면 적지 않는다'); assert.equal((await owed(x, '2026-12')).ok, true); assert.deepEqual(await due(), []);
+  const x = place(t), send = async pay => { const m = await x.act('payNew', {name: '정가상', work: '', pay}); return x.act('paySent', {id: m.id, pay}); }, a = await send(50500), b = await send(49500); assert.deepEqual([a.ok, b.ok], [true, true]);
+  x.at = new Date(2027, 0, 4, 9); const due = async () => (await holds(x)).map(v => v.key); assert.deepEqual((await holds(x)).map(v => v.g), [3280]); assert.equal((await owed(x, '2026-12')).ok, true); assert.deepEqual(await due(), []);
   const db = path.join(x.dir, 'ud'), file = fs.readdirSync(db, {recursive: true}).find(n => /book\.sqlite$/.test(n)); const sql = new (require('node:sqlite').DatabaseSync)(path.join(db, file)); for (const r of sql.prepare("SELECT id,body FROM things WHERE kind='pay'").all()) sql.prepare("UPDATE things SET body=? WHERE kind='pay' AND id=?").run(JSON.stringify({...JSON.parse(r.body), pay: 50000}), r.id); sql.close();
-  x.tax.close(); x.tax = reopen(x); t.after(() => x.tax.close()); assert.deepEqual(await due(), [3300]);
+  x.tax.close(); x.tax = reopen(x); t.after(() => x.tax.close()); assert.deepEqual(await due(), ['hold-2026-12']);
 });
 test('부가세를 확인하신 뒤에 문을 연 달을 새로 여쭐 일이 생기면 금액이 조금만 달라져도 다시 보인다', async t => {
   const x = place(t); await x.act('kind', {kind: 'simple'}); await x.act('rate', {rate: 15}); await x.act('drop', {paths: [x.put('통장.csv', F.csv(F.bank([['2026-01-05 10:00', '박가상', 0, 110000, 110000]]))), x.put('카드.csv', F.csv(F.cardSales([['2026-12-02', '11:00', '신한카드', '1', 5000000]])))]});
@@ -973,6 +1004,23 @@ test('빼신 카드사 파일은 같은 내용의 다른 파일이 있어도 되
   // 다음 파일을 빼실 때 앞에 빼신 파일이 아주 지워진다. 그 뒤에 남은 파일을 다시 넣어도 같은 파일이다
   await y.act('dropFile', {id: await of(a)}); await y.act('dropFile', {id: await of('산 카드')}); assert.equal((await putAll(y, MONTHLY, b)).read[0].code, 'SAME'); assert.equal((await rowsOf(y)).length, 1);
 });
+test('같은 통장을 다른 꼴의 파일로 한 번 더 넣으셔도 두 번 세지 않고, 앞서 정하신 답과 이름이 그대로 남는다', async t => {
+  const won = n => n.toLocaleString('en-US'), days = [['2026-07-03 09:10', '박가상', 0, 330000, 1330000], ['2026-07-10 11:00', '만든빌딩', 550000, 0, 780000], ['2026-08-03 14:20', '최가상', 0, 440000, 1220000], ['2026-08-21 10:05', '만든상회', 22000, 0, 1198000], ['2026-09-07 16:40', '정가상', 0, 220000, 1418000]];
+  // 앞의 파일을 받으신 날에 더 들어온 것까지 든 새 파일이다. 휴대폰 앱의 것은 날짜와 시각이 나뉘고, 금액이 한 칸이고, 새것부터 적히고, 적요가 다르다
+  const full = [...days, ['2026-09-07 18:00', '송가상', 0, 110000, 1528000], ['2026-09-07 19:00', '한가상', 0, 330000, 1858000], ['2026-10-02 10:00', '서가상', 0, 55000, 1913000]], sale = rows => rows.reduce((n, r) => n + r[3], 0);
+  const app = (rows, no) => [...(no ? [['계좌번호', no]] : []), ['거래일자', '거래시간', '거래구분', '거래금액', '거래후잔액', '적요'], ...[...rows].reverse().map(([d, n, o, i, left]) => [d.slice(0, 10), d.slice(11) + ':00', o ? '출금' : '입금', won(o || i), won(left), '이체 ' + n])], plain = rows => [['거래일자', '내용', '출금액', '입금액'], ...rows.map(([d, n, o, i]) => [d.slice(0, 10), n, won(o), won(i)])];
+  const seen = async x => (await x.tax.ledger({year: '2026'})).rows, came = l => l.filter(r => r.io === 'in' && !r.own).reduce((n, r) => n + r.g, 0), add = async (x, name, rows) => { const r = await x.act('drop', {paths: [x.put(name + '.csv', F.csv(rows))]}); assert.equal(r.read[0].ok, true, name); return r.read[0]; };
+  for (const [name, a, b] of [['번호 없는 앱의 파일', F.bank(days), app(full)], ['번호를 가린 파일', F.bank(days), F.bank(full, {no: '111-222-***444'})], ['번호는 같고 적요가 다른 파일', F.bank(days), app(full, '111-222-333444')], ['앱의 파일이 먼저', app(days), F.bank(full)], ['남은 돈이 없는 파일', F.bank(days), plain(full)]]) {
+    const x = place(t); await add(x, '앞', a); const names = (await seen(x)).map(r => r.name), r = await add(x, '뒤', b), l = await seen(x);
+    assert.deepEqual([l.length, came(l), r.added], [8, sale(full), 3], name); assert.deepEqual(names.filter(n => !l.some(e => e.name === n)), [], name + ': 앞서 보시던 이름이 바뀐다');
+  }
+  // 답하신 뒤에 다른 꼴로 다시 받아 넣고 앞의 파일을 빼셔도, 그 거래는 답하신 그대로다
+  const x = place(t); await add(x, '앞', F.bank(days)); const [first] = await seen(x); assert.equal((await x.act('pick', {group: first.group, ans: 'own', mark: first.mark, id: first.id})).ok, true); await add(x, '뒤', app(full)); await x.act('dropFile', {id: first.raws[0].fid});
+  const left = await seen(x); assert.deepEqual([left.length, left.find(r => r.id === first.id)?.own, came(left)], [8, true, sale(full) - 330000]);
+  // 다른 계좌에서 우연히 같은 날 같은 금액이 오간 것은 그대로 둘로 센다. 같은 은행의 같은 꼴이라 계좌를 모르는 두 파일도, 가린 번호의 보이는 자리가 다른 파일도 그렇다
+  const other = [['2026-07-03 09:10', '박가상', 0, 330000, 5330000], ['2026-07-15 10:00', '오가상', 0, 70000, 5400000], ['2026-08-03 14:20', '최가상', 0, 440000, 5840000], ['2026-08-30 09:00', '유가상', 0, 90000, 5930000]];
+  for (const [name, a, b] of [['번호 없는 다른 계좌', F.bank(days), app(other)], ['같은 꼴의 다른 계좌', app(days), app(other)], ['보이는 자리가 다른 번호', F.bank(days), F.bank(days, {no: '111-299-***444'})]]) { const y = place(t); await add(y, '앞', a); await add(y, '뒤', b); const l = await seen(y); assert.equal(l.length, days.length + b.length - (name === '보이는 자리가 다른 번호' ? 3 : 1), name); }
+});
 test('사업자번호가 맞아도 손수 넣으신 적 없는 계좌의 통장은 저절로 넣지 않고, 칸을 모르는 표는 넣지 않았다고 알린다', async t => {
   const x = place(t), book = (no, name) => F.csv([['사업자등록번호', F.ME], ...F.bank([['2026-11-05 10:00', name, 0, 11000, 11000]], {no})]); await x.act('drop', {paths: [x.put('통장.csv', book('110-123-456789', '박가상'))]}); const come = await watching(x);
   assert.equal((await come('거래내역조회_개인.csv', book('220-999-456789', '최가상'))).code, 'WHO'); assert.equal((await come('거래내역조회_가게.csv', book('110-123-456789', '이가상'))).ok, true);
@@ -1047,12 +1095,12 @@ test('한 파일에서 어긋난 시트만 여쭙고, 합계가 맞는 시트의
 test('보수를 적으실 때 고르신 일의 종류대로 떼고, 보내신 뒤에도 그대로 남는다', async t => {
   const x = place(t, {at: new Date(2027, 1, 3, 9)}), a = await x.act('payNew', {name: '정가상', work: '보험 모집 수당', pay: 1000000, keep: true}), b = await x.act('payNew', {name: '이가상', work: '보험설계사 시험문제 검수', pay: 1000000, keep: false}), of = s => s.pays.map(p => [p.name, p.send, !!p.keep]);
   assert.deepEqual(of(b.snap).sort(), [['이가상', 978000, false], ['정가상', 967000, true]]); await x.act('paySent', {id: a.id, pay: 1000000}); await x.act('paySent', {id: b.id, pay: 1000000});
-  assert.deepEqual((await x.tax.act({do: 'files'})).ok, true); x.at = new Date(2027, 2, 3, 9); const [due] = (await x.tax.snapshot()).taxes; assert.deepEqual([due.a, due.b], [50000, 5000]);
+  assert.deepEqual((await x.tax.act({do: 'files'})).ok, true); x.at = new Date(2027, 2, 3, 9); assert.deepEqual((await holds(x)).map(v => v.g), [55000]);
 });
 test('의료보건 일의 작은 보수는 떼지 않은 채 적히고, 낼 세금으로도 올라오지 않는다', async t => {
   const x = place(t, {at: new Date(2026, 11, 3, 9)}), a = await x.act('payNew', {name: '정가상', work: '방문 간호', pay: 30000, keep: 'care'}); assert.deepEqual(a.snap.pays.map(p => [p.send, p.keep]), [[30000, 'care']]);
   const sent = await x.act('paySent', {id: a.id, pay: 30000}); assert.equal(sent.none, true); assert.equal((await x.tax.act({do: 'payNew', name: '이가상', work: '', pay: 1000, keep: 'other'})).ok, false);
-  x.at = new Date(2027, 0, 8, 9); assert.deepEqual((await x.tax.snapshot()).taxes, []);
+  x.at = new Date(2027, 0, 8, 9); assert.deepEqual((await holds(x)).map(v => v.g), [0], '낼 세금은 없고 신고만 한다');
 });
 /* 검수에서 재현된 것 (2026-12-24). 이름에만 카드사가 적힌 파일 */
 const SAME = [['2026-10-02', '11:00', '', '40000001', 110000], ['2026-10-03', '11:00', '', '40000002', 220000]], bare = rows => F.csv([['카드 매출 승인내역'], ['거래일자', '승인번호', '승인금액'], ...rows.map(([d, , , ap, g]) => [d, ap, String(g)])]), soldOf = async x => (await rowsOf(x)).filter(r => r.io === 'in').reduce((n, r) => n + r.g, 0);

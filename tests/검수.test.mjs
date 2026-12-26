@@ -105,7 +105,8 @@ test('실행기는 왜 빨간지까지 읽고, 안 끝나는 시험을 끊는다
   t.after(() => fs.rmSync(자리, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const 머리 = "const test=require('node:test');const assert=require('node:assert/strict');const m=require('../m.cjs');\n";
   짓기(자리, {
-    'm.cjs': "module.exports={더하기:(a,b)=>a-b,죽기(){throw new Error('제품이 죽음')},바쁨(한번){const fs=require('node:fs');if(한번&&fs.existsSync('돌았다'))return;fs.writeFileSync('돌았다','');throw new Error('spawnSync git ETIMEDOUT')}};",
+    'm.cjs': "module.exports={더하기:(a,b)=>a-b,죽기(){throw new Error('제품이 죽음')},바쁨(한번){const fs=require('node:fs');if(한번&&fs.existsSync('돌았다'))return;fs.writeFileSync('돌았다','');throw new Error('spawnSync git ETIMEDOUT')},"
+      + "처음만느림(){const fs=require('node:fs');if(fs.existsSync('느렸다'))return;fs.writeFileSync('느렸다','');return new Promise((r)=>setTimeout(r,4000))}};",
     '재현/a.test.cjs': `${머리}test('t',()=>assert.equal(m.더하기(1,2),3));`,
     '재현/b.test.cjs': `${머리}test('t',()=>m.죽기());`,
     '재현/c.test.cjs': `${머리}test('t',()=>m.없는것());`,
@@ -113,12 +114,13 @@ test('실행기는 왜 빨간지까지 읽고, 안 끝나는 시험을 끊는다
     '재현/e.test.cjs': `${머리}test('t',()=>new Promise(()=>{setInterval(()=>{},50)}));`,
     '재현/g.test.cjs': `${머리}test('t',()=>m.바쁨(true));`,
     '재현/h.test.cjs': `${머리}test('t',()=>m.바쁨());`,
+    '재현/i.test.cjs': `${머리}test('t',{timeout:3000},()=>m.처음만느림());`,
     '재현/f.test.cjs': "const test=require('node:test');const assert=require('node:assert/strict');test('t',()=>assert.ok(!process.env.SYNK_TEST_TOKEN&&require('node:os').homedir().includes('검수자료')));",
   });
   process.env.SYNK_TEST_TOKEN = '비밀';
-  const r = await 시험들(자리, 'abcdefgh'.split('').map((x) => `재현/${x}.test.cjs`), { 제한ms: 8000, 동시: 8 });
+  const r = await 시험들(자리, 'abcdefghi'.split('').map((x) => `재현/${x}.test.cjs`), { 제한ms: 8000, 동시: 9 });
   delete process.env.SYNK_TEST_TOKEN;
-  assert.deepEqual([...r].sort().map(([, s]) => s.상태), ['어긋남', '죽음', '못부름', '초록', '안끝남', '초록', '초록', '못부름'], '컴퓨터가 바빠 못 돈 것은 다시 돌리고, 흠으로 세지 않는다');
+  assert.deepEqual([...r].sort().map(([, s]) => s.상태), ['어긋남', '죽음', '못부름', '초록', '안끝남', '초록', '초록', '못부름', '초록'], '컴퓨터가 바빠 못 돌거나 늦은 것은 다시 돌리고, 못 돈 것은 흠으로 세지 않는다. 혼자서도 안 끝나면 그대로 둔다');
 
   짓기(자리, { '재현/표본.mjs': "import m from '../m.cjs';export default { '더하기 1 2': () => m.더하기(1, 2), 죽기: () => m.죽기(), 없는것: () => m.없는것() };" });
   const 답 = 표본답(자리, '재현/표본.mjs');

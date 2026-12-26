@@ -112,6 +112,11 @@ img, svg, canvas { display: block; max-width: 100%; }
 .entry .plan li.off .sec, .entry .plan li.off .per { color: var(--k4); font-weight: 500; }
 .entry .scope-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .entry .scope-row > span { font-size: 13px; font-weight: 700; color: var(--k3); }
+/* 다른 SYNK 앱에서 알려 주신 것으로 골라 둔 까닭과 되돌리기, 함께 쓰기를 켜고 끄는 줄 */
+.because { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; font-size: 14px; line-height: 1.5; color: var(--k); }
+.because button { min-height: 44px; font-weight: 700; color: var(--k); }
+.because button:hover { opacity: .6; }
+.doors + .because { margin-top: 8px; }
 .entry .starts { margin-top: 22px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .entry .starts .mode { display: grid; gap: 8px; }
 .entry .starts .go, .entry .starts .second { width: 100%; }

@@ -978,5 +978,11 @@ test('PATH 자료 갱신은 공개 첫 쪽의 검색 정보를 보존하고 실�
     }
     await assert.rejects(build(html.replace(jsonLd, '<script type="application/ld+json">{"@context":"https://schema.org","url":"https://other.example/"}</script>')), /search data/);
     await assert.rejects(build(html.replace(jsonLd, jsonLd + '<script>alert(1)</script>')), /module entry/);
+    // SYNK 앱들이 함께 쓰는 상자는 묶음에 담지 않고 synk.im의 한 벌을 그대로 부른다. app.mjs보다 앞에 한 번만 둔다.
+    const me = '<script defer src="/assets/me/me.js"></script>', app = '<script type="module" src="app.mjs"></script>';
+    assert.ok(html.includes(me) && html.indexOf(me) < html.indexOf(app) && bytes.includes(me));
+    await assert.rejects(build(html.replace(me, me + me)), /shared box/);
+    await assert.rejects(build(html.replace(me, '').replace(app, app + me)), /shared box/);
+    await assert.rejects(build(html.replace(me, me.replace('/assets/me/', '/assets/other/'))), /module entry/);
   } finally { await fs.writeFile(file, saved); }
 });
