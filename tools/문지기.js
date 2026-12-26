@@ -28,7 +28,8 @@
  *   처음부터 다시 보게 하면 영영 못 합치는 변경이 생기므로, 그 뒤 합치기까지의 짧은 틈은 합친 다음 도는 전체 시험이 맡는다.
  *   겹치면 합치지 않고 남긴다. 어느 쪽도 강제로 밀지 않는다. GITHUB_TOKEN으로 올린 커밋은 다른 워크플로를 띄우지 않으니,
  *   그 변경으로 떠야 할 검사는 합치기가 직접 부른다. 워크플로 파일(.github/workflows)은 GITHUB_TOKEN이 못 고쳐, 확인을 통과하면
- *   보낸 PC가 마저 합친다(그때는 올리기가 끝까지 기다린다).
+ *   보낸 PC가 마저 합친다(그때는 올리기가 끝까지 기다린다). 내 변경에 없는데 그사이 master의 워크플로 파일만 바뀐 때도 GitHub의
+ *   합치기 API는 같은 권한 오류(403)를 낸다. 그때는 같은 합침을 git으로 올린다. master 쪽에서 보면 워크플로 파일이 그대로라 받아 준다.
  *
  * 왜 가지가 아니라 refs/ready/ 자리에 올리나: 이 저장소의 검사는 모든 가지의 push에 뜬다. 가지로 올리면 같은 변경에 무거운 검사가 한 벌 더 돈다.
  *   문지기 정의(gate.yml)는 늘 master 것이 쓰이므로, 옛 바탕의 작업본에서 보내도 같은 기준으로 본다.
@@ -563,6 +564,8 @@ function 새실패가리기(처음, 돌림, 바탕에있나, 바탕줄 = (x) => 
 }
 
 const 일회용인가 = () => process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT !== 'self-hosted';
+/** GitHub 러너에는 커밋할 이름이 없다 */
+const 문지기이름 = () => ({ ...process.env, ...Object.fromEntries(['AUTHOR', 'COMMITTER'].flatMap((x) => [[`GIT_${x}_NAME`, 'synk-gate'], [`GIT_${x}_EMAIL`, 'synk-gate@users.noreply.github.com']])) });
 /** 작업본을 그 커밋으로 옮긴다. GitHub의 일회용 사본에서만 쓴다. */
 const 옮기기 = (root, 커밋) => git(root, ['checkout', '-q', '--force', '--detach', 커밋]);
 
@@ -571,9 +574,7 @@ const 옮기기 = (root, 커밋) => git(root, ['checkout', '-q', '--force', '--d
 function 합친판(root, 바탕, 머리) {
   const 새바탕 = 받기(root), 사이 = 바뀐파일(root, 바탕, 새바탕).map((x) => x.경로);
   if (!사이.length) return null;
-  const 나 = { NAME: 'synk-gate', EMAIL: 'synk-gate@users.noreply.github.com' }; // GitHub 러너에는 커밋할 이름이 없다
-  const env = { ...process.env, GIT_AUTHOR_NAME: 나.NAME, GIT_AUTHOR_EMAIL: 나.EMAIL, GIT_COMMITTER_NAME: 나.NAME, GIT_COMMITTER_EMAIL: 나.EMAIL };
-  const { 커밋 } = 후보짓기(root, 새바탕, 머리, '확인하는 사이 들어온 변경과 함께 보기', env);
+  const { 커밋 } = 후보짓기(root, 새바탕, 머리, '확인하는 사이 들어온 변경과 함께 보기', 문지기이름());
   return 커밋 ? { 커밋, 새바탕, 사이 } : null; // 겹치거나 이미 들어간 것은 「master에 합치기」가 알린다
 }
 
@@ -812,17 +813,25 @@ async function 보내기({ root, 내, 이름, 제목, 기다림 = false, 합치�
   return 끝;
 }
 
-/** 확인을 통과한 커밋이 아직 master에 없으면(워크플로 파일) 이 PC가 합친다. 강제로 밀지 않는다. */
-function 마저합치기(root, 커밋, 제목) {
+/** 확인을 통과한 커밋을 git으로 master에 얹는다. 강제로 밀지 않는다 → { 합침 } · { 충돌 } · {}(네 번 안에 못 올림) */
+function 깃으로합치기(root, 커밋, 제목, env) {
   for (let i = 0; i < 4; i++) {
     const 바탕 = 받기(root);
-    const r = 후보짓기(root, 바탕, 커밋, 제목);
-    if (r.없음) { console.log(`합쳐졌다: master ${짧게(바탕)}`); return 0; }
-    if (r.충돌) { console.log(`통과했지만 그사이 master가 같은 곳을 고쳤다: ${r.충돌.join(', ')}. 최신을 받아 겹친 곳을 고치고 다시 보낸다`); return 3; }
+    const r = 후보짓기(root, 바탕, 커밋, 제목, env);
+    if (r.없음) return { 합침: 바탕 };
+    if (r.충돌) return { 충돌: r.충돌 };
     const p = 돌리기('git', ['push', '-q', 'origin', `${r.커밋}:refs/heads/${본가지}`], { cwd: root, 허용: null, timeout: 300000 });
-    if (p.status === 0) { console.log(`합쳐졌다: master ${짧게(r.커밋)}`); return 0; }
+    if (p.status === 0) return { 합침: r.커밋 };
     console.log(`  master가 그사이 움직여 다시 얹는다(${String(p.stderr).trim().split('\n')[0].slice(0, 160)})`);
   }
+  return {};
+}
+
+/** 확인을 통과한 커밋이 아직 master에 없으면(워크플로 파일) 이 PC가 합친다. */
+function 마저합치기(root, 커밋, 제목) {
+  const r = 깃으로합치기(root, 커밋, 제목);
+  if (r.합침) { console.log(`합쳐졌다: master ${짧게(r.합침)}`); return 0; }
+  if (r.충돌) { console.log(`통과했지만 그사이 master가 같은 곳을 고쳤다: ${r.충돌.join(', ')}. 최신을 받아 겹친 곳을 고치고 다시 보낸다`); return 3; }
   console.log('master가 계속 움직여 네 번 안에 못 합쳤다. 같은 명령을 다시 한다');
   return 1;
 }
@@ -929,6 +938,7 @@ function 부를검사(root, 경로들) {
   }).sort();
 }
 
+const 겹침글 = '확인하는 사이 master가 같은 곳을 고쳐 겹친다. 같은 가지에서 node tools/문지기.js 올리기를 다시 하면 최신 master 위에서 다시 본다';
 /** 시험한 커밋을 master에 넣는다. api(방법, 길, 몸) → { ok, 상태, out, 오류 } */
 function 합치기한번({ 저장소, 머리, 이름, api }) {
   const 바로 = api('PATCH', `repos/${저장소}/git/refs/heads/${본가지}`, { sha: 머리, force: false });
@@ -936,7 +946,7 @@ function 합치기한번({ 저장소, 머리, 이름, api }) {
   const 합 = api('POST', `repos/${저장소}/merges`, { base: 본가지, head: 머리, commit_message: `합침: ${이름}` });
   // 204는 본문이 없다(이미 들어 있다)
   if (합.ok) { let sha = 머리; try { sha = JSON.parse(합.out).sha || 머리; } catch { /* 본문 없음 */ } return { 합침: sha, 그대로: false }; }
-  if (합.상태 === 409) return { 못함: '확인하는 사이 master가 같은 곳을 고쳐 겹친다. 같은 가지에서 node tools/문지기.js 올리기를 다시 하면 최신 master 위에서 다시 본다' };
+  if (합.상태 === 409) return { 못함: 겹침글 };
   return { 못함: `합치지 못했다: ${합.오류}`, 권한: [바로.상태, 합.상태].includes(403) || /workflow/i.test(`${바로.오류} ${합.오류}`) };
 }
 
@@ -944,9 +954,14 @@ function 합치기({ root, 바탕, 머리, 이름, 부르기 = gh, 쉼ms = 3000 
   const 저장소 = 저장소이름(root);
   const api = (방법, 길, 몸) => 부르기(['api', '-X', 방법, 길, ...(몸 ? ['--input', '-'] : [])], { input: 몸 ? JSON.stringify(몸) : undefined });
   const 경로들 = 바뀐파일(root, 바탕, 머리).map((x) => x.경로);
-  const r = 합치기한번({ 저장소, 머리, 이름, api });
+  const 흐름파일 = 경로들.some((p) => p.startsWith('.github/workflows/'));
+  let r = 합치기한번({ 저장소, 머리, 이름, api });
+  if (r.권한 && !흐름파일) {
+    const 깃 = 깃으로합치기(root, 머리, 이름, 문지기이름());
+    r = 깃.합침 ? { 합침: 깃.합침, 그대로: false } : { 못함: 깃.충돌 ? 겹침글 : r.못함 };
+  }
   if (r.못함) {
-    if (r.권한 && 경로들.some((p) => p.startsWith('.github/workflows/'))) {
+    if (흐름파일 && r.권한) {
       요약(['### 확인은 모두 통과했다', '', '워크플로 파일은 GitHub가 스스로 못 합쳐, 보낸 PC가 마저 합친다.']);
       console.log('확인은 모두 통과했다. 워크플로 파일이 들어 있어 보낸 PC가 마저 합친다');
       return 0;
@@ -971,7 +986,7 @@ function 합치기({ root, 바탕, 머리, 이름, 부르기 = gh, 쉼ms = 3000 
     if (담김) api('DELETE', `repos/${저장소}/git/${x.ref}`);
   }
   const 부른 = 부름.filter((f) => !못부름.includes(f));
-  요약([`### master에 합쳤다: ${짧게(r.합침)}`, '', r.그대로 ? '확인한 커밋이 그대로 들어갔다.' : '확인하는 사이 master가 앞으로 가 있어 GitHub가 합쳤다. 양쪽에 다 이어진 시험과 화면은 합친 판에서 다시 봤다.', '',
+  요약([`### master에 합쳤다: ${짧게(r.합침)}`, '', r.그대로 ? '확인한 커밋이 그대로 들어갔다.' : '확인하는 사이 master가 앞으로 가 있어 둘을 합쳤다. 양쪽에 다 이어진 시험과 화면은 합친 판에서 다시 봤다.', '',
     `이어서 부른 전체 시험: ${부른.join(', ') || '없음'}${못부름.length ? ` · 못 부른 것: ${못부름.join(', ')}` : ''}`]);
   console.log(`합쳤다 ${r.합침} · 부른 검사: ${부른.join(', ') || '없음'}`);
   if (!못부름.length) return 0;

@@ -647,18 +647,32 @@ test('합친 뒤: 그 변경으로 떠야 할 검사를 부르고, 합쳐진 확
   assert.deepEqual([판(2), 판(9)], [0, 1]);
 });
 
-test('합치기: 워크플로 파일은 GitHub가 못 합치면 통과로 끝내고 보낸 PC에 맡긴다', (t) => {
+test('합치기: 워크플로 파일은 GitHub가 못 합치면 통과로 끝내고 보낸 PC에 맡긴다. 그 파일이 master 쪽에만 있으면 git으로 마저 합친다', (t) => {
   const { root, 커밋, 바탕 } = 저장소(t);
   앞환경(t);
-  const 부르기 = () => ({ ok: false, 상태: 403, out: '', 오류: 'refusing to allow a GitHub App to create or update workflow' });
-  const 흐름 = 커밋('흐름', { '.github/workflows/x.yml': 'on: push\n' });
+  const 부르기 = (인자) => (/\/(?:refs\/heads\/master|merges)$/.test(인자[3]) ? { ok: false, 상태: 403, out: '', 오류: 'Resource not accessible by integration' } : { ok: true, 상태: 200, out: '[]' });
+  const 코드 = 커밋('코드', { 'z.js': 'let z;\n' }), 겹침 = 커밋('겹침', { 'a.js': 'const a = 5;\n' });
+  git(root, 'checkout', '-q', '-B', 'flow', 바탕);
+  const 흐름 = 커밋('흐름', { '.github/workflows/x.yml': 'on: push\n', 'a.js': 'const a = 9;\n' });
   assert.equal(조용히(() => 문지기.합치기({ root, 바탕, 머리: 흐름, 이름: 'n', 부르기 })), 0);
-  const 코드 = 커밋('코드', { 'z.js': 'let z;\n' });
-  assert.equal(조용히(() => 문지기.합치기({ root, 바탕: 흐름, 머리: 코드, 이름: 'n', 부르기 })), 1);
   // 보낸 PC는 강제로 밀지 않고 얹고, 다 된 뒤 다시 부르면 이미 합쳐졌다고 한다
   assert.equal(조용히(() => 문지기.마저합치기(root, 흐름, '흐름')), 0);
-  assert.equal(git(root, 'ls-remote', 'origin', 'refs/heads/master').split('\t')[0], 흐름);
+  const 지금 = () => git(root, 'ls-remote', 'origin', 'refs/heads/master').split('\t')[0];
+  assert.equal(지금(), 흐름);
   assert.equal(조용히(() => 문지기.마저합치기(root, 흐름, '흐름')), 0);
+  // 그사이 master의 워크플로 파일이 바뀌면, 그 파일을 안 건드린 변경도 GitHub는 403으로 막는다(12-26에 셋이 한꺼번에 걸렸다). master를 첫 부모로 묶어 git으로 올린다
+  assert.equal(조용히(() => 문지기.합치기({ root, 바탕, 머리: 코드, 이름: 'n', 부르기 })), 0);
+  const 합친 = 지금();
+  git(root, 'fetch', '-q', 'origin', 'master');
+  assert.equal(git(root, 'log', '-1', '--format=%P', 합친), `${흐름} ${코드}`);
+  assert.deepEqual(git(root, 'diff', '--name-only', 흐름, 합친).split('\n'), ['z.js']);
+  // 겹치거나 git으로도 못 올리면 통과로 끝내지 않는다
+  assert.equal(조용히(() => 문지기.합치기({ root, 바탕, 머리: 겹침, 이름: 'n', 부르기 })), 1);
+  git(root, 'checkout', '-q', '-B', 'late', 바탕);
+  const 늦음 = 커밋('늦음', { 'y.js': 'let y;\n' });
+  git(root, 'remote', 'set-url', '--push', 'origin', path.join(root, '없는곳'));
+  assert.equal(조용히(() => 문지기.합치기({ root, 바탕, 머리: 늦음, 이름: 'n', 부르기 })), 1);
+  assert.equal(지금(), 합친);
 });
 
 test('손으로 부르지 못하는 것: 합치기와 펼치기는 GitHub의 문지기만 부르고, 시험은 지금 작업본의 커밋만 잰다', async (t) => {
