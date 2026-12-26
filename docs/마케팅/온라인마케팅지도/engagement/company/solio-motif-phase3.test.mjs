@@ -347,9 +347,9 @@ test('E2E client_sealed: 상태는 봉인 안내만 · 영구 쓰기 409 · 이�
 test('30초 유예 통째 삭제: 유예 중 쓰기 잠금 · WIPE_GRACE_ACTIVE · 취소 · 확정과 교육 문서 파기, 기존 /wipe 길도 교육 문서를 지운다', { timeout: 60_000 }, async t => {
   const f = await fixture(t);
   const app = f.native(ALICE);
-  const edu = await app.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', profile: { tutorId: 'marin', topikLevel: 2, nativeLang: 'mn' } } });
+  const edu = await app.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', profile: { tutorId: 'yuzu', topikLevel: 2, nativeLang: 'mn' } } });
   assert.equal(edu.status, 200, JSON.stringify(edu.data));
-  assert.equal(edu.data.edu.profile.tutorId, 'marin');
+  assert.equal(edu.data.edu.profile.tutorId, 'yuzu');
   assert.equal(f.count(SOLIO_MOTIF_KINDS.phase3Edu), 1);
   const raw = f.store.db.prepare('SELECT body FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.phase3Edu).body;
   const parsedEdu = JSON.parse(raw);
@@ -548,7 +548,7 @@ test('교육 그릇: Strata 추천은 vessel=education에서만 · 진도 기록
   assert.equal(edu.status, 200);
   assert.equal(edu.data.edu.strata.allowed, true);
   assert.equal(edu.data.edu.strata.target_level, 1);
-  assert.deepEqual(edu.data.edu.tutors.map(x => x.name), ['까몽', '마린', '몽글']);
+  assert.deepEqual(edu.data.edu.tutors.map(x => x.name), ['노야', '유주', '몽글']);
   assert.equal(edu.data.edu.scope.minor_safe_track, true, '연령 미확정은 미성년 안전 트랙(fail-closed)');
   const voiceTurn = await app.request(NATIVE_PREFIX + '/turn', { body: { text: '오늘 공부 계획 세워 줘', vessel: 'voice' } });
   assert.deepEqual(voiceTurn.data.strata, { allowed: false, reason: 'STRATA_EDUCATION_ONLY', items: [] });
@@ -578,6 +578,19 @@ test('교육 그릇: Strata 추천은 vessel=education에서만 · 진도 기록
   const web = f.web();
   await web.login();
   assert.equal((await web.request(WEB_PREFIX + '/turn', { body: { text: '정리해 줘', compartment: 'company' } })).data.error.code, 'COMPANY_ACCESS_REVOKED');
+});
+
+test('교육 그릇: 전에 고른 옛 친구는 자리를 이어받은 친구로 열리고 급수도 그대로다', { timeout: 60_000 }, async t => {
+  const f = await fixture(t);
+  const app = f.native(ALICE);
+  assert.equal((await app.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', profile: { tutorId: 'mongle', topikLevel: 3 } } })).status, 200);
+  const { id } = f.store.db.prepare('SELECT id FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.phase3Edu);
+  const doc = f.store.get(SOLIO_MOTIF_KINDS.phase3Edu, id), saved = f.store.decrypt(doc.ciphertext);
+  for (const [old, now] of [['kkamong', 'noya'], ['marin', 'yuzu']]) {
+    f.store.put(SOLIO_MOTIF_KINDS.phase3Edu, id, { ...doc, ciphertext: f.store.encrypt({ ...saved, profile: { ...saved.profile, tutorId: old } }) });
+    const { profile } = (await app.request(NATIVE_PREFIX + '/state?vessel=education')).data.edu;
+    assert.deepEqual([profile.tutorId, profile.topikLevel], [now, 3], old);
+  }
 });
 
 test('속도 제한: 계정당 분당 40회 · IP당 분당 240회를 넘으면 429와 Retry-After', { timeout: 60_000 }, async t => {
@@ -696,7 +709,7 @@ test('R2 회사 백엔드 D4 · GD1: E2E 봉인 전환 시 교육 문서 즉시 
   await f.seed(ALICE, [], { compartmentId: 'personal', mode: 'client_sealed' });
   assert.equal(f.count(SOLIO_MOTIF_KINDS.phase3Edu), 0, 'D4: E2E 전환 시 phase3Edu 즉시 삭제');
   // GD1: 회사 칸 교육 문서 작성 → 개인 칸 연쇄 통째 파기 → 옛 회사 교육 문서 DB 백업 복원 → 읽는 즉시 파기
-  assert.equal((await app.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', compartment: 'company', profile: { tutorId: 'marin', topikLevel: 4 } } })).status, 200);
+  assert.equal((await app.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', compartment: 'company', profile: { tutorId: 'yuzu', topikLevel: 4 } } })).status, 200);
   const backupEduRow = f.store.db.prepare('SELECT id, body FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.phase3Edu);
   assert.ok(backupEduRow);
   const req = await app.request(NATIVE_PREFIX + '/wipe', { body: { action: 'request', compartment: 'personal', cascade_company: true } });
@@ -971,7 +984,7 @@ test('ship-review 백엔드 회귀(GC1~GC15 · GC20 · CC8): 유예/취소 저�
   // GC12: E2E 전환으로 삭제한 교육 문서를 봉인 해제 후 DB 백업에서 복원해도 즉시 파기된다
   const fEdu = await fixture(t);
   const appEdu = fEdu.native(ALICE);
-  assert.equal((await appEdu.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', profile: { tutorId: 'marin', topikLevel: 4 } } })).status, 200);
+  assert.equal((await appEdu.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', profile: { tutorId: 'yuzu', topikLevel: 4 } } })).status, 200);
   const eduRowBackup = fEdu.store.db.prepare('SELECT id, body FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.phase3Edu);
   await fEdu.seed(ALICE, [], { compartmentId: 'personal', mode: 'client_sealed' });
   const curE2e = await appEdu.request('/api/native/solio/motif/sync?compartment=personal');
