@@ -3,7 +3,8 @@
 python -X utf8 build/audio.py <곡 폴더> --목소리 <wav> --반주 <wav> [--말 <나레이션굽기가 낸 폴더>] [--박수 <박수.mp3>]
 
 song.src.json에서 넷을 읽는다. 모두 소리 파일에 구워 두므로 게임은 따로 할 일이 없다.
-  gain  목소리와 반주를 함께 키우거나 줄이는 만큼(dB). 노래마다 크기가 달라 치는 소리가 묻히거나 튀지 않게 맞춘다. 구운 반주가 -19~-21 LUFS면 된다
+  gain  {voice, back} 목소리와 반주를 저마다 키우거나 줄이는 만큼(dB). 노래마다 크기가 달라 치는 소리가 묻히거나 튀지 않게 맞춘다. 지금 구운 반주는 초록 -19.3, 알아요 -19.5, 긴급회의 -21.2 LUFS다.
+        목소리는 두 귀를 하나로 합쳐 굽는다. 코러스가 두 귀로 퍼진 노래는 합치며 작아지니(긴급회의 0.6dB) 그만큼 voice를 덜 줄인다
   skip  [[앞, 뒤], …] 앞 박에서 뒤 박으로 건너뛴다(손이 오래 노는 간주를 줄인다). 앞뒤 울림이 닮은 박을 고르고, 마디 수로 떨어지게 한다
   talk  말로 먼저 들려주고 노래로 받아 부르는 자리. 말은 반주에(늘 들린다) 얹고, 이어서 가수가 그 대목을 부르는 목소리를 후렴에서 옮겨 온다(친 만큼만 들린다).
         bar와 sing.bar는 건너뛴 뒤의 마디 번호(한 박은 .25), bed는 그동안 반주를 낮추는 만큼(dB)이다. 자리는 talk.json에 적는다
@@ -117,8 +118,7 @@ def moved(t, cuts):
 
 def main():
     p = argparse.ArgumentParser(); p.add_argument('곡'); p.add_argument('--목소리', required=True); p.add_argument('--반주', required=True); p.add_argument('--말'); p.add_argument('--박수'); q = p.parse_args(); out = {}; here = lambda f: os.path.join(q.곡, f)
-    src = json.load(open(here('song.src.json'), encoding='utf-8')); time = json.load(open(here('timing.json'), encoding='utf-8')); voice, sr = load(q.목소리); back, sb = load(q.반주); assert sr == sb; voice, back = (x * db(src.get('gain', 0)) for x in (voice, back)); cuts = src.get('skip', []); one = voice.mean(1, keepdims=True); voice = skip(one * np.sqrt((voice ** 2).mean() / (one ** 2).mean()), sr, cuts).copy();      # 두 귀로 퍼진 코러스는 하나로 합치면 작아져서 그만큼 돌려준다
-    back = skip(back, sr, cuts).copy()
+    src = json.load(open(here('song.src.json'), encoding='utf-8')); time = json.load(open(here('timing.json'), encoding='utf-8')); voice, sr = load(q.목소리); back, sb = load(q.반주); assert sr == sb; cuts = src.get('skip', []); gain = {'voice': 0, 'back': 0, **src.get('gain', {})}; voice = skip(voice.mean(1, keepdims=True) * db(gain['voice']), sr, cuts).copy(); back = skip(back * db(gain['back']), sr, cuts).copy()
     beats = [t for t in (moved(t, cuts) for t in time['beats']) if t is not None]
     if src.get('crowd'): crowd(back, sr, src['crowd'], beats, time['lead'], q.박수)
     if src.get('talk'):

@@ -136,7 +136,7 @@ def read_hand(path, lines):
     for row in open(path, encoding='utf-8') if os.path.exists(path) else []:
         row = row.split('#')[0].split()
         if not row: continue
-        li = int(row[0]); at = [re.fullmatch(r'(\D)(\d+)\.(\d+(?:\.5)?)(~|[+-]\d+)?', w) for w in row[1:]]; assert all(at) and ''.join(m[1] for m in at) == lines[li][1].replace(' ', ''), f'손으로 적은 {li}번째 줄이 노랫말과 다르다'
+        li = int(row[0]); at = [re.fullmatch(r'(\D)(\d+)\.(\d+(?:\.5)?)(~|[+-]\d+)?', w) for w in row[1:]]; assert all(at), f'손으로 적은 {li}번째 줄에서 「{row[1 + at.index(None)]}」는 적는 법이 틀렸다'; assert ''.join(m[1] for m in at) == lines[li][1].replace(' ', ''), f'손으로 적은 {li}번째 줄이 노랫말과 다르다'
         out[li] = [(int(m[2]) * 16 + float(m[3]), '.' in m[3] or bool(m[4]), int(m[4]) / 1000 if m[4] and m[4] != '~' else None) for m in at]; assert all(b[0] > a[0] for a, b in zip(out[li], out[li][1:])), f'{li}번째 줄의 자리가 거꾸로 간다'
     return out
 

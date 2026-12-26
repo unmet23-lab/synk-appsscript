@@ -5,7 +5,7 @@
  "grade": 4,
  "about": "SYNK LEVEL U13의 문형 넷이 후렴에 든 노래. 가사는 직접 쓰고 Suno v6.1로 불렀다(2026-12-25, 공식 내려받기 12-26)",
  "end": 150.6,
- "gain": -2.6,
+ "gain": {"voice": -2, "back": -2.6},
  "sections": [
   {"id": "intro", "light": 0.3},
   {"id": "talk", "light": 0.3},
