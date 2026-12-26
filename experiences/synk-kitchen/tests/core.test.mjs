@@ -7,6 +7,7 @@ import { ALL, EASY, LINES, NIGHTS, ORDERS, byId, linesOf, nightFor } from '../co
 import { CALLS } from '../core/calls.mjs';
 import { Night } from '../core/night.mjs';
 import { play } from '../core/robot.mjs';
+import { breaks, tie } from '../view/breaks.mjs';
 
 test('들은 대로 넣으면 맞고, 어긋난 만큼 그 맛이 난다', () => {
   const o = ORDERS.find((x) => x.id === 'yuzu-1');
@@ -70,14 +71,14 @@ test('약한 말을 부르는 손님이 앞서고, 첫 손님은 그대로다', 
 
 /** 손님 하나를 앉혀 정한 그릇을 차례로 낸다. 첫 그릇은 주문하는 말에 맞춰 넣고, 다음 그릇부터는 고쳐 달라거나 더 시킬 때 낸다 */
 function sit(id, bowls, kos = []) {
-  const deck = { id: 't', app: 'hangul', items: kos.map((ko) => ({ id: ko, kind: 'word', ko, mean: { mn: 'x', en: 'x' } })) }, said = [], left = bowls.map((b) => ({ ...b })); let end = null, turn = 0;
-  const n = new Night({ orders: [byId(id)], deck, hints: false, emit: (t, d) => { if (t === 'say' && !d.count) said.push(d.line); if (t === 'end') end = d; if (t === 'serve') turn++; } }); n.open();          // 하나, 둘 세는 말은 빼고 모은다
+  const deck = { id: 't', app: 'hangul', items: kos.map((ko) => ({ id: ko, kind: 'word', ko, mean: { mn: 'x', en: 'x' } })) }, said = [], acts = [], left = bowls.map((b) => ({ ...b })); let end = null, turn = 0;
+  const n = new Night({ orders: [byId(id)], deck, hints: false, emit: (t, d) => { if (t === 'say' && !d.count) said.push(d.line); if (t === 'react') acts.push(d.kind + (d.last ? ' 끝' : '')); if (t === 'end') end = d; if (t === 'serve') turn++; } }); n.open();          // 하나, 둘 세는 말은 빼고 모은다
   for (let i = 0; i < 9000 && !n.over; i++) {
     n.tick(0.05); const g = n.g; if (!g) continue; if (g.phase === 'thirst') { n.water(); continue; } if (g.talk > 0 || g.repeat || n.busy) continue; const b = left[turn] ?? {};
     const next = g.phase === 'order' ? (g.said.at(-1)?.ask ?? []).map((k) => g.now.want[k]?.item).find((x) => b[x] > 0) : ['cook', 'fix'].includes(g.phase) ? Object.keys(b).find((x) => b[x] > 0) : null;
     if (next) { b[next]--; n.add(next); } else if (['cook', 'fix'].includes(g.phase)) { if (!n.fire) n.knob(true); else n.serve(); }
   }
-  assert.ok(n.over, `${id}: 끝나지 않았다`); return { said, items: Object.fromEntries(end.items.map((x) => [x.id, `${x.right ? '맞음' : '틀림'}${x.first ? '' : ' 도움'}`])) };
+  assert.ok(n.over, `${id}: 끝나지 않았다`); return { said, acts, items: Object.fromEntries(end.items.map((x) => [x.id, `${x.right ? '맞음' : '틀림'}${x.first ? '' : ' 도움'}`])) };
 }
 test('손님이 정말로 한 말만 적고, 같은 말은 둘 다 맞아야 맞은 것이다', () => {
   const W = ['떡', '어묵', '세 개', '셋', '빼고', '말고'];
@@ -100,3 +101,76 @@ test('아직 안 해 본 밤으로 이어지고, 남긴 것이 이상해도 열�
   assert.deepEqual(at(null), ids(NIGHTS[0])); assert.deepEqual(at({ night: 1, menu: ids(NIGHTS[0]) }), ids(NIGHTS[1])); assert.deepEqual(at({ night: 5, menu: seen(NIGHTS[0], NIGHTS[2]) }), ids(NIGHTS[1]));
   assert.deepEqual(at({ night: 1, menu: ids(EASY[0]) }, { id: 'hangul-w3', items: [] }), ids(EASY[1])); for (const night of ['둘', -3, NaN, 1e9, null]) assert.equal(at({ night }).length, 6, String(night));
 });
+test('「아무거나」는 하나만 들어도 맞고, 「많이」가 붙으면 그만큼은 담아야 한다', () => {
+  const ok = (id, bowl) => judge(byId(id), bowl).ok; assert.equal(ok('noya-1', { pa: 1 }), true); assert.equal(ok('noya-1', {}), false); assert.equal(ok('noya-1', { tteok: 2, gochu: 1 }), false); assert.equal(ok('noya-2', { egg: 1 }), true); assert.equal(ok('noya-2', { egg: 1, pa: 1 }), false);
+  const { free } = byId('noya-3'), gochu = ITEMS.gochu.many; assert.equal(ok('noya-3', { tteok: free - 1, gochu }), false); assert.equal(ok('noya-3', { tteok: free - 1, egg: 1, gochu }), true);
+});
+test('세 번을 담아도 모자라면 더 달라고 하지 않고 시무룩하게 간다', () => {
+  const r = sit('solio-1', [{ tteok: 3 }, { eomuk: 1 }, { eomuk: 1 }]); assert.deepEqual(r.acts, ['less', 'less', 'less 끝']); assert.equal(r.said.at(-1), 'bye'); assert.ok(!r.said.includes('ok') && !r.said.includes('thanks'), r.said.join(' '));
+});
+test('빈 냄비는 불 위에 있어도 익지 않는다', () => { const n = new Night({ orders: [ORDERS[0]] }); n.open(); n.knob(true); for (let i = 0; i < 400; i++) n.tick(0.05); assert.equal(n.heat, 1); assert.equal(n.cook, 0); });
+test('통째로 빠뜨린 재료의 수는, 같은 수를 다른 재료에서 맞혔어도 맞은 것으로 적지 않는다', () => { assert.deepEqual(sit('solio-1', [{ tteok: 3 }, { eomuk: 3 }], ['세 개', '떡', '어묵']).items, { 떡: '맞음', 어묵: '틀림' }); });
+test('말을 바꾼 손님에게 다시 물으면 바꾼 말까지 이어서 한다', () => {
+  for (const order of ALL.filter((o) => o.say.beats.some((b) => b.drop && b.when === 'boil') && !o.phone)) {
+    const said = [], n = new Night({ orders: [order], hints: false, emit: (t, d) => { if (t === 'say' && d.again) said.push(d.line); } }); n.open(); let asked = false;
+    for (let i = 0; i < 9000 && !n.over && !(asked && !n.g.repeat && n.g.talk <= 0); i++) { n.tick(0.05); const g = n.g; if (!g || g.talk > 0) continue; if (g.phase === 'cook') { if (!asked && n.again()) asked = true; continue; } if (g.phase !== 'order') continue; if (!n.fire) n.knob(true); for (const k of g.said.at(-1)?.ask ?? []) { const w = g.now.want[k]; if (n.lacks(k)) n.add(w.item); } g.acted = true; }
+    const beats = order.say.beats, change = beats.find((b) => b.drop), base = beats.find((b) => b.ask?.some((i) => change.drop.includes(i))); assert.ok(asked, order.id); assert.ok(said.includes(base.line) && said.indexOf(change.line) > said.indexOf(base.line), `${order.id}: ${said.join(' ')}`);
+  }
+});
+test('줄이 바뀌어도 한 덩이로 읽히는 말은 갈라지지 않고, 어느 줄도 넘치지 않는다', () => {
+  const wide = (s) => [...s].reduce((a, c) => a + (/[가-힣]/.test(c) ? 0.862 : 0.30), 0), cut = (t, room) => { const p = t.split(' '), w = p.map((x) => wide(x) * 28), { at } = breaks(p, w, 6, room), rows = [0, ...at].map((a, i) => p.slice(a, at[i] ?? p.length)); for (const r of rows) assert.ok(r.length === 1 || wide(r.join('')) * 28 + 6 * (r.length - 1) <= room + 1e-6, t); for (const i of at) assert.ok(tie(p[i - 1], p[i]) <= 5, `${p[i - 1]} / ${p[i]}: ${t}`); return rows.map((r) => r.join(' ')); };
+  assert.deepEqual(cut('그러니까 고추장은 빼 주시는 게 좋겠어요.', 306), ['그러니까 고추장은', '빼 주시는 게 좋겠어요.']);
+  for (const who of new Set(ALL.filter((o) => o.phone).map((o) => o.who))) for (const t of Object.values(LINES[who])) for (const s of t.match(/[^.?!]+[.?!]+/g)) for (const room of [306, 340, 600]) cut(s.trim(), room);
+});
+
+// ───── 검수에서 찾아 고친 흠들. 같은 흠이 다시 생기면 여기서 걸린다
+const wait = (n, done, s = 100) => { for (let i = 0; i < s * 20 && !done() && !n.over; i++) n.tick(0.05); assert.ok(done(), `${n.g?.order.id ?? '밤'}: 기다리던 것이 오지 않았다`); };
+const put = (n, bowl) => { for (const [k, c] of Object.entries(bowl)) for (let i = 0; i < c; i++) assert.ok(n.add(k), k); };
+const deckOf = (kos, more = {}) => ({ id: 't', app: 'hangul', items: kos.map((ko) => ({ id: ko, kind: 'word', ko, mean: { mn: 'x', en: 'x' } })), ...more });
+/** 손님 하나를 앉힌다. log에는 [일어난 일, 내용, 그때의 시각]이 쌓인다 */
+const table = (id, o = {}) => { const log = [], n = new Night({ orders: [byId(id)], hints: false, ...o, emit: (t, d) => log.push([t, d, n.t]) }); n.open(); return { n, log, item: (ko) => n.result().items.find((x) => x.id === ko), said: (line, from = 0) => log.slice(from).some(([t, d]) => t === 'say' && d.line === line) }; };
+/** 다 듣고 나서 그릇을 하나 낸다. 말과 말 사이에는 고개만 끄덕이고(acted), 불을 켜 달라면 켠다 */
+const served = (id, bowl, o) => { const q = table(id, o); let beat = 0; wait(q.n, () => { const g = q.n.g; if (g?.said.at(-1)?.fire && !q.n.fire) q.n.knob(true); if (g?.phase === 'order' && g.idle > 0.5 && beat !== g.said.length) { beat = g.said.length; g.acted = true; } return g?.phase === 'cook'; }); if (!q.n.fire) q.n.knob(true); put(q.n, bowl); wait(q.n, () => q.n.ready()); q.n.serve(); return q; };
+/** 비토가 먹고 나서 더 시킬 때까지. 매워하면 물을 준다 */
+const insists = (q, id) => wait(q.n, () => { if (q.n.g?.phase === 'thirst') q.n.water(); return q.said(byId(id).after.line) && q.n.g.phase === 'cook' && q.n.g.talk <= 0; });
+
+test('「아무거나, 파는 빼고요」에는 파 없는 그릇이면 무엇이든 맞다', () => { const o = byId('noya-2'), got = (b) => troubles(judge(o, b)).map((x) => x.kind); assert.deepEqual([{ tteok: 2, gochu: 1 }, { ramyeon: 2, gochu: 5 }, { egg: 1 }].map(got), [[], [], []]); assert.deepEqual(got({ tteok: 2, pa: 2 }), ['more']); });
+test('매워하는 손님에게 다시 물으면 물 이야기를 하지, 주문을 다시 부르지 않는다', () => {
+  for (const [id, bowl] of [['solio-1', { tteok: 3, eomuk: 3, gochu: 1 }], ['yuzu-1', { tteok: 4, eomuk: 2, pa: 14, gochu: 3 }], ['noya-1', { tteok: 2, gochu: 1 }]]) {
+    const { n, log } = served(id, bowl); wait(n, () => n.g.phase === 'thirst' && n.g.talk <= 0); const from = log.length; n.again(); for (let i = 0; i < 120; i++) n.tick(0.05);
+    assert.deepEqual(log.slice(from).filter(([t, d]) => t === 'say' && !['hot', 'tears'].includes(d.line)).map(([, d]) => d.line), [], id);
+  }
+});
+test('통의 불빛과 눌러 본 뜻은 그 말만 도움으로 적고, 개수는 스스로 알아들은 것으로 둔다', () => {
+  for (const [id, bowl, item, amount] of [['moru-a', { ramyeon: 2 }, '라면', '두 개'], ['mongle-a', { egg: 1, tteok: 2 }, '계란', '하나']]) for (const how of ['peek', 'hinted']) {
+    const { n, item: got } = table(id, { deck: deckOf([item, amount]) }); wait(n, () => n.g?.said.length > 0); n[how](how === 'peek' ? item : 0); wait(n, () => n.g.phase === 'cook'); n.knob(true); put(n, bowl); wait(n, () => n.ready()); n.serve(); wait(n, () => n.over);
+    assert.deepEqual([got(item).first, got(amount).first], [false, true], `${id} ${how}`);
+  }
+});
+test('비토가 더 시킨 것 앞에서 머뭇거리면 그 통에 불빛이 가고, 통이 가득했어도 더 넣을 수 있다', () => {
+  for (const [id, bowl, item] of [['bito-a', { eomuk: 2, egg: 5 }, 'egg'], ['bito-2', { eomuk: 4, tteok: 1, gochu: 3, ramyeon: 3 }, 'ramyeon']]) {
+    const q = served(id, bowl, { hints: true }); insists(q, id); const from = q.log.length; for (let i = 0; i < 40 * 20; i++) q.n.tick(0.05); assert.ok(q.log.slice(from).some(([t, d]) => t === 'hint' && d.item === item), id); assert.ok(q.n.add(item), id);
+  }
+});
+test('처음에 없던 고추장을 더 시킨 그릇에 넣으면 그냥 맛있다고 하지 않는다', () => {
+  for (const [id, bowl, item, gochu] of [['bito-a', { eomuk: 2 }, 'egg', 1], ['bito-e', { eomuk: 4, tteok: 1 }, 'ramyeon', 3]]) {
+    const q = served(id, bowl); insists(q, id); const from = q.log.length; put(q.n, { [item]: 1, gochu }); assert.ok(q.n.serve()); wait(q.n, () => q.n.over || q.n.g?.phase === 'thirst');
+    assert.ok(!q.said('ok', from), id); assert.ok(q.log.slice(from).some(([t, d]) => t === 'react' && ['extra', 'hot', 'tears'].includes(d.kind)), id);
+  }
+});
+test('고쳐 달라는 말을 한 뒤에는 머뭇거릴 틈을 주고 나서 되풀이한다', () => {
+  for (const [id, bowl] of [['solio-1', { tteok: 1, eomuk: 1 }], ['noya-a', { eomuk: 1 }]]) { const { n, log } = served(id, bowl), fix = () => log.filter(([t, d]) => t === 'say' && d.fix).at(-1), again = () => log.find(([t, d, at]) => t === 'say' && d.again && fix() && at > fix()[2]); wait(n, again); assert.ok(again()[2] - fix()[2] - fix()[1].seconds > 3, id); }
+});
+test('다시 듣기를 첫 말에서 끊고 내면, 되풀이하지 않은 말은 도움으로 적지 않는다', () => {
+  const { n, log, item } = table('bito-1', { deck: deckOf(['많이']) }), heard = () => log.filter(([t, d]) => t === 'say' && d.again).map(([, d]) => d.line); wait(n, () => n.g?.phase === 'cook'); n.knob(true); put(n, { ramyeon: 1, tteok: 2 }); wait(n, () => n.ready() && n.g.talk <= 0);
+  assert.ok(n.again()); wait(n, () => heard().length > 0); put(n, { gochu: 3 }); assert.ok(n.serve()); wait(n, () => n.scores.length === 1); assert.ok(!heard().includes(2)); assert.equal(item('많이').first, true);
+});
+test('손님이 개수만 바꿔도, 처음에 통을 알려 준 도움은 남는다', () => {
+  const { n, item } = table('mongle-2', { deck: deckOf(['떡'], { known: [] }), hints: true }); wait(n, () => n.g?.phase === 'order' && n.g.said.length === 1 && n.g.talk <= 0); n.hinted(0); put(n, { tteok: 2, pa: 14 }); wait(n, () => n.g.said.length === 2); put(n, { tteok: 2, gochu: 1 });
+  wait(n, () => n.g.phase === 'cook'); n.knob(true); wait(n, () => n.ready()); n.serve(); wait(n, () => n.over); assert.equal(n.scores[0], 1); assert.equal(item('떡').first, false);
+});
+test('주문 전에 집었다가 돌려놓은 재료는, 나중에 뜻을 보면 도움으로 적는다', () => {
+  const { n, item } = table('yuzu-a', { deck: deckOf(['라면']) }); wait(n, () => n.g?.phase === 'order' && n.g.said.length === 1); put(n, { ramyeon: 1 }); assert.ok(n.take('ramyeon')); put(n, { tteok: 1 }); wait(n, () => n.g.said.length === 2); n.peek('라면'); put(n, { ramyeon: 1 });
+  n.knob(true); wait(n, () => n.ready()); n.serve(); wait(n, () => n.over); assert.equal(n.scores[0], 1); assert.equal(item('라면').first, false);
+});
+test('전화로 하는 사람 수와 배수 같은 말이 약하면, 그 말을 하는 손님이 앞선다', () => { for (const [ko, who] of [['사람 수', 'minjae'], ['두 배', 'minjae'], ['몫', 'minjae'], ['절반', 'harin']]) assert.equal(nightFor(deckOf([ko], { app: 'level', weak: [ko] }), null).orders[1].who, who, ko); });
