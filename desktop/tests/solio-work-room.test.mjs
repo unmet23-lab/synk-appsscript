@@ -255,7 +255,7 @@ test('새 견적의 가격표와 찾아 넣은 값: 취소 글을 비워도, 적
 });
 
 test('수량을 늘려 값이 맞는지 여쭐 때는, 다 읽은 가격표라도 적어 두신 글을 곁에 보인다', async t => {
-  const pricing = '티셔츠 1장 12,000원\n30장 이상 10% 할인', v = await mount(t, shop('sheet-3', {}, { identity: { industry: '인쇄' }, essence: { products: '티셔츠', pricing } })), paper = () => v.root.querySelector('.wk-paper .wk-txt')?.textContent || '';
+  const pricing = '티셔츠 1장 12,000원\n30장 이상 10% 할인', open = async name => { const v = await mount(t, shop(name, {}, { identity: { industry: '인쇄' }, essence: { products: '티셔츠', pricing } })); return [v, () => v.root.querySelector('.wk-paper .wk-txt')?.textContent || '']; }, [v, paper] = await open('sheet-3');
   await v.type('q:new|text', '티셔츠 10장 1월 5일 오후 2시까지 될까요?', true);
   await v.until(() => v.at('q:new|price').value === '12,000', '다 읽은 가격표의 값을 넣는다');
   assert.equal(paper(), '', '값이 또렷할 때는 가격표를 펼치지 않는다');
@@ -263,6 +263,15 @@ test('수량을 늘려 값이 맞는지 여쭐 때는, 다 읽은 가격표라�
   await v.click('견적 만들기');
   await v.until(() => v.btn('이 금액으로 만들기'), '30장부터 다른 값이라 한 번 여쭌다');
   assert.equal(paper(), pricing);
+  // 받은 글 없이 손으로만 적은 견적에서도 같다
+  const [hand, sheet] = await open('sheet-4');
+  for (const [name, value] of [['item', '티셔츠'], ['count', '40'], ['date', '2027-01-05'], ['time', '14:00']]) await hand.type(`q:new|${name}`, value);
+  assert.deepEqual([hand.at('q:new|price').value, sheet()], ['12,000', '']);
+  await hand.click('견적 만들기');
+  await hand.until(() => hand.btn('이 금액으로 만들기'), '손으로 적은 수량도 한 번 여쭌다');
+  assert.equal(sheet(), pricing);
+  await hand.click('이 금액으로 만들기');
+  assert.equal(sheet(), '', '그 금액으로 만드신 뒤에는 접는다');
 });
 
 test('손으로만 적은 견적도 만들기 전에 받는 날의 값과 견주어 여쭙고, 누르면 그날의 값으로 고친다', async t => {

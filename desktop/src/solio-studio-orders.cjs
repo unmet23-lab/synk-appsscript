@@ -503,8 +503,10 @@ function preview(ctx,store,v){
   // asks는 화면이 여쭐 말이다. 깎아 드리기로 했으면 깎기 전 가격을 가격표와 견준다. 여러 개일 때의 값은 방금 정한 것이라 묻지 않는다
   const settled=original&&tier&&!onDate(week,original,date,goods)&&stepped(ctx.canon,menu,original,count),first=original?settled?'':differs(original,tier?.regular??price,count,original.item,menu,week,!!tier):tier?'':many(order.item,price,count);
   const asks=[first&&lines.length>1?named(original?.item||order.item,first):first,...warnings].filter(Boolean).join('\n');
+  // 값을 여쭐 때 곁에 보일, 적어 두신 가격표. 받은 글 없이 손으로만 적은 견적에서도 몇 개부터 얼마인지 보고 고치시게 한다
+  const sheet=asks?sheetOf(ctx.canon)?.text:'';
   return {order,reason:check.reason,agree:check.kinds.every(Boolean)?check.kinds:[],options,others,previous,risk,forecast,
-    asks,priceWarning:[asks,deal].filter(Boolean).join('\n'),
+    asks,...(sheet?{sheet}:{}),priceWarning:[asks,deal].filter(Boolean).join('\n'),
     // 요일마다 값이 다른 가게에서 받는 날의 값이 평소와 다른 품목과, 가격표에 적힌 그날의 이름과 값(얼마인지 모르면 null). 화면이 「가격표대로 고치기」에 쓴다
     ...(Object.keys(day).length?{day}:{}),
     // 되는 시각이 없을 때 손님께 여쭐 말. 견적 글은 화면(solio-work-model.mjs의 quoteText)이 짓는다
