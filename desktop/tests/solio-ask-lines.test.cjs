@@ -198,7 +198,7 @@ test('AI는 번호와 개수만 고르고 총액은 표의 값으로 셈한다',
   const said = '꽃바구니 1호 두 개랑 축하 화분 하나, 카드도 세 개 넣어 주세요. 1월 5일이요';
   const answer = { lines: pick(FLOWERS, ['꽃바구니 1호(지름 21cm)', 2], ['축하 화분']), rules: use(FLOWERS, ['손글씨 카드', 3]), date: '2027-01-05', human: false, won: 1, total: 1 };
   assert.deepEqual(total(FLOWERS, answer, said), {
-    human: false, why: '', won: 88900, later: [], item: '꽃바구니 1호(지름 21cm)', per: '', count: 1, date: '2027-01-05',
+    human: false, why: '', won: 88900, later: [], item: '꽃바구니 1호(지름 21cm)', per: '', count: 1, date: '2027-01-05', free: true,
     rows: [
       { text: '꽃바구니 1호(지름 21cm)', won: 31000, count: 2, sum: 62000, fee: false },
       { text: '축하 화분', won: 23000, count: 1, sum: 23000, fee: false },
@@ -1781,4 +1781,38 @@ test('정원보다 많은 사람에게는 한 사람 값을 그대로 곱해 내
   for (const cap of ['정원 6명', '최대 6명까지 수강 가능']) shopAsks(`원데이클래스 1인 46,000원\n${cap}`, [['원데이클래스 8명 신청할게요', '1:8', '', null], ['원데이클래스 5명 신청할게요', '1:5', '', 230000]]);
   shopAsks('그룹 레슨 1인 31,000원 (최대 4인)', [['그룹 레슨 6명이요', '1:6', '', null], ['그룹 레슨 3명이요', '1:3', '', 93000]]);
   shopAsks('펜션 1박 160,000원\n최대 6인', [['펜션 방 두 개 1박 10명이요', '1:2', '', 320000]]);
+});
+
+test('총액이 서면 규칙 읽기가 제 값을 두고 한 말은 걷는다', () => {
+  const t = tableOf('꽃바구니 1호 31,000원\n꽃바구니 2호 43,000원', '택배비 4,100원, 7만원 이상 무료\n퀵 서울 13,000원'), way = [{ item: '택배비', price: 4100 }, { item: '퀵 서울', price: 13000 }];
+  const read = (said, lines, rules, human = false) => noteWith({ said, counts: [], unread: ['item', 'count'], maybe: {}, loose: true, way, fields: { item: '', price: null, count: null, date: '', time: '' } }, total(t, { lines, rules, date: '', human }, said));
+  // 이미 더한 택배비를 「넣지 않았습니다」라고 알리면 두 번 받으신다. 더하지 않은 퀵은 그대로 알린다
+  const sent = read('꽃바구니 1호 하나 택배로 보내 주세요', pick(t, ['꽃바구니 1호']), use(t, ['택배비']));
+  assert.deepEqual([sent.read.won, sent.way, sent.unread, 'loose' in sent, 'days' in sent], [35100, [way[1]], [], false, false]);
+  // 많이 사서 받지 않는 택배비도 더하시라고 하지 않는다
+  const free = read('꽃바구니 2호 두 개 택배로 보내 주세요', pick(t, ['꽃바구니 2호', 2]), []);
+  assert.deepEqual([free.read.won, free.way], [86000, [way[1]]]);
+  // 넘길 때는 지금 보이던 말을 그대로 둔다
+  const passed = read('꽃바구니 1호 하나 택배로 보내 주세요', pick(t, ['꽃바구니 1호']), use(t, ['택배비']), true);
+  assert.deepEqual([passed.read.won, passed.way, passed.unread, passed.loose], [null, way, ['item', 'count'], true]);
+});
+
+test('요일마다 값이 다른 가게의 총액이 화면까지 그대로 가고, 값이 다른 날로 옮기면 비운다', async () => {
+  const { parse } = require('../src/solio-studio-orders.cjs'), { askNote, dayPrice } = await import('../renderer/solio-ask-read.mjs'), today = '2027-01-05';
+  // 처음 총액과, 받는 날을 월요일, 금요일, 토요일, 월요일인 삼일절로 옮겼을 때의 총액이다. 0은 비워 두고 여쭙는 것이다
+  const run = (pricing, said, ls, rs = []) => {
+    const t = tableOf(pricing, ''), note = parse({ canon: { pricing, products: '' }, today, nowHHmm: '09:00', tables: {}, state: {}, facts: new Map() }, said, null);
+    const n = askNote(said, noteWith(note, total(t, { lines: pick(t, ...ls), rules: use(t, ...rs), date: '', human: false }, said, { today, date: note.fields.date })), today), won = n.fields.price * n.fields.count;
+    return [won, ...['2027-01-11', '2027-01-15', '2027-01-16', '2027-03-01'].map(d => { const to = dayPrice(n.week, d); return to ? Number(to.price) * n.fields.count : won; })];
+  };
+  const snap = '스냅 촬영 평일 100,000원\n스냅 촬영 주말 130,000원\n원본 전체 20,000원 추가', family = '가족사진 100,000원\n주말 추가금 30,000원\n액자 20,000원 추가';
+  // 추가금까지 더한 총액이 그날의 한 줄 값(130,000원)으로 바뀌지 않는다. 한 줄에 나란히 적은 가게도 같다
+  for (const pricing of [snap, snap.replace('\n스냅 촬영 주말', ', 주말')]) assert.deepEqual(run(pricing, '토요일에 스냅 촬영 하나 원본 전체도 추가하면 총 얼마예요?', [['스냅 촬영 주말']], [['원본 전체']]), [150000, 0, 0, 150000, 150000], pricing);
+  assert.deepEqual(run(snap, '다음주 목요일에 스냅 촬영 하나 할게요', [['스냅 촬영 평일']]), [100000, 100000, 100000, 0, 0]);
+  assert.deepEqual(run(snap, '스냅 촬영 평일 하나 얼마예요?', [['스냅 촬영 평일']]), [100000, 100000, 100000, 0, 0]);
+  // 주말 추가금은 주말에만 받고, 더하지 않은 총액은 평일에만 맞는다
+  assert.deepEqual(run(family, '토요일에 가족사진 하나 찍을게요 총 얼마예요?', [['가족사진']], [['주말 추가금']]), [130000, 0, 0, 130000, 130000]);
+  assert.deepEqual(run(family, '다음주 월요일에 가족사진 하나 찍고 액자도 추가할게요 총 얼마예요?', [['가족사진']], [['액자']]), [120000, 120000, 120000, 0, 0]);
+  // 어느 날이든 값이 같은 가게는 날을 옮겨도 그대로다
+  assert.deepEqual(run('쿠키 상자 12,000원\n배송비 4,000원', '토요일에 쿠키 상자 두 개 택배로 받을게요 총 얼마예요?', [['쿠키 상자', 2]], [['배송비']]), [28000, 28000, 28000, 28000, 28000]);
 });
