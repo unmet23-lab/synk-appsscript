@@ -141,13 +141,17 @@
 .year>.eg{bottom:auto;top:calc(var(--V) - 48px)}
 .y-won{--s:min(8.2vw,var(--V)*.19);display:flex;align-items:center;height:calc(var(--s)*1.12);margin-left:-.055em;font-size:var(--s);font-weight:800;letter-spacing:-.07em;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .y-won.w{font-size:calc(var(--s)*.66);letter-spacing:-.06em}
-.mons{position:absolute;z-index:2;inset:0}
-.mon{--b:87.19;--hh:12.56;position:absolute;left:calc(var(--x)*1%);width:calc(var(--w)*1%);top:calc(var(--t)*1%);height:calc((var(--b) - var(--t))*1%)}
-.mon input{position:absolute;z-index:1;inset:0;width:100%;height:100%;margin:0;border:0;-webkit-appearance:none;appearance:none;background:none;cursor:pointer}
+.year .set{isolation:isolate}
+.mons{position:absolute;inset:0;counter-reset:m}
+.mon{counter-increment:m;--b:87.19;--hh:12.56;position:absolute;left:calc(var(--x)*1%);width:calc(var(--w)*1%);top:calc(var(--t)*1%);height:calc((var(--b) - var(--t))*1%)}
+.mon input{position:absolute;z-index:3;inset:0;width:100%;height:100%;margin:0;border:0;-webkit-appearance:none;appearance:none;background:none;cursor:pointer}
 .mon input:focus-visible{outline:3px solid #0a0a0a;outline-offset:0}
-.mon i{position:absolute;left:0;right:0;bottom:0;height:calc(100%*var(--hh)/(var(--b) - var(--t)));opacity:0;transition:opacity .2s;background-repeat:no-repeat;background-size:calc(8500%/var(--w)) calc(1400%/var(--hh));background-position:calc(100%*(var(--x) - 7.5)/(85 - var(--w))) calc(100%*(var(--b) - var(--hh) - 74)/(14 - var(--hh)))}
+/* 달 번호는 그림 밑에도 글자로 깔아 둔다. 그림을 아직 못 받았거나 끝내 못 받아도 열두 달을 보고 고를 수 있다 */
+.mon::before{content:counter(m) "월";content:counter(m) "월"/"";position:absolute;z-index:-1;left:0;right:0;bottom:0;height:calc(100%*var(--hh)/(var(--b) - var(--t)));display:grid;place-items:center;font-size:clamp(14px,var(--V)*.045,40px);font-weight:700;letter-spacing:-.05em}
+.mon:has(input:checked)::before{background:#0a0a0a;color:#fff}
+.mon i{position:absolute;z-index:2;left:0;right:0;bottom:0;height:calc(100%*var(--hh)/(var(--b) - var(--t)));opacity:0;transition:opacity .2s;background-repeat:no-repeat;background-size:calc(8500%/var(--w)) calc(1400%/var(--hh));background-position:calc(100%*(var(--x) - 7.5)/(85 - var(--w))) calc(100%*(var(--b) - var(--hh) - 74)/(14 - var(--hh)))}
 .year.near .mon i{background-image:url(/assets/v13/img/solio-story/year-ink-20261226.webp)}
-.mon b{position:absolute;left:50%;top:0;translate:-50% 0;font-size:clamp(13px,var(--V)*.03,26px);font-weight:700;letter-spacing:-.05em;line-height:1.2;white-space:nowrap;transition:opacity .2s}
+.mon b{position:absolute;z-index:2;left:50%;top:0;translate:-50% 0;font-size:clamp(13px,var(--V)*.03,26px);font-weight:700;letter-spacing:-.05em;line-height:1.2;white-space:nowrap;transition:opacity .2s}
 .mon .yet{top:auto;bottom:calc(100%*var(--hh)/(var(--b) - var(--t)) + .4em);font-weight:400}
 @media (hover:hover){.mon input:hover~i{opacity:.16}}
 .mon input:checked~i{opacity:1}
@@ -170,13 +174,13 @@
 .give{margin-top:min(3.2vh,28px)}
 .give img{display:block;width:min(100%,40vh);height:auto}
 .give ol{list-style:none;counter-reset:n;margin:min(3vh,24px) 0 0;padding:0}
-.give li{counter-increment:n;display:grid;grid-template-columns:1.3em minmax(0,1fr);padding:min(1.4vh,12px) 0;border-top:1px solid #0a0a0a;font-size:clamp(16px,1.35vw,25px);font-weight:500;letter-spacing:-.035em;line-height:1.45;text-wrap:pretty}
-.give li::before{content:counter(n);font-weight:800}
+.give li{counter-increment:n;position:relative;padding:min(1.4vh,12px) 0 min(1.4vh,12px) calc(1.3em*var(--tz,1));border-top:1px solid #0a0a0a;font-size:clamp(16px,1.35vw,25px);font-weight:500;letter-spacing:-.035em;line-height:1.45;text-wrap:pretty}
+.give li::before{content:counter(n);position:absolute;left:0;font-weight:800}
 .cards{grid-area:2/1;align-self:end;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--g)}
 .cards img{display:block;width:100%;height:auto}
 .clip{grid-area:1/2/3/3;position:relative;height:var(--h);aspect-ratio:9/16}
 .cards img,.clip{transform-origin:0 0;box-shadow:9px 13px 16px rgba(72,52,32,.26)}
-.clip video{display:block;width:100%;height:100%;object-fit:cover;background:#0a0a0a}
+.clip video{display:block;width:100%;height:100%;object-fit:cover;background:rgba(72,52,32,.14)}
 .clip .pause{position:absolute;right:0;bottom:0;background:#0a0a0a;color:#fff}
 .clip .pause.held .p{display:block}
 .clip .pause.held .s{display:none}
@@ -331,7 +335,7 @@
   .drafts .note{margin-top:12px;font-size:14px}
   .give,.give ol{margin-top:10px}
   .give img{width:min(100%,38vh)}
-  .give li{padding:4px 0;font-size:13px}
+  .give li{padding-block:4px;font-size:13px}
   .sc.night{--V:calc(100vw/2.44)}
   .four{grid-template-columns:1fr 1fr;gap:12px 20px}
   .four>div{padding-top:8px}
@@ -417,6 +421,7 @@
   .y-won{--s:16.2vw}
   .mon{--b:62.61;--hh:9.49;left:calc(var(--mx)*1%);width:calc(var(--mw)*1%);top:calc(var(--mt)*1%);height:calc((var(--b) - var(--mt))*1%)}
   .mon.f{--b:95.73;--hh:10.29}
+  .mon::before{height:calc(100%*var(--hh)/(var(--b) - var(--mt)));font-size:clamp(14px,3.6vw,40px)}
   .mon i{height:calc(100%*var(--hh)/(var(--b) - var(--mt)));background-size:calc(9400%/var(--mw)) calc(4434.8%/var(--hh));background-position:calc(100%*(var(--mx) - 3)/(94 - var(--mw))) calc(100%*(var(--b) - var(--hh) - 52.174)/(44.348 - var(--hh)))}
   .year.near .mon i{background-image:url(/assets/v13/img/solio-story/year-ink-m-20261226.webp)}
   .mon b{font-size:clamp(13px,2.1vw,22px)}
@@ -468,7 +473,7 @@
   .give{display:grid;grid-template-columns:minmax(0,38fr) minmax(0,62fr);gap:18px;align-items:start;margin-top:20px}
   .give img{width:100%}
   .give ol{margin:0;border-bottom:1px solid #0a0a0a}
-  .give li{padding:9px 0;font-size:clamp(15px,2.4vw,24px)}
+  .give li{padding-block:9px;font-size:clamp(15px,2.4vw,24px)}
   .give li:first-child{padding-top:0;border-top:0}
   .drafts .note{margin-top:22px;font-size:clamp(15px,2.1vw,21px)}
   .next .say{display:block;padding:52px var(--pad) 24px}
@@ -504,25 +509,31 @@
   .clip{grid-area:auto;width:100%;height:auto}
   .drafts .note{margin-top:10px}
 }
-/* 세운 태블릿은 그림이 화면을 다 채우니, 고른 달의 금액을 유주 왼쪽 위의 빈 벽에 적는다 */
+/* 세운 태블릿은 그림이 화면을 다 채우니, 고른 달의 금액을 유주 왼쪽 위의 빈 벽에 적는다. 말풍선은 5월 더미의 금액보다 위에 뜬다. 글자를 키운 기기에서는 금액이 휴대폰처럼 그림 아래로 내려간다 */
 @media (min-width:561px) and (orientation:portrait){
-  .year .wall{height:var(--V);margin-top:calc(var(--V)*-1);padding-top:calc(var(--V)*.035)}
+  html:not(.big) .year .wall{height:var(--V);margin-top:calc(var(--V)*-1);padding-top:calc(var(--V)*.035)}
   .y-won{--s:9.2vw}
+  #yuzu-year .talk{--ty:17.4%}
 }
 /* 화면 낭독기용 금액은 손으로 글을 골라 복사할 때 딸려 가지 않는다 */
 .q-vh[data-won]{-webkit-user-select:none;user-select:none}
 @media (prefers-reduced-motion:reduce){.js-talk .talk,.js-talk .talk.say-it{transition:none}.rooms picture,.sc .tint{transition:none}}
 
 /* 글자를 키워 둔 휴대폰에서도 큰 글씨가 잘리지 않게 한다. 한 줄에 다 서면 그대로 있고, 모자라면 줄을 바꾼다 */
+.big .y-won{font-size:calc(var(--s)/var(--tz))}
+.big .y-won.w{font-size:calc(var(--s)*.66/var(--tz))}
+.big .mon b{font-size:calc(clamp(13px,var(--V)*.03,26px)*1.15/var(--tz))}
 @media (max-width:560px),(orientation:portrait){
   .big .ttl,.big .txt h2,.big .txt h2 span,.big .purse h2,.big .purse h2 span{white-space:normal}
   .big .due{grid-template-columns:1fr}
   .big #solio-trial .sum{font-size:calc(min(17.4vw,150px)*1.2/var(--tz))}
   .big .q-what .q-sum{font-size:calc(min(24vw,190px)*1.15/var(--tz))}
+  .big .q-msg .q-sum{font-size:calc(min(20vw,170px)*1.1/var(--tz))}
   .big .get .os{font-size:calc(17.8vw*1.15/var(--tz))}
   .big .q-kinds{flex-wrap:wrap;justify-content:flex-start;gap:0 20px;height:auto;padding-top:8px;padding-bottom:8px}
   .big .q-kinds .q-w8{min-height:46px}
   .big .won{font-size:calc(16.2vw/var(--tz))}
+  .big .tools .line b{font-size:calc(min(12.6vw,96px)*1.2/var(--tz))}
   .big .drafts h2{white-space:normal}
   .big .tax b{font-size:calc(9.6vw/var(--tz))}
   .big .talk,.big .team .talk{font-size:calc(clamp(23px,4.2vw,38px)/var(--tz))}
@@ -543,6 +554,9 @@
 /* 글자를 키워 둔 눕힌 휴대폰 */
 @media (max-width:1000px) and (orientation:landscape){
   .big .cta{white-space:normal}
+  .big .drafts h2{white-space:normal;font-size:calc(min(2.9vw,5.6vh)*1.3/var(--tz))}
+  .big .talk,.big .team .talk{font-size:calc(22px*1.2/var(--tz))}
+  .big .year .cap{font-size:calc(15px*1.3/var(--tz))}
   .big .tale .cta{font-size:calc(17px*1.1/var(--tz))}
   .big .team .say{flex-wrap:wrap}
   .big .team .say>div{width:min(100%,44vw)}

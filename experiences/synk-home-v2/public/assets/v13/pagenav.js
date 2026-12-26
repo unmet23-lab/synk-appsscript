@@ -7,7 +7,7 @@
   document.body.append(s); c.font = '100px sans-serif';
   const z = s.getBoundingClientRect().width / c.measureText(s.textContent).width;
   s.remove();
-  if (z > 1.02) { document.documentElement.style.setProperty('--tz', z.toFixed(3)); document.documentElement.classList.add('big'); }
+  if (z > 1.02) { document.documentElement.style.setProperty('--tz', z.toFixed(3)); document.documentElement.classList.add('big'); if (z > 1.55) document.documentElement.classList.add('huge'); }
 })();
 
 (() => {

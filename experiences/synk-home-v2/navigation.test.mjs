@@ -352,8 +352,10 @@ test('홈페이지 이동 준비', async t => {
       7: '7월 26일까지 아직 계산 전 부가세', 8: '8월 낼 세금 없음 다음 납부까지 여유 있습니다.', 9: '9월 낼 세금 없음 다음 납부까지 여유 있습니다.',
       10: '10월 25일까지 아직 계산 전 부가세 예정고지', 11: '11월 30일까지 147만 원 종합소득세 중간예납', 12: '12월 낼 세금 없음 다음 납부까지 여유 있습니다.',
     };
-    // 동전이 다 쌓인 뒤에 고르는 손님, 쌓이는 도중에 고르는 손님, 그림을 받지 못한 손님
-    for (const [width, height, how] of [[1440, 900, ''], [390, 664, ''], [390, 664, 'early'], [1440, 900, 'noPicture']]) {
+    // 동전이 다 쌓인 뒤에 고르는 손님, 쌓이는 도중에 다른 달이나 짚고 있던 1월을 누르는 손님, 보는 도중에 움직임 줄이기를 켠 손님, 그림을 받지 못한 손님
+    const early = { other: 11, same: 1 };
+    for (const [width, height, how] of [[1440, 900, ''], [390, 664, ''], [820, 1106, ''], [390, 664, 'other'], [1440, 900, 'same'], [1440, 900, 'calm'], [1440, 900, 'noPicture']]) {
+      let asked = 0;                                           // 15초 시안을 받으러 간 횟수
       const tag = `${width} ${how}`, page = await browser.newPage({ viewport: { width, height } });
       page.setDefaultTimeout(20000);
       t.after(() => page.close());
@@ -362,8 +364,10 @@ test('홈페이지 이동 준비', async t => {
       await page.route('**/*', route => {
         const request = route.request(), url = new URL(request.url()), css = url.pathname.endsWith('.css');
         if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });
+        if (url.pathname.endsWith('/draft.mp4')) asked++;
         if (url.origin !== origin) return route.abort();
         if (css || url.pathname === '/assets/v13/solio-story.js') return route.fulfill({ contentType: css ? 'text/css' : 'text/javascript', body: source(url.pathname.slice(1)) });
+        if (url.pathname.endsWith('.woff2')) return route.fulfill({ contentType: 'font/woff2', body: fs.readFileSync(new URL(url.pathname.slice(1), root)) });
         if (/\/solio-story\/.+\.webp$/.test(url.pathname) && how !== 'noPicture') return route.fulfill({ contentType: 'image/webp', body: fs.readFileSync(new URL(url.pathname.slice(1), root)) });
         return route.abort();
       });
@@ -377,30 +381,56 @@ test('홈페이지 이동 준비', async t => {
         await page.mouse.click(x, y);
         assert.equal(await page.evaluate(() => document.querySelector('.mon input:checked').value), String(month), `${tag}: ${month}월 조각이 눌리지 않는다`);
       };
+      // 손님처럼 그 앞에서부터 내려온다. 장면에 닿기 전에 그림을 다 받는다
+      await page.evaluate(async () => { await document.fonts.ready; scrollTo({ top: document.querySelector('.year').getBoundingClientRect().top + scrollY - innerHeight * 1.5, behavior: 'instant' }); });
+      if (how !== 'noPicture') await page.waitForFunction(() => [...document.querySelectorAll('.year .stage img')].every(i => i.complete && i.naturalWidth));
+      if (how === 'calm') await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.evaluate(() => document.querySelector('.year .stage').scrollIntoView({ block: 'center', behavior: 'instant' }));
-      if (how === 'early') {
+      if (early[how]) {
         await page.waitForFunction(() => document.querySelector('.year').classList.contains('begun'));
-        await pick(11);
+        await pick(early[how]);
         await page.waitForTimeout(3200);                       // 1월, 4월, 5월을 차례로 짚던 움직임이 다시 5월로 데려가면 안 된다
-        await read(11);
+        await read(early[how]);
         continue;
       }
       await page.waitForFunction(() => !document.querySelector('.year').classList.contains('wait'));
       assert.equal(await page.evaluate(() => document.querySelector('.year').classList.contains('begun')), !how, `${tag}: 동전을 쌓는 움직임`);
       await read(5);
-      for (const month of [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 5]) { await pick(month); await read(month); }
+      if (how === 'calm') continue;
+      for (const month of [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 5]) {
+        await pick(month); await read(month);
+        // 유주의 말풍선이 다른 달의 금액을 덮지 않는다
+        await page.waitForFunction(() => document.querySelector('.year .talk').classList.contains('say-it'));
+        assert.deepEqual(await page.evaluate(() => {
+          const talk = document.querySelector('.year .talk'); talk.getAnimations().forEach(a => a.finish());
+          const a = talk.getBoundingClientRect();
+          return [...document.querySelectorAll('.mon:not(:has(input:checked)) b')].filter(x => { const b = x.getBoundingClientRect(); return b.width && Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top); }).map(x => x.textContent);
+        }), [], `${tag}: ${month}월을 고르면 말풍선이 덮는 금액`);
+      }
+      if (width === 1440 && !how) {                            // 세는 도중에 멈추면 바로 끝난 금액으로 선다
+        await pick(2); await pick(5); await page.waitForTimeout(120);
+        await page.locator('.year .pause').click();
+        assert.deepEqual(await page.evaluate(() => [document.querySelector('.y-won').textContent, document.querySelector('.bare[data-m="5"]').getAnimations().length]), ['323만 원', 0], `${tag}: 멈춘 뒤의 금액과 동전`);
+      }
       // 단추로 열든 벽에 붙은 포스터로 열든, 닫으면 단추로 돌아온다
-      const open = () => page.evaluate(() => document.querySelector('.drafts').open), back = () => page.evaluate(() => document.activeElement === document.querySelector('#noya .cta[data-drafts]'));
+      const open = () => page.evaluate(() => document.querySelector('.drafts').open), back = message => page.waitForFunction(() => document.activeElement === document.querySelector('#noya .cta[data-drafts]'), null, { timeout: 4000 }).catch(() => assert.fail(message));
       await page.locator('#noya .cta[data-drafts]').click();
       assert.equal(await open(), true, `${tag}: 밑그림 창이 열리지 않는다`);
+      // 시안을 못 받았으면 재생을 누를 때 새로 받으러 간다
+      const key = page.locator('.drafts .pause'), failed = () => page.waitForFunction(() => document.querySelector('.drafts video').error && document.querySelector('.drafts .pause').classList.contains('held'));
+      if (await key.evaluate(k => k.classList.contains('held') && !document.querySelector('.drafts video').error)) await key.click();   // 움직임을 멈춰 둔 손님에게는 저절로 틀지 않는다
+      await failed();
+      const before = asked;
+      await key.click(); await failed();
+      assert.ok(asked > before, `${tag}: 시안을 다시 받지 않는다`);
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => !document.querySelector('.drafts').open);
-      assert.equal(await back(), true, `${tag}: 닫은 뒤 초점이 단추로 돌아오지 않는다`);
+      await back(`${tag}: 닫은 뒤 초점이 단추로 돌아오지 않는다`);
       await page.locator('#noya .hot[data-drafts]').click();
       assert.equal(await open(), true, `${tag}: 벽의 포스터로 밑그림 창이 열리지 않는다`);
       await page.locator('.drafts .x').click();
       await page.waitForFunction(() => !document.querySelector('.drafts').open);
-      assert.equal(await back(), true, `${tag}: 포스터로 열었다 닫은 뒤 초점이 단추에 없다`);
+      await back(`${tag}: 포스터로 열었다 닫은 뒤 초점이 단추에 없다`);
       assert.deepEqual(errors, []);
     }
   });
@@ -435,6 +465,31 @@ test('홈페이지 이동 준비', async t => {
         }, start);
         assert.ok(gap > 0, `${start} ${width}×${height}: 서로 ${Math.round(-gap)}px 겹친다`);
       }
+    }
+  });
+
+  await t.test('글자를 2배로 키운 휴대폰에서도 상세 쪽 다섯은 옆으로 넓어지지 않는다', async t => {
+    const context = await browser.newContext({ viewport: { width: 360, height: 651 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    t.after(() => context.close());
+    await context.route('**/*', route => {
+      const request = route.request(), url = new URL(request.url()), file = url.pathname.slice(1);
+      if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(file + 'index.html') });
+      if (url.origin !== origin) return route.abort();
+      if (file.endsWith('.woff2')) return route.fulfill({ contentType: 'font/woff2', body: fs.readFileSync(new URL(file, root)) });
+      if (file.endsWith('/pagenav.js')) return route.fulfill({ contentType: 'text/javascript', body: source(file) });
+      // 기기의 글자 크기 설정처럼 글자만 2배로 키운다
+      if (file.endsWith('.css')) return route.fulfill({ contentType: 'text/css', body: source(file) + (file.endsWith('/pages.css') ? '\nhtml{-webkit-text-size-adjust:200%!important;text-size-adjust:200%!important}' : '') });
+      return route.abort();
+    });
+    for (const start of ['/shift/solio/', '/studio/', '/en/studio/', '/ai/', '/en/ai/']) {
+      const page = await context.newPage();
+      await page.goto(origin + start, { waitUntil: 'load' });
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
+      assert.ok(await page.evaluate(() => document.documentElement.classList.contains('huge')), `${start}: 키운 글자를 알아보지 못한다`);
+      // 배율을 알아본 뒤 글이 다시 자리 잡고 나서 쪽 폭이 맞춰진다
+      await page.waitForFunction(() => innerWidth === 360, null, { timeout: 4000 })
+        .catch(async () => assert.fail(`${start}: 화면보다 넓은 글이 있어 쪽이 ${await page.evaluate(() => innerWidth)}px로 넓어진다`));
+      await page.close();
     }
   });
 });

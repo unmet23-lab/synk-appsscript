@@ -35,6 +35,7 @@
   addEventListener('scroll', () => { moved = true; loops.forEach((v) => { near.unobserve(v); near.observe(v); }); }, { once: true, passive: true });
   holds.forEach((b) => { b.hidden = false; b.addEventListener('click', () => hold(!stopped)); });
   phone.addEventListener('change', () => loops.forEach(run));
+  still.addEventListener('change', () => { if (still.matches) hold(true); });   // 보는 도중에 기기의 움직임 줄이기를 켠 손님
   document.addEventListener('visibilitychange', () => loops.forEach(run));
 
   /* ── 친구의 말풍선: 그 장면이 화면에 들어오면 한 번 톡 나온다 ── */
@@ -103,7 +104,7 @@
   if (mail && mail.showModal) {
     const first = $('article', mail), spot = $('#mongle .hot');
     sheet(mail, $$('[data-letters]'), 'article,.x,.came,.note', () => {
-      if (still.matches) return [];
+      if (stopped || still.matches) return [];
       const a = spot.getBoundingClientRect(), b = first.getBoundingClientRect();
       const path = a.width ? { transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${a.height / b.height})` } : { opacity: 0 };
       return [first.animate([path, { transform: 'none' }], { duration: 520, easing: EASE })];
@@ -116,15 +117,18 @@
     const clip = $('video', drafts), key = $('.pause', drafts), photo = $('.give img', drafts), made = $$('.cards img,.clip', drafts);
     const play = (on) => {
       key.classList.toggle('held', !on); key.setAttribute('aria-label', on ? key.dataset.stop : key.dataset.play);
-      if (on) clip.play().catch(() => { if (drafts.open) play(false); }); else clip.pause();
+      if (!on) { clip.pause(); return; }
+      if (clip.error) clip.load();                               // 한 번 못 받은 시안은 다시 틀 때 새로 받는다
+      clip.play().catch(() => { if (drafts.open) play(false); });
     };
     key.hidden = false;
     key.addEventListener('click', () => play(clip.paused));
     sheet(drafts, $$('[data-drafts]'), '.src,.out,.x', () => {
+      const calm = stopped || still.matches;
       if (!clip.src) { clip.poster = clip.dataset.poster; clip.src = clip.dataset.v; }
       clip.currentTime = 0;
-      play(!still.matches && !save);
-      if (still.matches || phone.matches) return [];
+      play(!calm);
+      if (calm || phone.matches || !$$('img', drafts).every((i) => i.complete && i.naturalWidth)) return [];   // 사진이 아직 안 왔으면 날리지 않고 제자리에 뜬다
       const a = photo.getBoundingClientRect();
       return made.map((x, i) => {
         const b = x.getBoundingClientRect(), s = x.style;
@@ -191,7 +195,7 @@
     const BEAT = 26;                                           // 동전 한 닢(10만 원)이 얹히는 시간
     const mons = $$('.mon', year), hits = mons.map((x) => $('input', x)), won = $('.y-won', year), by = $('.wall [data-by]', year), tax = $('.wall [data-tax]', year), say = $('.talk', year), line = $('[data-say]', say);
     const pile = (m) => $(`.bare[data-m="${m}"]`, year);
-    let tick = 0, hush = 0, tour = [];
+    let tick = 0, hush = 0, tour = [], at = 5;                 // at은 벽에 적힌 달
     const rise = (m) => {                                      // 빈 벽 조각을 아래부터 한 닢씩 걷는다
       const p = pile(m), n = +p.dataset.n, s = getComputedStyle(p), [a, z] = ['--from', '--to'].map((k) => `inset(0 0 ${s.getPropertyValue(k).trim()} 0)`);
       p.classList.add('up'); mons[m - 1].classList.add('up');
@@ -200,7 +204,7 @@
     };
     const put = (m, now) => {                                  // now면 세는 움직임 없이 바로 적는다
       const d = mons[m - 1].dataset, n = +d.won || 0;
-      hits[m - 1].checked = true;
+      at = m; hits[m - 1].checked = true;
       by.textContent = d.by; tax.textContent = d.tax || '다음 납부까지 여유 있습니다.';
       won.classList.toggle('w', !n);
       clearInterval(tick);
@@ -218,15 +222,25 @@
       hush = setTimeout(() => { line.innerHTML = words.map((x) => `<span class="l">${x}</span>`).join(' '); void say.offsetWidth; say.classList.add('say-it'); }, still.matches ? 0 : 190);
     };
     const done = () => { tour.forEach(clearTimeout); tour = []; if (year.classList.contains('wait')) { year.classList.remove('wait'); loops.forEach(run); } };   // 남은 동전은 한꺼번에 보이고, 유주가 움직이기 시작한다
-    hits.forEach((x, i) => x.addEventListener('change', () => { done(); put(i + 1, stopped || still.matches); speak(i + 1); }));
-    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); year.classList.add('near'); $$('.bare img', year).forEach((i) => { i.loading = 'eager'; }); } }, { rootMargin: '80% 0px' }).observe(year);
+    const may = () => { done(); put(5, true); speak(5); };
+    hits.forEach((x, i) => {
+      const pick = () => { done(); put(i + 1, stopped || still.matches); speak(i + 1); };
+      x.addEventListener('change', pick);
+      x.addEventListener('click', () => { if (tour.length && at === i + 1) pick(); });   // 저절로 짚고 있던 그 달을 누르면 change가 오지 않는다
+    });
+    // 멈추면 세던 금액과 쌓이던 동전도 그 자리에서 끝난 모습으로 선다
+    onHold.push((on) => {
+      if (!on) return;
+      if (year.classList.contains('wait')) may(); else put(at, true);
+      $$('.bare', year).forEach((p) => p.getAnimations().forEach((a) => a.finish()));
+    });
+    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); year.classList.add('near'); $$('.bare img', year).forEach((i) => { i.loading = 'eager'; }); } }, { rootMargin: '160% 0px' }).observe(year);
     if (!stopped) {
       year.classList.add('wait');
-      const may = () => { done(); put(5, true); speak(5); };
-      onHold.push((on) => { if (on && year.classList.contains('wait')) may(); });
       new IntersectionObserver(([e], io) => {
         if (!e.isIntersecting) return;
         io.disconnect();
+        if (!year.classList.contains('wait')) return;          // 여기 오기 전에 이미 움직임을 멈췄다
         const pics = $$('.stage img', year);
         if (!pics.every((i) => i.complete && i.naturalWidth)) return may();                    // 빈 벽을 아직 못 받았으면 다 쌓인 채로 보인다
         Promise.allSettled(pics.map((i) => i.decode())).then(() => {
