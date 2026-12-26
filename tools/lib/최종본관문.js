@@ -364,7 +364,7 @@ function reasonFor(prep, hit) {
 //   항목은 넘김이 실제로 난 것만 코드에 적는다 — 흠갈래.json에 규칙을 더해도 조용히 등록을 막는 항목이 되지 않게(설계 검토 GA13, 시험이 번호를 맞춘다).
 //   yuhobuilds 굳음 · 화면멈춤 · 조용구간은 위 머리말의 까닭으로 확인할 것 그대로다. 끝 화면 길이(end-card)는 12-02부터 시작한 편만 받는다(아래 끝화면까닭).
 // 까닭 열쇠: final-cut 항목은 위 reasonFor 그대로(「같은구도@초」 · 「되풀이」). 글자 자리는 「<code>@<군데 수>」 — 한 줄이 여러 자리를 합치므로, 까닭을 적은 뒤
-//   다시 렌더해 군데가 늘면 다시 고칠 것이 된다(GA4). 최종 확인이 「미흡」이고 그 갈래에 같은 번호가 있으면 까닭이 있어도 고칠 것이다(영상을 다시 렌더할 때까지).
+//   다시 렌더해 군데가 늘면 다시 고칠 것이 된다(GA4). 최종 확인이 「미흡」이고 그 갈래에 같은 번호가 있으면 까닭이 있어도 고칠 것이다(그 영상을 다시 렌더할 때까지, 아래 까닭관문).
 const 까닭항목 = { 같은구도: 50, 되풀이: 50, 끝소리: 2 };
 const 까닭코드 = { 'text-right': 5, 'text-top': 5, 'text-bottom': 5, 'text-left': 5, 'cover-safe-area': 5 };
 // 끝 화면 길이(올리기 전 검사 end-card, 점검표 2) — 12-01 유호님 「새 편부터 까닭 받기」. 편 폴더 날짜가 「부터」 이후인 편만 까닭이 없으면 고칠 것이다.
@@ -397,18 +397,23 @@ function 갈래번호들(갈래) {
   return out;
 }
 
-// 이 편에 까닭 관문이 켜지나 → { 켬, 미흡: Set(점검표 번호), 끝화면: 끝 화면 길이도 까닭을 받는 편인가(폴더 날짜) }. 최종 확인 차례를 못 읽으면 켜지 않는다(검사 결과를 막는 쪽으로 틀리지 않게)
+// 이 편에 까닭 관문이 켜지나 → { 켬, 미흡: Set(점검표 번호), 같은영상: (영상 파일) → 미흡을 받은 바로 그 영상인가, 끝화면: 끝 화면 길이도 까닭을 받는 편인가(폴더 날짜) }.
+// 최종 확인 차례를 못 읽으면 켜지 않는다(검사 결과를 막는 쪽으로 틀리지 않게)
+const 관문꺼짐 = () => ({ 켬: false, 미흡: new Set(), 같은영상: () => false });
 function 까닭관문(bundle, 확인 = require('./최종확인.js')) {
   try {
     // LAB은 12-04 새 원본부터 최종 확인 관문에 들지만, 이 까닭 관문(확인할 것 → 고칠 것)은 두 브랜드 그대로 둔다 — LAB 새 편의 끝 힘은 ㉖ 이야기 관문이 본다
-    if (bundle.prep?.브랜드 === 'LAB' || !확인.required(bundle.prep || {}, bundle.dir)) return { 켬: false, 미흡: new Set() };
+    if (bundle.prep?.브랜드 === 'LAB' || !확인.required(bundle.prep || {}, bundle.dir)) return 관문꺼짐();
     const s = 확인.stage(bundle);
-    if (지난차례.has(s.차례)) return { 켬: false, 미흡: new Set() };
-    // 지난 미흡 번호는 영상이 그때 그대로인 동안만 센다. 다시 렌더한 편까지 세면 까닭을 적어도 고칠 것이 되어 최종 확인을 다시 받지 못한다(11-27 여행 동선 편).
-    // 게시글, 자료, 표지만 고친 편은 영상이 그대로라 계속 센다. 그래서 기록의 영상 지문만 견준다(보조자산은 주지 않는다)
-    const r = 확인.read(bundle), 그대로 = r?.결과 === '미흡' && !확인.changed(bundle, { 파일: r.파일 });
-    return { 켬: true, 미흡: 그대로 ? 갈래번호들(r.갈래) : new Set(), 차례: s.차례, 끝화면: 편날짜(bundle.name) >= 끝화면까닭.부터 };
-  } catch { return { 켬: false, 미흡: new Set() }; }
+    if (지난차례.has(s.차례)) return 관문꺼짐();
+    // 지난 미흡 번호는 편이 아니라 영상마다 센다. 미흡을 받은 영상이 내용 그대로면(이름, 폴더, 게시글, 표지를 바꾸거나 다른 판만 다시 렌더해도) 계속 세고,
+    // 다시 렌더한 영상에는 세지 않는다. 다시 렌더한 영상까지 세면 까닭을 적어도 고칠 것이 되어 최종 확인을 다시 받지 못한다(11-27 여행 동선 편).
+    const r = 확인.read(bundle);
+    const 받은 = new Set(r?.결과 === '미흡' ? [].concat(r.파일 || []).map((f) => f?.sha256).filter(Boolean) : []);
+    const 같은영상 = (file) => { try { return 받은.has(확인.sha256(file)); } catch { return false; } };
+    const 남음 = 받은.size > 0 && [...확인.videos(bundle).values()].some(같은영상);
+    return { 켬: true, 미흡: 남음 ? 갈래번호들(r.갈래) : new Set(), 같은영상, 차례: s.차례, 끝화면: 편날짜(bundle.name) >= 끝화면까닭.부터 };
+  } catch { return 관문꺼짐(); }
 }
 
 function 까닭붙이는법(열쇠, 번호) {
@@ -426,7 +431,8 @@ function 끝화면까닭올림(f, table, 관문) {
   return { ...f, message: `${f.message} — ${날}부터 시작한 편은 준비.json 「최종본판단」 {"${열쇠}": "까닭"}이 없으면 고칠 것이다(이 편은 폴더 날짜가 그 앞이거나 없어 알림만)` };
 }
 
-// 글자 자리 확인할 것(올리기 전 검사 ⑤)과 끝 화면 길이를 까닭이 없으면 고칠 것으로 — findings를 고쳐 돌려준다
+// 글자 자리 확인할 것(올리기 전 검사 ⑤)과 끝 화면 길이를 까닭이 없으면 고칠 것으로 — findings를 고쳐 돌려준다.
+// 영상 여럿을 한 줄로 합친 글자 자리는 「미흡받은영상」(올리기 전 검사 mergeAcrossFiles)이 붙은 줄에만 지난 미흡을 센다. 표지는 영상이 아니라 편으로 센다
 function 글자까닭올림(findings, prep, 관문, { 지문 } = {}) {
   if (!관문 || !관문.켬) return findings;
   prep = 예외.펼침(prep, 지문);
@@ -438,7 +444,8 @@ function 글자까닭올림(findings, prep, 관문, { 지문 } = {}) {
     const 군데 = (/(\d+)군데/.exec(String(f.message || '')) || [])[1] || '1';
     const 열쇠 = `${f.code}@${군데}`;
     const why = typeof table[열쇠] === 'string' ? table[열쇠].trim() : '';
-    if (why && !관문.미흡.has(번호)) return { ...f, message: `${f.message} · 「최종본판단」: ${why}` };
+    const 지난미흡 = 관문.미흡.has(번호) && (f.code === 'cover-safe-area' || f.미흡받은영상 === true);
+    if (why && !지난미흡) return { ...f, message: `${f.message} · 「최종본판단」: ${why}` };
     const 미흡글 = why ? ` — 최종 확인이 이 흠(점검표 ${번호})으로 미흡이라 까닭이 있어도 고친다` : 까닭붙이는법(열쇠, 번호);
     return { ...f, level: FIX, message: `${f.message}${미흡글}` };
   });
@@ -527,9 +534,9 @@ function finalCutFindings(bundle, videoFiles, { run = runTool, save = true, 관�
       const why = reasonFor(prep, hit);
       const hard = HARD.has(hit.항목) && !why && live;
       const tail = why ? ` · 「최종본판단」: ${why}` : ` — ${HOW[hit.항목] || '컷 전수에서 눈으로 본다'}${HARD.has(hit.항목) && live ? `. 사진 · 화면 속 인물처럼 일부러 둔 자리면 준비.json 「최종본판단」 {"${hit.항목}@${hit.초}": "까닭"}` : ''}`;
-      // 까닭 관문(위 까닭항목): 최종 확인 전 편에서 까닭이 없거나, 최종 확인 「미흡」 갈래에 같은 번호가 있으면 고칠 것
+      // 까닭 관문(위 까닭항목): 최종 확인 전 편에서 까닭이 없거나, 이 영상이 그 번호로 「미흡」을 받은 그대로면 고칠 것
       const 번호 = 까닭항목[hit.항목];
-      const 올림 = !hard && 관문 && 관문.켬 && 번호 && (!why || 관문.미흡.has(번호));
+      const 올림 = !hard && 관문 && 관문.켬 && 번호 && (!why || (관문.미흡.has(번호) && 관문.같은영상(file)));
       const 올림글 = 올림 ? (why ? ` — 최종 확인이 이 흠(점검표 ${번호})으로 미흡이라 까닭이 있어도 고친다` : 까닭붙이는법(`${hit.항목}@${hit.초}`, 번호)) : '';
       findings.push({ level: hard || 올림 ? FIX : LOOK, code: `final-cut-${hit.항목}`, where, message: `${hit.글}${tail}${올림글}` });
     }
