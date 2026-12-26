@@ -9,6 +9,7 @@ const path = require('node:path');
 
 function 만들기(baseEnv) {
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ci-home-'));
+  fs.mkdirSync(path.join(fakeHome, 'AppData', 'Local'), { recursive: true }); // 이 폴더가 없으면 윈도우 크롬이 뜨자마자 죽는다(12-26 실측)
   /* CI=true — GitHub Actions 가 늘 넣는 값이다. git 밖(로컬에만 있는) 자료를 읽는 검사는 이 값이 있을 때만
      «건너뜀(사유)»으로 돈다(tests/_git밖.js · 2026-10-03). 모사가 이 값을 빼면 CI 와 다른 판이 된다. */
   const env = { ...(baseEnv || process.env), TZ: 'UTC', HOME: fakeHome, USERPROFILE: fakeHome, CI: 'true' };

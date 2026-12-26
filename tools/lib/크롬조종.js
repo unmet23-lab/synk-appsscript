@@ -45,6 +45,7 @@ const 크롬찾기 = () => {
  *   크롬은 시험 대상이 아니라 도구이고 자기 프로필(`--user-data-dir`, 임시 폴더)만 쓴다. CI 모사가 홈을 지우는 까닭
  *   (우리 코드가 메모리 정본 · 자격증명을 못 읽게)과 무관하고, 진짜 CI(리눅스)는 홈이 원래 실제다 — 이렇게 둬야 그와 같다.
  *   `os.userInfo().homedir`은 환경 변수가 아니라 로그인 토큰에서 읽어 CI 모사가 못 바꾼다(`os.homedir()`은 바뀐 값을 준다).
+ *   12-26에 뿌리를 찾았다: 크롬은 그 집에 `AppData/Local`이 없으면 이렇게 된다. CI 모사와 검수 도구는 이제 그 폴더를 지어 준다.
  */
 function 크롬환경(env = process.env) {
   if (process.platform !== 'win32') return env;

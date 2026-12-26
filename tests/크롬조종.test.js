@@ -32,6 +32,11 @@ test('크롬환경 — 윈도우에서 바뀐 USERPROFILE만 로그인 계정의
   assert.equal(조종.크롬환경(이미), 이미, '이미 실제 폴더면 그대로 돌려준다');
 });
 
+test('CI 모사의 빈 집에는 윈도우 크롬이 찾는 폴더가 있다', () => {
+  const 모사 = require('../tools/lib/ci모사환경.js').만들기({});
+  try { assert.ok(fs.existsSync(path.join(모사.env.USERPROFILE, 'AppData', 'Local'))); } finally { 모사.치우기(); }
+});
+
 test('크롬띄우기 — 한도를 넘기면 띄운 크롬을 끄고 깨진다(부른 프로세스가 스스로 끝난다)', { skip: 크롬없음 }, () => {
   const 프로필 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-크롬조종-시험-'));
   // 1ms 안에 조종 통로를 알릴 크롬은 없다 → 언제나 한도 넘김 길. 크롬이 남으면 이 아이 프로세스가 끝나지 못해 spawnSync 한도에 걸린다.
