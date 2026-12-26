@@ -7,7 +7,7 @@ import {safety} from './역할.mjs';
 import {radar} from './인계자료.mjs';
 
 const topics={해외영상:'발주사 원문으로 유료 납품물과 예산 및 접수 기한을 확인한 영상 외주. 직원 구인과 개인 전용, 생성형 AI 금지 제외',
-  해외기업:'영상 또는 업무 자동화 협력 수요가 명시된 해외 기업의 공식 모집',엔진소식:'영상 및 업무 엔진의 공식 제품 출시와 변경 소식'};
+  해외기업:'영상 또는 업무 자동화 협력 수요가 명시된 해외 기업의 공식 모집'};
 async function search(day,names){
   const prompt=[safety,day+' 기준 최근 7일의 공개 원문만 검색한다. 주제마다 검증할 URL 최대 두 개. 없으면 빈 배열.',
     ...names.map(n=>n+' = '+topics[n]),'각 주제를 키로, 각 값을 [{"url":"https 원문","evidence":"원문 연속 15~90자 인용"}] 꼴로 쓰는 JSON 객체 하나만 답한다.'].join('\n');

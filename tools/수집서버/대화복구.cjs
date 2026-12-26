@@ -6,6 +6,7 @@ const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 // 잠금과 받는 창은 서버 코드와 함께 쓴다(lib/바탕.mjs, Node 22.12 뒤의 require).
 const { 잠그기, 잠금풀기, 대화받기창, 대화받기일 } = require('./lib/바탕.mjs');
+const { 쉬는회차 } = require('./lib/목록.mjs');
 
 // 칸마다 받는 창(대화받기창, 회차 뒤 ms). 콘텐츠 · 정보는 PC 내보내기 파일로 이미 받은 회차를 가르고 6시간까지 연다.
 // 강사 모집(12-18)은 내보내기 파일이 없어, 서버가 받았다고 답한(accepted · duplicate) 회차를 PC 상태 파일에 적어 다시 열지 않고
@@ -63,7 +64,7 @@ function missing(c, now, exists = fs.existsSync, done = null) {
       for (const time of job.schedule.times) {
         const slot = Date.parse(date + 'T' + time + ':00+09:00');
         const age = now - slot;
-        if (age < 처음 || age > 끝 || slot < 넣은때) continue;
+        if (age < 처음 || age > 끝 || slot < 넣은때 || 쉬는회차(job, slot)) continue;
         const key = job.id + '@' + date + 'T' + time;
         if (job.section === 'lecturer') {
           if (받음 === null) 받음 = 받음읽기();

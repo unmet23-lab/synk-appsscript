@@ -9,7 +9,7 @@ import {isBoard} from './영상게시판.mjs';
 import {fit} from './협업.mjs';
 import radar from '../레이더후속처리.js';
 
-const jobs={'pulse-briefs-grok':'해외영상','shift-b2b-leads-grok':'해외기업','engine-news-grok':'엔진소식'};
+const jobs={'pulse-briefs-grok':'해외영상','shift-b2b-leads-grok':'해외기업'};
 function noticeRef(value){
   const ref=publicUrl(value);
   if(!ref)return '';

@@ -271,6 +271,25 @@ test('gpt 줄: 건너뛴 사이 회차는 SUPERSEDED, 12시간 넘게 늦은 회
   collectedStatusDoc(doc);
 });
 
+test('쉬게 한 일: 쉬는 동안 부르지 않고, 되살리면 밀린 회차 없이 다음 정규 회차부터 돈다', async (t) => {
+  const p = await 판(t, { 일들: ['info-gpt'] });
+  p.계정('bake1');
+  p.도구설정('codex', { answer: { report: '정보', unavailable: [], cards: [] }, quota: { bake1: { weekly: 10 } } });
+  const 목록 = (칸) => p.목록.map((j) => ({ ...j, pausedFrom: '2026-12-03T10:00:00+09:00', pauseReason: '시험', ...칸 }));
+  p.때('2026-12-02', '20:00');
+  await p.돌리기({ 목록: 목록() });
+  p.때('2026-12-03', '02:05');
+  assert.equal((await p.돌리기({ 목록: 목록() })).result, 'empty', '쉬기 전 회차는 돈다');
+  p.때('2026-12-05', '14:05');
+  assert.deepEqual(await p.돌리기({ 목록: 목록() }), { 한일: 'none' });
+  const 되살림 = 목록({ pausedUntil: '2026-12-06T10:00:00+09:00' });
+  p.때('2026-12-06', '10:05');
+  assert.deepEqual(await p.돌리기({ 목록: 되살림 }), { 한일: 'none' });
+  p.때('2026-12-06', '14:05');
+  assert.equal((await p.돌리기({ 목록: 되살림 })).result, 'empty');
+  assert.deepEqual([p.실행들().length, p.상태().history.filter((h) => h.code === 'SUPERSEDED').length], [2, 0]);
+});
+
 test('gpt 줄: 실패하면 같은 회차를 30분 뒤 한 번 더 부르고, 그 뒤로는 부르지 않는다', async (t) => {
   const p = await 판(t, { 일들: ['contest-gpt'] });
   p.계정('bake1');

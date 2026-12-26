@@ -50,7 +50,7 @@ function grouped(rows,day,accounts){
 export const channels=(rows,day)=>grouped(rows,day,{}).platform;
 export const accountStats=(rows,day,accounts)=>grouped(rows,day,accounts).accounts;
 
-const radarJobs={'pulse-briefs-grok':'해외영상','shift-b2b-leads-grok':'해외기업','engine-news-grok':'엔진소식'};
+const radarJobs={'pulse-briefs-grok':'해외영상','shift-b2b-leads-grok':'해외기업'};
 export function radar(repo,day,dir){
   const seen=new Set(),result={};
   for(const [job,name] of Object.entries(radarJobs)){
