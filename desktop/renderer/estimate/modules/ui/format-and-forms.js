@@ -305,6 +305,17 @@ function hasQuoteUserEdits(qf) {
   );
 }
 
+// 저장한 뒤로 고친 견적 칸이 있는가. 저장하면 그때의 값을 savedAs에 적어 둔다. 칸은 위(hasQuoteUserEdits)와 같은 것을 모두 본다
+function quoteFormKey(qf) {
+  return JSON.stringify(['referenceId', 'title', 'scope', 'deadline', 'deadlineMode', 'terms', 'quantity', 'buildMinutes', 'revisionMinutes', 'hourlyRate', 'directCost', 'subcontractCost', 'allocation', 'taxMode', 'replyFormat'].map(function (key) {
+    return String(qf[key] || '').trim();
+  }));
+}
+
+function quoteUnsaved(qf) {
+  return hasQuoteUserEdits(qf) && qf.savedAs !== quoteFormKey(qf);
+}
+
 function hasHandoffUserEdits(hf) {
   if (!hf) return false;
   var keys = ['conditions', 'next', 'due', 'reference'];

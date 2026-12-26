@@ -210,6 +210,23 @@ test('Gmail 보내기: 저장한 동의로 새 토큰을 받고 base64url RFC 28
   assert.equal(srv.seen.length, before);
 });
 
+test('손님 글에 잇는 답장: 가게 이름과 앞 글의 번호를 함께 적고, 견적 주소가 붙은 긴 글도 받는다', async () => {
+  const srv = mailServer('gmail'), o = host({fetch: srv.fetch});
+  await o.send.connect(A, 'gmail');
+  const letter = {fromName: '달빛 케이크', messageId: '<a1@example.test>', inReplyTo: '<q1@example.com>', references: ['<q0@example.com>'], most: 6200};
+  const body = '네, 가능합니다.\n' + '가'.repeat(4000);
+  assert.deepEqual(await o.send.sendMessage(A, msg('gmail', {body})), {ok: false, code: 'MAIL_BODY', dispatched: false});
+  assert.equal((await o.send.sendMessage(A, msg('gmail', {body, letter}))).messageId, 'gmail-message-1');
+  const post = srv.seen.find(x => x.url.endsWith('/messages/send')), mail = Buffer.from(JSON.parse(post.init.body).raw, 'base64url').toString('utf8');
+  assert.match(mail, /^From: =\?UTF-8\?B\?[^\r]+\r\n <office@example\.test>\r\n/);
+  assert.match(mail, /\r\nMessage-ID: <a1@example\.test>\r\nIn-Reply-To: <q1@example\.com>\r\nReferences: <q0@example\.com>\r\n <q1@example\.com>\r\n/);
+  // 메일 번호의 꼴이 아닌 것은 적지 않는다
+  await o.send.sendMessage(A, msg('gmail', {letter: {...letter, inReplyTo: '<abc>', references: ['<abc>', '<q0@example.com>']}}));
+  const next = Buffer.from(JSON.parse(srv.seen.findLast(x => x.url.endsWith('/messages/send')).init.body).raw, 'base64url').toString('utf8');
+  assert.match(next, /\r\nMessage-ID: <a1@example\.test>\r\nReferences: <q0@example\.com>\r\n/);
+  assert.doesNotMatch(next, /In-Reply-To|<abc>/);
+});
+
 test('Outlook 보내기: Graph sendMail에 정해진 JSON을 보내고 202 빈 답을 성공으로 받는다', async () => {
   const srv = mailServer('outlook'), o = host({fetch: srv.fetch});
   await o.send.connect(A, 'outlook');

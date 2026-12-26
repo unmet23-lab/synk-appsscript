@@ -90,12 +90,14 @@ function tally(data,prior,now,baseline=false){
   for(const t of (data.threads||[]).slice(0,200)){
     const thread=hash('thread',t.boxId,t.id);
     if(baseline&&t.evidenceId)seen.add(hash(t.boxId,t.id,t.evidenceId));
-    if(!positive(t)||!t.evidenceId||!(t.cakeOrder||t.orderAlert||t.orderFields))continue;
+    // 답할 문의인지 아직 모르는 글(review)은 주문으로 읽힌 것만 센다
+    if(!positive(t)||!t.evidenceId||!(t.status!=='review'||t.cakeOrder||t.orderAlert||t.orderFields))continue;
     const id=hash(t.boxId,t.id,t.orderAlert?.stamp||t.evidenceId);
+    let told=false;
     if(!baseline&&!seen.has(id)&&Number.isFinite(t.lastAt)&&t.lastAt>=prior.since){
-      if(t.orderAlert)event.review++;
+      if(t.orderAlert){event.review++;told=true;}
       else if(!t.cakeOrder?.fillOnly||!seen.has(thread)){
-        event.n++;
+        event.n++;told=true;
         seen.add(thread);
       }
     }
@@ -105,9 +107,12 @@ function tally(data,prior,now,baseline=false){
     const delayed=hash('late',id,t.evidenceId);
     if(seen.delete(delayed))seen.add(delayed);
     if(!baseline&&!seen.has(delayed)&&Number.isFinite(t.lastAt)&&t.lastAt>=prior.since&&now-t.lastAt>=3600000){
-      event.missing++;seen.add(delayed);
+      // 밤새 온 문의처럼 처음 알리는 것이 이미 한 시간을 넘겼으면 같은 문의를 두 번 말하지 않는다
+      if(!told)event.missing++;
+      seen.add(delayed);
     }
   }
-  return {event,next:{id:prior.id,since:prior.since,seen:[...seen].slice(-800)}};
+  return {event,next:{...prior,seen:[...seen].slice(-800)}};
 }
-module.exports={receiptProof,describeAlert,historyAlert,linkReceipts,stats,tally,format,copy};
+const news=e=>[e.n?format('newMail',{n:e.n}):'',e.review?format('newChange',{n:e.review}):'',e.missing?format('late',{n:e.missing}):''].filter(Boolean).join(' ');
+module.exports={receiptProof,describeAlert,historyAlert,linkReceipts,stats,tally,news,format,copy};

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOrbRooms, ROOM_TIMING, ASIDE_ROOMS, ROOM_BUSY_SAY, CREDIT_READING_SAY, CREDIT_LOGIN_FIRST_SAY, UNIFIED_BK_TIMEOUT_MS, UNIFIED_BK_READ_TIMEOUT_MS, UNIFIED_SAY } from '../renderer/orb-rooms.mjs';
 import { CODE_SAY } from '../renderer/solio-rooms.mjs';
+import { COPY_SAY } from '../renderer/solio-copy-turn.mjs';
 
 const NOW = new Date(2026, 10, 18, 10, 0).getTime(), D = 864e5;
 const weekly = (id, service, extra = {}) => ({ id, service, source: 'auto', label: service, kind: 'weekly', state: 'ok', plan: 'pro', email: id + '@example.com', folder: true, live: { readAt: NOW - 60e3, weekly: { usedPercent: 20, resetsAt: NOW + D } }, ...extra });
@@ -558,7 +559,7 @@ test('when the launcher says the account changed, a late answer for the old acco
 });
 
 /* ── 셋째 묶음: 설정 방(설계 6.4, 설계 검토 D7 · D9)과 구독 줄의 팁(D7) ── */
-function setHarness({ currentTheme = null, desktop = { ok: true, preferences: { closeToTray: true, launchAtLogin: false, startHidden: false, globalShortcut: '', zoomFactor: 1 }, capabilities: { launchAtLogin: true, globalShortcut: true, tray: true } }, drafts = { ok: true, available: true, enabled: false }, update = { state: 'current', currentVersion: '0.4.97' }, answers = {}, confirm = true, rows = [weekly('c', 'claude', { passCount: 1, passUntil: NOW + 2 * D })], member = true, care = null, themes = null, today = null } = {}) {
+function setHarness({ currentTheme = null, desktop = { ok: true, preferences: { closeToTray: true, launchAtLogin: false, startHidden: false, globalShortcut: '', zoomFactor: 1 }, capabilities: { launchAtLogin: true, globalShortcut: true, tray: true } }, drafts = { ok: true, available: true, enabled: false }, update = { state: 'current', currentVersion: '0.4.97' }, answers = {}, confirm = true, rows = [weekly('c', 'claude', { passCount: 1, passUntil: NOW + 2 * D })], member = true, care = null, themes = null, today = null, copyAsk = null } = {}) {
   let careNow = care, clock = NOW, desk = desktop, draft = drafts, up = update, notices = { banners: true, mutedUntil: 0, schedule: false, start: '22:00', end: '08:00', weekdays: false };
   let snap = { ok: true, seq: 1, rows, check: { at: NOW - 60e3 }, usage: { accounts: {} }, settings: {}, tools: {}, login: null };
   const calls = [], listeners = { desktop: null, drafts: null, updates: null }, offs = [];
@@ -572,7 +573,7 @@ function setHarness({ currentTheme = null, desktop = { ok: true, preferences: { 
     environment: () => ({ platform: 'win32', version: '0.4.97', mode: 'development' }),
     copyDiagnostics: answer('copyDiagnostics', () => true),
     ...(care ? { care: { status: answer('care.status', () => careNow), configure: answer('care.configure', ({ enabled }) => (careNow = { ...careNow, enabled })) } } : {}),
-    ...(today ? { todaySchedule: today } : {}),
+    ...(today ? { todaySchedule: today } : {}), ...(copyAsk ? { copyAsk } : {}),
   };
   const subs = { save: answer('save', patch => (snap = { ...snap, seq: snap.seq + 1, settings: { ...snap.settings, ...(patch.settings || {}), ...(patch.tip ? { tips: { [patch.tip.key]: { until: clock + 28 * D, stops: 1 } } } : {}) } })) };
   let changes = 0;
@@ -781,6 +782,35 @@ test('오늘 점검 줄: 회원에게 켬과 시각을 보이고, 끄고 켜기�
   const none = setHarness();
   none.rooms.open('settings'); await settle();
   assert.ok(!none.room().rows.some(r => r.key === 'today'));
+});
+
+test('복사한 글 알아서 넣기 줄: 가게 업무를 쓰는 회원에게 켜짐과 꺼짐을 보이고, 누르면 바꾸고 한 줄로 말한다', async () => {
+  let on = false; const copyAsk = { read: () => ({ on }), set: v => { on = v; return true; } }, h = setHarness({ copyAsk });
+  h.rooms.open('settings'); await settle();
+  assert.deepEqual(h.room().rows.map(r => r.key), ['update', 'copy-ask', 'start', 'key', 'view', 'notice', 'draft']);
+  assert.deepEqual([h.line('copy-ask').nm, h.line('copy-ask').mid, h.line('copy-ask').more[0][3]], ['복사한 글 알아서 넣기', '꺼짐', false]);
+  assert.match(h.line('copy-ask').more[0][2], /문의가 아닌 글은 버립니다/);
+  await h.press('copy-ask', 'copy-ask');
+  assert.deepEqual([on, h.line('copy-ask').mid, h.live('copy-ask')], [true, '켜짐', COPY_SAY.on]);
+  // 받은 문의 카드에서 끄시면 설정에 적힌 말도 지금 상태를 따른다
+  on = false; assert.deepEqual([h.line('copy-ask').mid, h.live('copy-ask')], ['꺼짐', COPY_SAY.off]); on = true;
+  await h.press('copy-ask', 'copy-ask');
+  assert.deepEqual([on, h.line('copy-ask').mid, h.live('copy-ask')], [false, '꺼짐', COPY_SAY.off]);
+  copyAsk.set = () => false;
+  await h.press('copy-ask', 'copy-ask');
+  assert.deepEqual([h.line('copy-ask').mid, h.live('copy-ask')], ['꺼짐', '바꾸지 못했습니다. 다시 눌러 주세요.']);
+  // 본체의 답이 늦어도 누르신 것이 바로 보인다. 끄기는 그 자리에서 꺼지고, 켜기는 켜고 있다고 말한다
+  for (const to of [true, false]) {
+    let go; copyAsk.set = v => { if (!v) on = false; return new Promise(r => { go = () => { on = v; r(true); }; }); };
+    const done = h.press('copy-ask', 'copy-ask'); await settle();
+    assert.deepEqual([h.line('copy-ask').mid, h.live('copy-ask')], ['꺼짐', to ? COPY_SAY.wait : COPY_SAY.off]);
+    go(); await done;
+    assert.deepEqual([h.line('copy-ask').mid, h.live('copy-ask')], to ? ['켜짐', COPY_SAY.on] : ['꺼짐', COPY_SAY.off]);
+  }
+  assert.ok(!setHarness({ copyAsk, member: false }).room().rows.some(r => r.key === 'copy-ask'));
+  const off = setHarness({ copyAsk: { read: () => null, set: () => true } });
+  off.rooms.open('settings'); await settle();
+  assert.ok(!off.room().rows.some(r => r.key === 'copy-ask'), '가게 업무를 쓸 수 없는 계정');
 });
 
 test('the tip switch saves settings.tipsOff like the old board, and a member’s draft switch goes through the bridge (설계 검토 D7)', async () => {

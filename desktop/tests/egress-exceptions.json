@@ -104,6 +104,14 @@
     "fetch": 1
    }
   },
+  "estimate-smtp.cjs": {
+   "kind": "service",
+   "what": "견적 네이버 메일 답장 보내기",
+   "places": {
+    "socket": 1,
+    "modules": 1
+   }
+  },
   "harness-clean-git.cjs": {
    "kind": "local",
    "what": "책상 정리의 git",

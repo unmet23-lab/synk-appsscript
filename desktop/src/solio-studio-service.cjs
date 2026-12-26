@@ -97,7 +97,8 @@ function ensure(value,message){if(!value)throw Error(message);}
 // 변경안, 묶음, 나눠 받기, 수정 횟수를 적었거나 자료를 접어 두었으면 옛 판이 읽지 못한다. 옛 판이 덮어쓰지 않게 판을 올린다
 const grown=(doc,data,shops)=>doc.studio?.version===3||data.orders.some(o=>o.serial||o.lines)||
   Object.values(data.daily.records||{}).some(r=>r.plan||r.rework||r.expense?.consult!=null)||Object.values(shops).some(s=>s?.packed);
-async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHours,exportMobile,pair,backup,library}){
+// mailed는 보내기 책상(solio-reply-desk.cjs)이 부른 것이다. 답장과 함께 나가는 견적을 만들고, 나가지 않았으면 거두고, 거둔 뒤에 나간 것으로 드러나면 되살린다(restore). 화면이 부르는 길에는 없다
+async function handle({mailed=false,current,doc,payload,now,guard,verify,save,savePlan,saveHours,exportMobile,pair,backup,library}){
   const {cmd,value={},shop}=payload;
   const ctx=current.ctx,data=structuredClone(state(doc)),held=data.daily.undo;
   const linked=!!doc.folder&&(!data.lessons.length||data.folder===doc.folder.stamp);
@@ -221,8 +222,8 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHo
     }else if(['issue','rule','check','accept','remove'].includes(cmd)){
       const old=value.id&&data.orders.find(o=>o.id===value.id),{source}=old||{},booked=old?.confirmed?old.confirmedAt||old.issuedAt:now;
       const prior=old&&['accept','remove'].includes(cmd)?ledger.capture(data,old,value.excess?ctx.today:'',!!old.pending&&cmd==='accept'):null;
-      // 주문을 지우거나, 바꾼 조건으로 갈아 끼우거나, 확정하기 전의 견적을 다시 만들면 앞의 기록이 사라진다. 처음 해낸 날은 그 앞에 따로 챙긴다(solio-daily-marks.cjs)
-      const gone=cmd==='remove'&&value.discard!==true,lost=gone||cmd==='accept'&&old?.pending||cmd==='issue'&&!old?.confirmed;
+      // 주문을 지우거나, 바꾼 조건으로 갈아 끼우거나, 확정하기 전의 견적을 다시 만들면 앞의 기록이 사라진다. 처음 해낸 날은 그 앞에 따로 챙긴다(solio-daily-marks.cjs). 나가지 않아 거두는 견적은 해낸 일이 아니다
+      const gone=cmd==='remove'&&value.discard!==true&&!mailed,lost=gone||cmd==='accept'&&old?.pending||cmd==='issue'&&!old?.confirmed;
       const firsts=old&&lost?hold(data,ledger.view(ctx,data,now).rows,old.id,gone):null;
       const change=flow.amendment(orders,ctx,data,cmd,value,now);
       if(change?.ask)return change;
@@ -232,7 +233,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHo
         if(prior&&cmd!=='check')ledger.keep(data,data.orders.find(o=>o.id===value.id),cmd==='accept'?'accept':'drop',prior,now);
       }else{
         ledger.before(data,cmd,value);
-        Object.assign(result,orders.modify(ctx,data,cmd,value,now));
+        Object.assign(result,orders.modify(ctx,data,cmd,value,now,false,mailed?value.quoteId:''));
         if(result.ask)return result;
         if(prior&&cmd==='accept')ledger.keep(data,old,'accept',prior,now);
         // 다시 보내는 견적도 처음에 어디서 온 주문인지는 그대로다
@@ -240,6 +241,8 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHo
         if((cmd==='remove'||cmd==='issue')&&data.daily.mobile&&value.id)delete data.daily.mobile[value.id];
       }
       if(cmd==='check')return result;
+      // 메일로 나가는 견적이라 만들면서 보낸 것으로 적는다
+      if(mailed&&cmd==='issue'){const o=data.orders.at(-1);(data.daily.records??={})[o.id]={version:o.version,sentAt:now};}
       // 예약을 확정한 때를 적는다. 바꾼 조건으로 갈아 끼워도 처음 확정한 때 그대로다
       const kept=cmd==='accept'&&data.orders.find(o=>o.id===value.id);
       if(kept?.confirmed&&booked)kept.confirmedAt=booked;
@@ -249,10 +252,18 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHo
         data.daily.firsts=firsts;
       }
       changed=true;
+    }else if(cmd==='restore'&&mailed){
+      // 손님이 받은 견적 주소에 이 주문의 값이 모두 들어 있다. 하나라도 다르면 회신이 맞지 않으므로 거둘 때의 주문을 그대로 넣는다
+      const {order,record}=value;
+      ensure(order&&!data.orders.some(o=>o.id===order.id),'이미 있는 주문입니다.');
+      data.orders.push(structuredClone(order));
+      (data.daily.records??={})[order.id]=record?structuredClone(record):{version:order.version,sentAt:order.issuedAt};
+      changed=true;
     }else ensure(cmd==='open','알 수 없는 요청입니다.');
     if(changed){
       // 되돌리기는 바로 앞에 적은 일 하나만 안다. 다른 것을 저장하면 앞 모습이 맞지 않으므로 버린다
-      if(held&&data.daily.undo===held)delete data.daily.undo;
+      // 뒤에서 견적을 거두거나 되살린 것은 사장님이 방금 적은 일이 아니므로 그 되돌리기를 그대로 둔다
+      if(held&&data.daily.undo===held&&!(mailed&&['remove','restore'].includes(cmd)))delete data.daily.undo;
       // 메일로 온 답을 주문에 적었으면 그 메일의 문의도 처리한 것이다. 같은 메일에 답하라는 줄이 다시 서지 않게 한다.
       // 그 답을 기다린 견적이 아직 남았거나, 따로 약속한 연락이 있거나, 하나뿐인 견적을 지웠으면 끝난 것이 아니다
       const marks=doc.state,job=heard?.hears,mail=job&&ctx.dailyLeads.get(job);
@@ -361,4 +372,4 @@ function view(ctx,doc,now=Date.now()){
   return {shop:shopKey(doc),elsewhere:elsewhere(doc),hours:hoursOf(ctx),daily:seen,orders:data.orders,rules:data.rules.map(r=>({...r,item:call(r.item)})),proposals:orders.proposals(data,ctx),catalog:orders.offers(ctx),fees:orders.charges(ctx),units:orders.units(ctx),
     ...reports,report,options,training:lesson,notice};
 }
-module.exports={attach,handle,view,brief,adopt,leave,shopOf:shopKey,schemas:{...schemas,...setup.schemas},guide:{...guide,...setup.guide}};
+module.exports={state,attach,handle,view,brief,adopt,leave,shopOf:shopKey,schemas:{...schemas,...setup.schemas},guide:{...guide,...setup.guide}};

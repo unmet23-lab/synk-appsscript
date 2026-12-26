@@ -586,6 +586,20 @@ test('가게 업무: 오늘의 줄은 그 탭의 그 주문을 골라 열고 「
   assert.deepEqual([h.room().work.target.tab, h.room().work.target.id], ['data', 'card:b1']);
 });
 
+test('메일 답장을 고쳐 적자마자 창이 닫히면 0.9초를 기다리지 않고 본체에 남긴다', async t => {
+  const x = workBridge(), sent = [], mark = 'a'.repeat(24), text = '45,000원입니다. 초도 챙겨 드릴게요.';
+  x.data.cards = [{ id: 'inbox-1', kind: 'lead', title: '메일 문의', reply: { mark, title: '문의', kind: 'offer', state: 'ready', to: { address: 'guest1@example.com', name: '김서연' }, from: 'shop@example.com', provider: 'naver', said: '딸기 케이크 1호 한 개 얼마예요?', at: NOW - 36e5, files: 0,
+    text: '45,000원입니다.', edited: false, late: false, quote: null, first: false, why: [], open: [], need: '', item: '', can: 'send', where: '네이버 메일', reason: null } }];
+  x.api.run = async input => { sent.push(input); return { ok: true, data: x.data }; };
+  const h = await enter(t, { productBridges: { solioOps: x.api } }, { storage: greeted(), setTimeout: () => 0 });
+  assert.equal(h.face.handle('today-list', { act: 'field', key: 'reply:text:ops:inbox-1', value: text }), true);
+  await settle();
+  assert.deepEqual(sent, [], '아직 저장할 때가 아니다');
+  assert.equal(h.face.handle('pagehide'), true);
+  await settle();
+  assert.deepEqual(sent.map(i => [i.action, i.op, i.mark, i.text]), [['reply', 'draft', mark, text]]);
+});
+
 test('가게 업무: 내 가게의 「새 견적」과 「열기」는 「‹ 내 가게」로 돌아오고, 초점은 누른 단추로 간다', async t => {
   const x = workBridge();
   const h = await enter(t, { productBridges: { solioOps: x.api } }, { storage: greeted() });

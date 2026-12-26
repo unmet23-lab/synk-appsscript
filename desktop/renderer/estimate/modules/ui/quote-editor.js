@@ -575,7 +575,9 @@ function renderQuoteFormFields() {
       }
       payload[fieldKey] = parsed.blank ? null : parsed.value;
     }
-    runAction('quote', payload, '견적 초안을 저장했습니다. 답장 초안도 새로 만들었습니다.', false).then(function (ok) {
+    var savedAs = quoteFormKey(qf);
+    runAction('quote', payload, isDemoMode() ? '견적 초안을 저장했습니다. 답장 초안도 새로 만들었습니다.' : '견적을 저장했습니다. 「오늘」의 답장에도 넣어 두었습니다.', false).then(function (ok) {
+      if (ok) qf.savedAs = savedAs;
       if (ok && state.quoteThreadId === threadId) {
         refs.quoteDetail.scrollTop = 0;
         revealNextGo(refs.quoteDetail);

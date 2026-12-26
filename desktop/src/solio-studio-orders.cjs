@@ -542,7 +542,8 @@ const HAND='(?:(?:제작|작업|시공|촬영)\\s*(?:완료|끝난)|픽업|수�
 const LATER=new RegExp('(?:'+PAID+'(?:은|는|을|를|도)?\\s*)*(?:'+HAND+')(?:(?!'+EARLY+'|전(?:까지|에|\\s))[^.,\\n]){0,20}|후(?:불|납|결제|지급|정산)(?:\\s*'+PAID+')?|'+
   '(?:'+EARLY+'|입금)(?:은|는|이|을)?\\s*(?:없이|없음|없습|없어도|안\\s*받|받지\\s*않|아니|아님|아닙)','g');
 const payFirst=terms=>payAsk(plain(terms).replace(LATER,' '));
-function modify(ctx,store,action,v,now,proposal=false){
+// quoteId는 답장과 함께 보내는 견적에 미리 정해 둔 번호다(estimate-outbox.cjs)
+function modify(ctx,store,action,v,now,proposal=false,quoteId=''){
   const old=store.orders.find(o=>o.id===v.id);
   if(action==='rule'){
     const call=calls(ctx),item=call(v.item),candidate=proposals(store,ctx).find(r=>r.item===item&&r.rate===v.rate);
@@ -563,7 +564,8 @@ function modify(ctx,store,action,v,now,proposal=false){
     if(priceWarning&&v.checkedDifference!==priceWarning)fail('단가표와 다른 가격을 다시 확인하세요.');
     if(reason)fail(reason);
     if(old?.confirmed&&v.replace!==true)fail('확정된 예약을 다시 여는 데 동의해 주세요.');
-    order.id=old?.id||randomBytes(8).toString('hex');
+    if(quoteId&&store.orders.some(o=>o.id===quoteId))fail('이미 장부에 있는 견적입니다.');
+    order.id=old?.id||quoteId||randomBytes(8).toString('hex');
     // 이미 만든 회차의 견적을 고쳐도 그 회차를 다시 열지 않는다.
     if(old?.sourceCycle)Object.assign(order,{sourceCycle:old.sourceCycle,sourceMonth:old.sourceMonth});
     // 답은 이레 안에, 준비를 시작하기 전까지 받는다. 준비시간이 모자란 것을 알고 만든 견적은 준비 대신 건네기 전까지다
