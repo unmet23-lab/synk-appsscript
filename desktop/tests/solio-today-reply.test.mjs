@@ -800,8 +800,55 @@ test('늦게 선 문의: 인사를 건너뛰거나, 친구를 부르거나, 움�
   assert.equal(call.deck.room.speak, 'mkt');
   call.pass(60e3);
   assert.deepEqual([call.deck.room.speak, call.say(), call.timers.size], ['guest', NIGHT, 0]);
+  const hush = late(); hush.pass(HELLO_FIRST_MS + HELLO_BEAT_MS); arrive(hush, [LETTERS, HANDOVER, TAKE]);
+  hush.ctl.handle({ act: 'deck', do: 'friend', id: 'mkt' }); hush.ctl.handle({ act: 'deck', do: 'skip' });
+  assert.deepEqual([hush.deck.room.speak, hush.say(), hush.timers.size], ['guest', NIGHT, 0], '부르자마자 건너뛰어도 부른 친구의 말이 남지 않는다');
   const calm = late({ reduced: true }); arrive(calm, [LETTERS, HANDOVER, TAKE]);
   assert.deepEqual([calm.deck.room.speak, calm.say(), calm.timers.size], ['guest', NIGHT, 0]);
+});
+
+const HANDS = '건넬 주문 챙겨 뒀어!', OWED = '받을 돈이 있어요. 같이 확인해요.';
+const beats = (h, n) => Array.from({ length: n }, () => { h.pass(HELLO_BEAT_MS); return h.deck.room.speak; });
+
+test('몽글이 말하는 사이에 문의가 서면 말풍선은 하던 말 그대로 두고, 차례가 다시 왔을 때 한 번만 새로 말한다', () => {
+  const h = deck({ reading: true, mail: null }, { rows: [HANDOVER, TAKE] });
+  h.pass(BOOT_MS + 40); h.pass(HELLO_FIRST_MS + 200);
+  arrive(h, [LETTERS, HANDOVER, TAKE]);
+  assert.deepEqual([h.deck.room.speak, h.say(), h.deck.hello.lines[0].say], ['guest', HANDS, NIGHT], '적힌 말은 바로 바뀐다');
+  assert.deepEqual([beats(h, 1), h.say()], [['money'], HANDS]);
+  assert.deepEqual([beats(h, 3), h.say(), h.timers.size], [['guest', 'guest', 'guest'], NIGHT, 0]);
+  // 같은 묶음의 수만 늘면 차례를 새로 세우지 않고 그 자리에서 고쳐 말한다
+  const more = deck({ mail: { ...MAIL, n: 2, made: 2, quotes: 1 } });
+  more.pass(HELLO_FIRST_MS);
+  assert.match(more.say(), /문의 2건/);
+  arrive(more, [LETTERS]);
+  assert.deepEqual([more.say(), more.timers.size], [NIGHT, 0]);
+});
+
+test('인사하는 사이에 섰던 문의가 사라지면 남은 카드를 말하고, 내밀 카드가 없는 친구는 말을 거둔다', () => {
+  const h = deck({ reading: true, mail: null }, { rows: [HANDOVER, TAKE] }), lines = () => h.deck.hello.lines.map(x => x.say);
+  const left = rows => { h.rows = rows; h.extra = { ...h.extra, mail: null }; h.draw(); };
+  h.pass(BOOT_MS + 40); h.pass(HELLO_FIRST_MS + HELLO_BEAT_MS);
+  arrive(h, [LETTERS, HANDOVER, TAKE]); left([HANDOVER, TAKE]);
+  assert.deepEqual([beats(h, 2), lines(), h.timers.size], [['money', 'money'], [HANDS, OWED], 0], '말하기 전에 사라진 문의는 말하지 않는다');
+  arrive(h, [LETTERS, HANDOVER, TAKE]);
+  assert.deepEqual([beats(h, 1), h.say()], [['guest'], NIGHT], '같은 묶음이 다시 서면 새로 말한다');
+  left([HANDOVER, TAKE]);
+  assert.deepEqual([lines(), beats(h, 1), h.say(), h.timers.size], [[HANDS, OWED], ['guest'], HANDS, 0]);
+  left([TAKE]);
+  assert.deepEqual([h.deck.room.speak, lines(), h.say(), h.deck.room.listed], ['money', [OWED], '', 1]);
+});
+
+test('문의와 다른 친구의 일이 함께 서면 그 친구의 첫마디 뒤에 몽글이 다시 말하고, 이번 주 일은 맨 뒤다. 할 말이 같으면 다시 말하지 않는다', () => {
+  const h = deck({ reading: true, mail: null, put: { grant: { ids: [{ id: 'collect:n1' }] } } }, { rows: [HANDOVER, TAKE] });
+  h.pass(BOOT_MS + 40); h.pass(HELLO_FIRST_MS + HELLO_BEAT_MS);
+  arrive(h, [LETTERS, HANDOVER, TAKE, { id: 'ops:day-job-3', title: '크림과 과일 발주 끝내기', friend: { bot: 'guard' } }]);
+  assert.deepEqual([beats(h, 4), h.timers.size], [['guard', 'guest', 'grant', 'grant'], 0]);
+  const heard = { id: 'ops:day-reply-4', title: '치즈 케이크 견적에 온 답 보기', friend: { bot: 'guest' } }, change = { id: 'ops:day-change-5', title: '딸기 케이크 조건 바꿔 답하기', friend: { bot: 'guest' } };
+  const same = deck({ mail: null }, { rows: [heard, TAKE] });
+  same.pass(HELLO_FIRST_MS + HELLO_BEAT_MS);
+  same.rows = [change, heard, TAKE]; same.draw();
+  assert.deepEqual([beats(same, 2), same.say(), same.deck.room.listed, same.timers.size], [['money', 'money'], '손님한테 답이 왔어!', 3, 0]);
 });
 
 test('못 보낸 답장은 첫인사에서 말한다. 카드를 보는 동안에는 그 문의가 서 있을 때만 말한다', () => {
