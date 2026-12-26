@@ -1344,9 +1344,8 @@ html.v6 .synk-workspace .ws-rw:hover .ws-rhov{display:inline-flex}
 html.v6 .synk-workspace .ws-rw .ws-rhov>.ws-rh{display:grid;place-items:center;width:26px;height:26px;border-radius:4px;background:none;box-shadow:none;color:var(--v6-mute)}
 html.v6 .synk-workspace .ws-rw .ws-rhov>.ws-rh:hover{background:var(--v6-tone);color:var(--v6-ink)}
 html.v6 .synk-workspace .ws-rw .ws-rhov .ws-glyph{width:15px;height:15px}
-/* 결재할 안건: 카드 대신 한 줄 띠(44px). 답을 기다리는 손님이 있으면 그 뒤에, 없으면 목록 맨 위에 선다(12-26) */
+/* 결재할 안건: 카드 대신 목록 맨 위의 한 줄 띠(44px) */
 html.v6 .synk-workspace .ws-qd-pin{margin:0;padding:0;border:0;background:none}
-html.v6 .synk-workspace .ws-qd-pin:not(:first-child){border-top:1px solid var(--v6-line)}
 html.v6 .synk-workspace .ws-qd-pin .ws-row{grid-template-columns:16px minmax(0,1fr);align-items:center;min-height:44px;padding:0 16px;border-top:0;border-radius:0;background:none;box-shadow:none;color:var(--v6-ink)}
 html.v6 .synk-workspace .ws-qd-pin .ws-row:is(:hover,:where(.ws-rw:hover>*)){background:var(--v6-hover)}
 html.v6 .synk-workspace .ws-qd-pin .ws-row[aria-current="true"]{background:var(--v6-sel);box-shadow:inset 2px 0 0 var(--v6-ink)}

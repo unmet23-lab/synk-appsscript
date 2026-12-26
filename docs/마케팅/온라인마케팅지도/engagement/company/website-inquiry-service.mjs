@@ -154,7 +154,7 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     const routing=fromSolio(row)?null:{kind:inquiryKind(view),...inquiryLanguage(view),reviewedLanguage,receipt:websiteReceiptStatus(store,row.id),followUpStage:row.followUpStage||0};
     const candidate=finalizedForm(row)||fromSolio(row)?null:formInquiryCandidate(data,original,row.salesPurpose);
     return {id:row.id,revision:row.revision,...data,status:row.status,classification,registration,...(routing?{routing}:{}),salesPurpose:candidate?{...candidate.purpose,revision:row.revision}:null,salesOutcome:salesOutcomeView(eligibleFact(candidate),row.salesOutcome,row.revision),replyDraft:draft,draftEdited:row.draftEdited===true,
-      importedAt:row.importedAt,...(row.editedAt?{editedAt:row.editedAt}:{}),updatedAt:row.updatedAt,sourceHref:sourceHref(row.id),task:row.task?.state==='linked'?{state:'linked',href:taskHref(row.task.roomId,row.task.messageId),id:row.task.taskId}:row.task?{state:row.task.state}:null};
+      importedAt:row.importedAt,updatedAt:row.updatedAt,sourceHref:sourceHref(row.id),task:row.task?.state==='linked'?{state:'linked',href:taskHref(row.task.roomId,row.task.messageId),id:row.task.taskId}:row.task?{state:row.task.state}:null};
   }
   function workspace(user,context={}){
     user=current(user,context);
@@ -453,8 +453,6 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       const sameCategory=prior?.classification?.category===classification.category;
       const needsTriage=!prior||!sameRoute||!sameCategory||prior.csTriaged!==true;
       const at=now();
-      // 고친 글이나 유형을 서버가 받은 때. 수집이 늦으면 손님이 고친 때보다 뒤라, 그사이 옛 글로 쓴 승인함 초안을 이것으로 가른다(crm-hub-reminders.mjs)
-      const editedAt=prior&&!sameRoute?at:prior?.editedAt;
       const contentChanged=!!prior&&(!sameRoute||!sameCategory);
       const pendingEntry=!prior
         ?{isUpdate:false,updated:false,needsReceipt:true,alertAt:data.createdAt,token:randomUUID()}
@@ -463,7 +461,7 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       const row={id,payload:store.encrypt(data),fingerprint,classification,replyDraft:prior?.draftEdited||keepReply||priorFaqDraft?prior.replyDraft:classification.draft,
         draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,
         ...(!needsTriage&&prior?.csTriaged===true?{csTriaged:true}:{csTriagePending:pendingEntry}),
-        ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),...(editedAt?{editedAt}:{}),importedAt:prior?.importedAt||at,updatedAt:at,task:prior?.task||null};
+        ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),importedAt:prior?.importedAt||at,updatedAt:at,task:prior?.task||null};
       store.put(ROWS,id,row);
       return {row,shouldTriage:needsTriage,flags:pendingFlags(row.csTriagePending)};
     }));
