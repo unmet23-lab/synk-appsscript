@@ -307,11 +307,11 @@ if (!FLAT) await step('유리창', async () => {
   s = await until((v) => v.words?.includes('적어 보세요'), 40000);
   await visible('window-1-frost', '서린 창');
   fits(s, '서린 창');
+  const rung = (await look()).rung; // 풍경은 창 위쪽이 걷히는 5초쯤에 운다. 느린 기계에서는 적은 자리를 보는 사이에 이미 울어 있다
   await rub(0.7, 1400);
   let at = await settle((a) => a[0] < 0.5, 15000, [0.5, 0.7], [0.5, 0.92]);
   await later('window-2-write');
   check((await look()).wrote && at[0] < 0.5 && at[1] > 0.6, '손끝이 지난 자리만 맑아진다', at);
-  const rung = (await look()).rung;
   s = await until((v) => v.clear >= 38, 480000); // 걷히는 시간도 그린 장으로 간다. 1초에 한 장 그리는 기기에서는 38초가 몇 분이 된다
   at = await fog([0.5, 0.4], [0.5, 0.9]);
   await visible('window-3-night', '다 걷힌 밤');
@@ -323,16 +323,19 @@ if (!FLAT) await step('유리창', async () => {
   at = await fog([0.5, 0.5], [0.4, 0.6]);
   await later('window-4-breath');
   check(Math.min(...at) > 0.5, '꾹 누르면 다시 서린다', at);
-  // 크롬은 빠르게 쓸고 나면 화면이 미끄러지는 줄 알고 그사이 누름을 삼킨다. calm.mjs가 쓰는 움직임을 막아 두었다
-  let got = 0;
-  for (let i = 0; i < 3; i += 1) {
+  // 크롬은 빠르게 쓸고 나면 화면이 미끄러지는 줄 알고 길게는 1초까지 누름을 삼킨다. calm.mjs가 쓰는 움직임을 막아 두었다.
+  // 늦게 누르면 고장 난 앱에서도 눌린다. 쪽 안의 시계로 [쓸기에 걸린 ms, 뗀 뒤 누르기까지 ms]를 재서 1초 안에 누른 것만 센다
+  await phone.js(`(() => { let down = 0, up = 0; window.__beat = []; addEventListener('pointerdown', (e) => { if (e.target.closest('button')) window.__beat = [up - down, e.timeStamp - up].map(Math.round); else down = e.timeStamp; }, true); addEventListener('pointerup', (e) => { if (!e.target.closest('button')) up = e.timeStamp; }, true); })()`);
+  const tries = [];
+  const soon = () => tries.filter(([, drawn, gap]) => drawn < 500 && gap < 1000).length;
+  while (tries.length < 8 && soon() < 3) {
     await phone.flick([w * 0.15, h * 0.5], [w * 0.85, h * 0.5], (await spot('more')).slice(0, 2));
-    got += Number((await until((v) => v.menu, 8000)).ok);
-    await phone.js('__synkCalmDebug.app.menus.hide()');
+    tries.push([(await until((v) => v.menu, 8000)).ok, ...await phone.js('window.__beat')]);
+    await phone.js('window.__beat = []; __synkCalmDebug.app.menus.hide()');
     await until((v) => !v.menu, 8000);
     await sleep(1200);
   }
-  check(got === 3, '빠르게 쓸고 곧바로 누른 단추도 눌린다', got);
+  check(soon() === 3 && tries.every(([hit]) => hit), '빠르게 쓸고 곧바로 누른 단추도 눌린다', tries);
   if (MODE === 'android') {
     await rub(0.7, 1400);
     phone.shell('input keyevent KEYCODE_HOME');

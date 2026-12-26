@@ -166,10 +166,11 @@ final class Fingers: XCTestCase {
     judge("window 손대기 전에 소리 길이 열려 있다") { until(20) { text("audio") == "running" } && text("flat") == "0" }
     judge("window 들어서면 풍경이 한 번 운다") { until(40) { number("rung") >= 1 } }
     until(40) { text("words").contains("적어 보세요") }; rest(1); shot("window-1-frost"); fits("window 서린 창")
+    let bells = number("rung") // 풍경은 창 위쪽이 걷히는 5초쯤에 운다. 느린 기계에서는 적은 자리를 보는 사이에 이미 울어 있다
     let y = 0.7; rub(y, 3); shot("window-2-write")
     let wrote = fog((0.5, y), (0.5, 0.92)); judge("window 손끝이 지난 자리만 맑아진다 \(wrote)") { text("wrote") == "1" && wrote.count == 2 && wrote[0] < 0.5 && wrote[1] > 0.6 }
     judge("window 적으면 처음 글과 안내가 물러난다") { until(20) { text("words") == "" } }
-    let bells = number("rung"); until(200) { number("clear") >= 38 }; rest(2); shot("window-3-night")
+    until(200) { number("clear") >= 38 }; rest(2); shot("window-3-night")
     let night = fog((0.5, 0.4), (0.5, 0.9)); judge("window 저절로 다 걷히고 풍경이 운다 \(night)") { number("clear") >= 38 && number("rung") > bells && night.count == 2 && night[0] < 0.1 && night[1] < 0.1 }; fits("window 다 걷힌 밤")
     tell("__keep([0.62,0.5],[0.5,0.6])"); coord(middle).press(forDuration: 12); shot("window-4-breath"); fresh()
     let misty = (page()["most"] as? [NSNumber])?.map { $0.doubleValue } ?? []; tell("__keep()"); judge("window 꾹 누르면 다시 서린다 \(misty)") { misty.count == 2 && misty[0] > 0.5 && misty[1] > 0.5 }

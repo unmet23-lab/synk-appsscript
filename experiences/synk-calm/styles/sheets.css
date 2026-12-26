@@ -1,6 +1,6 @@
-/* 소리, 기록, 근거 시트. 넓은 화면은 오른쪽 판, 휴대폰은 아래에서 오르는 판 */
-.scrim { position: absolute; z-index: 6; inset: 0; background: rgba(4, 4, 5, 0.52); opacity: 0; transition: opacity 320ms linear; }
-.scrim.is-open { opacity: 1; }
+/* 소리, 기록, 근거 시트. 넓은 화면은 오른쪽 판, 휴대폰은 아래에서 오르는 판. 닫히는 동안에는 시트도 그늘도 손길을 받지 않는다. 받으면 닫자마자 누른 뒤의 단추를 투명해진 그늘이 가로챈다 */
+.scrim { position: absolute; z-index: 6; inset: 0; background: rgba(4, 4, 5, 0.52); opacity: 0; pointer-events: none; transition: opacity 320ms linear; }
+.scrim.is-open { opacity: 1; pointer-events: auto; }
 
 .sheet {
   --pad: 32px;
@@ -23,8 +23,9 @@
   border-left: 1px solid var(--rule);
   transform: translate3d(102%, 0, 0);
   transition: transform 560ms var(--slide);
+  pointer-events: none;
 }
-.sheet.is-open { transform: none; }
+.sheet.is-open { transform: none; pointer-events: auto; }
 .sheet.is-dragging { transition: none; }
 .sheet-head { flex: none; position: relative; display: flex; align-items: center; justify-content: space-between; padding: calc(var(--safe-t) + 26px) calc(var(--safe-r) + var(--pad) - 13px) 14px var(--pad); }
 .sheet-title { font: 700 28px/1.2 var(--kr); letter-spacing: -0.05em; }
