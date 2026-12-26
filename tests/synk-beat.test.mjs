@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { make } from '../experiences/synk-beat/build/song.mjs';
 import { BARE, carry, chart, glance, HANDS, learnt, paging, READ, ROLL, solos, tellAt } from '../experiences/synk-beat/chart.mjs';
+import { fit, GAP, project, SQUARE } from '../experiences/synk-beat/camera.mjs';
 import { breakRows } from '../experiences/synk-beat/game.mjs';
 import { createRun, inkOf, refill, result, WINDOWS } from '../experiences/synk-beat/judge.mjs';
 import { compose } from '../experiences/synk-beat/poster.mjs';
@@ -275,6 +276,18 @@ for (const { id, song, own, decks } of songs) {
     }
   });
 
+  test(`${id}: 앞 말의 남은 글자를 늦게 친 손은 그 자리에 아직 뜨지 않은 다음 말의 답이 되지 않는다`, () => {
+    let looked = 0;
+    for (const way of ways.filter((w) => w.word > 0)) for (const width of ['normal', 'slow', 'fast']) for (const early of [.24, .2, .16, .1]) {
+      const c = once(song, way), calls = c.notes.filter((n) => n.kind === 'call');
+      for (const n of calls) {
+        const next = calls[calls.indexOf(n) + 1], tail = c.notes.filter((x) => x.follow === n.k); if (!next || !tail.length) continue; const run = createRun(c, { width }), tile = c.tiles[n.set], lane = tile.lanes[tile.text.indexOf(n.text)], t = next.t - early, last = tail.at(-1); run.advance(n.t); assert.equal(run.press(lane, n.t).type, 'hit'); for (const x of tail.slice(0, -1)) { run.advance(x.t); run.press(lane, x.t); } run.advance(t);
+        const waits = !run.done[last.k], e = run.press(lane, t); if (!waits) continue; looked += 1; assert.equal(run.done[next.k], null, `${JSON.stringify(way)} ${width}: 「${n.text}」의 끝 글자를 ${(t - last.t).toFixed(2)}초 늦게 쳤는데 「${next.text}」의 답이 됐다`); assert.equal(e.k, last.k);
+      }
+    }
+    if (id === 'meeting') assert.ok(looked > 0, '살핀 자리가 없다');
+  });
+
   test(`${id}: 가수는 떼창에서만 물러나고, 모두 치는 글자가 오기 전에 돌아온다`, () => {
     for (const way of ways) {
       const c = once(song, way), out = solos(song, c.notes), inside = (t) => out.some((s) => t >= s.from && t < s.to), name = JSON.stringify(way); assert.equal(out.length > 0, c.notes.some((n) => n.part === 'recall'), name);
@@ -394,10 +407,19 @@ test('효과음이 첫 누름보다 늦게 와도 맡긴 소리는 오는 대로
   }, (url) => (url.includes('foley') ? slow : null));
 });
 
+test('반으로 나눈 컴퓨터 창이든 세워 쥔 태블릿이든, 노랫말이 앉는 자리와 길이 화면의 양옆 안에 든다. 겉의 글도 같은 비율에서 갈린다', () => {
+  for (const h of [290, 390, 553, 640, 760, 937, 1300]) for (let r = .4; r < 2.8; r += .01) {
+    const w = r * h; if (w < 280) continue; const { tall, c, s, cx, cy } = fit(w, h), half = c.paper[0] / 2 * (tall ? .90 : .94), where = `${Math.round(w)}x${h}`;
+    for (let z = GAP; z < GAP + c.paper[1]; z += .1) { const [x, y] = project(c, half, c.far, z); if (cy + y * s > 26) assert.ok(cx + x * s <= w, `${where}에서 노랫말이 ${Math.round(cx + x * s - w)}px 잘린다`); }
+    const [road, line] = project(c, 2, 0); assert.ok(cx + road * s <= w && cy + line * s > h * .7 && cy + line * s < h * .86, `${where}에서 치는 선이 ${((cy + line * s) / h).toFixed(2)}에 있다`);
+  }
+  const css = readFileSync(new URL('../experiences/synk-beat/beat.css', import.meta.url), 'utf8'), at = [/^@media \(min-aspect-ratio: (\d+)\/(\d+)\)/m, /\(max-aspect-ratio: (\d+)\/(\d+)\)/].map((x) => css.match(x)).map(([, a, b]) => a / b); assert.deepEqual(at, [SQUARE, SQUARE]);
+});
+
 test('화면 글은 세 말에 모두 있다', () => {
   const keys = Object.keys(say('ko')).sort(); for (const l of ['en', 'mn']) { assert.deepEqual(Object.keys(say(l)).filter((k) => k !== 'mean').sort(), keys, l); for (const k of keys) assert.ok(typeof say(l)[k] === 'function' ? say(l)[k](3, 4).includes('3') : say(l)[k].trim(), `${l} ${k}`); }
-  // 딱, 빨라, 늦어의 뜻은 한국어를 배우는 화면에만 붙는다
-  assert.equal(say('ko').mean, undefined); for (const l of ['en', 'mn']) assert.equal(say(l).mean.filter((x) => x.trim()).length, 3, l);
+  // 딱, 빨라, 늦어, 꾹의 뜻은 한국어를 배우는 화면에만 붙는다
+  assert.equal(say('ko').mean, undefined); for (const l of ['en', 'mn']) assert.equal(say(l).mean.filter((x) => x.trim()).length, 4, l);
   for (const l of ['ko', 'en', 'mn']) assert.equal(new Set([2, 4, 7].map((n) => say(l).lanes(n)).filter(Boolean)).size, 3, l);
 });
 

@@ -4,17 +4,32 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { 남은막음, 짚은파일 } from './검수판정.mjs';
-import { 공용뿌리, git, 맞춤, 슬래시 } from './검수사본.mjs';
+import { 남은막음, 모든지적, 짚은파일 } from './검수판정.mjs';
+import { 공용뿌리, git, 되풀이, 맞춤, 슬래시, 이름바꾸기 } from './검수사본.mjs';
 
 export const 이름꼴 = /^[a-z0-9][a-z0-9-]{1,80}$/;
 const 두주 = 14 * 864e5;
 
 export const 기록뿌리 = (뿌리) => process.env.SYNK_REVIEW_HOME || path.join(공용뿌리(뿌리), '.tmp', '깨보기');
 export const 기록자리 = (뿌리, 이름, ...더) => path.join(기록뿌리(뿌리), 이름, ...더);
-/** 기록 하나. 없으면 null이다. */
+const 있으면읽기 = (파일) => { try { return 되풀이(() => fs.readFileSync(파일, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
+/** 기록 하나. 없으면 null이다. 기록.json은 도는 검수만 쓰고, 그사이나 뒤에 넘긴 것은 따로 적힌 줄에서 얹는다. */
 export function 기록읽기(뿌리, 이름) {
-  try { return JSON.parse(fs.readFileSync(기록자리(뿌리, 이름, '기록.json'), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  const 글 = 있으면읽기(기록자리(뿌리, 이름, '기록.json'));
+  return 글 === null ? null : 넘김얹기(뿌리, JSON.parse(글));
+}
+const 넘김파일 = (뿌리, g) => 기록자리(뿌리, g.이름, '넘김.jsonl');
+/** 넘긴 지적을 얹는다. 넘김은 기록을 고쳐 쓰지 않고 한 줄씩 덧붙이므로, 도는 검수나 다른 창과 서로 덮어쓰지 않는다. */
+export function 넘김얹기(뿌리, g) {
+  for (const 줄 of (있으면읽기(넘김파일(뿌리, g)) || '').split('\n').filter(Boolean)) {
+    const { 번호, 까닭 } = JSON.parse(줄), f = 모든지적(g).find((x) => x.번호 === 번호);
+    if (f) Object.assign(f, { 상태: '넘김', 까닭 });
+  }
+  return g;
+}
+export function 넘김적기(뿌리, g, 번호들, 까닭) {
+  fs.appendFileSync(넘김파일(뿌리, g), 번호들.map((번호) => `${JSON.stringify({ 번호, 까닭 })}\n`).join(''));
+  return 넘김얹기(뿌리, g);
 }
 export function 기록쓰기(뿌리, g) {
   const 파일 = 기록자리(뿌리, g.이름, '기록.json');
@@ -22,7 +37,7 @@ export function 기록쓰기(뿌리, g) {
   const 보존 = path.join(기록뿌리(뿌리), '_보존.txt'); // .tmp 자동 정리가 문제집과 장부를 옮기지 않게 한다. 낡은 기록은 검수 도구가 스스로 치운다
   if (!fs.existsSync(보존)) fs.writeFileSync(보존, '검수 기록과 문제집이다. tools/검수.mjs가 스스로 정리한다.\n');
   fs.writeFileSync(`${파일}.새`, JSON.stringify(g, null, 1));
-  fs.renameSync(`${파일}.새`, 파일);
+  이름바꾸기(`${파일}.새`, 파일, 130); // 바쁜 PC에서는 읽는 쪽이 몇 초씩 쥐기도 한다. 20분 걸린 결과라 30초까지 기다린다
 }
 const 이름들 = (뿌리) => { try { return fs.readdirSync(기록뿌리(뿌리)).filter((n) => 이름꼴.test(n)); } catch { return []; } };
 export const 모든기록 = (뿌리) => 이름들(뿌리).map((n) => { try { return 기록읽기(뿌리, n); } catch { return null; } }).filter(Boolean);
@@ -44,7 +59,7 @@ const 쉬는눈파일 = (뿌리, 누가) => path.join(기록뿌리(뿌리), `쉬
 export function 쉬는까닭(뿌리, 누가) {
   try { return Date.now() - fs.statSync(쉬는눈파일(뿌리, 누가)).mtimeMs < 30 * 60_000 ? fs.readFileSync(쉬는눈파일(뿌리, 누가), 'utf8') : ''; } catch { return ''; }
 }
-export const 쉬게하기 = (뿌리, 누가, 까닭) => fs.writeFileSync(쉬는눈파일(뿌리, 누가), 까닭);
+export const 쉬게하기 = (뿌리, 누가, 까닭) => { try { fs.writeFileSync(쉬는눈파일(뿌리, 누가), 까닭); } catch { /* 다음 검수가 한 번 더 불러 볼 뿐이다 */ } };
 
 const 밑이름 = (이름) => 이름.replace(/--\d+$/, ''), 몇째 = (이름) => Number(이름.match(/--(\d+)$/)?.[1] || 1);
 export const 다음이름 = (이름) => `${밑이름(이름)}--${몇째(이름) + 1}`;

@@ -104,7 +104,7 @@ export function installTodayDeck(core) {
   return function init() {
     /* 받은 문의 하나로 답장과 견적. 읽기, 견적, 손님이 답할 주소, 보냈다는 기록은 모두 가게 업무의 본체가 하고, 이 조정기는 그 차례만 쥔다 */
     core.askCtl = createTodayAskCtl({
-      now, render: () => core.render(), account: () => core.extraAccount(), send: (cmd, value) => askSend(cmd, value), copy, store,
+      now, render: () => core.render(), account: () => core.extraAccount(), shop: () => core.opsData?.shop, send: (cmd, value) => askSend(cmd, value), copy, store,
       run: { made: o => { const fill = quoteFillOf(o); if (fill) core.listCtl.prefill(fill, 'quote'); }, sent: r => askSent(r), later: () => core.deckCtl.askLater() },
     });
     /* 목록과 같은 줄을 친구들이 카드로 한 장씩 내민다. 줄과 단추의 일은 모두 목록 조정기가 하고,
