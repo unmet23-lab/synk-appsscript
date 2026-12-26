@@ -63,6 +63,7 @@ SPOT = {
     'solio': (1.74, -1.52, 0.0, 3),
 }
 SIZE = dict(noya=1.08, bito=1.10, solio=0.90)
+DIP = float(opt('--dip', '0'))       # 위에서 내려다볼수록 모루의 앞머리가 눈 위를 더 덮는다. 눈에 맺힌 창빛을 그만큼(도) 내린다
 TURN = dict(zip(('mongle', 'yuzu', 'moru', 'noya', 'bito', 'solio'), (float(v) for v in opt('--turn', '0,0,0,0,0,0').split(','))))      # 시점이 돌아간 만큼 친구도 돌아본다
 UP = 9      # 카메라가 위에 있으니 다들 조금 올려다본다
 WALL = 2.42        # 뒷벽 앞면의 y
@@ -945,10 +946,12 @@ def pose(f, P, name, t):
         cv = P['canvas']
         size = [0.0] * 3
         stick = None
+        f.dip(DIP)
         if name == 'work':        # 작은 붓으로 톡톡 찍고, 물러나 손 뒤에서 사장님을 곁눈질한다
             yaw = -12
             d = 1 - seg(t, 0.52, 0.64) * (1 - seg(t, 0.88, 0.99))
             f.look(36 * d + 4 * (1 - d), -13 * d + 5 * (1 - d))
+            f.dip(DIP + 20 * d + 6 * (1 - d))
             set_body(f, 0, 1 + 0.006 * br - 0.012 * d, rx=5 * d - 1.5, y=-0.05 * d + 0.03)
             head(5 * d - 1, -5 * d + 5 * (1 - d), 12 * d - 4 * (1 - d))
             at = [0.09, 0.25, 0.41]
@@ -1687,11 +1690,12 @@ elif DO == 'loop':
 elif DO == 'clip':
     # --list work:72,alert:48 …  첫 칸 none은 친구 없는 대조본(가림막을 뽑는 데 쓴다)
     c, only = opt('--char'), opt('--at')
+    box = [int(v) for v in opt('--box').split(',')] if opt('--box') else None        # --box: 이 네모만 다시 굽는다(가림막과 대조본은 옛것을 쓴다)
     rest_props(P)
-    set_border(crop(cam, c))
+    set_border(box or crop(cam, c))
     base = os.path.join(OUT, c)
     os.makedirs(base, exist_ok=True)
-    if not os.path.exists(base + '/none.png') and not only:
+    if not os.path.exists(base + '/none.png') and not only and not box:
         render(base + '/none.png')
     f = make(c, P)
     extra = own_props(c, P)
@@ -1701,7 +1705,7 @@ elif DO == 'clip':
         N = int(N)
         d = os.path.join(base, nme)
         os.makedirs(d, exist_ok=True)
-        cut = c != 'mongle'      # 몽글은 벽, 바닥과 색이 멀고 맨 뒤에 앉아 바탕과의 차이만으로 깨끗이 오려진다
+        cut = c != 'mongle' and not box      # 몽글은 벽, 바닥과 색이 멀고 맨 뒤에 앉아 바탕과의 차이만으로 깨끗이 오려진다
         idx = range(N) if not only else [int(float(x) * N) for x in only.split('+')]
         for i in idx:
             p, a = os.path.join(d, f'{i:03d}.png'), os.path.join(d + '_a', f'{i:03d}.png')
