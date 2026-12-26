@@ -15,7 +15,7 @@
 
 ## 일곱 갈래
 
-1. **AI 영상:** 국내외 AI 영상 · 광고 · 숏폼 · 숏드라마 · 웹드라마 · 뮤직비디오 · 애니메이션 공모와 온라인으로 낼 수 있는 글로벌 AI 영화제. 가장 먼저 찾는다. aifilmcontests.com, FilmFreeway, Chroma Awards, AI 영화제 소식지(ai-fieldnotes.com, aifc.news)와 AI 도구 회사(Higgsfield, Runway, Pika 등)의 영상 공모도 본다.
+1. **AI 영상:** 국내외 AI 영상 · 광고 · 숏폼 · 숏드라마 · 웹드라마 · 뮤직비디오 · 애니메이션 공모와 온라인으로 낼 수 있는 글로벌 AI 영화제. 가장 먼저 찾는다. FilmFreeway, Chroma Awards, AI 영화제 소식지(ai-fieldnotes.com, aifc.news)와 AI 도구 회사(Higgsfield, Runway, Pika 등)의 영상 공모도 본다.
 2. **SHIFT 커리어(글쓰기 · 기획 · 교육 · AI 에이전트 · AX · 해커톤):** SYNK SHIFT 경력과 포트폴리오에 도움이 되는 비영상 공모전 · 해커톤 · 경진대회를 폭넓게 찾는다.
    - AI 에이전트 · MCP · 업무자동화 · AX(AI 전환) · 바이브코딩 · AI 서비스 · 도구 개발 해커톤과 경진대회(국내외 · 지역/지자체 · 대학/기관 AI 해커톤 포함).
    - 글로 쓰는 AI 활용 공모전: AI 활용 사례 · 수기 · 에세이 · 칼럼 · AI·AX 정책 제안 · 공공데이터/행정혁신 아이디어 · 기획서 · 사업계획서 · AI 교육/강의안 공모전.

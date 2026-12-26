@@ -173,7 +173,8 @@ test('쉬게 한 일(12-26): 쉬는 회차는 없는 것으로 세고, pausedUnt
   assert.deepEqual(때('2026-12-13 09:59', '2026-12-13 10:01', '2026-12-14 00:01').map((x) => 문서닫음({ ...일, pausedUntil: '2026-12-14T00:00:00+09:00' }, x)), [false, true, false], '문서는 쉰 지 사흘 뒤에 닫고 되살리면 바로 연다');
   const 파일 = path.join(임시(t), '목록.json'), raw = JSON.parse(fs.readFileSync(path.join(코드, '목록.json'), 'utf8')), 첫일 = raw.jobs[0];
   for (const 칸 of [{ pausedFrom: '2026-12-26T22:00:00+09:00' }, { pauseReason: '까닭만' }, { pausedUntil: '2026-12-27T22:00:00+09:00' }, { pausedFrom: '2026-12-26 22:00', pauseReason: '시간대 없음' },
-    { pausedFrom: '2026-12-26T22:00:00+09:00', pauseReason: '거꾸로', pausedUntil: '2026-12-25T22:00:00+09:00' }]) {
+    { pausedFrom: '2026-12-26T22:00:00+09:00', pauseReason: '거꾸로', pausedUntil: '2026-12-25T22:00:00+09:00' },
+    { pausedFrom: '2026-12-26T22:00:00+09:00', pauseReason: '없는 날', pausedUntil: '2027-02-29T00:00:00+09:00' }]) {
     raw.jobs[0] = { ...첫일, ...칸 };
     fs.writeFileSync(파일, JSON.stringify(raw));
     assert.throws(() => 목록읽기(파일), /pausedFrom/, JSON.stringify(칸));

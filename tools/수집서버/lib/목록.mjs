@@ -1,6 +1,6 @@
 // 예약표 읽기와 회차 셈(설계 6-2 · 6-3). 시각은 모두 한국 시각이다.
 import path from 'node:path';
-import { 코드자리, 읽기JSON, 칸들, 줄들, 누가들, 서울, 서울날, 서울에서, 하루 } from './바탕.mjs';
+import { 코드자리, 읽기JSON, 칸들, 줄들, 누가들, 서울, 서울날, 서울에서, 서울ISO, 하루 } from './바탕.mjs';
 
 // 구독 갱신을 확인하기 전까지 이 예약의 추가 실행은 그록에서만 한다.
 // 예약 시각 기준이라 전환 전에 만들어진 원문과 과거 기록의 담당은 바뀌지 않는다.
@@ -19,7 +19,7 @@ const 때꼴 = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 export const 쉬는회차 = (job, slot) => job.pausedFrom !== undefined && slot >= Date.parse(job.pausedFrom) && !(slot >= Date.parse(job.pausedUntil ?? ''));
 /** 쉬게 한 일의 구글 문서는 늦은 답을 받는 사흘 뒤부터 열지 않고, 되살리면 곧바로 다시 연다. */
 export const 문서닫음 = (job, now) => 쉬는회차(job, now) && 쉬는회차(job, now - 3 * 하루);
-const 시각인가 = (v) => /T\d\d:\d\d:\d\d\+09:00$/.test(v) && Number.isFinite(Date.parse(v));
+const 시각인가 = (v) => { const t = Date.parse(v); return Number.isFinite(t) && 서울ISO(t) === v; }; // 11월 31일처럼 없는 날은 다음 달로 읽히니 되짚어 본다
 
 /** 목록.json을 읽고 꼴을 본다. 틀리면 던진다(잘못된 예약표로 돌지 않게). */
 export function 목록읽기(file = path.join(코드자리, '목록.json')) {

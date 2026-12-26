@@ -1228,6 +1228,16 @@ test('docs 줄 회차: 블록에 적힌 날짜 · 시각에서 가장 가까운 
   assert.deepEqual(기록, [['contest-gemini', 회차('2026-12-04', '09:00')], ['info-gemini-univ', 회차('2026-12-04', '13:00')], ['contest-gemini', 회차('2026-12-05', '09:00')]], '실행 기록도 블록 날의 회차로 남긴다');
 });
 
+test('docs 줄: 쉬는 회차에 쓴 블록은 받지 않고, 쉬기 전 회차의 답은 늦게 읽어도 제 회차로 받는다', async (t) => {
+  const p = await 판(t, { 줄: 'docs', 일들: ['info-gemini-univ'], 설정: { docs: { 'info-gemini-univ': 문서id } } });
+  const 답 = { report: 'Gemini 조사', unavailable: [], cards: [] };
+  p.도구설정('gws', { docs: { [문서id]: ['2026-12-04T13:00', '2026-12-05T01:00', '2026-12-05T13:02'].map((때) => 블록(`info-gemini-univ@${때}`, 답)).join('\n') } });
+  p.때('2026-12-05', '14:20');
+  const 목록 = p.목록.map((j) => ({ ...j, pausedFrom: '2026-12-04T22:00:00+09:00', pauseReason: '시험' }));
+  assert.deepEqual(await p.돌리기({ 목록 }), { 한일: 'read', 받음: 1 });
+  assert.deepEqual(p.상태().history.map((h) => h.slot), [new Date(p.b.서울에서('2026-12-04', '13:00')).toISOString()]);
+});
+
 test('블록 줄: 글을 앞에서부터 끝난 블록 · 덜 쓴 블록 · 블록 밖 글로 펴고, 블록 사이 빈 줄과 문서가 붙이는 보이지 않는 글자는 건너뛴다', async () => {
   const 문서 = await 부르기('lib/문서읽기.mjs');
   const 답 = { report: 'r', unavailable: [], cards: [] };
