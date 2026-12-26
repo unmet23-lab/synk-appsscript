@@ -438,7 +438,7 @@ test('화면', { timeout: 600000 }, async t => {
     await Promise.all([[1440, 900], [390, 844], [360, 640]].map(async ([width, height]) => {
       const { p } = await visit(t, { width, height }), read = p.locator('#paste-read');
       await p.click('.top [data-go=paste]');
-      await p.fill('#pasted', printed.flatMap(rows => [...rows, '']).join('\n')); assert.match(await read.innerText(), /채울 내용을 찾지 못했습니다/, '아무것도 적지 않은 활동지');
+      for (const say of ['', '모든 칸이 비어 있습니다.']) { await p.fill('#pasted', [...printed.flatMap(rows => [...rows, '']), say].join('\n')); assert.match(await read.innerText(), /채울 내용을 찾지 못했습니다/, '아무것도 적지 않은 활동지'); }
       // 휴대폰의 글자 인식은 인쇄된 글을 먼저 적고 답을 뒤에 몰아 준다. 묻는 말 가운데서도 줄이 바뀌고 물음표는 빠지기도 한다
       for (const mark of ['?', '']) {
         await p.fill('#pasted', [...printed.flat().map(row => row.replace(' 가게 ', ' 가게\n').replace('?', mark)), ...Object.values(mine)].join('\n'));
