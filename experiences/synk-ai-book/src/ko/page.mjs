@@ -276,6 +276,8 @@ function buyYear(T, UI, route, plans, answersFrom) {
   const terms = [T.buy_fee, T.buy_period, T.buy_once, T.buy_note].map((s, i) => (s ? `<div><dt>${esc(UI.yearTerms[i])}</dt><dd>${esc(s)}</dd></div>` : ''));
   // 질문과 화면 공유까지 파는 동안에는 언제부터 도와드리는지 단추에서 가까운 수수료 바로 다음에 적는다. 그때가 지나면 book-ko.mjs가 이 칸을 걷는다
   if (answersFrom && !T.buy_note && plans.some((p) => p.share)) terms.splice(1, 0, `<div data-until="${esc(answersFrom)}"><dt>${esc(T.buy_start_name)}</dt><dd>${keep(T.buy_start)}</dd></div>`);
+  // 단추 셋이 모두 같은 크몽 화면을 열고, 거기서는 구성 이름이 영어이며 가운데 값이 먼저 골라져 있다. 어느 이름을 눌러야 하는지 단추에서 가장 가까운 칸에 적는다
+  if (T.buy_pick && plans.length === 3 && plans.every((p) => p.kmong)) terms.splice(1, 0, `<div><dt>${esc(T.buy_pick_name)}</dt><dd>${esc(T.buy_pick)}</dd></div>`);
   return `
 <section class="buy dark" id="buy" aria-labelledby="buy-h">
   <div id="cmp-h" class="wrap">
