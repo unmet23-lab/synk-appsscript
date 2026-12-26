@@ -172,5 +172,30 @@ test('홈페이지 이동 준비', async t => {
     assert.equal(page.url(), origin + '/');
     assert.deepEqual(errors, []);
   });
+
+  await t.test('상세 쪽 다섯의 차례 띠는 본문에서 붙어 있다가 맨 아래 네 칸에 닿으면 비켜 주고, 올라가면 돌아온다', async t => {
+    for (const start of ['/studio/', '/ai/', '/shift/solio/', '/en/studio/', '/en/ai/']) {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      page.setDefaultTimeout(20000);
+      t.after(() => page.close());
+      await page.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });
+        const css = url.pathname.endsWith('.css');
+        if (url.origin !== origin || !(css || url.pathname === '/assets/v13/pagenav.js')) return route.abort();
+        return route.fulfill({ contentType: css ? 'text/css' : 'text/javascript', body: source(url.pathname.slice(1)) });
+      });
+      await page.goto(origin + start, { waitUntil: 'domcontentloaded' });
+      // 바닥글의 위 끝을 화면 위에서 gap만큼 떨어진 자리에 놓고, 띠가 바라는 상태가 될 때까지 기다린다
+      const put = (gap, on) => page.waitForFunction(([gap, on]) => {
+        const end = document.querySelector('footer.end').getBoundingClientRect().top;
+        if (Math.abs(end - gap) > 1) scrollBy({ top: end - gap, behavior: 'instant' });
+        return Math.abs(end - gap) <= 1 && document.querySelector('.pnav').classList.contains('on') === on;
+      }, [gap, on]);
+      await put(400, true);
+      await put(0, false);
+      await put(400, true);
+    }
+  });
 });
 

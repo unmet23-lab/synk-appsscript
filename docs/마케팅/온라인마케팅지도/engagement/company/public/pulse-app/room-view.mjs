@@ -140,13 +140,13 @@ export const ADDON_CATALOG=Object.freeze([
   {id:'monthly-hooks',name:k('월간 숏폼 훅 변형과 성과 점검'),badge:k('월간 관리'),summary:k('반응 좋은 광고의 새 도입 변형본을 매달 만들고 판매 숫자를 함께 점검해요.'),priceHint:k('월간 협의')},
   {id:'goods-print-kit',name:k('실물 굿즈와 패키지 마스터 키트'),badge:k('굿즈 인쇄'),summary:k('컵홀더, 택배 박스, 스티커 인쇄소에서 반려되지 않도록 1도 단색 스탬프 실루엣, 칼선 SVG와 300DPI 인쇄판을 함께 드려요.'),priceHint:k('협의 안내')},
   {id:'cs-sticker-pack',name:k('CS와 SNS 전용 브랜드 스티커 12종 팩'),badge:k('고객 접점'),summary:k('카카오톡 채널, 네이버 톡톡, 채널톡과 인스타 스토리에 바로 쓰는 12가지 상황 투명 스티커와 움직이는 GIF를 제작해 드려요.'),priceHint:k('협의 안내')},
-  {id:'ai-compliance-kit',name:k('2026 AI 기본법과 매체 심의 안심 키트'),badge:k('안심 심의'),summary:k('광고 감도를 해치지 않는 미니멀 AI 표시 엔딩과 상세페이지 고지 문구, 메타와 네이버, 유튜브, 쿠팡 심사 체크리스트를 챙겨 드려요.'),priceHint:k('협의 안내')},
+  {id:'ai-compliance-kit',name:k('가상인물 광고 표시 가이드'),badge:k('광고 표시'),summary:k('인물이 나오는 동안 곁에 두는 「AI 가상인물」 표시 디자인, 바로 붙여 넣는 표시 문구, 메타와 유튜브, 네이버, 쿠팡 점검표를 함께 드려요.'),priceHint:k('협의 안내')},
   {id:'global-localization-pack',name:k('영, 일, 중 다국어 현지화 캠페인 팩'),badge:k('해외 진출'),summary:k('승인된 전속 모델이나 대표님 얼굴 그대로 영어, 일본어, 중국어 원어민 음성과 현지 문구, 해외몰 상세 카피까지 한 번에 확장해 드려요.'),priceHint:k('언어별 안내')},
   {id:'brand-rulebook-tuning',name:k('브랜드 모델 운영 룰북과 30일 튜닝 보장'),badge:k('품질 관리'),summary:k('외주와 새 담당자에게 10초 만에 넘기는 Do와 Don\'t 룰북 한 장과 첫 집행 30일 안 실제 반응 반영 1회 무료 튜닝을 묶어 드려요.'),priceHint:k('협의 안내')},
 ]);
 export const ADDON_OPEN=Object.freeze(['sent','reviewing','quoted','active']);
 // 펼쳐 둘 추가 서비스(P3-8): 무료 판매 추적을 맨 앞에, 이 가게 업종에 맞는 두 가지를 더한다. 해외에 내보내는 의뢰는 다국어 팩이 둘째 자리에 선다.
-// 나머지는 「더 보기」로 접고, 법령 · 심의 쪽 상품(AI 기본법 안심 키트)은 늘 접힌 쪽이다.
+// 나머지는 「더 보기」로 접고, 법령 · 심의 쪽 상품(가상인물 광고 표시 가이드)은 늘 접힌 쪽이다.
 const ADDON_FIT={food:['detail-boost','goods-print-kit'],beauty:['detail-boost','influencer-spread'],fashion:['influencer-spread','detail-boost'],living:['detail-boost','influencer-spread'],app:['monthly-hooks','influencer-spread'],place:['influencer-spread','cs-sticker-pack'],brand:['brand-rulebook-tuning','monthly-hooks']};
 export const ADDON_FOLDED=Object.freeze(['ai-compliance-kit']);
 export function addonPicks(answers){

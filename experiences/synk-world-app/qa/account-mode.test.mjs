@@ -103,6 +103,17 @@ test('a late read outside the town does not ask twice: homework shows its retry 
  const pending=f.account.request('homework');pending.catch(()=>{});await flush();
  t.mock.timers.tick(12000);await flush();await assert.rejects(pending,{code:'NETWORK_TIMEOUT'});assert.equal(calls(),1);
 });
+test('a sign-in renewal without an answer for 12 seconds keeps the same rules: the read asks again, homework shows its retry button',async t=>{
+ for(const [path,tokens] of [['bootstrap',2],['homework',1]]){
+  const start=Date.now();let time=0,asked=0;
+  const f=fixture({now:()=>start+time,fetcher:async(url,init)=>String(url).includes('/oauth/token')?++asked===1?hang(init):reply({access_token:'token-new',expires_in:3600}):reply(snapshot(A,7))});
+  await f.client.restore();time=3590000;t.mock.timers.enable({apis:['setTimeout']});
+  const pending=f.account.request(path);pending.catch(()=>{});await flush();assert.equal(asked,1);
+  time+=12000;t.mock.timers.tick(12000);await flush();
+  if(tokens===2)assert.equal((await(await pending).json()).revision,7);else await assert.rejects(pending,{code:'NETWORK_TIMEOUT'});
+  assert.equal(asked,tokens,path);t.mock.timers.reset();
+ }
+});
 test('speaking and writing wait 95 seconds, photo status waits 30, and none of the requests repeat',async t=>{
  for(const [method,endpoint,deadline] of [
   ['speakingRequest','world-speaking/feedback',95000],
@@ -120,6 +131,28 @@ test('speaking and writing wait 95 seconds, photo status waits 30, and none of t
   t.mock.timers.tick(1);assert.equal(signal.aborted,true,method);
   await timeout;assert.equal(calls(),1);t.mock.timers.reset();
  }
+});
+test('an answer that came while a scene froze the window still stands, and a frozen dead connection ends 24 seconds after the ask',async t=>{
+ // 창이 멈추면 그사이 때가 된 타이머는 풀린 뒤에 한 번씩만 돈다. 진짜로 15초를 멈추지 않고 그 차례를 그대로 흉내 낸다.
+ const start=Date.now();let time=0,due=[];
+ const freeze=ms=>{time+=ms;const fired=due.filter(x=>x.at<=time);due=due.filter(x=>x.at>time);for(const x of fired)x.run();};
+ const enter=async(path,answer)=>{
+  time=0;due=[];let ready=false,calls=0;const f=fixture({now:()=>start+time,fetcher:async(url,init)=>ready?answer(++calls,init):reply(snapshot())});await f.client.restore();ready=true;
+  t.mock.method(globalThis,'setTimeout',(run,ms)=>{const x={run,at:time+ms};due.push(x);return x;});t.mock.method(globalThis,'clearTimeout',x=>{due=due.filter(y=>y!==x);});
+  const pending=f.account.request(path,path==='town/command'?{method:'POST',body:'{}'}:{});let ended=null;pending.then(()=>{ended=time;},()=>{ended=time;});await flush();return {pending,calls:()=>calls,ended:()=>ended};
+ };
+ const late={code:'NETWORK_TIMEOUT'},answer=deferred(),frozen=await enter('town/command',(n,init)=>Promise.race([hang(init),answer.promise]));
+ freeze(15400);await flush();assert.equal(frozen.ended(),null);answer.resolve(reply(snapshot(A,7)));
+ assert.equal((await(await frozen.pending).json()).revision,7);assert.equal(due.length,0);t.mock.restoreAll();
+ // 멈췄는데 답도 끝내 없으면 처음부터 24초에, 멈추지 않은 창은 12초에, 자다 깬 기기는 깨어난 때에 끝난다
+ for(const [steps,end] of [[[15400,8599,1],24000],[[11999,1],12000],[[3600000],3600000]]){
+  const dead=await enter('town/command',(n,init)=>hang(init));
+  for(const step of steps){assert.equal(dead.ended(),null);freeze(step);await flush();}
+  assert.equal(dead.ended(),end);await assert.rejects(dead.pending,late);assert.equal(dead.calls(),1);assert.equal(due.length,0);t.mock.restoreAll();
+ }
+ // 한 번 더 물을 수 있는 읽기는 깨어나자마자 다시 묻는다
+ const read=await enter('town/entry',(n,init)=>n===1?hang(init):reply(snapshot(A,7)));
+ freeze(15400);await flush();assert.equal(read.calls(),2);assert.equal((await(await read.pending).json()).revision,7);assert.equal(due.length,0);
 });
 test('a late write is not sent again: it may have reached the server',async t=>{
  const {f,calls}=await lateFixture(t,(n,url,init)=>hang(init));
