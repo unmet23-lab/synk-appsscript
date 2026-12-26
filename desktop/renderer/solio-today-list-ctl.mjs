@@ -4,7 +4,7 @@
    이 모듈은 화면과 저장소를 모른다. 모든 비동기 답은 누를 때 본 계정을 들고 가서 답이 올 때 다시 견주고, 다르면 버린다(3-5).
    새 기능은 이 조정기에 단추나 글을 더하지 않고 목록 모듈(solio-today-list.mjs)의 원천에서 줄을 낸다(6-1) */
 import { BOT_FIELD_MAX } from './solio-bots-model.mjs';
-import { buildTodayModel, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, rememberCheck, keptVerdicts, nextAfter, busyKey, cutTitle, CANON_FIELDS, canonValueAt, COPY_GUARD_MS } from './solio-today-list.mjs';
+import { buildTodayModel, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, rememberCheck, keptVerdicts, nextAfter, busyKey, textKey, cutTitle, CANON_FIELDS, canonValueAt, COPY_GUARD_MS } from './solio-today-list.mjs';
 
 export const LIST_LEDGER_KEY = 'synk.solio.today.list.';
 export const LIST_SEEN_KEY = 'synk.solio.today.seen.';   // 앱을 다시 켜도 남길 점검 판정(KEPT_ROWS의 줄만)
@@ -34,7 +34,7 @@ const str = v => (typeof v === 'string' ? v : '');
 const idsOf = sc => { const b = sc?.bands || {}; return [...(b.setup?.rows || []), ...(b.now?.rows || []), ...(b.week?.rows || [])].map(r => r.id); };
 /* 누른 단추가 실제로 한 일. 한 장씩 보기의 친구는 이것으로만 「보냈다」, 「건넸다」라고 말한다(solio-today-deck.mjs의 how).
    모르는 단추는 비워 두고, 그때는 두루 쓰는 말로 기뻐한다. 고르기(choose)는 본체가 준 이름으로만 안다: 「직접 연락했어요」는 보낸 것이고 「이 연락은 처리했어요」는 무엇을 했는지 모른다 */
-const DID_OP = Object.freeze({ sent: 'sent', deliver: 'hand', deposit: 'paid', payment: 'paid' });
+const DID_OP = Object.freeze({ sent: 'sent', deliver: 'hand', deposit: 'paid', payment: 'paid', eve: 'eve' });
 export function howOf(a) {
   const r = isObj(a?.run) ? a.run : {}, o = isObj(r.ops) ? r.ops : {}, w = isObj(o.work?.input) ? o.work.input : null, label = str(a?.label);
   if (isObj(r.queue)) return r.queue.kind !== 'mark' ? '' : str(r.queue.key).startsWith('quote:') ? 'sent' : /봤|확인했/.test(label) ? 'seen' : '';
@@ -47,7 +47,7 @@ export function howOf(a) {
   return isObj(o.money) && /받았/.test(label) ? 'paid' : '';
 }
 const freshForm = () => ({ typing: false, web: null, from: '', values: {}, orig: {}, other: {}, base: null, stamp: '', busy: false, msg: '', fail: false });
-const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow === true, menu: null, ask: null, toast: null, busy: {}, notes: {}, copied: {}, next: {}, storeNote: '' });
+const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow === true, menu: null, ask: null, toast: null, busy: {}, notes: {}, copied: {}, wrote: {}, next: {}, storeNote: '' });
 
 /* toastMs(): 되돌리기 알림을 더 오래 두어야 할 때의 ms(한 장씩 보기는 끝낸 순간이 지나는 동안에도 되돌릴 틈을 남긴다).
    원천이 되돌릴 수 있는 동안(hold)을 알려 주면 어느 보기에서나 그만큼 세운다(보낸 답장은 그 뒤에 나간다).
@@ -265,7 +265,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     // 본체의 기록에도 넘긴 것을 적는다. 목록 장부는 한 달이 지나면 잊는다
     const bot = how === 'skip' && isObj(a.run?.bot) ? { ...a.run.bot } : null;
     if (bot) botTell(bot);
-    delete ui.notes[owner]; delete ui.copied[owner]; delete ui.next[owner];
+    delete ui.notes[owner]; delete ui.copied[owner]; delete ui.wrote[owner]; delete ui.next[owner];
     endRow(rec, say, a.undo === true ? { owner, prevRow, queue: queueKey, bot } : null);
     return true;
   }
@@ -304,14 +304,15 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       if (isObj(a.run?.ops?.reply)) mine.turned = { owner, at: now() };
       if (r.stale === true) { render(); return; }
       // 복사한 지 0.6초 동안은 보냈어요가 흐리다. 그 사이가 지나면 저절로 풀린다
-      if (r.copied === true) { mine.ui.copied[owner] = now(); after(COPY_GUARD_MS + 30, () => {}); }
+      // 복사한 글도 적어 둔다. 뒤에 글이 달라지면(돈을 적어 남은 금액이 바뀌면) 목록이 이 표시를 쓰지 않는다
+      if (r.copied === true) { mine.ui.copied[owner] = now(); mine.ui.wrote[owner] = { id: a.id, text: textKey(a) }; after(COPY_GUARD_MS + 30, () => {}); }
       // 다음 단추는 그때의 지문과 그 단추가 하는 일(글 복사의 글)을 함께 적어 둔다. 과세 유형이나 영수증이 바뀌어 글이 달라지면 목록이 이 표시를 쓰지 않는다
       if (r.ok !== false && typeof r.next === 'string' && r.next) {
         const to = pressed?.(`act:${owner}:${r.next}`);
         mine.ui.next[owner] = { id: r.next, fp: JSON.stringify(rec.fp ?? null), run: JSON.stringify(to?.act?.run ?? null) };
       }
       if (r.ok === false) mine.ui.notes[owner] = { text: str(r.note) || LIST_TEXT.cant, fail: true };
-      else if (str(r.note)) mine.ui.notes[owner] = { text: r.note, fail: false };
+      else if (str(r.note)) mine.ui.notes[owner] = { text: r.note, fail: false, copied: r.copied === true };
       const back = r.ok !== false && isObj(r.undo) ? { call: r.undo, via, ask, hold: Number(r.hold) || 0 } : null;
       // 이 줄의 원천이 끝냄을 모르는 일(가게 업무 카드의 받았어요)은 목록 장부에도 적는다. 되돌리면 그 표시도 함께 지운다
       if (r.ok !== false && ends && str(a.run?.done)) {

@@ -79,7 +79,7 @@ function returnable(o,r){
     }).filter(g=>g.qty>0);
   });
 }
-function part(ctx,data,o,r,v){
+function part(ctx,data,o,r,v,now){
   const g=goods(o,r);
   check(!r.delivered&&day(v.date)&&v.date<=ctx.today&&(!r.parts?.length||v.date>=r.parts.at(-1).date),'건넨 날을 앞서 건넨 날과 오늘 사이로 적어 주세요.');
   check(Array.isArray(v.qty)&&v.qty.length===g.length&&g.every((t,i)=>Number.isInteger(v.qty[i])&&v.qty[i]>=0&&v.qty[i]<=t.left),'건넨 수량을 남은 수량 안에서 적어 주세요.');
@@ -87,7 +87,7 @@ function part(ctx,data,o,r,v){
   check(g.some((t,i)=>t.left>v.qty[i]),'남은 것을 모두 건넸으면 다 건넨 것으로 적어 주세요.');
   check(day(v.nextDate)&&v.nextDate>=v.date&&typeof v.nextTime==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v.nextTime),'남은 것을 건넬 날짜와 시각을 적어 주세요.');
   const prior=r.nextVisit||o;
-  (r.parts??=[]).push({date:v.date,qty:[...v.qty]});
+  (r.parts??=[]).push({date:v.date,qty:[...v.qty],at:now});
   r.nextVisit={date:v.nextDate,time:v.nextTime};
   if(prior.date===v.nextDate&&prior.time===v.nextTime)return;
   verifyVisit(ctx,data,o,r);
@@ -117,7 +117,7 @@ function editPart(ctx,data,o,r,v,now){
     check(Array.isArray(v.qty)&&v.qty.length===goods(o,r).length&&v.qty.every(q=>Number.isSafeInteger(q)&&q>=0)&&v.qty.some(Boolean),'건넨 수량을 확인하세요.');
     edit.index=i;
     edit.before=r.parts[i];
-    r.parts[i]=edit.after={date:v.date,qty:[...v.qty]};
+    r.parts[i]=edit.after={...r.parts[i],date:v.date,qty:[...v.qty]};
     check(JSON.stringify(edit.before)!==JSON.stringify(edit.after),'바뀐 내용이 없습니다.');
     check(goods(o,r).some(g=>g.left>0),'모두 건넸다면 나머지 납품으로 기록하세요.');
   }

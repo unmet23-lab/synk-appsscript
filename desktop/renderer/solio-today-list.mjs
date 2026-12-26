@@ -476,7 +476,7 @@ const askName = title => title.replace(/(문의|연락)에 (?:답하기|답변�
 /* 가게 업무의 줄(2026-12-22): 본체(src/solio-daily-brief.cjs)가 종류마다 하나씩 낸 카드이고, 여는 자리(open)가 있는 것이 이것이다. 첫 줄은 설명, 나머지 줄은 「이름  값」이다.
    끝내는 일은 그 방에서 하고, 끝나면 카드가 없어져 줄도 빠진다. 넘긴 줄은 카드 번호에 날짜가 있어 다음 날 남아 있으면 다시 선다.
    주문의 줄은 넘긴 날에도 새 주문이나 새 답이 더해지면 다시 선다(지문 뒤에 붙는 주문 번호) */
-const WORK_RANK = Object.freeze({ hand: 107, change: 118, reply: 119, money: 205, quiet: 206, send: 207, cash: 208, job: 209, people: 390 });
+const WORK_RANK = Object.freeze({ hand: 107, change: 118, reply: 119, eve: 204, money: 205, quiet: 206, send: 207, cash: 208, job: 209, people: 390 });
 function fromWork(c, at) {
   // 손님께 먼저 연락하는 일은 오늘이 아니라 이번 주의 일이다. 넘기면 그 주에는 다시 서지 않는다(번호가 주마다 바뀐다)
   const name = /^day-([a-z]+)-/.exec(c.id)?.[1], week = name === 'people';
@@ -502,7 +502,7 @@ function fromWorkPack(c, today, at) {
 function packItem(p, jobs, ui) {
   const base = { ...p.row }, one = jobs.length === 1 ? jobs[0] : null, cur = jobs.find(j => j.key === ui.ask || j.key === ui.sel) || jobs[0];
   if (one) return { ...base, owner: one.key, title: one.title, line: one.lead, fp: one.fp, detail: { kind: 'card', head: one.title, lead: one.lead, table: one.table, draft: one.draft, facts: [], note: '', acts: one.acts } };
-  const title = cutTitle(p.many(jobs.length));
+  const title = cutTitle(p.many(jobs.length, jobs));
   return { ...base, title, line: jobs.map(j => j.who).slice(0, 2).join(', '), fp: fpOf(...jobs.map(j => j.fp)),
     detail: { kind: 'reply', head: title, lead: p.lead, cur: cur.key, more: p.more, unit: p.unit,
       asks: jobs.map(j => ({ id: j.key, key: j.key, who: j.who, title: j.title, when: j.when, said: '', lead: j.lead, table: j.table, facts: [], draft: j.draft?.text || '', label: j.draft?.label || '', note: '', fail: false, fp: j.fp, acts: j.acts })) } };
@@ -832,7 +832,7 @@ const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => str(v[k]));
    collect: { snap, state }   setup: { canon, form, mailOff, opsNoFolder, firstrunDue, firstrunOpen, state }
    bots: { snap, values }(정해진 때에 스스로 한 일의 판과 켜기 칸에 고른 값. 다섯 원천에 넣지 않으므로 읽지 못해도 「읽지 못한 곳」으로 세지 않는다)
    ledger: 목록 장부. sched: { ask, askSay, line, lineKind, ranOnce, first, next }(조정기가 매일 점검 모듈의 scheduleLine, askWords, nextSlotWords로 채운다)
-   ui: { sel, week, open, narrow, menu, ask, toast: { text, undo }, busy: { '<임자>#<동작>': true }, notes: { '<임자>': { text, fail } }, copied: { '<임자>': 때 }, next: { '<임자>': { id: '<동작 id>', fp, run } }, storeNote }
+   ui: { sel, week, open, narrow, menu, ask, toast: { text, undo }, busy: { '<임자>#<동작>': true }, notes: { '<임자>': { text, fail, copied } }, copied: { '<임자>': 때 }, wrote: { '<임자>': { id: '<동작 id>', text: textKey } }, next: { '<임자>': { id: '<동작 id>', fp, run } }, storeNote }
    임자는 줄 열쇠이고, 문의 묶음 안에서는 문의 열쇠다.
    std는 솔리오 표준의 판({ snap, ask, state }, fromStandard)이다. 점검 원천의 줄로 선다.
    state는 원천마다 ready, loading, failed, partial(일부만 읽음: 읽은 줄은 서고 읽지 못한 곳으로 센다), none(이 계정이 쓰지 않는 원천, 읽은 것으로 친다)
@@ -844,6 +844,8 @@ const ACCOUNTS = 'queue:accounts';
 const openAsk = (asks, u) => asks.find(a => a.key === u.sel) || asks.find(a => a.key === u.ask) || asks[0];
 const BAND_K = Object.freeze({ setup: '처음 할 일', now: '직접 하실 일', week: '이번 주 안에' });
 export const busyKey = (owner, actId) => `${owner}#${actId}`;
+/* 복사하는 글의 지문. 견적 글은 날이 바뀌어도 같은 글이라 오늘(today)은 보지 않는다 */
+export const textKey = a => JSON.stringify(a?.run ?? null, (k, v) => (k === 'today' ? undefined : v));
 const ASK_SAY = '매일 점검을 밤 11시로 옮길까요? 아침에 열면 목록이 정리돼 있습니다.';
 const HALTED_SAY = '점검이 중간에 멈췄습니다. 다시 점검하면 남은 것을 확인합니다.';
 /* 켜기 전에 보이는 동의 글. 수집기가 준 모양(collectConsent: again, head, listTitle, list, market, confirm, cancel)을 자세히의 글 하나와 줄 목록으로 옮긴다 */
@@ -959,7 +961,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
 
   const head = listHead({ running, loading, failed, halted, n, setupOnly: n > 0 && bands.now.length === 0, fresh: setup?.firstrunDue === true || sched?.ranOnce === false,
     w, ranOnce: sched?.ranOnce !== false, first: sched?.first || null, next: sched?.next || null });
-  const busy = isObj(u.busy) ? u.busy : {}, notes = isObj(u.notes) ? u.notes : {}, copied = isObj(u.copied) ? u.copied : {}, nexts = isObj(u.next) ? u.next : {};
+  const busy = isObj(u.busy) ? u.busy : {}, notes = isObj(u.notes) ? u.notes : {}, copied = isObj(u.copied) ? u.copied : {}, wrote = isObj(u.wrote) ? u.wrote : {}, nexts = isObj(u.next) ? u.next : {};
   const busyOf = id => Object.keys(busy).some(b => busy[b] === true && b.startsWith(id + '#'));
   let no = 0;
   // 하는 중은 조정기가 쥔 것(busy)과 원천이 동작에 달아 준 것(점검 줄의 다시 읽기, 내 가게 정보 저장) 둘이다
@@ -970,17 +972,20 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   // 자세히. 동작은 장면에 run 없이 싣고, 원래 동작은 단추 열쇠 표(found)로만 쥔다
   let detail = null;
   const inner = [];
+  // 복사한 뒤에 그 글이 달라졌다. 복사했다는 표시와 말은 앞 글의 것이라 거두고, 새 글을 다시 복사하시게 한다
+  const rewrote = (acts, owner) => isObj(wrote[owner]) && acts.some(a => a.id === wrote[owner].id && textKey(a) !== wrote[owner].text);
+  const noteAt = (acts, owner) => { const n = notes[owner]; return isObj(n) && !(n.copied === true && rewrote(acts, owner)) ? n : null; };
   // fp: 그 임자의 지문. 조정기가 끝냄과 넘기기를 장부에 적을 때 resolve가 함께 준다(3-4)
   const putActs = (acts, owner, fp) => {
     const consentOn = acts.some(a => isObj(a.consent));
     // 초안을 복사했거나 메일에 넣었으면 다음에 누를 것은 끝냄(보냈어요)이다. 단추 자리는 그대로 두고 노란색만 옮긴다(시안 그대로)
-    const sentNext = Number.isFinite(copied[owner]) && now - copied[owner] >= COPY_GUARD_MS ? acts.find(a => a.ends === true && a.kind === 'mark') || acts.find(a => a.ends === true && a.kind === 'do') || null : null;
+    const at = Number.isFinite(copied[owner]) && !rewrote(acts, owner) ? copied[owner] : null;
+    const sentNext = at != null && now - at >= COPY_GUARD_MS ? acts.find(a => a.ends === true && a.kind === 'mark') || acts.find(a => a.ends === true && a.kind === 'do') || null : null;
     // 한 일을 마친 줄은 다음 단추로 노란색을 옮긴다(부가세 파일을 만든 뒤의 글 복사). 복사한 뒤의 보냈어요가 먼저다
     const nx = isObj(nexts[owner]) ? nexts[owner] : null;
     const goNext = !sentNext && nx && nx.fp === JSON.stringify(fp ?? null) ? acts.find(a => a.id === nx.id && JSON.stringify(a.run ?? null) === nx.run) || null : null;
     for (const a of acts) {
       const b = a.busy === true || busy[busyKey(owner, a.id)] === true;
-      const at = Number.isFinite(copied[owner]) ? copied[owner] : null;
       const off = b || a.disabled === true || (a.kind === 'mark' && at != null && now - at >= 0 && now - at < COPY_GUARD_MS);
       const cs = consentOf(a.consent, a.label);
       // 복사한 바로 뒤에는 방금 보낸 것이다. 가게 업무 방처럼 「이미」를 뗀다(solio-work-model.mjs)
@@ -994,7 +999,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   } else if (showDetail && items.has(sel)) {
     const it = items.get(sel);
     const pos = visible.findIndex(i => i.id === it.id), inBand = bands[it.band].findIndex(i => i.id === it.id);
-    const nt = notes[ownerOf(it)];
+    const nt = noteAt(it.detail.acts || [], ownerOf(it));
     detail = { id: it.id, kind: it.detail.kind, k: BAND_K[it.band], kn: !open && it.band !== 'week' && inBand >= 0 ? `${inBand + 1} / ${bands[it.band].length}` : '',
       pos: pos >= 0 ? pos + 1 : 0, of: visible.length, head: it.detail.head, lead: it.detail.lead || '', table: it.detail.table || [],
       draft: it.detail.draft?.text ? { text: it.detail.draft.text, label: it.detail.draft.label || '초안' } : null,
@@ -1003,7 +1008,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
       fields: it.detail.fields || null, preview: it.detail.kind === 'form' ? it.detail.preview || null : null, acts: [], asks: null, cur: null, ...(it.detail.kind === 'work' ? { blocks: it.detail.blocks } : {}) };
     if (it.detail.kind === 'reply') {
       const cur = it.detail.asks.find(a => a.key === it.detail.cur) || it.detail.asks[0];
-      const cn = notes[cur.key];
+      const cn = noteAt(cur.acts, cur.key);
       detail.cur = cur.key;
       detail.asks = it.detail.asks.map(a => ({ key: a.key, who: a.who, title: a.title || '', said: a.said, draft: a.draft, when: a.when, lead: a.lead || '', table: a.table || [], facts: a.facts || [] }));
       detail.draft = cur.draft ? { text: cur.draft, label: cur.label || '답장 초안' } : null;

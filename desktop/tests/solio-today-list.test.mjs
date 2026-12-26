@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import {
   TODAY_SOURCES, LIST_BANDS, ITEM_ID, TITLE_MAX, ACTS_MAX, LEDGER_DAYS, LEDGER_MAX, COPY_GUARD_MS, CANON_FIELDS, canonFillOf,
   placeWords, hashText, safeKey, cutTitle, dayWords, validateItem, degradeItem, rememberCheck, keptVerdicts, KEPT_ROWS, UNSET_WORDS, fromCheck, CHECK_SAY, queueFp, fromQueue, doneForQueue,
-  opsFp, fromOps, fromCollect, fromSetup, mailOff, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, listHead, busyKey, buildTodayModel, buildTodayList, nextAfter,
+  opsFp, fromOps, fromCollect, fromSetup, mailOff, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, listHead, busyKey, textKey, buildTodayModel, buildTodayList, nextAfter,
 } from '../renderer/solio-today-list.mjs';
 import { TODAY_CTA, TODAY_PICK_ORDER } from '../renderer/solio-today-oneclick.mjs';
 import { solioQueue, solioTodoItems } from '../renderer/solio-queue.mjs';
@@ -888,6 +888,12 @@ test('하는 중, 복사 직후 0.6초 동안의 보냈어요 막기, 그 뒤 �
   assert.deepEqual([yellow(plain), yellow(just), yellow(after)], [yellow(plain), yellow(plain), [`${owner}:done`]]);
   assert.ok(yellow(plain).length === 1 && yellow(plain)[0] !== `${owner}:done`);
   assert.deepEqual(after.detail.acts.map(a => a.id), plain.detail.acts.map(a => a.id));
+  // 복사한 뒤에 그 글이 달라졌으면 복사했다는 표시와 말을 거두고, 새 글을 다시 복사하게 한다. 복사 말고 다른 일이 남긴 말은 그대로 보인다
+  const wrote = (text, note) => buildTodayList(world({ ui: { sel, copied: { [owner]: NOW - COPY_GUARD_MS }, wrote: { [owner]: { id: 'copy', text } }, notes: { [owner]: note } } })), said = { text: '초안을 복사했습니다.', fail: false, copied: true };
+  const run = JSON.stringify(buildTodayModel(world({ ui: { sel } })).resolve(`act:${owner}:copy`).act.run ?? null);
+  assert.deepEqual([run, '"앞 글"'].map(x => wrote(x, said)).map(s => [yellow(s), s.detail.note]), [[[`${owner}:done`], said.text], [yellow(plain), plain.detail.note]]);
+  for (const [text, fail] of [['복사하지 못했습니다.', true], ['파일 둘을 만들고 폴더를 열었습니다.', false]]) assert.equal(wrote('"앞 글"', { text, fail, copied: false }).detail.note, text);
+  assert.equal(textKey({ run: { work: { quote: { id: 'q' }, today: '2026-12-22' } } }), textKey({ run: { work: { quote: { id: 'q' }, today: '2026-12-23' } } }), '견적 글은 날이 바뀌어도 같은 글이다');
 });
 
 test('일감 자리는 이 목록 자신이라 괜찮은 것에 「열기」가 서지 않고, 자동 답변 자리로 가는 일감은 그대로 열린다', () => {
