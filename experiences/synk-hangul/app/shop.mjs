@@ -5,7 +5,7 @@ import { mix } from './motion.mjs';
 
 export function createShop({ clock, stage, sound, captions, art, says, P, keep }) {
   const { M, bag } = stage, S = { open: false, fed: false, door: null, inside: false, full: 0 }, snd = (n, o) => sound.play(n, o), fed = (yes = true) => { S.fed = yes; keep.put('fed', yes ? '1' : '0'); };
-  const smell = (n = 1) => stage.steam(STAGE, 0.62, n, { size: 0.30, spread: 0.13, rise: 0.40, life: 1.8, tint: [1, 0.93, 0.82] });
+  const smell = (n = 1) => stage.steam(STAGE, 0.62, n, { size: 0.30, spread: 0.13, rise: 0.40, life: 1.8, tint: [1, 0.93, 0.82], deep: 2.9 });      // 가게 앞에 선 것들의 뒤로 오른다
   /** 벽에 문을 세운다. 가운데 물건과 친구들보다 늘 뒤에 선다 */
   const build = () => { const D = stage.createThing(STAGE, 0); D.z = 3; D.home = [STAGE, 0, 1]; D.shop = true; D.show('door', 0); stage.things.push(D); S.door = D; return D; };
   const swing = (to) => { const D = S.door; if (!D) return Promise.resolve(false); snd(to ? 'open' : 'shut', { gain: 0.9 }); return D.play('door_open', to ? {} : { from: 6, to: 0 }); };
@@ -15,7 +15,7 @@ export function createShop({ clock, stage, sound, captions, art, says, P, keep }
   /** 가게가 열리고, 막 만들어진 국밥(soup)을 몽글이 그 자리에서 먹는다 */
   S.opening = async (live, soup = null) => {
     if (S.open || !P.view) return; S.open = true; keep.put('shop', '1'); fed(false); await art.sheet(art.where('door_open')).catch(() => {}); if (P.off || S.door) return; const D = build(); D.grow.jump(0.04); D.grow.hz = 1.8; D.grow.to = 1; D.grow.kick(3); read(); snd('surge', { gain: 0.6 }); snd('plank', { late: 0.12 }); stage.sparks(STAGE, 0.12, 18, { up: 1.7, wide: 0.6, life: 0.9, col: [6, 4.2, 1.4], r: 0.008 }); M.feel('wow'); M.jump(0.12, 1, 0.36); bag.q.kick(30);
-    clock.wait(0.70).then(() => { if (S.door !== D || D.open) return; D.open = true; swing(true); snd('shimmer', { late: 0.1 }); }); await live(clock.wait(0.98)); smell(5); if (soup?.word) { if (await live(P.prank(soup, M))) fed(); } else { M.feel('joy'); M.jump(0.10, 2); await live(clock.wait(0.45)); } warm(); await live(clock.wait(0.5));
+    clock.wait(0.70).then(() => { if (S.door !== D || D.open) return; D.open = true; swing(true); snd('shimmer', { late: 0.1 }); }); await live(clock.wait(0.98)); smell(5); if (soup?.word) { if (await live(P.prank(soup, M, fed))) fed(); } else { M.feel('joy'); M.jump(0.10, 2); await live(clock.wait(0.45)); } warm(); await live(clock.wait(0.5));
   };
   /** 몽글이 들어가서 먹고, 배가 불러 나온다 */
   S.eat = async (live) => {

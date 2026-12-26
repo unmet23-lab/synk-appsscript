@@ -144,5 +144,5 @@ test('만나는 중에 틀을 조금 까딱이면 그대로 두고, 크게 돌�
 });
 
 test('막 가방에 넣은 것은 곧바로 다시 나오지 않고, 가는 동안 손에 잡히지 않는다', async () => {
-  const g = await alley(), { play: P, stage: S } = g; for (const w of LIST) P.made.add(w); await g.make('달'); await g.run(10, () => P.side.length && !P.going); const T = P.side[0], w = T.word; P.stash(T); await g.run(0.3); assert.ok(!P.side.includes(T) && !T.word && P.find(...mid(T.box()), 0)?.T !== T); await g.run(3); assert.ok(!S.things.includes(T) && P.bagged[0] === w);
+  const g = await alley(), { play: P, stage: S } = g; for (const w of LIST) P.made.add(w); P.shop.fed = true; await g.make('달'); await g.run(10, () => P.side.length && !P.going); const T = P.side[0], w = T.word; P.stash(T); await g.run(0.3); assert.ok(!P.side.includes(T) && !T.word && P.find(...mid(T.box()), 0)?.T !== T); await g.run(3); assert.ok(!S.things.includes(T) && P.bagged[0] === w);
 });

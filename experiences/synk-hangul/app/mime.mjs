@@ -155,8 +155,8 @@ export function createMime({ stage, sound, clock, lump, letters, unit, near, fre
     },
   };
   DO.속 = DO.안;
-  /** 할 줄 아는 말이면 몸으로 보이고 참을 돌려준다 */
-  const play = async (T, ch, live) => { const f = DO[ch]; if (!f) return false; T.deco = []; await f(T, live); return true; };
+  /** 할 줄 아는 말이면 몸으로 보이고 참을 돌려준다. 끝나면 놓인 글자에 맞는 몸매로, 지금 화면의 제자리로 돌아온다 */
+  const play = async (T, ch, live) => { const f = DO[ch]; if (!f) return false; T.deco = []; await f(T, live); T.x.to = T.home[0]; T.y.to = T.home[1]; shape(T, false); return true; };
   /** 제 그림으로 선 처음 모습. 강은 물이 흐른다 */
   const stand = (T) => { const [set, , mid] = SCENES[T.pic]; T.mid = [...mid]; if (T.pic !== '강') T.show(set, 0); else if (T.set !== set || !T.seq) T.play(set, { loop: true, rate: 0.36 }); };
   /** 하던 몸짓을 멎게 하고, 걸친 것과 물든 것을 거두고 제 크기와 제 몸매로 돌아온다. 머리에 인 물건은 그대로 둔다. 몽글을 불러 쓰다 끊겼으면 몽글도 제 모습으로 돌린다 */

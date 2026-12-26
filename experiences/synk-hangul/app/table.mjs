@@ -46,7 +46,7 @@ export function drawTable(gl, view, v, art, L, stage, t) {
     }
   }
   // 떼어 간 자리에는 빈 집게가 남는다
-  for (const l of all) if ((l.state === 'seat' || l.state === 'held') && !l.away && L.lines[l.line] && !(L.refill && L.list.some((o) => o !== l && o.ch === l.ch && o.state === 'line'))) { const p = L.lines[l.line].at(l.t.x); one('peg', { x: p[0], y: p[1] - 0.012, sx: D * 0.66, sy: D * 0.66, turn: p[2] }, stage.tableLight(p[2])); }
+  for (const l of all) if ((l.state === 'seat' || l.state === 'held') && !l.away && L.lines[l.line] && !(L.refill && L.list.some((o) => o !== l && o.ch === l.ch && o.state === 'line'))) { const { p } = L.hook(l); one('peg', { x: p[0], y: p[1] - 0.012, sx: D * 0.66, sy: D * 0.66, turn: p[2] }, stage.tableLight(p[2])); }
   for (const l of all) if (l.state !== 'line') paint(l);
 }
 export const smoothIn = smooth;

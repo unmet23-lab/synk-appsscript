@@ -66,7 +66,7 @@ node --test "experiences/synk-hangul/tests/*.test.mjs"
 node experiences/synk-hangul/qa/run.mjs 390x844@1 .tmp/synk-hangul/shots/run
 ```
 
-앞의 시험은 2분 남짓 걸린다. 뒤에 `--test-concurrency=3`을 넣어(`node --test --test-concurrency=3 "…"`) 한 번에 도는 수를 줄이면 바쁜 컴퓨터에서도 넘어지지 않는다. `tests/alley.mjs`가 그림도 소리도 없이 앱과 같은 배선으로 골목을 열고, `tests/놀이.test.mjs`가 그 안에서 465짝을 모두 벌이고 아무 때나 끊어 보며, `tests/손짓.test.mjs`가 사람 손이 할 법한 엉뚱한 일을, `tests/흐름.test.mjs`가 노는 손과 골목의 일이 엇갈리는 때(이어 오는 길, 쥔 채 기다리기, 만나는 중에 돌리기, 떠올린 말로 가는 길)를 해 본다. `tests/제모습.test.mjs`는 진짜 말이 제 그림으로 펴지고 세고 먹히고 다시 돋는 일을 본다. `tests/rest.mjs`는 쉬는 골목에 남으면 안 되는 흔적(기운 몸, 사라진 물건, 줄에서 없어진 글자)을 말한다.
+앞의 시험은 2분 남짓 걸린다. 뒤에 `--test-concurrency=3`을 넣어(`node --test --test-concurrency=3 "…"`) 한 번에 도는 수를 줄이면 바쁜 컴퓨터에서도 넘어지지 않는다. `tests/alley.mjs`가 그림도 소리도 없이 앱과 같은 배선으로 골목을 열고, `tests/놀이.test.mjs`가 그 안에서 465짝을 모두 벌이고 아무 때나 끊어 보며, `tests/손짓.test.mjs`가 사람 손이 할 법한 엉뚱한 일을, `tests/흐름.test.mjs`가 노는 손과 골목의 일이 엇갈리는 때(이어 오는 길, 쥔 채 기다리기, 만나는 중에 돌리기, 떠올린 말로 가는 길)를 해 본다. `tests/제모습.test.mjs`는 진짜 말이 제 그림으로 펴지고 세고 먹히고 다시 돋는 일을 본다. `tests/이어짐.test.mjs`는 하던 일이 다음 손짓이나 화면 돌리기에 끊겨도 만든 말의 값과 그림과 식사가 끝까지 이어지는지 본다. `tests/rest.mjs`는 쉬는 골목에 남으면 안 되는 흔적(기운 몸, 사라진 물건, 줄에서 없어진 글자)을 말한다.
 
 뒤 것은 개발 서버를 켠 채로 첫 1분부터 4급까지 로봇이 이어서 해 보고 장면마다 한 장씩 찍는다(서버 번호가 5571이 아니면 `HANGUL_PORT`에 적는다). 뒤에 `fire en 빨리`를 붙이면 벌어지는 일을 다 보지 않고 넘어가는 성급한 손님이 된다. 노는 차례를 바꿨으면 둘 다 돌려 두 물건이 만난 일이 몇 가지인지 견준다. `qa/film.mjs`는 소리까지 담아 영상으로 남기고, `qa/acts.mjs`, `qa/asks.mjs`, `qa/gags.mjs`는 움직임과 부탁과 장난을 하나씩 찍는다. `node experiences/synk-hangul/tests/robots.mjs`는 말을 아는 로봇과 모르는 로봇이 부탁을 얼마나 들어주는지 견준다. `qa/bright.mjs`는 가장 밝은 글자만 따라 누르는 손이 말을 몇 번 만들어 내는지 센다.
 

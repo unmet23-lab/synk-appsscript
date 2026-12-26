@@ -43,6 +43,8 @@ export function createActs({ clock, stage, sound }) {
     wash: (T, c, k, s) => { const was = T.paint?.[3] ?? 0, old = T.paint ?? [...c, 0]; return K.over(s, (q) => { T.paint = [...mix3(old.slice(0, 3), c, was ? q : 1), mix(was, k, q)]; }); },
     /** 화면 밖으로 나가지 않는 가로 자리 */
     inX: (T, x) => { const e = T.ext(); return clamp(x, K.edge[0] - e[0], K.edge[1] - e[1]); },
+    /** 곰의 두 팔: 1 벌린 팔, 2 반쯤 감은 팔, 3 꼭 안은 팔, 0 내린 팔. 몸은 제 깊이에, 팔은 맨 앞에 그려져 그 사이에 친구가 들어간다 */
+    arms: (T, i) => { if (!i) { if (T.over) { T.show('bear', 0); T.half = false; } return; } if (!stage.has('bear_hug')) return; if (T.set !== 'bear_hug') { T.show('bear_hug', 0); T.half = true; } T.over = { set: 'bear_hug', i, z: -0.30 }; T.kick(i === 3 ? -7 : 3); if (i === 3) K.snd('brush', { gain: 0.8 }); },
     /** 들어가는 자리(방, 굴, 논)에 맞는 크기 */
     room: (T, B) => { const [w, h] = { 방: [0.56, 0.50], 굴: [0.40, 0.42], 논: [0.62, 0.90] }[B.word] ?? [0.6, 0.8], f = T.frame(); if (!f) return 0.5; return Math.min(w / (f[5] - f[4]), h / (f[7] - Math.max(0, f[6])), 0.9); },
     /** 물에 몸을 담근다: 물 앞에 서고, 물낯 아래는 잠겨 보이지 않는다 */

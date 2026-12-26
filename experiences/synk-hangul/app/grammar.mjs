@@ -54,14 +54,14 @@ export function createParticle({ clock, stage, sound, captions, art, acts }) {
   const fit = (T) => { const [x, y, s] = homes[T.slot], z = T.size.to; T.home = [x, y, s]; T.size.to = K.base(T); T.home[0] = K.inX(T, x); T.size.to = z; };
   const back = (T, o = {}) => { T.z = null; T.jaw = T.mouth = null; T.turn = 0; T.string = false; T.face = 1; T.grow.to = 1; T.size.hz = 3; fit(T); const far = Math.hypot(T.home[0] - T.x.x, T.home[1] - T.y.x - T.lift); if (far < 0.03 && !T.on) { T.size.to = K.base(T); return Promise.resolve(true); } return T.toss(T.home[0], T.home[1], { h: 0.14 + far * 0.24, s: 0.30 + far * 0.12, size: K.base(T), ...o }).then((ok) => { if (ok) { T.kick(-6); sound.play('step'); } return ok; }); };
   async function pull(w, slot, live) { const T = make(w, slot); things.push(T); await G.need(INFO[w].set, 'mouth', 'jaw'); if (!stage.things.includes(T)) return T; fit(T); T.x.jump(bag.x + 0.01); T.y.jump(bag.y + 0.18); T.size.jump(0.08); dress(T); bag.q.kick(7); M.jump(0.06); sound.play('pop'); await live(T.toss(T.home[0], T.home[1], { h: 0.50, s: 0.52, size: K.base(T), z: T.home[1] - 0.05 })); T.kick(-7); sound.play(INFO[w].round ? 'bounce' : 'step'); return T; }
-  function stash(T) { things = things.filter((o) => o !== T); T.jaw = T.mouth = null; T.toss(bag.x + 0.01, bag.y + 0.20, { h: 0.42, s: 0.42, size: 0.08, z: bag.y - 0.02 }).then(() => { bag.q.kick(-7); sound.play('plop', { gain: 0.5, rate: 1.15 }); lose(T); }); }
+  function stash(T) { things = things.filter((o) => o !== T); T.jaw = T.mouth = null; T.string = false; T.face = 1; T.size.to = K.base(T); T.kick(-7); stage.pack(T, T.info.round ? 1 : 0).then(() => lose(T)); }
 
   // ── 먹고, 뱉고, 업는다 ──
   /** 입이 몸보다 크게 벌어지고, 상대가 빨려 들어가고, 배가 부른다 */
   ACT.gobble = async (A, P) => {
     const [jx, jy, js, wide, side] = A.info.jaw, z = K.base(A), dir = P.x.x >= A.x.x ? 1 : -1; K.face(A, P.x.x); P.shake = 0.9; P.lean.to = 0.10 * dir; M.feel('look');
     const area = (T) => { const f = T.frame(); return f ? (f[5] - f[4]) * (Math.min(f[7], 1.05) - f[6]) * K.base(T) ** 2 : 0.4; }, meal = clamp(area(P) / area(A), 0.1, 1.6), big = 1.07 + 0.22 * meal;
-    A.jaw = [jx, jy, js, side]; A.mouth = 0; await K.go(A, P, -0.02); A.mouth = 1; A.kick(5); await K.wait(0.07); K.snd('stretch', { rate: 1.35, gain: 0.9 }); A.size.hz = 7; A.size.to = z * 1.10; M.feel('wow');
+    A.jaw = [jx, jy, js, side]; A.mouth = 0; await K.go(A, P, -0.02); A.mouth = 1; A.kick(5); await K.wait(0.07); K.snd('stretch', { rate: 1.35, gain: 0.9 }); A.size.hz = 7; A.size.to = z * 1.10; A.x.to = K.inX(A, A.x.x); M.feel('wow');
     await K.over(0.24, (k) => { A.mouth = 1 + Math.round(4 * k); A.jaw = [jx + (side ? 0.03 * k : 0), jy - (side ? 0 : 0.03 * k), js * mix(1, wide, ease(k)), side]; }); await K.wait(0.10); K.snd('surge', { rate: 1.6, gain: 0.45 }); P.lean.to = 0; const at = () => K.lip(A, -0.03);
     P.mid = P.info.mid ?? [STAGE, 0.35]; await K.live(P.toss(...at(), { h: 0.07, s: 0.36, size: 0.05, spin: -dir * 0.6, z: A.depth() - 0.003 })); P.hidden = true; P.shake = 0; A.full = P; P.x.jump(A.x.x);
     A.jaw = [jx, jy, js * 1.15, side]; A.mouth = 1; A.kick(-10); K.snd('crunch'); K.bits(at(), 3, [1, 0.86, 0.62], 0.8);
