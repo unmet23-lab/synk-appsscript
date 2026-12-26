@@ -26,7 +26,7 @@ const { t, formatGap } = await import('../i18n.mjs');
 const source = path.resolve(import.meta.dirname, '..');
 const output = path.resolve(source, '../../.tmp/study-cost-check-qa');
 const site = new URL('https://synk.im/study-abroad/check/');
-const mimes = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const mimes = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const ME = files(); // SYNK 앱들이 함께 부르는 /assets/me/
 const LOCALES = { ko: 'ko-KR', en: 'en-US', mn: 'mn-MN' };
 fs.mkdirSync(output, { recursive: true });
@@ -175,7 +175,7 @@ async function heroGapOrStatus(page, expected, stage) {
   }
 }
 
-/** 「내 조건」 패널: 고른 자금 칩은 회색 홈 안 흰 젤리 알약(테두리·파란 강조 없음), 2번 질문은 제목과 시험 이름 부제 두 줄. */
+/** 「내 조건」 패널: 고른 자금 칩은 검정 바탕, 2번 질문은 제목과 시험 이름 부제 두 줄. */
 async function mineLook(page, name, lang) {
   const m = await page.evaluate(() => {
     const on = document.querySelector('.mine-in .seg.is-chips button[aria-pressed=true]');
@@ -186,7 +186,7 @@ async function mineLook(page, name, lang) {
       sub: label?.querySelector('.label-sub').textContent, subDisplay: label ? getComputedStyle(label.querySelector('.label-sub')).display : null
     };
   });
-  assert.deepEqual(m, { borderWidth: '0px', bg: 'rgb(255, 255, 255)', title: t(lang, 'q2'), sub: t(lang, 'q2Hint'), subDisplay: 'block' }, name + ' 내 조건 모양');
+  assert.deepEqual(m, { borderWidth: '1px', bg: 'rgb(11, 11, 11)', title: t(lang, 'q2'), sub: t(lang, 'q2Hint'), subDisplay: 'block' }, name + ' 내 조건 모양');
 }
 
 const isSuit = (n) => /^SUIT/i.test(n);
@@ -281,7 +281,7 @@ async function flow({ width, lang, clipboard }) {
       return { seg: bar.classList.contains('seg'), barBg: getComputedStyle(bar).backgroundColor, img: cs.backgroundImage, n: bar.querySelectorAll('button').length };
     });
     assert.deepEqual(tabs, { seg: false, barBg: 'rgba(0, 0, 0, 0)', img: 'none', n: 3 }, name + ' 평면 언어 탭');
-    // [4차 B1 · B2 · B6, 5차 미학, r9 K56] 흰 알약은 얇은 평면, 질문은 상자 · 선 없이 28px 여백으로 나누고, 고른 자금 타일은 먹색 테두리, 다른 과정 기준은 밑줄 없는 연회색 보조 알약, 입력칸은 연회색 테두리.
+    // 고른 과정은 검정 바탕, 질문은 상자와 선 없이 30px 여백으로 나누고, 다른 과정 기준은 밑줄 없이 1px 테두리를 두른 연회색 단추다.
     const look = await page.evaluate(() => {
       const on = document.querySelector('.seg:not(.is-chips) button[aria-pressed=true]');
       const cs = getComputedStyle(on);
@@ -300,17 +300,17 @@ async function flow({ width, lang, clipboard }) {
         q2Sub: q2.querySelector('small')?.textContent };
     });
     assert.deepEqual(look, {
-      segImg: 'none', segBg: 'rgb(255, 255, 255)', segInset: false, cards: ['0px 0px 0px rgb(11, 12, 14)'],
-      otherBorder: '0px', otherBg: 'rgba(0, 0, 0, 0)', otherLine: 'none', otherRadius: '17px', otherColor: 'rgb(55, 65, 81)', moreLine: '1px', qGaps: [28], fieldBorder: 'rgb(139, 145, 152)', q2Title: t(lang, 'q2'), q2Sub: t(lang, 'q2Hint')
+      segImg: 'none', segBg: 'rgb(11, 11, 11)', segInset: false, cards: ['0px 0px 0px rgb(11, 11, 11)'],
+      otherBorder: '1px', otherBg: 'rgb(242, 242, 242)', otherLine: 'none', otherRadius: '6px', otherColor: 'rgb(58, 58, 58)', moreLine: '1px', qGaps: [30], fieldBorder: 'rgba(0, 0, 0, 0.18)', q2Title: t(lang, 'q2'), q2Sub: t(lang, 'q2Hint')
     }, name + ' 1화면 모양');
     if (lang === 'mn') assert.equal(look.q2Title, 'Одоо солонгос хэлний түвшин хэд вэ?');
-    // [CC3] 회색 홈 안 보조 알약 사이 3px, 밑줄 없음(속 글자에도 밑줄이 없다).
+    // 다른 과정 기준 단추 사이는 6px이고 속 글자에도 밑줄이 없다.
     const otherGap = await page.evaluate(() => {
       const box = document.querySelector('.seg.is-chips.is-other');
       const inner = [...box.querySelectorAll('*')].some((n) => getComputedStyle(n).textDecorationLine !== 'none');
       return { gap: getComputedStyle(box).columnGap, inner };
     });
-    assert.deepEqual(otherGap, { gap: '3px', inner: false }, name + ' 보조 알약 간격');
+    assert.deepEqual(otherGap, { gap: '6px', inner: false }, name + ' 보조 알약 간격');
     await layoutCheck(page, name + ' 1화면');
     await placeholderCheck(page, name + ' 1화면');
     record.fonts.title = await fontsOf(client, 'h1.h1');
@@ -327,7 +327,7 @@ async function flow({ width, lang, clipboard }) {
     assert.equal(await page.locator('[data-closed]').count(), expected.closedCount);
     assert.equal(await page.locator('[data-missing]').count(), expected.programs.filter((x) => x.costs.missing.length).length);
     assert.equal(await page.locator('[data-notice]').innerText(), t(lang, 'notice'));
-    assert.equal(await page.locator('a.cta-2').getAttribute('href'), 'https://synk.im/path/app/');
+    assert.equal(await page.locator('a.cta-2[data-app]').getAttribute('href'), 'https://synk.im/path/app/');
     const note = dataNoteText(expected, lang);
     assert.equal(await page.locator('[data-data-note]').count(), note ? 1 : 0);
     if (note) assert.equal(await page.locator('[data-data-note]').innerText(), note);
@@ -488,7 +488,7 @@ async function flow({ width, lang, clipboard }) {
         quoteLeft: quote ? getComputedStyle(quote).borderLeftWidth : '0px' };
     });
     // [r9 C129] 지원 조건 · 비용 안내 소제목은 본문(12.5px)보다 큰 13.5px, 두 구역은 가는 가로선과 여백으로 갈리고 몽골어 인용에 세로선이 없다.
-    if (brief) assert.deepEqual(brief, { size: '12.5px', color: 'rgb(55, 65, 81)', dtDisplay: 'block', smaller: true,
+    if (brief) assert.deepEqual(brief, { size: '12.5px', color: 'rgb(58, 58, 58)', dtDisplay: 'block', smaller: true,
       dtSize: '14.5px', dtBigger: true, dtWeight: '800', split: brief.split ? ['1px', '16px'] : null, quoteLeft: '0px' }, name + ' 안내 본문 위계');
     // 넓은 화면 여러 열 카드: 같은 줄 카드의 대학명 · 비용 상자 · 합계가 같은 높이(1px 안)에 있다.
     if (width >= 1024) {
@@ -546,15 +546,15 @@ async function flow({ width, lang, clipboard }) {
       });
       record.firstCardTop = gap.firstTop;
       assert.ok(gap.mineH < 110, name + ' 접힌 조건 높이 ' + gap.mineH);
-      // [r21] 몽골 서류 접이 줄과 조건 바꾸기는 같은 #f8fafc 14px 아코디언 짝, 아래 8px 회색 띠로 대학 목록과 구획.
+      // 몽골 서류 접이 줄과 조건 바꾸기는 같은 바탕과 둥글기의 짝이고, 아래 8px 띠로 대학 목록과 나눈다.
       const bar = await page.evaluate(() => {
         const m = getComputedStyle(document.querySelector('details[data-mine]'));
         const e = getComputedStyle(document.querySelector('.mine-edit'));
         return { border: m.borderTopWidth + ' ' + m.borderTopColor, radius: m.borderTopLeftRadius, bg: m.backgroundColor, mt: m.marginTop,
           edit: [e.backgroundColor, e.borderTopWidth, e.borderTopColor, e.borderTopLeftRadius, e.fontWeight], line: getComputedStyle(document.querySelector('.mine-line')).color };
       });
-      assert.deepEqual(bar, { border: '1px rgb(229, 231, 235)', radius: '14px', bg: 'rgb(248, 250, 252)', mt: '8px',
-        edit: ['rgba(0, 0, 0, 0)', '0px', 'rgb(44, 94, 163)', '0px', '700'], line: 'rgb(17, 24, 39)' }, name + ' 조건 바꾸기 바');
+      assert.deepEqual(bar, { border: '1px rgba(0, 0, 0, 0.1)', radius: '8px', bg: 'rgb(250, 250, 250)', mt: '8px',
+        edit: ['rgba(0, 0, 0, 0)', '0px', 'rgb(11, 11, 11)', '0px', '700'], line: 'rgb(11, 11, 11)' }, name + ' 조건 바꾸기 바');
       // 조건 바와 첫 카드 사이에는 목록 제목 · 안내 · 접수 중 토글 · 묶음 제목만 있다(입력 폼 없음).
       const between = await page.evaluate(() => {
         const side = document.querySelector('.side');
@@ -750,7 +750,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'mn');
     const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem('synk.studyCostCheck.v1')));
     assert.equal(saved.lang, 'mn');
-    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), []);
+    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => !k.startsWith('synk.me.'))), [], '회원 이해가 함께 기억하는 것 말고는 남기지 않는다');
     await page.locator('[data-key="track:undergraduate"]').click();
     await page.locator('[data-key="topik:2"]').click();
     await page.locator('.seg.is-chips button').nth(1).click();
@@ -992,7 +992,7 @@ try {
     await page.locator('[data-key="metro"]').click();
     await page.evaluate(() => { window.qaHold = false; window.qaRelease(); });
     await page.waitForTimeout(150);
-    assert.equal(await page.locator('.copy-note').count(), 0, '바뀐 조건에 옛 복사 안내 없음');
+    assert.equal(await page.locator('.copy-note:not(.card-note)').count(), 0, '바뀐 조건에 옛 복사 안내 없음');
     assert.equal(errors.length, 0, errors.join(' | '));
     await context.close();
     console.log('통과 늦은 복사 응답 경쟁 없음');
@@ -1135,6 +1135,33 @@ try {
     }
   }
   console.log('통과 최대 금액 +₩184,000,000 넘침 0 (320 · 390 · 1440 × ko · en · mn)');
+
+  // 금액을 두 번 누른 손님의 둘째 누름은 같은 자리에 뜬 결과의 단추에 닿지 않고, 잠시 뒤에 누르거나 다른 자리를 바로 누른 것은 그대로 듣는다.
+  for (const lang of ['ko', 'en', 'mn']) {
+    const { context, page, errors } = await open({ width: 390, locale: LOCALES[lang], clipboard: true });
+    await page.goto(site.href);
+    await page.locator('[data-key="track:undergraduate"]').click();
+    await page.locator('[data-key="topik:3"]').click();
+    const chip = page.locator('[data-key="chip:1600"]');
+    await chip.scrollIntoViewIfNeeded();
+    const box = await chip.boundingBox();
+    // 결과의 어느 단추가 그 자리에 오는지는 글꼴과 언어마다 다르다. 카드 저장 단추를 바로 그 자리로 옮겨 놓고 본다.
+    await page.addStyleTag({ content: '#btn-card{position:fixed;z-index:9;left:' + box.x + 'px;top:' + box.y + 'px;width:' + box.width + 'px;height:' + box.height + 'px}' });
+    await page.evaluate(() => { window.qaSaves = 0; document.addEventListener('click', (e) => { if (e.target.closest?.('#btn-card')) window.qaSaves++; }); });
+    const at = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.click(...at);
+    await page.locator('#btn-card').waitFor();
+    await page.mouse.click(...at);
+    assert.equal(await page.evaluate(() => window.qaSaves), 0, lang + ' 둘째 누름은 결과의 단추에 닿지 않는다');
+    await page.locator('#btn-copy').click();
+    await page.locator('.copy-note.ok').waitFor();
+    await page.waitForTimeout(650);
+    await page.mouse.click(...at);
+    assert.equal(await page.evaluate(() => window.qaSaves), 1, lang + ' 잠시 뒤에 누르면 듣는다');
+    assert.equal(errors.length, 0, errors.join(' | '));
+    await context.close();
+  }
+  console.log('통과 금액을 두 번 눌러도 결과의 단추가 함께 눌리지 않음 (ko · en · mn)');
 
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ at: new Date().toISOString(), results }, null, 2));
   console.log('모두 통과. 캡처와 결과: ' + output);

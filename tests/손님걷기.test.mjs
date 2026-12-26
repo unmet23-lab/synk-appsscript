@@ -6,7 +6,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
-import { 달라진점수, 심기 } from '../tools/lib/손님눈.mjs';
+import { 달라진점수, 대비재기, 심기 } from '../tools/lib/손님눈.mjs';
 import { main, 걷는회차, 견주기, 기록폴더, 다시본뒤, 바뀐길들, 바뀐쪽시간, 살아있나, 새벽칸들, 영수증, 인자읽기, 지도읽기, 차례, 칸들, 칸몫초, 흠줄 } from '../tools/손님걷기.mjs';
 import { 브라우저열기 } from '../tools/체험스모크.mjs';
 
@@ -347,6 +347,28 @@ test('화면에 남은 여는 중 알림은 알아보고 안내 문장은 알림
     return 판.toDataURL().split(',')[1];
   }));
   assert.deepEqual([await page.evaluate(달라진점수, [처음, 한점]), await page.evaluate(달라진점수, [처음, 단추])], [0, 64]);
+});
+
+test('바탕과 섞어 그리는 글(mix-blend-mode)은 적힌 색이 아니라 화면에 획이 보이는지로 재고, 섞이지 않는 층에 갇혀 안 보이는 글도 찾는다', { timeout: 60_000 }, async (t) => {
+  if (브라우저없음) return t.skip(브라우저없음);
+  const { browser } = await 브라우저열기((await import('playwright')).chromium);
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 820, height: 600 } });
+  await page.goto(`${바탕}/${encodeURIComponent('멀쩡')}`);
+  await page.evaluate(심기);
+  // 획이 가늘고 사이가 넓어, 글자 획이 덮은 화소가 다섯에 하나가 안 되는 글이다
+  const 줄 = (이름, 바탕색, 글색, 덧 = '', 속칸 = '') => `<div style="isolation:isolate;background:${바탕색}"><div style="${속칸}"><span id="${이름}" style="display:inline-block;font:300 34px/40px 시험글꼴,sans-serif;letter-spacing:14px;color:${글색};${덧}">${이름}</span></div></div>`;
+  const 섞음 = 'mix-blend-mode:difference', 제층 = 'transform:translateZ(0)';
+  await page.evaluate((몸) => { document.body.innerHTML = 몸; }, [
+    줄('흰바탕에뒤집은흰글', '#fff', '#fff', 섞음), 줄('검은바탕에뒤집은흰글', '#0a0a0a', '#fff', 섞음), 줄('흰바탕의검은글', '#fff', '#111'),
+    줄('흰바탕에뒤집은검은글', '#fff', '#000', 섞음), 줄('회색바탕에뒤집은흰글', '#808080', '#fff', 섞음), 줄('흰바탕의흰글', '#fff', '#fff'), 줄('제바탕을깐칸의흰글', '#000', '#fff', `${섞음};background:#fff`),
+    줄('제층에갇힌흰글', '#fff', '#fff', 섞음, 제층), 줄('제층에갇힌검은글', '#fff', '#111', 섞음, 제층), 줄('곱해진검은글', '#fff', '#111', 'mix-blend-mode:multiply'),
+  ].join(''));
+  await page.evaluate(() => document.fonts.ready.then(() => 0));
+  const { 줄들 } = await page.evaluate(() => window.__손님눈.둘러보기({ 언어: 'ko' }));
+  const 몫들 = await (await browser.newPage()).evaluate(대비재기, [(await page.screenshot()).toString('base64'), 줄들]);
+  assert.equal(줄들.length, 10);
+  assert.deepEqual(줄들.filter((_, i) => 몫들[i] >= 0.5).map((x) => x.글), ['흰바탕에뒤집은검은글', '회색바탕에뒤집은흰글', '흰바탕의흰글', '제바탕을깐칸의흰글', '제층에갇힌흰글']);
 });
 
 test('다시 걷다가 시간이 끝나거나 쪽이 안 열리면, 처음에 본 흠을 없던 일로 하지 않고 덜 본 칸으로 남긴다', () => {
