@@ -147,7 +147,7 @@ void main() {
       glow = mix(glow, .006, body_ * .82); glow += body_ * far_ * b_.x * (core + gloss + tip); float lit = b_.y * (body_ + exp(-max(sd, 0.) * 5.) * (1. - body_) * .20 * past); if (lit > burn) { burn = lit; thick = 1. - .80 * side * side * body_; wet = gloss * 2.4 * body_; } }
     col += glow * bare;
   }
-  col *= uDim.x;
+  col *= uDim.x * mix(1., smoothstep(0., .16, min(puv.x, 1. - puv.x)), smoothstep(0., 60., uScreen.x * .5 / uFit.z + uFrame.x));      // 그림이 화면보다 좁으면 양옆은 어둠으로 스민다
   vec3 e = mix(srgb(tone(col)), dye, dyed); e += (hash(gl_FragCoord.xy + fract(uScreen.w) * 61.) - .5) / 160.;
   outColor = vec4(gold(e, burn * uDim.x, thick, wet), paper);      // 투명도 칸에는 종이의 자리를 적는다. 젤리가 그 위에 제 자리를 더하고, 날아가는 글자가 읽는다
 }`;

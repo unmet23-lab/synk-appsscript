@@ -81,8 +81,8 @@ export async function createStage(canvas, { art, info, calm = false }) {
   /** 짜던 종이를 ms만큼 더 짠다. 다 되면 참 */
   function work(ms) { if (!job) return false; const until = performance.now() + ms; do { if (job.steps.next().done) { job = null; return true; } } while (performance.now() < until); return false; }
   const lay = (p) => { const free = slots.findIndex((s, i) => i !== roll.a && i !== roll.b); slots[free] = null; return { free, steps: typeset(p, free) }; };
-  /** 종이 아래의 작은 글에 내어 주는 몫(종이의 높이가 1) */
-  const low = (p) => [0, .115, .16][Math.max((p.small ? 1 : 0) + (p.ask || p.beside ? 1 : 0), p.spare ?? 0)] * meaning();
+  /** 종이 아래의 작은 글에 내어 주는 몫(종이의 높이가 1). 작은 글을 크게 키우는 낮은 화면에서는 두 줄의 몫을 조금 더 준다. 그대로 두면 걷히는 아랫단이 큰 글의 밑을 자른다 */
+  const low = (p) => { const m = meaning(); return [0, .115, .16 + .028 * clamp((m - 1) / .4)][Math.max((p.small ? 1 : 0) + (p.ask || p.beside ? 1 : 0), p.spare ?? 0)] * m; };
   function* typeset(p, free) {
     const [W, H] = sheetSize; ink.globalCompositeOperation = 'source-over'; ink.fillStyle = '#000'; ink.fillRect(0, 0, W, H);
     const foot = low(p), top = p.top ?? 0, set = setType(p.rows, p.chars, p.words, W, H * (1 - foot - top), p.type).slice(0, LETTERS).map((g) => ({ ...g, y: g.y + H * top })), marks = new Map(); ink.textBaseline = 'alphabetic'; ink.textAlign = 'center';
