@@ -27,7 +27,7 @@ import {
   코드자리, 기본뿌리, 설정읽기, 줄들, 원자쓰기, 읽기JSON, 너그럽게읽기, 표시하기, 무작위, sha256, 폴더, 살아있나,
   iso, 서울날, 서울때, 회차표, 서울에서, 분, 시간, 하루,
 } from './바탕.mjs';
-import { 목록읽기, 최근회차, 회차들, 뮤즈만료, 회차담당 } from './목록.mjs';
+import { 목록읽기, 최근회차, 회차들, 뮤즈만료, 회차담당, 문서닫음, 쉬는회차 } from './목록.mjs';
 import { 가리기, 모두가리기 } from './가리기.mjs';
 import { 답검사 } from './카드검사.mjs';
 import * as gpt from './부르기gpt.mjs';
@@ -916,13 +916,15 @@ function 문서목록(ctx, 일들 = ctx.목록) {
 /**
  * 블록의 회차 id(<일>@<날>T<때>)를 그 일의 회차 시각으로 — 서버가 읽은 때가 아니라 블록에 적힌 날짜 · 시각에서 가장 가까운 회차다
  * (태스크가 실제 시각을 몇 분 어긋나게 적어도 그 날의 회차, 같은 거리면 앞 회차). 아직 오지 않은 회차(지금 + 1시간 뒤)면 지금 앞의 가장 늦은 회차로 친다.
+ * 쉬는 회차에 쓴 블록이면 null이다(쉬기 전 마지막 회차의 답으로 섞지 않게 쉼을 빼고 고른 뒤에 본다).
  */
 function 블록회차(job, 풀림, now) {
-  const t = 서울에서(풀림.날, 풀림.때);
+  const t = 서울에서(풀림.날, 풀림.때), 쉼없이 = { ...job, pausedFrom: undefined };
   let 고른 = null;
-  for (const c of 회차들(job, t - 4 * 하루, t + 4 * 하루)) if (고른 == null || Math.abs(c - t) < Math.abs(고른 - t)) 고른 = c;
+  for (const c of 회차들(쉼없이, t - 4 * 하루, t + 4 * 하루)) if (고른 == null || Math.abs(c - t) < Math.abs(고른 - t)) 고른 = c;
   고른 ??= t;
-  return 고른 > now + 시간 ? 최근회차(job, now) ?? 고른 : 고른;
+  if (고른 > now + 시간) 고른 = 최근회차(쉼없이, now) ?? 고른;
+  return 쉬는회차(job, 고른) ? null : 고른;
 }
 
 const 블록열쇠 = (블록) => `${블록.회차id}:${sha256(블록.몸).slice(0, 16)}`;
@@ -981,7 +983,7 @@ async function docs줄(ctx, s) {
   // 쉬는 때 · gws 멈춤은 문서 읽기에만 건다 — agy 일은 구글 문서를 쓰지 않아 그대로 돈다(B1)
   const 읽기막힘 = 쉬는때인가(now, windows) ? { 한일: 'paused' } : s.state === 'stopped' ? { 한일: 'stopped', code: s.stopReason } : null;
   const agy일들 = ctx.목록.filter((j) => j.runner === 'agy');
-  const 문서일들 = ctx.목록.filter((j) => j.runner !== 'agy');
+  const 문서일들 = ctx.목록.filter((j) => j.runner !== 'agy' && !문서닫음(j, now));
   if (!agy일들.length) return 읽기막힘 || 문서읽기차례(ctx, s, 문서일들);
   // 문서를 읽을 때가 되었으면 agy보다 먼저 읽는다 — agy가 35분 돌아도 문서 주기를 놓치지 않게(GB1)
   let 먼저 = null;
@@ -1042,6 +1044,7 @@ async function 문서읽기실행(ctx, s, 문서일들, { 병행 = false } = {})
       const key = 블록열쇠(블록);
       if (s.docs.received[key]) continue;
       const slot = 블록회차(job, 풀림, ctx.지금());
+      if (slot == null) continue;
       const 받은때 = ctx.지금();
       const 풀린 = 블록.JSON ? 답풀기(블록.JSON, job) : { status: 'failed', code: 'BAD_OUTPUT', text: null, cards: [] };
       원문쓰기(ctx, { job, slot, who: 'gemini', model: 'gemini-app-task', startedAt: null, finishedAt: iso(받은때), prompt: null,

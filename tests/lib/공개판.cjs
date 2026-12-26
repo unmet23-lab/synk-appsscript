@@ -13,7 +13,7 @@
  *   · 공개_이름엇갈림, _PC앱판, _피드 — import 이름 엇갈림, PC 앱 판 번호 줄, 피드의 판
  *   · 공개_검수관문 — --검수와 --검수없이, 커밋 글에 남는 검수 한 줄, 후보 폴더에 적히는 것
  *   · 공개_실행, _경합, _바이트대조, _색인알림 — 올리기와 그사이 바뀐 것, 올린 뒤 공개 주소 대조와 검색엔진 알림
- *   · 공개_배포점검, _기준이미지, _공개전점검 — 배포 점검 기다리기와 기준 이미지, push 전 점검
+ *   · 공개_걷기, _공개전점검 — 올린 뒤 바뀐 쪽 걷기, push 전 점검
  *   · 공개_배포유실, _배포유실_간격, _배포유실_바뀜, _배포유실_올리기 — Pages 배포가 사라졌을 때(tests/lib/공개유실판.cjs도 쓴다)
  * 조각 머리에는 다른 시험 파일의 경로를 적지 않는다. 적으면 그 파일을 고칠 때마다 이 조각까지 「글에 경로」로 뽑힌다.
  * 이 판의 글을 고칠 때는 tools/lib/서버못본시험.cjs의 환경무늬도 본다. 그 낱말이 이 판에 있어서 이 판을 쓰는 시험을 이 PC가 이름으로 다시 돈다. 공개는 늘
@@ -128,7 +128,8 @@ function 새공개본(t, 파일 = {}) {
     후보폴더: () => path.join(뿌리, `후보-${crypto.randomBytes(3).toString('hex')}`),
     // 공개 전 점검(4-1)은 크롬 대신 빈 측정을 쓴다 — 그 점검 자체는 tests/공개전점검.test.js가 본다
     // Pages 유실 살피기(11-10)는 끈다 — 켜는 시험은 다시걸기안함: false와 가짜 gh를 함께 준다(진짜 gh를 부르지 않게)
-    옵션: (덧 = {}) => ({ 사본, 원격주소, 주소: 'http://127.0.0.1:9', 점검안함: true, 다시걸기안함: true, _쪽재기: 빈쪽재기, ...덧 }),
+    // 바뀐 쪽 걷기(12-26)도 끈다 — 켜는 시험은 걷기안함: false와 _걷기를 함께 준다(진짜 브라우저로 진짜 주소를 걷지 않게)
+    옵션: (덧 = {}) => ({ 사본, 원격주소, 주소: 'http://127.0.0.1:9', 걷기안함: true, 다시걸기안함: true, _쪽재기: 빈쪽재기, ...덧 }),
   };
 }
 
@@ -149,19 +150,13 @@ async function 공개서버(t) {
   return { 주소: `http://127.0.0.1:${서버.address().port}`, 파일, 요청 };
 }
 
-/** 가짜 gh: run list는 목록(배포 점검 실행 · 부른 차례) 함수가, run view는 실패 단계 하나, rerun은 기록만(다시실패면 던진다),
- *  run download는 아티팩트[이름]의 파일들(경로 → 내용)을 -D 폴더에 쓴다(없으면 던진다 — 옛 점검·만료 흉내).
- *  Pages 유실(11-10): --workflow pages-build-deployment 목록은 페이지(부른 차례) 함수가, api …/runs/<id>/jobs는 작업(id),
- *  api …/jobs/<id>/logs는 로그[id](없으면 던진다) */
-function 가짜gh(목록, { 다시실패 = false, 아티팩트 = {}, 페이지 = () => [], 작업 = () => null, 로그 = {} } = {}) {
+/** 가짜 gh(Pages 유실, 11-10): pages-build-deployment 실행 목록은 페이지(부른 차례) 함수가, api …/runs/<id>/jobs는 작업(id),
+ *  api …/jobs/<id>/logs는 로그[id](없으면 던진다). 그 밖의 부름은 던진다 */
+function 가짜gh({ 페이지 = () => [], 작업 = () => null, 로그 = {} } = {}) {
   const 부름 = [];
   const gh = (args) => {
     부름.push(args.join(' '));
-    if (args[0] === 'run' && args[1] === 'list') {
-      const pages = args.includes('pages-build-deployment');
-      const n = 부름.filter((a) => a.startsWith('run list') && a.includes('pages-build-deployment') === pages).length;
-      return JSON.stringify(pages ? 페이지(n) : 목록(n));
-    }
+    if (args[0] === 'run' && args[1] === 'list' && args.includes('pages-build-deployment')) return JSON.stringify(페이지(부름.filter((a) => a.startsWith('run list')).length));
     if (args[0] === 'api') {
       const 잡 = /\/actions\/runs\/(\d+)\/jobs$/.exec(args[1]);
       if (잡) {
@@ -174,14 +169,6 @@ function 가짜gh(목록, { 다시실패 = false, 아티팩트 = {}, 페이지 =
         if (로그[줄[1]] == null) throw Object.assign(new Error('no log'), { 이유: `gh api 실패 — 작업 ${줄[1]} 로그 없음` });
         return 로그[줄[1]];
       }
-    }
-    if (args[0] === 'run' && args[1] === 'view') return JSON.stringify({ jobs: [{ steps: [{ name: '점검', conclusion: 'failure' }, { name: '준비', conclusion: 'success' }] }] });
-    if (args[0] === 'run' && args[1] === 'rerun') { if (다시실패) throw Object.assign(new Error('rerun 거절'), { 이유: 'gh run rerun 실패 — 권한 없음' }); return ''; }
-    if (args[0] === 'run' && args[1] === 'download') {
-      const 이름 = args[args.indexOf('-n') + 1], 폴더 = args[args.indexOf('-D') + 1];
-      if (!아티팩트[이름]) throw Object.assign(new Error('no artifact'), { 이유: `gh run download 실패 — no artifact matches ${이름}` });
-      for (const [p, v] of Object.entries(아티팩트[이름])) 쓰기(폴더, p, v);
-      return '';
     }
     throw new Error(`모르는 gh ${args.join(' ')}`);
   };

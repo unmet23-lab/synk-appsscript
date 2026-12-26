@@ -324,6 +324,7 @@ test('뜯은 소리는 뜯는 순간 가장 크고 끝에서 다 사그라든다
 // ---------------------------------------------------------------- 5. 소리 장치
 class MockParam {
   constructor(v = 0) { this.value = v; this.events = []; }
+  setValueAtTime(v, t) { this.events.push({ v, t }); this.value = v; }
   setTargetAtTime(v, t, tc) { this.events.push({ v, t, tc }); this.value = v; }
   setValueAtTime(v, t) { this.setTargetAtTime(v, t, 0); }
   linearRampToValueAtTime(v, t) { this.setTargetAtTime(v, t, 0); }
@@ -333,6 +334,11 @@ class MockNode {
   constructor(ctx, kind) { this.kind = kind; this.outputs = []; ctx.created.push(this); }
   connect(dest) { this.outputs.push(dest); return dest; }
   disconnect() { this.outputs = []; this.gone = true; }
+}
+class MockBuffer {
+  constructor({ numberOfChannels = 1, length, sampleRate }) { Object.assign(this, { numberOfChannels, length, sampleRate, data: Array.from({ length: numberOfChannels }, () => new Float32Array(length)) }); }
+  getChannelData(i) { return this.data[i]; }
+  copyToChannel(src, i) { this.data[i].set(src); }
 }
 function makeMockCtx() {
   return class MockAudioContext {
@@ -347,7 +353,7 @@ function makeMockCtx() {
     resume() { this.resumeCalls += 1; if (this.state !== 'running') this.go('running'); return Promise.resolve(); }
     suspend() { this.suspendCalls += 1; if (this.state === 'running') this.go('suspended'); return Promise.resolve(); }
     close() { this.state = 'closed'; return Promise.resolve(); }
-    #source(kind, more) { const n = Object.assign(new MockNode(this, kind), more); n.start = () => { n.started = true; }; n.stop = () => { n.stopped = true; }; return n; }
+    #source(kind, more) { const n = Object.assign(new MockNode(this, kind), more); n.start = () => { n.started = true; }; n.stop = (t) => { n.stopped = true; n.until = t; }; return n; }
     createGain() { return Object.assign(new MockNode(this, 'gain'), { gain: new MockParam(1) }); }
     createBiquadFilter() { return Object.assign(new MockNode(this, 'biquad'), { type: 'lowpass', frequency: new MockParam(350), Q: new MockParam(1), gain: new MockParam(0) }); }
     createOscillator() { return this.#source('osc', { type: 'sine', frequency: new MockParam(440), detune: new MockParam(0) }); }
@@ -356,7 +362,7 @@ function makeMockCtx() {
     createWaveShaper() { return Object.assign(new MockNode(this, 'waveshaper'), { curve: null, oversample: 'none' }); }
     createChannelMerger() { return new MockNode(this, 'merger'); }
     createAnalyser() { return Object.assign(new MockNode(this, 'analyser'), { fftSize: 2048, getFloatTimeDomainData(a) { a.fill(0.1); } }); }
-    createBuffer(ch, length, sampleRate) { const data = Array.from({ length: ch }, () => new Float32Array(length)); return { numberOfChannels: ch, length, sampleRate, getChannelData: (i) => data[i], copyToChannel: (src, i) => data[i].set(src) }; }
+    createBuffer(ch, length, sampleRate) { return new MockBuffer({ numberOfChannels: ch, length, sampleRate }); }
   };
 }
 /** 방에 들어선 소리 장치 */
@@ -532,6 +538,28 @@ test('소리가 앱 밖에서 멎으면 숨도 함께 멈추고, 다시 나면 �
   assert.equal(status(), 'running');
   session.destroy();
   sound.destroy();
+});
+
+test('재운 장치가 멎고도 상태만 running으로 남으면, 이어 할 때 한 번 더 재웠다 켠다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { engine, ctx } = inRoom();
+  // 진짜로 나고 있는지(alive)와 앱에 알리는 상태(state)가 어긋나는 기기. 첫 번째 잠은 알리지 않는다
+  let alive = true;
+  let told = 0;
+  const calls = [];
+  ctx.suspend = () => { calls.push('재움'); alive = false; told += 1; if (told > 1) ctx.go('suspended'); return Promise.resolve(); };
+  ctx.resume = () => { calls.push('켬'); if (ctx.state !== 'running') { alive = true; ctx.go('running'); } return Promise.resolve(); };
+  engine.start(P('reset'));
+  engine.pause();
+  t.mock.timers.tick(400);
+  assert.deepEqual([calls, alive, ctx.state], [['재움'], false, 'running']);
+  engine.resume();
+  assert.deepEqual([alive, ctx.state], [true, 'running'], calls.join(' '));
+  // 되살아난 뒤에는 손이 닿을 때마다 다시 재우지 않는다
+  const n = calls.length;
+  engine.wake();
+  assert.equal(calls.length, n);
+  engine.destroy();
 });
 
 test('쪽이 얼어 소리가 서 있던 동안은 숨에 넣지 않는다', () => {
@@ -735,9 +763,10 @@ test('소리를 낼 수 없는 기기에서도 숨은 이어진다', () => {
 });
 
 test('바람과 고르릉은 방에 든 뒤에야 받아져도 열린 방에 이어지고, 멈추면 미리 적은 값을 모두 거둔다', async () => {
-  const had = [globalThis.fetch, globalThis.OfflineAudioContext];
+  const had = [globalThis.fetch, globalThis.OfflineAudioContext, globalThis.AudioBuffer];
   const Ctx = makeMockCtx();
   let calls = 0;
+  globalThis.AudioBuffer = MockBuffer;
   globalThis.fetch = async () => { calls += 1; if (calls % 2) throw new TypeError('끊겼다'); return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }; };
   globalThis.OfflineAudioContext = class extends Ctx { async decodeAudioData() { return { sampleRate: 8000, length: 40000, numberOfChannels: 1, getChannelData: () => new Float32Array(40000).fill(0.2) }; } };
   try {
@@ -760,7 +789,7 @@ test('바람과 고르릉은 방에 든 뒤에야 받아져도 열린 방에 이
       assert.equal(later(), 0, `${name}: 크기와 빠르기를 모두 거둔다`);
       voice.stop();
     }
-  } finally { [globalThis.fetch, globalThis.OfflineAudioContext] = had; }
+  } finally { [globalThis.fetch, globalThis.OfflineAudioContext, globalThis.AudioBuffer] = had; }
 });
 
 test('그림을 못 그리는 기기에서도 바람과 고르릉이 숨을 따라 커진다', () => {
@@ -837,30 +866,82 @@ test('가야금: 잠금 화면에서 미리 뜯어 둔 음은 멈췄다 이으�
   assert.deepEqual(book(5, 9), exhale.filter((n) => Number(n.split(' ')[1]) > 5));
 });
 
-test('가야금 음을 짓는 일꾼은 지금 조율의 것만 짓고, 다 지으면 물러난다', async () => {
-  const had = [globalThis.Worker, globalThis.AudioBuffer];
+test('가야금: 녹음이 오기 전에는 지어 둔 소리로, 온 뒤에는 세기에 맞는 녹음으로 운다', async () => {
+  const had = [globalThis.fetch, globalThis.OfflineAudioContext, globalThis.AudioBuffer, globalThis.Worker];
+  const Ctx = makeMockCtx();
   const workers = [];
+  let calls = 0;
+  const late = 1105 + 700; // 푸는 기기가 맨 앞에 붙인 빈 자리와 첫 음 앞의 고요
+  const tape = new Float32Array(32000 * 96).map((_, i) => (i < late ? 0 : i)); // 점마다 제 자리를 적어 둔 녹음
+  globalThis.AudioBuffer = MockBuffer;
   globalThis.Worker = class { constructor() { this.jobs = []; workers.push(this); } postMessage(job) { this.jobs.push(job); } terminate() { this.gone = true; } };
-  globalThis.AudioBuffer = class { copyToChannel() {} };
+  globalThis.fetch = async () => { calls += 1; if (calls === 1) throw new TypeError('끊겼다'); return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }; };
+  globalThis.OfflineAudioContext = class { async decodeAudioData() { return { getChannelData: () => (calls === 2 ? tape.subarray(0, 32000 * 95) : tape) }; } };
   try {
-    const { prepare } = await import('../experiences/synk-calm/sound/gayageum.mjs?worker');
-    const tuning = (k) => Array.from({ length: 12 }, (_, i) => 100 * k + i);
-    const finish = (w) => { for (const { key } of w.jobs) w.onmessage({ data: { key, wave: new Float32Array(8) } }); };
-    prepare(tuning(1));
-    prepare(tuning(1));
-    assert.equal(workers.length, 1, '이미 짓고 있는 것을 또 맡기지 않는다');
-    finish(workers[0]);
-    prepare(tuning(1));
-    assert.deepEqual([workers.length, workers[0].gone], [1, true], '다 지으면 물러나고, 지어 둔 조율에는 다시 부르지 않는다');
-    prepare(tuning(2));
-    prepare(tuning(3));
-    assert.deepEqual([workers[1].gone, workers[2].jobs.length], [true, 24], '짓는 사이에 또 바꾼 조율은 그만둔다');
-    prepare(tuning(1));
-    assert.deepEqual([workers.length, workers[2].gone], [3, true], '다 지어 둔 조율로 돌아오면 짓던 것도 그만둔다');
-    prepare(tuning(3));
-    finish(workers[3]);
-    assert.equal(workers.filter((w) => !w.gone).length, 0);
-  } finally { [globalThis.Worker, globalThis.AudioBuffer] = had; }
+    const { prepare, StringSound } = await import('../experiences/synk-calm/sound/gayageum.mjs?takes');
+    const ac = new Ctx();
+    const voice = new StringSound(ac, ac.createGain());
+    const open = [98, 130.81, 146.83, 196, 220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33];
+    voice.setNotes(open);
+    await assert.rejects(voice.ready);
+    assert.deepEqual([workers.length, workers[0].jobs.length], [1, 12]);
+    const made = new Float32Array(8).fill(0.5);
+    workers[0].onmessage({ data: { i: 3, wave: made } });
+    assert.deepEqual([...voice.clip(3, 0.4).getChannelData(0)], [...made], '녹음을 못 받은 기기에서는 지어 둔 소리로 대답한다');
+    await assert.rejects(prepare(), /잘렸습니다/, '뒤가 잘린 녹음은 쓰지 않는다');
+    await prepare();
+    assert.deepEqual([calls, workers.length, workers[0].gone], [3, 1, true], '녹음이 오면 짓던 것을 그만둔다');
+
+    // 음마다 제자리에서 빈틈없이 떼어 냈고, 모두 더하면 녹음 파일의 길이와 같다
+    const rows = [0.1, 0.4, 0.95].map((level) => open.map((_, i) => voice.clip(i, level)));
+    const all = rows.flat();
+    assert.equal(new Set(all).size, 36, '여린 것, 보통 것, 센 것이 줄마다 따로 있다');
+    let from = late - Math.round((0.12216 - 0.12) * 32000);
+    const first = from;
+    for (const b of all) { assert.ok(Math.abs(b.getChannelData(0)[100] - (from + 100)) < 1, `${from}`); from += b.length + 3840; }
+    const mp3 = readFileSync(path.join(APP, 'assets/strings/plucks.mp3'));
+    const at = mp3.indexOf('Xing');
+    assert.ok(Math.abs(mp3.readUInt32BE(at + 8) * 1152 / 32000 - (from - first + 3840) / 32000) < 0.12, '표와 녹음 파일의 길이가 다르다');
+
+    // 다른 조율은 같은 녹음을 빠르기만 바꿔 쓴다
+    voice.setNotes(open.map((f) => f * 2 ** (-3 / 12)));
+    voice.pluck(5, 0.4);
+    const s = ac.created.findLast((n) => n.kind === 'bufsrc');
+    assert.ok(Math.abs(s.playbackRate.value / 2 ** (-3 / 12) - 1) < 0.002 && s.buffer === rows[1][5]);
+    await prepare();
+    assert.equal(calls, 3, '한 번 받은 녹음은 다시 받지 않는다');
+
+    // 미리 적어 둔 음을 거둔 뒤 같은 때에 다시 뜯어도 거둔 음은 되살아나지 않는다
+    voice.pluck(7, 0.4, { when: 1 });
+    const early = ac.created.findLast((n) => n.kind === 'bufsrc');
+    voice.flush();
+    voice.pluck(7, 0.4, { when: 1 });
+    assert.deepEqual([early.stopped, early.until], [true, undefined]);
+    voice.stop();
+  } finally { [globalThis.fetch, globalThis.OfflineAudioContext, globalThis.AudioBuffer, globalThis.Worker] = had; }
+});
+
+test('가야금: 일꾼을 못 부르고 녹음도 못 받은 기기는 소리를 틈틈이 지어 둔다', async () => {
+  const had = [globalThis.fetch, globalThis.AudioBuffer, globalThis.Worker, globalThis.setTimeout];
+  const Ctx = makeMockCtx();
+  const later = [];
+  globalThis.AudioBuffer = MockBuffer;
+  globalThis.Worker = class { constructor() { throw new Error('일꾼 없음'); } };
+  globalThis.fetch = async () => { throw new TypeError('끊겼다'); };
+  globalThis.setTimeout = (fn, ms) => { later.push([ms, fn]); return 0; };
+  try {
+    const { StringSound } = await import('../experiences/synk-calm/sound/gayageum.mjs?alone');
+    const ac = new Ctx();
+    const voice = new StringSound(ac, ac.createGain());
+    voice.ready.catch(() => {});
+    assert.equal(later.length, 12);
+    assert.ok(later.every(([ms], i) => !i || ms - later[i - 1][0] >= 50), '한꺼번에 짓지 않는다');
+    later[11][1]();
+    const ready = voice.clip(11, 0.4);
+    assert.ok(ready.getChannelData(0).some((v) => Math.abs(v) > 0.05));
+    assert.ok(voice.clip(11, 0.4) === ready, '지어 둔 것을 그대로 쓴다');
+    voice.stop();
+  } finally { [globalThis.fetch, globalThis.AudioBuffer, globalThis.Worker, globalThis.setTimeout] = had; }
 });
 
 // ---------------------------------------------------------------- 6. 기록

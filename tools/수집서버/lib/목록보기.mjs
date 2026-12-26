@@ -218,10 +218,10 @@ export function 읽힌글(뿌리) {
 }
 /** 아직 읽을 만한 글인가: 마감(접수일 없이 행사 날만 적힌 글은 그날)이 지나지 않았고 담은 지 열나흘이 안 됐다. */
 const 살았나 = (x, now) => ![x.end, x.until].some((날) => 날 && 날 < 서울날(now)) && now - Date.parse(x.at) < 14 * 하루;
-/** 읽는 차례: 마감이 이레 안인 글, 우리 말이 제목에 든 글, 먼저 담은 글. */
+/** 읽는 차례: 마감이 이레 안인 글, 우리 말이 제목에 든 글. 그 안에서는 급한 글끼리 마감 차례로, 나머지는 먼저 담은 글부터. */
 const 차례 = (오늘) => (a, b) => {
   const 급함 = (x) => (x.end && x.end <= 날더하기(오늘, 7) ? 0 : 1), 맞음 = (x) => (먼저볼말.test(x.title || '') ? 0 : 1);
-  return 급함(a) - 급함(b) || 맞음(a) - 맞음(b) || String(a.at || '').localeCompare(String(b.at || ''));
+  return 급함(a) - 급함(b) || 맞음(a) - 맞음(b) || (급함(a) ? 0 : a.end.localeCompare(b.end)) || String(a.at || '').localeCompare(String(b.at || ''));
 };
 
 /** 빈칸을 채울 카드에서 GPT가 그대로 옮겨 적을 것(제목과 공식 주소가 같아야 있던 카드에 붙는다). */

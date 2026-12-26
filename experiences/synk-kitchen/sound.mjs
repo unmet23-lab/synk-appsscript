@@ -1,5 +1,5 @@
 // 소리. 녹음은 미리 풀어 두고 누른 그 자리에서 낸다. 손님이 말할 때는 끓는 소리와 밤소리가 한 걸음 물러난다.
-import { ALWAYS, grab } from './net.mjs';
+import { ALWAYS, grab, spoil } from './net.mjs';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -32,7 +32,7 @@ export class Sound {
   mine(f) { return !f.startsWith('vo/') || f.startsWith(`vo/${this.now}-`); }
   decode() { for (const [f, a] of this.raw) if (a && !this.buf.has(f) && this.mine(f)) { this.buf.set(f, null); this.ctx.decodeAudioData(a.slice(0)).then((b) => { if (this.mine(f)) this.buf.set(f, b); else this.buf.delete(f); }, () => this.again(f)); } }
   /** 풀리지 않는 소리는 깨져서 온 것이니 한 번만 새로 받는다 */
-  again(f) { if (!this.ctx || this.torn.has(f)) return; this.torn.add(f); this.raw.delete(f); this.buf.delete(f); this.fetch([f]); }
+  again(f) { if (!this.ctx || this.torn.has(f)) return; this.torn.add(f); spoil(`${this.base}/${f}`); this.raw.delete(f); this.buf.delete(f); this.fetch([f]); }
 
   setMute(m) { this.mute = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.03); }
 

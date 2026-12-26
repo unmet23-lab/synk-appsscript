@@ -3,7 +3,7 @@
 import { placeOf, placeTabs, placeBar, moreItems, SETUP_FIRST, SETUP_DROPPED, SHOP, LEDGER, WORK, SOLIO_SEAT } from '../solio-places.mjs';
 import { TODAY_ROW_NAME, openLabel } from '../solio-today-oneclick.mjs';
 import { scheduleLine, askWords, nextSlotWords, neverRan, slotOf as todaySlotOf } from '../solio-today-schedule.mjs';
-import { joinStates } from '../solio-today-list.mjs';
+import { joinStates, mailOff } from '../solio-today-list.mjs';
 import { collectSetup, collectConsent, COLLECT_TEXT } from '../solio-collect-model.mjs';
 import { stdMark, stdWorse } from '../solio-std-view.mjs';
 import { COMPETITORS_FEATURE } from '../office-competitors-model.mjs';
@@ -176,7 +176,7 @@ export function installRoomScene(core) {
     const live = core.todoSeen.live || null, loads = Object.values(live?.load || {}).filter(v => v !== 'none'), lost = loads.filter(v => v === 'failed').length;
     const opsOn = opsUsable();
     const agendaOn = !!core.getAgendaApi() && core.agendaAllowed() && core.agendaStatus !== 'off';
-    const curAgenda = agendaOn && core.agendaKey === acct ? core.agendaRow : null;
+    const curAgenda = agendaOn && core.agendaKey === acct && core.agendaRows.length ? core.agendaRows : null;
     const off = readApi.office && core.reads.office.account === acct ? core.reads.office.result : null;
     // 세금 장부가 같은 일을 알면 한 줄만 세운다(solio-tax-once.mjs)
     const { money, data, rows: taxRows } = core.taxCtl.today({ money: core.extraOf('money', state), data: opsOn ? core.opsData : null });
@@ -191,13 +191,14 @@ export function installRoomScene(core) {
       queue: { queue: live?.queue || [], ...(curAgenda ? { agenda: curAgenda } : {}), later: live?.later || [], past: live?.past || [], checking: Object.keys(live?.load || {}).filter(k => live.load[k] === 'checking'),
         state: !loads.length ? (curAgenda ? 'ready' : agendaOn && core.agendaStatus === 'loading' ? 'loading' : 'none') : loads.includes('checking') ? 'loading' : lost === loads.length && !live?.queue.length && !curAgenda ? 'failed' : lost ? 'partial' : 'ready' },
       ops: { data, money, state: joinStates(!opsOn ? 'none' : core.opsData ? 'ready' : core.opsStatus === 'error' ? 'failed' : 'loading', moneyStateOf(acct)) },
+      reply: core.replyCtl.kept(),   // 메일 답장을 고쳐 적던 글과 값(solio-today-reply.mjs). 카드는 ops에 있다
       collect: { snap: seat?.snap || null, state: typeof readApi.office?.featureSnapshot !== 'function' ? 'none' : !off ? (core.readLost('office') ? 'none' : 'loading') : !core.deskWants(off).some(seatOf) ? 'none' : seat ? 'ready' : core.desk.loading || core.desk.from !== off ? 'loading' : 'failed' },
       bots: { snap: core.extraOf('bots', state) },
       calls: { snap: core.extraOf('calls', state) },
       std: stdPart(state),
       // 요금제 돈 줄과 맡기기 줄은 같은 자리(ops)의 줄이다. 새 원천을 만들지 않는다(3단계 설계 10장)
       plan: [...core.planCtl.todayRows(), ...core.handCtl.todayRows(), ...taxRows],
-      setup: { canon: core.extraOf('canon', state), opsNoFolder: !!core.opsData && !String(core.opsData.source || '').trim(), firstrunDue: due, firstrunOpen: core.todo.open, planHeld: core.frMemo(acct)?.plan === 'none',
+      setup: { canon: core.extraOf('canon', state), mailOff: mailOff(core.opsData), copyOff: opsOn && core.askCtl.tried && !core.copyTurn.chose, opsNoFolder: !!core.opsData && !String(core.opsData.source || '').trim(), firstrunDue: due, firstrunOpen: core.todo.open, planHeld: core.frMemo(acct)?.plan === 'none',
         state: !core.canonReadApi ? 'ready' : canon.account !== acct || !canon.got ? 'loading' : canon.got === 'failed' ? 'failed' : 'ready' },
       sched: { ask: !!ask, askSay: ask?.say || '', line: line.text, lineKind: line.kind, ranOnce: !neverRan(s), first: next, next },
       note: core.todayNote, now: t,

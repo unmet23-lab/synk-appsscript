@@ -1,14 +1,18 @@
-// 오늘의 한 장씩 보기(solio-today-deck.mjs), 첫 문의 카드(solio-today-ask.mjs), 카드에서 바로 끝내는 가게 일(solio-today-work.mjs)을 잇는 조각(2026-12-23).
+// 오늘의 한 장씩 보기(solio-today-deck.mjs), 받은 문의 카드(solio-today-ask.mjs)와 거기에 복사한 글을 알아서 넣는 일(solio-copy-turn.mjs), 카드에서 바로 끝내는 가게 일(solio-today-work.mjs), 메일 답장(solio-today-reply.mjs)을 잇는 조각(2026-12-23).
 // 조립: ../orb-face.mjs
+import { createCopyMemo } from '../solio-copy-ask.mjs';
+import { COPY_SAY, createCopyTurn } from '../solio-copy-turn.mjs';
+import { SHOP } from '../solio-places.mjs';
 import { CANON_FIELDS, canonValueAt, quoteFillOf, safeKey } from '../solio-today-list.mjs';
 import { createTodayAskCtl } from '../solio-today-ask.mjs';
 import { createTodayDeckCtl } from '../solio-today-deck.mjs';
 import { shopJobs } from '../solio-today-done.mjs';
+import { createReplyCtl } from '../solio-today-reply.mjs';
 import { runWork } from '../solio-today-work.mjs';
 import { readStorage, writeStorage } from './constants.mjs';
 
 export function installTodayDeck(core) {
-  const { view, now, setTimer, clearTimer, storage } = core;
+  const { view, options, now, setTimer, clearTimer, storage } = core;
   const store = { get: key => readStorage(storage, key), set: (key, value) => writeStorage(storage, key, value) };
   const copy = t => Promise.resolve(view.copyText?.(t)).catch(() => false);
   const ASK_SENT = '보냈다고 적었습니다. 이틀 동안 답이 없으면 알려 드립니다.';
@@ -52,12 +56,34 @@ export function installTodayDeck(core) {
       if (fresh.data.shop !== shop) return r;
     }
   }
+  /* 가게 판을 새로 읽어 바꾼다. 읽는 사이 다른 판이 섰으면 그보다 뒤의 것을 다시 읽는다. 바꾸었으면 true다 */
+  async function reread() {
+    const api = core.getOpsApi(), acct = core.extraAccount(), mine = () => !core.disposed && core.opsAllowed() && core.extraAccount() === acct;
+    for (let i = 0; api && i < 3 && mine(); i++) {
+      const gen = ++core.opsGen, r = await Promise.resolve().then(() => api.snapshot()).catch(() => null);
+      if (gen !== core.opsGen) continue;
+      if (!mine()) break;
+      if (r?.ok === true && r.data && typeof r.data === 'object') { take(r.data); return true; }
+      // 내가 밀어낸 읽기가 아직 기다리는 중일 수 있다. 그 읽기를 대신해 한 번 더 부탁한다
+      if (core.opsStatus === 'loading') core.requestOpsSnapshot(true);
+      break;
+    }
+    return false;
+  }
+  /* 메일 답장의 부탁. 본체가 답장 번호와 답장 장부로 다시 본 뒤에 보낸다 */
+  const replySend = input => { const api = core.getOpsApi(); return core.opsAllowed() && typeof api?.run === 'function' ? api.run(input) : null; };
   /* 첫 문의의 답장을 보냈다: 오늘 끝낸 일로 적고, 목록의 「보냈어요」와 같은 알림과 되돌리기를 세운다 */
   function askSent({ id, title, token }) {
     const item = `ops:day-send-${String(core.opsData?.asOf || '').replaceAll('-', '')}`, owner = `${item}:${safeKey(id)}`;
     core.deckCtl.asked({ item, owner, title });
     core.listCtl.did({ item, owner, ask: owner, say: ASK_SENT, call: token ? { id: item.slice(4), work: { section: 'ledger', input: { op: 'undo', token }, back: true } } : null });
   }
+  /* 복사해 오신 문의를 보고 카드로 열어도 되는 때: 오늘이나 사무실이나 내 가게의 첫 화면에 계시고, 그 위에 뜬 것도 다른 칸에 적던 것도 없고, 가게 자료를 읽은 뒤다.
+     가게 업무처럼 적던 것이 있을 방에서는 데려가지 않는다 */
+  const copyCan = () => core.opsUsable() && core.orbTarget !== 'inside' && core.busyAction === null && !core.aside && !core.todo.open && !core.pendingFill && ['oneclick', 'more', SHOP].includes(core.prog)
+    && typeof core.opsData?.revision === 'string' && !core.nativeCovered() && view.typing?.() !== true;
+  /* 이미 오늘을 보고 계시면 그 자리에서 하고, 다른 방이면 오늘로 모셔 가서 한다 */
+  const atToday = run => { if (core.prog === 'oneclick') { run(); core.render(); } else core.toToday(run); };
   /* 가게 본체가 제 기록에서 센 날들: 이번 달 받은 돈과 처음 해낸 일(solio-daily-marks.cjs) */
   const shopMarks = () => (core.opsUsable() && core.opsData?.marks && typeof core.opsData.marks === 'object' ? core.opsData.marks : null);
   /* 지금 카드에 선 가게 일과 장부의 셈(solio-today-done.mjs의 판). 같은 자료면 같은 판을 준다: 앞 판과 견줄 것이 없다는 뜻이다 */
@@ -73,6 +99,9 @@ export function installTodayDeck(core) {
   function cleared(src, id, row) {
     const { firstrunDue, opsNoFolder, canon } = src.setup || {};
     if (id === 'setup:firstrun') return firstrunDue !== true;
+    // 메일 문의를 켰거나, 끊긴 메일함을 다시 이었다
+    if (id === 'setup:mail' || id === 'ops:order-mail-lost') return core.opsData?.mail?.on === true;
+    if (id === 'setup:copy') return core.copyTurn.on;
     if (id === 'setup:ops-folder') return !!core.opsData && opsNoFolder !== true;
     if (id === 'setup:canon') return canon?.ok === true && CANON_FIELDS.some(f => String(canonValueAt(canon.canon, f.path) || '').trim());
     return !!row && row !== 'todo' && core.listCtl.peek().last?.fine?.has(row) === true;
@@ -85,6 +114,7 @@ export function installTodayDeck(core) {
       loading: [src.check, src.queue, src.ops, src.collect, src.setup, src.std].some(x => x?.state === 'loading'), halted: src.check?.run?.stage === 'aborted',
       askable: core.opsUsable() && typeof core.opsData?.revision === 'string', web: !!(listCtl.peek().fill || listCtl.peek().form.web),
       starting: new Set((src.plan || []).filter(r => r?.starting === true).map(r => r.id)),
+      mail: listCtl.mail(state.accountKey), reading: core.opsUsable() && core.opsData?.mail?.reading === true,
       ranOnce: src.sched.ranOnce, next: src.sched.next, inside: id => listCtl.peek().last?.inside?.get(id) || null,
       shop: shopNow(), row: id => listCtl.peek().last?.rowOf?.get(id) || '', cleared: (id, row) => cleared(src, id, row),
     }, id => { listCtl.select(id); return listCtl.scene(src); });
@@ -103,17 +133,38 @@ export function installTodayDeck(core) {
 
   // 조종기를 세우는 문장. 목록 조정기(state.mjs)가 선 다음에 돈다
   return function init() {
-    /* 받은 문의 하나로 답장과 견적. 읽기, 견적, 손님이 답할 주소, 보냈다는 기록은 모두 가게 업무의 본체가 하고, 이 조정기는 그 차례만 쥔다 */
+    const bridge = options?.productBridges || {}, account = () => core.extraAccount();
+    /* 받은 문의 하나로 답장과 견적. 읽기, 견적, 손님이 답할 주소, 보냈다는 기록은 모두 가게 업무의 본체가 하고, 이 조정기는 그 차례만 쥔다.
+       답장을 복사하면 솔리오를 내린다(leave). 그러면 바로 앞에 쓰시던 손님 대화창이 앞에 선다 */
     core.askCtl = createTodayAskCtl({
-      now, render: () => core.render(), account: () => core.extraAccount(), shop: () => core.opsData?.shop, send: (cmd, value) => askSend(cmd, value), copy, store,
-      run: { made: o => { const fill = quoteFillOf(o); if (fill) core.listCtl.prefill(fill, 'quote'); }, sent: r => askSent(r), later: () => core.deckCtl.askLater() },
+      now, render: () => core.render(), account, shop: () => core.opsData?.shop, send: (cmd, value) => askSend(cmd, value), copy, store,
+      auto: core.getOpsApi() ? { get on() { return core.copyTurn.on; }, set: on => core.copyTurn.set(on) } : null,
+      run: { made: o => { const fill = quoteFillOf(o); if (fill) core.listCtl.prefill(fill, 'quote'); }, sent: r => askSent(r), later: () => core.deckCtl.askLater(),
+        replied: ({ title }) => core.deckCtl.asked({ item: `ask:${now()}`, title }), cleared: () => core.listCtl.say(COPY_SAY.clear), waiting: () => core.copyTurn.waiting,
+        ...(typeof bridge.windowAction === 'function' ? { leave: () => { void Promise.resolve(bridge.windowAction('minimize')).catch(() => {}); } } : {}) },
     });
+    /* 카톡처럼 앱과 이어지지 않는 대화의 손님 글을 복사하고 솔리오를 앞으로 꺼내시면, 받은 문의 카드가 답장까지 써서 열린다. 켜 두셨을 때만 하고 처음에는 꺼져 있다 */
+    core.copyTurn = createCopyTurn({
+      memo: createCopyMemo({ store, account }), now, account, send: replySend, can: copyCan,
+      // 다른 카드를 보고 계셔도 마치지 않은 답장과 지금 읽고 있는 글은 덮지 않는다. 붙여 넣기만 한 글은 카드가 따로 쥐었다가 돌려준다
+      busy: () => core.deckCtl.cheering || (core.askCtl.held() && (core.deckCtl.asking || core.askCtl.peek().step !== 'paste' || !!core.askCtl.peek().busy)),
+      open: got => atToday(() => { if (core.askCtl.take(got)) core.deckCtl.caught(); }),
+      held: () => { if (!core.deckCtl.cheering) atToday(() => core.deckCtl.caught()); },
+      other: () => { core.listCtl.say(COPY_SAY.other); core.render(); },
+    });
+    try { const off = bridge.onWindowStateChanged?.(state => { if (!core.disposed) core.copyTurn.window(state); }); if (typeof off === 'function') core.embedOff.push(off); } catch { /* 알림이 없으면 앱을 켤 때만 본다 */ }
+    /* 메일로 온 문의의 답장. 적던 글을 쥐고, 보내기와 되돌리기를 본체에 부탁한다. 본체는 메일을 새로 읽었거나 보내기로 한 답장이 끝나면 알려 준다 */
+    core.replyCtl = createReplyCtl({
+      setTimer, clearTimer, render: () => core.render(), account: () => core.extraAccount(), data: () => (core.opsUsable() ? core.opsData : null), take, reread, send: replySend, copy,
+      say: text => { core.listCtl.say(text); core.render(); }, returned: key => core.deckCtl.returned(key),
+    });
+    try { const off = core.getOpsApi()?.onChanged?.(value => { if (!core.disposed) core.replyCtl.heard(value && typeof value === 'object' ? value : {}); }); if (typeof off === 'function') core.embedOff.push(off); } catch { /* 알림 없이도 오늘을 열 때 읽는다 */ }
     /* 목록과 같은 줄을 친구들이 카드로 한 장씩 내민다. 줄과 단추의 일은 모두 목록 조정기가 하고,
        이 조정기는 어느 카드를 지금 내밀지, 끝낸 순간, 오늘 끝낸 일과 선반의 물건만 쥔다 */
     core.deckCtl = createTodayDeckCtl({
       ask: core.askCtl,
       now, setTimer, clearTimer, render: () => core.render(), account: () => core.extraAccount(), reduced: () => core.prefersReducedMotion(), store,
-      run: { list: () => core.listCtl.leave(), week: () => { if (!core.listCtl.peek().ui.week) core.listCtl.handle({ act: 'c', id: 'week' }); } },
+      run: { list: () => core.listCtl.leave(), week: () => { if (!core.listCtl.peek().ui.week) core.listCtl.handle({ act: 'c', id: 'week' }); }, next: () => core.copyTurn.free() },
     });
   };
 }

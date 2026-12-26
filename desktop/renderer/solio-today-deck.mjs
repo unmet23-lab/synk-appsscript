@@ -1,7 +1,8 @@
 /* 솔리오 「오늘」의 한 장씩 보기(2026-12-23 유호님 「마치 자동사냥하는것처럼 … 성취감이나 뿌듯함만 느낄수있으면」). DOM이 없다.
    오늘 목록(solio-today-list.mjs)이 지은 장면과 사무실 장면을 받아, 친구들이 준비한 일을 카드 한 장씩 내미는 하루의 차례를 짓는다.
    인사(hello), 한 장씩(card), 끝낸 순간(cheer), 다 끝낸 저녁(night)이고, 처음부터 할 일이 없으면 낮(day), 점검이 돌면 점검(run)이다.
-   받은 문의 하나로 답장과 견적을 만드는 카드(ask)는 solio-today-ask.mjs가 짓고, 여기서는 언제 내밀지만 정한다: 처음 켠 날의 첫 카드이거나, 낮과 저녁에 사장님이 눌렀을 때다.
+   받은 문의 하나로 답장과 견적을 만드는 카드(ask)는 solio-today-ask.mjs가 짓고, 여기서는 언제 내밀지만 정한다: 처음 켠 날의 첫 카드이거나, 낮과 저녁에 사장님이 눌렀을 때이거나, 복사해 오신 문의가 들어왔을 때다.
+   복사해 오신 문의는 하시던 자리를 적어 두고 먼저 내민 뒤, 마치면 그 자리로 돌아간다(caught, home).
    줄, 자세히, 단추와 그 일은 모두 오늘 목록의 것이다. 이 모듈은 어느 카드를 지금 내밀지와 친구의 말만 정한다.
    수와 말은 지금 들고 있는 값에서만 낸다. 하지 않은 일을 했다고 말하지 않고, 점수와 레벨과 출석은 두지 않는다.
    카드가 없어진 것만으로 끝냈다고 하지 않는다. 다른 방에서 취소하거나 날짜를 옮겨도 카드는 없어진다. 가게 장부의 셈이 늘었을 때만 끝낸 것이다(solio-today-done.mjs).
@@ -10,6 +11,7 @@
 import { BOT_ORDER, PAL, faceSrc, isBot } from './solio-office-model.mjs';
 import { countWords } from './solio-today-oneclick.mjs';
 import { doneSince } from './solio-today-done.mjs';
+import { replySay } from './solio-today-reply.mjs';
 
 export const LOOK_KEY = 'synk.solio.today.look.';   // 한 장씩(deck)과 목록(list). 계정마다 고른 보기
 export const DAY_KEY = 'synk.solio.today.day.';     // 오늘 하루의 기록: 인사를 했는지, 오늘 끝낸 일
@@ -64,17 +66,18 @@ const LOCAL_KEEPS = Object.freeze(['reply', 'post', 'safe']);
 /* ── 친구가 카드를 내밀 때의 말(친구의 말버릇, 캐릭터 정본) ──
    무엇을 준비했는지는 줄의 열쇠로 안다. 알아보지 못한 줄에는 그 친구의 두루 쓰는 말을 쓴다 */
 const KIND = Object.freeze([
-  [/^queue:replies$/, 'reply'], [/^queue:accounts$/, 'account'], [/^ops:day-hand-/, 'hand'], [/^ops:day-(?:change|reply)-/, 'heard'], [/^ops:day-money-|^ops:money-/, 'paid'],
+  [/^queue:replies$/, 'reply'], [/^queue:accounts$/, 'account'], [/^ops:order-mail-lost$/, 'cut'], [/^ops:day-hand-/, 'hand'], [/^ops:day-eve-/, 'eve'], [/^ops:day-(?:change|reply)-/, 'heard'], [/^ops:day-money-|^ops:money-/, 'paid'],
   [/^ops:tax-files$/, 'files'], [/^ops:tax-asks$/, 'asks'], [/^ops:tax-(?:vat|file)$/, 'vat'], [/^ops:tax-pay-/, 'pay'], [/^ops:tax-income-/, 'income'],
   [/^ops:tax-receipt-/, 'slip'], [/^ops:tax-wage-pay-/, 'wage'], [/^ops:tax-wage-/, 'staff'], [/^ops:tax-bill-list$/, 'bill'], [/^ops:tax-bill-cash$/, 'cashbill'], [/^ops:tax-bill-due-/, 'owed'],
   [/^ops:tax-year-hold-/, 'taxed'], [/^ops:tax-year-pre-/, 'pre'], [/^ops:tax-year-shop-/, 'report'], [/^ops:tax-year-short$/, 'short'], [/^ops:tax-year-rest-/, 'rest'],
   [/^ops:day-quiet-/, 'quiet'], [/^ops:day-send-/, 'send'], [/^ops:day-cash-/, 'cash'], [/^ops:day-job-/, 'job'], [/^ops:sales-balance-/, 'due'], [/^ops:sales-wait-/, 'slot'],
-  [/^collect:/, 'found'], [/^check:/, 'look'], [/^setup:/, 'setup'],
+  [/^collect:/, 'found'], [/^check:/, 'look'], [/^setup:copy$/, 'copy'], [/^setup:/, 'setup'],
 ]);
 export const kindOf = id => KIND.find(([re]) => re.test(str(id)))?.[1] || '';
 const GIVE = Object.freeze({
-  reply: { guest: n => (n > 1 ? `문의 ${n}건, 답장 써 뒀어!` : '문의가 왔어! 답장 써 뒀어!') },
+  reply: { guest: n => replySay(n) },
   hand: { guest: () => '건넬 주문 챙겨 뒀어!' },
+  eve: { guest: () => '곧 건넬 주문, 확인 글 써 뒀어!' },
   heard: { guest: () => '손님한테 답이 왔어!' },
   quiet: { guest: () => '답이 없는 손님이 있어. 같이 연락해 보자!' },
   send: { guest: () => '견적 다 만들어 뒀어! 보내기만 하면 돼!' },
@@ -100,9 +103,11 @@ const GIVE = Object.freeze({
   rest: { money: () => '남은 세금이 있는지 같이 봐요.' },
   job: { guard: () => '오늘 하실 일을 챙겨 두었습니다.' },
   account: { guard: () => '다시 로그인할 곳이 있습니다.' },
+  cut: { guest: () => '편지함이 잠겨서 못 읽고 있어!' },
+  copy: { guest: () => '복사만 해 와! 답장은 내가 쓸게!' },
   found: { grant: () => '삐빅! 새 공고 찾았어!', mkt: () => '음… 볼 만한 게 있더라.' },
   look: { guard: () => '살펴보실 곳이 있습니다.', mkt: () => '음… 손볼 데가 하나 보여.', guest: () => '봐야 할 게 하나 있어!', grant: () => '삐빅! 확인할 것 발견!' },
-  setup: { guard: () => '먼저 해 두면 좋은 일입니다.', grant: () => '이것부터 채우면 출발 준비 끝!' },
+  setup: { guard: () => '먼저 해 두면 좋은 일입니다.', grant: () => '이것부터 채우면 출발 준비 끝!', guest: () => '손님 편지는 내가 먼저 읽을게!' },
 });
 /* 오늘 하실 일은 없고 이번 주에 볼 것만 챙겨 둔 친구의 말. 카드는 내밀지 않는다 */
 const WEEK = Object.freeze({
@@ -139,8 +144,10 @@ const CHEER = Object.freeze({
 /* 몽글은 실제로 한 일(how)을 말한다. 무엇을 했는지 모르면 두루 쓰는 말이다 */
 const CHEER_DID = Object.freeze({
   sent: ['보냈다! 최고야!', '응! 이제 손님도 안심이야!', '우와, 답장 하나 끝!'],
+  send: ['보낸다! 최고야!', '응! 답장 나간다!', '우와, 답장 출발!'],   // 되돌릴 틈이 남아 있어 아직 보냈다고 하지 않는다
   hand: ['건넸다! 손님이 좋아하겠다!', '우와, 무사히 건넸다!'],
   again: ['다시 연락했다! 답이 오면 좋겠다!', '응! 잊지 않고 챙겼다!'],
+  eve: ['약속 확인 끝! 든든하다!', '응! 이제 안 잊으실 거야!'],
   book: ['예약 확정! 우와!', '손님이 하기로 했다! 최고야!'],
 });
 /* 받은 돈이 늘었을 때. 몽글은 건네며 받았을 때만 함께 말한다 */
@@ -191,11 +198,11 @@ export function helloHead(kind, n, now = Date.now()) {
 const lined = (sc, starting = null) => { const b = sc?.bands || {}, now = b.now?.rows || [], first = r => starting?.has(r.id) === true; return [...now.filter(r => !first(r)), ...(b.setup?.rows || []), ...now.filter(first)]; };
 const botOfRow = r => (isBot(r?.friend?.bot) ? r.friend.bot : 'guard');
 /* 품목이나 손님을 아는 일을 끝냈을 때 그 일의 이름. how는 누른 단추나 가게 장부가 말한, 실제로 한 일이다 */
-const DID = Object.freeze({ sent: ' 견적 보내기', again: ' 다시 연락하기', hand: ' 건네기', paid: ' 받은 돈 적기', book: ' 예약 확정하기', left: ' 그대로 두기' });
+const DID = Object.freeze({ sent: ' 견적 보내기', again: ' 다시 연락하기', eve: ' 확인 글 보내기', hand: ' 건네기', paid: ' 받은 돈 적기', book: ' 예약 확정하기', left: ' 그대로 두기' });
 const didOf = (who, kind, how = '') => {
   const w = flat(who);
   if (kind === 'account') return w.endsWith('기') ? w : `${w} 확인하기`;   // 계정 줄의 이름은 이미 할 일이다
-  return w + (kind === 'reply' ? (how === 'sent' ? '에 답하기' : how === 'seen' ? ' 확인하기' : ' 챙기기') : DID[how] || ' 끝내기');
+  return w + (kind === 'reply' ? (how === 'sent' || how === 'send' ? '에 답하기' : how === 'seen' ? ' 확인하기' : ' 챙기기') : DID[how] || ' 끝내기');
 };
 /* 품목이나 손님을 모르는 일을 확인만 했으면(「확인했어요」, 「봤어요」) 그 할 일을 했다고 하지 않는다: 「오픈소스 조사 다시 하기」는 「오픈소스 조사 확인하기」로,
    「김서연님 문의에 답하기」는 「김서연님 문의 확인하기」로 남는다. 할 일의 이름(「~기」)이 아닌 제목은 그대로 둔다 */
@@ -213,13 +220,14 @@ const nextSay = x => (x?.kind === 'soon' ? '잠시 뒤 다시 챙겨 두겠습�
 
 /* 조정기. 오늘 목록의 조정기 옆에 서서, 그 장면(today)에서 지금 내밀 카드를 정한다.
    store, setTimer, render, account, now는 목록 조정기와 같은 것이다. run.list는 목록으로 바꿀 때 펼쳐 둔 자세히를 닫고, run.week는 이번 주 할 일을 펼친다.
+   run.next는 복사해 오신 문의가 더 있으면 이어서 열고 참을 준다.
    ask는 첫 문의의 조정기(createTodayAskCtl)다. 없으면 그 길이 서지 않는다.
    mode: boot(다 읽기를 기다린다) → hello(인사) → go(한 장씩) → rest(다 끝났다). wait는 점검이 도는 동안, ask는 첫 문의를 넣는 동안이다 */
 export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = null, clearTimer = null, render = () => {}, account = () => null, reduced = () => false, ask = null, run = {} } = {}) {
   let gen = 0;
   const fresh = acct => ({ account: acct, gen: ++gen, look: null, once: false, touched: now(), day: null, keeps: null, mode: 'boot', since: now(), kind: '', cur: null, order: [], rows: [], beats: [], beat: 0, timer: null, cheer: null, round: 0, seq: 0,
     said: new Set(), sayFor: '', sayBot: '', first: true, got: null, opened: null, ended: null, keep: null, poke: null, asks: null, known: new Map(), due: 0, picked: null, back: null, late: false,
-    shop: null, told: new Set(), counted: new Set(), settled: [] });   // 앞 장면의 가게 일, 그 뒤로 이 화면에서 끝낸 일, 카드 번호를 나아가게 한 일, 다른 방에 있는 동안 끝난 일감
+    shop: null, told: new Set(), counted: new Set(), settled: [], from: null });   // 앞 장면의 가게 일, 그 뒤로 이 화면에서 끝낸 일, 카드 번호를 나아가게 한 일, 다른 방에 있는 동안 끝난 일감, 복사해 오신 문의를 내밀기 전에 보시던 자리
   let st = fresh(null), disposed = false;
   const read = key => { try { return st.account ? store?.get?.(key + st.account) || null : null; } catch { return null; } };
   const write = (key, v) => { try { return !!st.account && store?.set?.(key + st.account, typeof v === 'string' ? v : JSON.stringify(v)) === true; } catch { return false; } };
@@ -279,9 +287,18 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
   const greeted = () => { const d = day(); if (!d.hi) { d.hi = true; saveDay(); } };
   function openAsk() {
     drop(st);
-    Object.assign(st, { mode: 'ask', cheer: null, keep: null, poke: null, cur: null });
+    Object.assign(st, { mode: 'ask', from: null, cheer: null, keep: null, poke: null, cur: null });
     greeted();
     ask.open();
+  }
+  /* 받은 문의 카드를 마쳤다. 복사해 오신 문의가 더 있으면 이어서 열고, 없으면 하시던 자리로 돌아간다.
+     인사를 다 못 들으셨으면 다시 인사하고, 카드를 보셨으면 그 카드, 목록을 보셨으면 목록이다 */
+  function home() { if (run.next?.() !== true) goBack(); }
+  function goBack() {
+    if (!st.from) return;
+    const { mode, cur } = st.from;
+    lookBack();
+    Object.assign(st, { from: null, ...(mode === 'boot' || mode === 'hello' ? { mode: 'boot', since: now(), cur: null } : { mode, cur }) });
   }
   /* 앞 차례에서 그 카드까지 가운데 아직 남은 것의 수. 그 카드가 없어졌으면 그 자리에 이어 설 카드의 차례다 */
   const past = (was, id, left) => was.slice(0, was.indexOf(id) + 1).filter(x => left.includes(x)).length;
@@ -301,6 +318,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     const c = st.cheer, id = c?.keeps.find(x => !keeps().seen.includes(x));
     if (id) { c.stage = id; showKeep(id); after(KEEP_MS, endCheer); return; }
     st.cheer = null;
+    home();
   }
   /* 다른 카드를 보는 사이에 앞의 일이 끝났다는 소식이 왔으면, 함께 기뻐한 뒤 보던 카드로 돌아간다(stay) */
   function cheer(more) {
@@ -364,6 +382,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
   /* 장면. today는 오늘 목록의 장면이고 again(id)은 그 카드를 고른 장면을 다시 짓는 길이다. 돌려주는 것은 { today, deck }.
      extra: { office: 사무실 장면, got: 이번 달 받은 돈, firsts: 처음 해낸 날들, checked: 끝까지 돈 점검의 때, loading, halted, ranOnce, next: 다음 점검 때,
        off: 오늘은 넘겨 내일 다시 설 일의 수, starting: 가게를 처음 켠 사람 누구에게나 서는 줄의 열쇠, askable: 첫 문의를 받을 가게 본체가 섰는지, web: 웹에서 넘어온 가게 정보가 있는지,
+       mail: 받은 문의의 셈(solio-today-reply.mjs의 replyTally), reading: 앱을 켠 뒤 첫 메일을 아직 읽는 중인지,
        put: 친구마다 오늘 목록에 올린 줄({ [봇]: { ids: [{ id, title }] } }), inside(id): 그 줄이 든 묶음의 열쇠(문의나 계정이나 주문이 모여 한 줄이 됐을 때),
        shop: 지금 카드에 선 가게 일과 장부의 셈(solio-today-done.mjs의 판), row(id): 그 줄을 세운 점검의 열쇠, cleared(id, row): 가게 일이 아닌 그 줄이 할 일을 마쳐서 없어진 것인지 } */
   function scene(today, extra = {}, again = null) {
@@ -374,6 +393,8 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     const got = Number.isSafeInteger(extra.got) ? extra.got : null, loading = extra.loading === true, failed = (today.foot?.failed || 0) > 0;
     // 끝까지 돈 점검이 있으면 그날로 자물쇠가 놓인다
     if (Number.isFinite(extra.checked) && extra.checked > 0 && !keeps().at.safe) { keeps().at.safe = dayOf(extra.checked); saveKeeps(); }
+    // 카드에서 보낸 첫 답장은 메일이 정말 나간 뒤에 본체의 답장 장부가 날짜를 말한다
+    if (!keeps().at.reply && DAY.test(str(extra.firsts?.reply))) { keeps().at.reply = extra.firsts.reply; saveKeeps(); }
     const have = keepsOf(keeps().at, extra.firsts), d = day();
     st.rows = rows; st.order = ids;
     if (!d.hi && now() - st.touched > AWAY_MS) { lookBack(); if (st.mode === 'go' && !st.cheer) Object.assign(st, { mode: 'boot', since: now(), cur: null, round: 0, counted: new Set(), opened: null, ended: null }); }
@@ -423,7 +444,9 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     // 앱을 막 켰다. 여러 곳을 다 읽을 때까지 잠깐 기다렸다가 함께 인사한다
     // 처음 켠 날: 가게 정보가 비어 있고 직접 하실 일도 해낸 일도 없다(누구에게나 서는 「처음 넣기」는 세지 않는다). 가게 정보부터 적는 대신 받은 문의 하나를 먼저 넣어 보게 한다
     const real = today.bands.now?.rows?.some(r => !extra.starting?.has(r.id)) === true, blank = (boot || st.late) && !!ask && !extra.web && !real && ask.due(extra.firsts), newcomer = blank && rows.some(r => r.id === 'setup:canon');
-    const limit = boot && newcomer && !st.askable ? BOOT_FIRST_MS : BOOT_MS, first = newcomer && st.askable, early = loading && boot && (!n || now() - st.since < limit);
+    const limit = boot && newcomer && !st.askable ? BOOT_FIRST_MS : BOOT_MS, first = newcomer && st.askable, soon = now() - st.since < limit;
+    // 메일을 읽는 중이면(reading) 밤새 온 문의까지 함께 인사하게 그 안에서만 기다린다. 더 걸리면 모인 것부터 인사하고, 늦게 온 문의는 그 인사에 끼어든다
+    const early = boot && ((loading && (!n || soon)) || (extra.reading === true && soon));
     let phase;
     // 저절로 도는 점검은 준비된 카드를 기다리게 하지 않는다. 카드는 바로 내밀고 점검은 아래 상태줄이 말한다.
     // 내밀 카드가 아직 없거나, 다 끝낸 뒤에 다시 돌린 점검이면 끝날 때까지 점검하는 모습을 보인다
@@ -445,7 +468,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     }
 
     // 기다릴 때가 짧아지면(가게 본체가 섰다) 앞서 길게 잡아 둔 것도 줄인다
-    if (early && n) { const due = st.since + limit + 30; if (st.timer == null || due < st.due) { st.due = due; after(due - now(), () => {}); } }
+    if (early && (n || !loading)) { const due = st.since + limit + 30; if (st.timer == null || due < st.due) { st.due = due; after(due - now(), () => {}); } }
 
     // 끝낸 순간: 받은 돈이 늘었으면 그만큼 올라가고, 처음 해낸 일이면 물건이 놓인다. 다른 때에는 바로 놓는다
     const c = phase === 'cheer' ? st.cheer : null, k = freshKeeps(have, isObj(extra.firsts));
@@ -474,6 +497,9 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     if (st.keep && (phase === 'card' || phase === 'cheer' || phase === 'ask' || !shown.some(x => x.id === st.keep))) st.keep = null;
     if (st.keep) deck.keep = deck.keeps.find(x => x.id === st.keep);
     const nOf = b => rows.filter(r => botOfRow(r) === b).length, titleOf = id => rows.find(r => r.id === id)?.title || '';
+    const mailOf = title => (extra.mail?.n > 0 ? extra.mail : repliesIn(title));
+    // 못 보낸 답장이 뒤에 있어도, 카드에 선 문의가 그것일 때만 그렇게 말한다
+    const mailHere = title => { const m = mailOf(title); return isObj(m) && m.stuck && !today.detail?.fail ? { ...m, stuck: 0 } : m; };
     // 부른 친구의 대답. 이번 주에 볼 것을 챙겨 둔 친구는 그 말을 한다
     const poke = st.poke && !st.poke.on && ['hello', 'day', 'night'].includes(phase) ? st.poke : null, pokeIds = poke && Array.isArray(st.put?.[poke.bot]?.ids) ? st.put[poke.bot].ids : [];
     const poked = poke ? { act: { key: `poke:${poke.key}`, bot: poke.bot, clip: 'alert' }, speak: poke.bot, say: pokeSay(poke.bot, poke.key, { night: phase === 'night', state: extra.office?.rows?.find(r => r.bot === poke.bot)?.state || '', week: pokeIds.length, kind: kindOf(pokeIds[0]?.id), first: phase === 'hello' && st.kind === 'first' }) } : null;
@@ -489,7 +515,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
         }
         const left = x.ids.filter(id => ids.includes(id)).length, spoke = i < st.beat;
         if (spoke) listed += left;
-        on[x.bot] = spoke ? { state: 'check', n: left, say: x.week ? WEEK[x.bot](x.week, x.kind) : giveSay(x.bot, x.kind, x.kind === 'reply' ? repliesIn(titleOf('queue:replies')) : left) } : { state: 'work', n: 0, say: '' };
+        on[x.bot] = spoke ? { state: 'check', n: left, say: x.week ? WEEK[x.bot](x.week, x.kind) : giveSay(x.bot, x.kind, x.kind === 'reply' ? mailOf(titleOf('queue:replies')) : left) } : { state: 'work', n: 0, say: '' };
         if (spoke && (left || x.week)) lines.push({ bot: x.bot, nick: PAL[x.bot].nick, face: faceSrc(PAL[x.bot].c, 1), say: on[x.bot].say });
       });
       deck.head = helloHead(st.kind, n, now());
@@ -499,12 +525,13 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     } else if (phase === 'card') {
       const row = rows.find(r => r.id === st.cur), b = botOfRow(row), at = ids.indexOf(st.cur), kind = kindOf(st.cur);
       if (st.sayFor !== st.cur) { if (st.sayBot) st.said.add(st.sayBot); st.first = !st.said.has(b); st.sayFor = st.cur; st.sayBot = b; }
-      const say = n === 1 && st.round > 0 ? GIVE_LAST[b] : st.first ? giveSay(b, kind, kind === 'reply' ? repliesIn(row.title) : nOf(b)) : GIVE_NEXT[b];
+      const say = n === 1 && st.round > 0 ? GIVE_LAST[b] : st.first ? giveSay(b, kind, kind === 'reply' ? mailHere(row.title) : nOf(b)) : GIVE_NEXT[b];
       deck.card = { id: st.cur, bot: b, nick: PAL[b].nick, at: st.round + at + 1, total: st.round + n, left: n - 1, prev: at > 0, next: at < n - 1, tip: TIP_LINE.test(str(today.detail?.note)) };
       deck.room = roomOf(extra.office, { focus: b, listed: n, act: st.poke?.on === st.cur ? { key: `poke:${st.poke.key}`, bot: b, clip: 'joy' } : { key: `give:${st.cur}:${st.round}`, bot: b, clip: 'alert' }, rows: { [b]: { state: 'check', say } } });
     } else if (phase === 'ask') {
       const a = ask.scene();
       deck.ask = a;
+      if (!a.sample && (a.step === 'ready' || a.step === 'made')) deck.head = { l1: '받은 문의에', l2: '답장을 써 두었습니다.', sub: '' };
       deck.room = roomOf(extra.office, { focus: 'guest', listed: n, act: { key: `ask:${a.key}:${a.step}`, bot: 'guest', clip: a.clip }, rows: { guest: { state: a.work ? 'work' : 'check', say: a.say } } });
     } else if (phase === 'cheer') {
       const kp = deck.keeps.find(x => x.id === c.stage) || null;
@@ -565,7 +592,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     scene,
     get look() { sync(); return st.account ? look() : 'deck'; },
     /* 사람이 카드 하나를 끝냈다(목록 조정기의 finished). 넘기기와 나중에 하기는 오지 않는다. 문의 묶음은 문의 하나를 끝낼 때마다 온다.
-       how는 누른 단추가 실제로 한 일이다: 보냄(sent), 확인만 함(seen), 다시 연락함(again), 그대로 둠(left), 건넴(hand), 받음(paid). 모르면 비어 있다 */
+       how는 누른 단추가 실제로 한 일이다: 보냄(sent), 이제 보냄(send. 되돌릴 틈이 지난 뒤에 나간다), 확인만 함(seen), 다시 연락함(again), 그대로 둠(left), 건넴(hand), 받음(paid). 모르면 비어 있다 */
     finished(rec) { sync(); if (disposed || !st.account || !rec?.item) return; st.touched = now(); finish(rec); },
     /* 다른 방에 있는 동안 그 일감이 끝났다. 오늘로 돌아온 장면에서 적고 함께 기뻐한다. 카드로 본 적이 없는 줄이면 말하지 않는다 */
     settled(item) { sync(); if (!disposed && st.account && st.known.has(item)) st.settled.push({ item, at: now() }); },
@@ -577,10 +604,25 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
       note({ id: key, b: 'guest', t: title });
       st.told.add(key); count(key);
       Object.assign(st, { mode: 'go', cur: null, keep: null, opened: null, ended: { key, item, kept: mark('reply') ? ['reply'] : [], whole: true } });
-      if (look() === 'deck') cheer({ bot: 'guest', item, title, how: 'sent', say: cheerSay('guest', day().done.length, { how: 'sent' }) });
+      if (look() === 'deck') cheer({ bot: 'guest', item, title, how: 'sent', say: cheerSay('guest', day().done.length, { how: 'sent' }) }); else home();
     },
-    /* 첫 문의를 나중에 하기로 했다. 남은 카드가 있으면 그 카드로, 없으면 낮이나 저녁으로 간다 */
-    askLater() { sync(); if (st.mode === 'ask') Object.assign(st, { mode: 'go', cur: null }); },
+    /* 받은 문의를 나중에 하기로 했다. 남은 카드가 있으면 그 카드로, 없으면 낮이나 저녁으로 간다 */
+    askLater() { sync(); if (st.mode !== 'ask') return; Object.assign(st, { mode: 'go', cur: null }); home(); },
+    /* 복사해 오신 문의를 본체가 읽어 답장을 써 왔다(solio-copy-turn.mjs). 하시던 자리를 적어 두고 그 카드를 바로 내민다.
+       듣던 인사는 마친 것으로 치지 않고, 목록으로 보시던 분께는 이번만 카드로 보인다 */
+    caught() {
+      sync();
+      if (disposed || !st.account || !ask) return false;
+      const from = st.from || (st.mode === 'ask' ? null : { mode: st.mode, cur: st.cheer?.stay || st.cur });
+      st.cheer?.keeps.forEach(showKeep);
+      drop(st);
+      if (look() === 'list') Object.assign(st, { look: 'deck', once: true });
+      Object.assign(st, { mode: 'ask', from, cheer: null, keep: null, poke: null, opened: null, cur: null, touched: now() });
+      return true;
+    },
+    /* 지금 받은 문의 카드를 보이는지, 끝낸 순간을 보이는지. 복사해 오신 문의를 바로 열지 뒤에 이어서 열지 이것으로 가른다 */
+    get asking() { sync(); return st.mode === 'ask' && look() === 'deck'; },
+    get cheering() { sync(); return !!st.cheer; },
     /* 되돌렸다: 오늘 끝낸 일과 이 일로 처음 놓인 물건을 거두고, 그 카드를 다시 내민다 */
     undone({ item = '', owner = '' } = {}) {
       sync();
@@ -591,6 +633,8 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
       if (st.mode === 'go') st.cur = item;
       st.back = { id: item, until: now() + BACK_MS };
     },
+    /* 보내기로 한 답장이 나가지 않고 돌아왔다: 오늘 끝낸 일에서 거둔다. 다 끝낸 저녁이면 새로 들어온 일처럼 인사하지 않고 그 카드를 바로 내민다 */
+    returned(key) { sync(); if (disposed || !st.account || !key) return; takeBack(key); if (st.mode === 'rest') st.back = { id: 'queue:replies', until: now() + BACK_MS }; },
     /* 나중으로 넘겼다. 끝낸 일로 적지 않는다 */
     passed() { sync(); st.opened = null; },
     /* 지금 카드의 단추를 눌렀다. 그 일을 하러 다른 방으로 가기도 한다. 누를 때의 이름과, 그 줄을 세운 점검을 알아 둔다 */
@@ -600,7 +644,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
       sync();
       if (!st.account || typeof id !== 'string' || !id) return;
       drop(st);
-      Object.assign(st, { mode: 'go', cheer: null, keep: null, cur: id, picked: id, back: null, touched: now() });
+      Object.assign(st, { mode: 'go', from: null, cheer: null, keep: null, cur: id, picked: id, back: null, touched: now() });
     },
     /* 뷰의 부탁: { act: 'deck', do, id } */
     handle(msg) {
@@ -657,8 +701,16 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
         default: return false;
       }
     },
-    /* 오늘을 떠난다. 인사와 끝낸 순간을 마치고, 다가간 물건에서 물러난다 */
-    leave() { if (!st.account) return; lookBack(); st.cheer?.keeps.forEach(showKeep); st.cheer = null; drop(st); st.keep = null; st.poke = null; if (st.mode === 'hello') st.beat = st.beats.length; },
+    /* 오늘을 떠난다. 인사와 끝낸 순간을 마치고, 다가간 물건에서 물러난다. 마치지 않은 문의 카드는 돌아와도 그대로 있다.
+       문의를 마친 순간에 떠나시면 하시던 자리로 바로 돌려 둔다. 기다리던 문의는 오늘로 돌아오시면 이어서 열린다 */
+    leave() {
+      if (!st.account) return;
+      if (st.mode !== 'ask' || !st.from) lookBack();
+      const done = !!st.cheer;
+      st.cheer?.keeps.forEach(showKeep); st.cheer = null; drop(st); st.keep = null; st.poke = null;
+      if (done) goBack();
+      if (st.mode === 'hello') st.beat = st.beats.length;
+    },
     /* 사무실도 같은 선반을 본다 */
     keepsNow(firsts) { sync(); return st.account ? keepsOf(keeps().at, firsts).map(x => ({ id: x.id, thing: x.thing, when: x.when, date: dayWords(x.at) })) : []; },
     /* 되돌리기 알림을 두는 시간. 목록에서는 목록의 값을 그대로 쓴다 */

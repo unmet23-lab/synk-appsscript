@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { ROLES, TASKS } from './data.mjs';
 import {
   tasksFor, examplesFor, fillPrompt, parseMinutes, compare, formatMinutes, minutesSince,
-  emptyState, setDraft, addRun, lastRunOf, totals, streak, makeStore, pickFromSearch, openTaskState,
+  emptyState, setDraft, addRun, lastRunOf, totals, streak, makeStore, pickFromSearch, openTaskState, fromSheet, ownValues,
 } from './core.mjs';
 
 const 아직안돌림 = new Set(['adCopy']);
@@ -328,4 +328,26 @@ test('절감 시간 카드 글자는 모두 화면 글꼴(build-font.py가 굽�
   }
   const missing = [...new Set(texts.join('').split(''))].filter((ch) => !have.has(ch));
   assert.deepEqual(missing, []);
+});
+
+test('가게 한 장이 있으면 사장님 일의 가게 칸을 채우고, 없거나 못 읽으면 빈칸 그대로 둔다', () => {
+  const sheet = { name: '연두지붕 케이크 공방', line: '설탕을 줄인 주문 케이크', goods: '작은 케이크', price: '작은 케이크 22,000원', terms: '화요일부터 토요일', tone: '다정하게', avoid: '무조건' };
+  const box = (text) => () => ({ getItem: () => text }), put = (over) => box(JSON.stringify({ v: 1, sheet, at: 1, ...over }));
+  assert.deepEqual(fromSheet('reply', put()), { shop: '연두지붕 케이크 공방, 설탕을 줄인 주문 케이크', facts: '파는 것: 작은 케이크\n값: 작은 케이크 22,000원\n운영 조건: 화요일부터 토요일' });
+  assert.deepEqual(fromSheet('promo', put()), { voice: '다정하게' });
+  assert.deepEqual(fromSheet('adCopy', put()), { avoid: '무조건', voice: '다정하게' });
+  assert.deepEqual(fillPrompt('reply', fromSheet('reply', put())).missing, ['question'], '손님 질문 한 칸만 남는다');
+  assert.deepEqual(fromSheet('report', put()), {}, '가게 칸이 없는 일은 건드리지 않는다');
+  for (const get of [put({ v: 2 }), put({ sheet: {} }), box('깨진 글'), box(null), () => { throw new Error('저장이 막힌 브라우저'); }]) assert.deepEqual(fromSheet('reply', get), {});
+  // 한 줄 칸으로 가는 글은 줄을 나눠 적었어도 낱말이 붙지 않는다
+  for (const [적은글, 바람] of [['최고\n100%', '최고, 100%'], ['다정하게\n짧게\n광고 티 나지 않게', '다정하게, 짧게, 광고 티 나지 않게'], ['존댓말로 짧게.\n이모지는 쓰지 않는다', '존댓말로 짧게. 이모지는 쓰지 않는다'], ['치료,\n\n 완치 ', '치료, 완치'], ['\n', undefined]]) assert.equal(fromSheet('adCopy', put({ sheet: { avoid: 적은글 } })).avoid, 바람);
+  assert.equal(fromSheet('reply', put({ sheet: { name: '달빛 케이크\n성수점', price: '1호 42,000원\n2호 48,000원' } })).facts, '값: 1호 42,000원\n2호 48,000원', '여러 줄 칸은 적은 그대로');
+});
+
+test('한 장에서 옮겨 온 칸은 고치기 전까지 실습에 저장하지 않는다', () => {
+  const took = { shop: '연두지붕', facts: '값: 42,000원' };
+  assert.deepEqual(ownValues({ ...took, question: '토요일에 되나요?' }, took), { question: '토요일에 되나요?' });
+  assert.deepEqual(ownValues({ ...took, facts: '값: 45,000원' }, took), { facts: '값: 45,000원' }, '고친 칸은 내 글이다');
+  const s = addRun(emptyState(), { date: '2026-12-26', role: 'shop', task: 'reply', before: 20, after: 5, values: ownValues({ ...took, question: '되나요?' }, took) });
+  assert.deepEqual(s.kept, {}, '다음에 열면 그때의 한 장을 다시 읽는다');
 });

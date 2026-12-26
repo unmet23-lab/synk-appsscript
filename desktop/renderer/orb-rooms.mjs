@@ -12,6 +12,7 @@ import { SOLIO_TODAY_NAMES, josa } from './solio-today.mjs';
 import { profileChange, pendingDeletion } from './account-page.mjs';
 import { pcRoom } from './pc-fit-model.mjs';
 import { parseTime, timeWords } from './solio-today-schedule.mjs';
+import { COPY_SAY } from './solio-copy-turn.mjs';
 import { createCardReconciliationView } from './card-reconciliation.mjs';
 // 업데이트 확인이 ok:false와 함께 줘도 받는 유효한 상태(Fable 최종 F2)
 const UPDATE_LIVE = new Set(['disabled', 'downloading', 'ready', 'opening', 'available', 'current', 'checking']);
@@ -607,6 +608,11 @@ export function createOrbRooms({ subs = null, account = null, dataWipe = null, p
     if (typeof dev.todaySchedule?.read !== 'function') return undefined;
     try { return dev.todaySchedule.read() || undefined; } catch { return undefined; }
   }
+  /* 복사한 글 알아서 넣기. 켜 두셨는지는 조정기(solio-copy-turn.mjs)가 이 PC에 계정마다 적어 둔다 */
+  function copyNow() {
+    if (typeof dev.copyAsk?.read !== 'function') return undefined;
+    try { return dev.copyAsk.read() || undefined; } catch { return undefined; }
+  }
   function readCare() {
     if (typeof dev.care?.status !== 'function') return;
     const my = gen, a = accGen, s = sets;
@@ -1162,6 +1168,17 @@ export function createOrbRooms({ subs = null, account = null, dataWipe = null, p
           : res.on ? `매일 ${timeWords(res.time)}에 저절로 점검합니다.` : '매일 저절로 점검을 껐습니다. 직접 점검은 그대로 할 수 있습니다.');
         changed(); return true;
       }
+      case 'copy-ask': {
+        const cur = sets.member ? copyNow() : undefined;
+        if (!cur || typeof dev.copyAsk?.set !== 'function') return true;
+        const on = cur.on !== true, my = gen;
+        let ok;
+        try { ok = dev.copyAsk.set(on); note(key, on ? COPY_SAY.wait : COPY_SAY.off); changed(); ok = await ok; } catch { ok = false; }
+        if (my !== gen) return true;
+        // 기다리는 사이 받은 문의 카드에서 다시 고르셨으면(null) 지금 상태를 말한다
+        note(key, ok === false ? '바꾸지 못했습니다. 다시 눌러 주세요.' : COPY_SAY[copyNow()?.on === true ? 'on' : 'off']);
+        changed(); return true;
+      }
       case 'today-save': {
         const api = dev.todaySchedule;
         if (!sets.member || !todayNow() || typeof api?.set !== 'function') return true;
@@ -1563,7 +1580,7 @@ export function createOrbRooms({ subs = null, account = null, dataWipe = null, p
         if (sets.member && !sets.prefs && !sets.prefsAsk && typeof dev.solioPrefs?.snapshot === 'function') { sets.prefsAsk = true; void readPrefs(); }
         // 본체가 테마를 아직 저장하지 않았으면(solio-theme.json 없음, GPT 검수 GC4) 화면에 칠해 둔 고른 값을 설정 줄에 보여 준다
         const deskShown = sets.desktop?.preferences && sets.desktop.preferences.theme === undefined ? { ...sets.desktop, preferences: { ...sets.desktop.preferences, theme: currentTheme() } } : sets.desktop;
-        const room = settingsRoom({ update: sets.update, loading: typeof dev.updates?.status === 'function', desktop: deskShown, drafts: sets.drafts, care: sets.care, chatgpt: sets.chatgpt, today: member ? todayNow() : undefined,
+        const room = settingsRoom({ update: sets.update, loading: typeof dev.updates?.status === 'function', desktop: deskShown, drafts: sets.drafts, care: sets.care, chatgpt: sets.chatgpt, today: member ? todayNow() : undefined, copyAsk: member ? copyNow() : undefined,
           ...(member && typeof dev.solioPrefs?.snapshot === 'function' ? { solioPrefs: sets.prefs || { loading: true } } : {}), notices: noticesNow(), env: envNow(), member: !!member, tipsOff, pc: dev.pcProfile ? pcs.snap : undefined, pcFeatures: features || {}, backup,
           partialBkFail: uniBkFailed,
           unified: uni && uniAlive(uni) ? { active: true, mode: uni.mode, bkDone: uni.bkDone, bkFailed: uni.bkFailed, appFailed: uni.appFailed, appTarget: uni.appTarget, bkTarget: uni.bkTarget } : null }, { ...view(), backupRefreshing: isBackupRefreshing() }, now());

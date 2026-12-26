@@ -7,7 +7,7 @@
 export const SOLIO = Object.freeze({
   id: 'solio', name: 'SYNK SOLIO', koName: '싱크 솔리오', menu: '솔리오', tagline: 'AI 1인기업을 위한 통합 업무 앱',
   asset: 'solio-object.webp', alt: '계기판 · 자물쇠 구름 · 연필이 꽂힌 청금석 펠트 공구 바구니',
-  summary: '혼자 하는 사업에 필요한 도구를 한곳에 모아요. 지금은 디자인실과 사업계획서 정본, AI 구독 관리를 쓸 수 있고, 백업과 복구는 준비하고 있어요.',
+  summary: '혼자 하는 사업에 필요한 도구를 한곳에 모아요. 지금은 오늘 할 일과 사무실, 내 가게를 쓸 수 있고, 백업과 복구는 준비하고 있어요.',
   homeLine: '혼자 하는 사업에 필요한 도구를 한곳에 모아요.',
 });
 

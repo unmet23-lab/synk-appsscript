@@ -148,8 +148,10 @@ export function 심기() {
   const 번호들 = new WeakMap(), 번호차례 = [];
   const 번호 = (el) => { if (!번호들.has(el)) 번호들.set(el, 번호차례.push(new WeakRef(el)) - 1); return 번호들.get(el); };
   const 남아있나 = (번) => Boolean(번호차례[번]?.deref()?.isConnected);
+  /** 바탕과 섞어 그리는 글인가(mix-blend-mode). 눈에 보이는 색이 적힌 색과 다르고, 무엇과 섞이는지는 칸의 층에 따라 갈린다. */
+  const 섞나 = (el) => [...조상들(el)].some((p) => getComputedStyle(p).mixBlendMode !== 'normal');
   /** 대비를 잴 줄 하나 */
-  const 잴줄 = ({ el, 글 }, 줄) => { const cs = getComputedStyle(el); return { ...네모(줄.남은), 색: cs.webkitTextFillColor, 짙기: 짙기(el), 그림자: cs.textShadow !== 'none', 글: 줄임(글), 꼴: 꼴(el), 번호: 번호(el), 붙박이: Boolean(붙박이(el)) }; };
+  const 잴줄 = ({ el, 글 }, 줄) => { const cs = getComputedStyle(el); return { ...네모(줄.남은), 색: cs.webkitTextFillColor, 짙기: 짙기(el), 그림자: cs.textShadow !== 'none', 섞음: 섞나(el), 글: 줄임(글), 꼴: 꼴(el), 번호: 번호(el), 붙박이: Boolean(붙박이(el)) }; };
   /** 글자와 바탕의 색을 정하는 겉모양. 마우스를 올리기 전과 뒤를 견준다. */
   const 겉 = (자리) => { const el = document.querySelector(자리); return el ? [el, ...el.querySelectorAll('*')].slice(0, 30).map((x) => { const cs = getComputedStyle(x); return [cs.color, cs.backgroundColor, cs.backgroundImage, cs.opacity, cs.filter, x.getAnimations().length]; }).join() : ''; };
   /** 그 요소와 부모, 할아버지의 옆 칸들이 제 부모 안에서 차지한 자리. 올린 칸이 커지며 옆 칸을 줄이거나 밀어내는 화면을 알아본다. */
@@ -530,18 +532,20 @@ export async function 대비재기([그림, 줄들]) {
     const [r, g, b, a] = 색풀기(줄.색);
     const 짙기 = a * 줄.짙기;
     if (w < 8 || h < 8 || 짙기 < 0.5) return 0;
-    const 조각 = Math.max(12, h), { data } = 판.getImageData(x, y, w, h);
+    const 조각 = Math.max(12, h), 속 = 줄.섞음 ? Math.round(h / 4) : 0, { data } = 판.getImageData(x, y, w, h); // 줄의 칸은 글자보다 커서 위아래 옆줄의 바탕이 낀다. 획이 보이는지는 가운데만 본다
     let 묻힘 = 0, 모두 = 0;
     for (let 왼 = 0; 왼 + 조각 / 2 < w; 왼 += 조각) {
       const 값 = [];
-      for (let i = 왼; i < Math.min(w, 왼 + 조각); i += 2) for (let j = 0; j < h; j += 2) {
+      for (let i = 왼; i < Math.min(w, 왼 + 조각); i += 2) for (let j = 속; j < h - 속; j += 2) {
         const k = (j * w + i) * 4, [p, q, s] = [data[k], data[k + 1], data[k + 2]];
         const 글밝기 = 밝기(r * 짙기 + p * (1 - 짙기), g * 짙기 + q * (1 - 짙기), b * 짙기 + s * (1 - 짙기)), 바탕밝기 = 밝기(p, q, s);
-        값.push((Math.max(글밝기, 바탕밝기) + 0.05) / (Math.min(글밝기, 바탕밝기) + 0.05));
+        값.push(줄.섞음 ? 바탕밝기 + 0.05 : (Math.max(글밝기, 바탕밝기) + 0.05) / (Math.min(글밝기, 바탕밝기) + 0.05));
       }
       값.sort((m, n) => m - n);
       모두 += 1;
-      if (값[Math.floor(값.length * (줄.그림자 ? 0.95 : 0.8))] < 1.5) 묻힘 += 1; // 글자 획이 덮은 화소를 빼고 바탕만 본다
+      const 끝 = Math.floor(값.length * 0.03);
+      // 글자 획이 덮은 화소를 빼고 바탕만 본다. 섞어 그리는 글은 거기에 획이 보이는지, 곧 가장 밝은 화소와 어두운 화소가 다른지 본다
+      if ((줄.섞음 ? 값.at(-1 - 끝) / 값[끝] : 값[Math.floor(값.length * (줄.그림자 ? 0.95 : 0.8))]) < 1.5) 묻힘 += 1;
     }
     return 모두 ? 묻힘 / 모두 : 0;
   });
