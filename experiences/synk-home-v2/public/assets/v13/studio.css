@@ -264,6 +264,7 @@ video[data-src].on,video[data-v].on{opacity:1}
   .one .cap{bottom:12px;font-size:12px}
   .one .cap b{font-size:15px}
   .credits .by{display:block}
+  .credits .by .go{margin-right:22px}
   .hon{padding:12px 14px 12px 18px}
   .hon p{font-size:13px;line-height:1.38}
   .mv{min-height:84px;gap:12px}
@@ -286,7 +287,7 @@ video[data-src].on,video[data-v].on{opacity:1}
   .one .top{padding-top:12px}
 }
 /* 1,000px을 막 넘긴 화면에서는 두 그룹의 이름이 한 줄에 다 서지 못한다 */
-@media (min-width:1001px) and (max-width:1180px) and (orientation:landscape){.credits .by{display:block}}
+@media (min-width:1001px) and (max-width:1180px) and (orientation:landscape){.credits .by{display:block}.credits .by .go{margin-right:22px}}
 
 /* 휴대폰과 세로로 세운 태블릿 */
 @media (max-width:560px),(orientation:portrait){
@@ -421,6 +422,8 @@ video[data-src].on,video[data-v].on{opacity:1}
   .big .one .bar .cta b{font-size:calc(min(24px,6.4vw)*1.08/var(--tz))}
   .big .one .bar .cta small{font-size:calc(15px*1.2/var(--tz))}
   .big .seg button{font-size:calc(17px*1.12/var(--tz))}
+  .big .thumbs span{font-size:calc(14px*min(1.45,var(--tz))/var(--tz))}
+  .big .notes button{grid-template-columns:calc(3em*var(--tz)) minmax(0,1fr) auto}
   .draft{grid-template-columns:minmax(0,1fr)}
   .big .rowf .book{font-size:calc(14px*1.12/var(--tz))}
   .big .rowf .book:lang(en){font-size:calc(13px*1.06/var(--tz))}
@@ -578,6 +581,14 @@ video[data-src].on,video[data-v].on{opacity:1}
   .big .credits,.big:lang(en) .credits{font-size:calc(14px*1.12/var(--tz))}
   .big .draft .url b{font-size:calc(19px*1.06/var(--tz))}
   .big .draft .url small{font-size:calc(14px*1.06/var(--tz))}
+  .big .ttl{font-size:calc(min(5.3vw,10.4svh)/var(--tz))}
+  .big:lang(en) .ttl{font-size:calc(min(4.7vw,9.4svh)/var(--tz))}
+  .big .faces .ttl{font-size:calc(min(4.4vw,8.6svh)/var(--tz))}
+  .big:lang(en) .faces .ttl{font-size:calc(min(3.5vw,7.6svh)/var(--tz))}
+  .big .rates li b{font-size:calc(min(5vw,9.4svh)/var(--tz))}
+  .big:lang(en) .rates li b{font-size:calc(min(4.1vw,8.2svh)/var(--tz))}
+  .big .hon h3{font-size:calc(min(6.6vw,12svh)/var(--tz))}
+  .big:lang(en) .hon h3{font-size:calc(min(4.6vw,8.6svh)/var(--tz))}
 }
 /* 가장 작은 눕힌 휴대폰: 세 번 보기의 제목과 단추를 위아래로 세운다 */
 @media (min-width:561px) and (max-width:640px) and (orientation:landscape){

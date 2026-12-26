@@ -130,8 +130,8 @@ const FIRST_OPEN = new Set(['/studio/', '/en/studio/', '/ai/', '/en/ai/']);
 const SHEETS = ['lando.css', 'home-daynight.css', 'pages.css', 'studio.css', 'ai.css', 'solio-story.css'].map((name) => [name, fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8')]);
 for (const [name, css] of SHEETS) for (const [, u] of css.matchAll(/url\(([^)]+)\)/g)) {
   const p = u.replace(/['"]/g, '');
-  if (!p.startsWith('/assets/v13/fonts/')) { cdn++; fail(`${name}: 글꼴 주소가 /assets/v13/fonts/ 밖 ${p}`); }
-  else if (!fs.existsSync(path.join(PUBLIC, p))) { cdn++; fail(`${name}: 글꼴 파일 없음 ${p}`); }
+  if (!/^\/assets\/v13\/(?:fonts|img)\//.test(p)) { cdn++; fail(`${name}: 글꼴이나 그림 주소가 /assets/v13/ 밖 ${p}`); }
+  else if (!fs.existsSync(path.join(PUBLIC, p))) { cdn++; fail(`${name}: 글꼴이나 그림 파일 없음 ${p}`); }
 }
 if (!cdn) ok('외부 글꼴과 CDN 호출 0건, 글꼴 5종 /assets/v13/fonts/ 절대 경로');
 // 굵기 범위(예: 100 900)로 선언한 글꼴은 가변 축(fvar)이 든 파일이어야 한다. 한 굵기 파일이면 브라우저가 범위 안의 모든 굵기에
@@ -870,6 +870,14 @@ try {
       same(await page.$eval('.mailbox', (x) => x.open), true, '답장 펼쳐 보기');
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => !document.querySelector('.mailbox').open, null, { timeout: 4000 }).catch(() => bad.push('편지 창이 닫히지 않음'));
+      // 한 해 세금: 고른 달의 날짜와 예상 금액이 벽에 적힌다. 노야의 단추는 다른 쪽으로 보내지 않고 밑그림을 그 자리에서 펼친다
+      const due = async () => `${await text('.year .wall [data-by]')} ${await text('.y-won')}`;
+      same(await due(), '5월 31일까지 323만 원', '처음 보이는 달의 세금');
+      for (const [m, want] of [[1, '1월 25일까지 142만 원'], [7, '7월 26일까지 아직 계산 전'], [8, '8월 낼 세금 없음']]) { await page.check(`.mon input[value="${m}"]`); same(await due(), want, `${m}월의 세금`); }
+      await page.click('#noya .cta[data-drafts]');
+      same(await page.$eval('.drafts', (x) => x.open && x.querySelectorAll('.cards img').length === 3 && !!x.querySelector('video').src), true, '홍보 밑그림 펼쳐 보기');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.drafts').open, null, { timeout: 4000 }).catch(() => bad.push('밑그림 창이 닫히지 않음'));
       const money = async () => `${await text('.purse .won')} ${await text('.purse [data-vat]')}`;
       same(await money(), '138,000원 12,545원', '처음 받은 돈과 부가세');
       await page.locator('.get1').nth(0).click(); same(await money(), '160,000원 14,545원', '22,000원을 받은 뒤');

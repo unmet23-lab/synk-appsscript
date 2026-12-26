@@ -1055,6 +1055,51 @@
       "sha256": "df4f2f19c9fb7de640ba528c970fcb7df059431fa26793fc0ca755a5a5713d4a",
       "note": "솔리오 상세 페이지의 장면(2026-12-25)"
     },
+    "site/v1/detail/story4/bito.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story4/c9fa314e6d9e27c6/bito.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story4/c9fa314e6d9e27c6/bito.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story4/c9fa314e6d9e27c6/bito.mp4",
+      "bytes": 384587,
+      "sha256": "c9fa314e6d9e27c6c807d937eac84d1250dc80ff9488889a5bbc6b88e2a63d9f",
+      "note": "솔리오 상세 페이지의 장면(2026-12-26)"
+    },
+    "site/v1/detail/story4/mongle.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story4/ebe7305ae7969aa4/mongle.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story4/ebe7305ae7969aa4/mongle.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story4/ebe7305ae7969aa4/mongle.mp4",
+      "bytes": 1280000,
+      "sha256": "ebe7305ae7969aa4089f1a3d0a9ac6c29b7a7b99c8a409ffeff11b151b7ef427",
+      "note": "솔리오 상세 페이지의 장면(2026-12-26)"
+    },
+    "site/v1/detail/story4/year-m.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story4/a44eed4bc0df5f59/year-m.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story4/a44eed4bc0df5f59/year-m.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story4/a44eed4bc0df5f59/year-m.mp4",
+      "bytes": 527576,
+      "sha256": "a44eed4bc0df5f592b16598c147e4bab69bb651d10630aa09b17823de097a88d",
+      "note": "솔리오 상세 페이지의 장면(2026-12-26)"
+    },
+    "site/v1/detail/story4/year.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story4/8a3fe22a750c0f1a/year.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story4/8a3fe22a750c0f1a/year.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story4/8a3fe22a750c0f1a/year.mp4",
+      "bytes": 971939,
+      "sha256": "8a3fe22a750c0f1a9fe8dda44e5f12573349c6754e489a8697cd4955e4b44457",
+      "note": "솔리오 상세 페이지의 장면(2026-12-26)"
+    },
+    "site/v1/detail/story4/draft.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story4/4414bdd8e0101df0/draft.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story4/4414bdd8e0101df0/draft.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story4/4414bdd8e0101df0/draft.mp4",
+      "bytes": 192673,
+      "sha256": "4414bdd8e0101df02036ebe0d3c10aaa32af50bb29181f4661cdf20dc85e810c",
+      "note": "솔리오 상세 페이지의 장면(2026-12-26)"
+    },
     "site/v1/detail/story3/team.mp4": {
       "group": "detail-pages",
       "object": "site/v1/detail/story3/543600db1c7dc1c0/team.mp4",
