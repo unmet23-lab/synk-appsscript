@@ -345,6 +345,66 @@ test('홈페이지 이동 준비', async t => {
     }
   });
 
+  await t.test('솔리오 소개는 달을 누르면 그달의 날짜와 예상 금액을 보이고, 홍보 밑그림을 닫으면 단추로 돌아온다', async t => {
+    const dues = {
+      1: '1월 25일까지 142만 원 부가세', 2: '2월 낼 세금 없음 다음 납부까지 여유 있습니다.', 3: '3월 낼 세금 없음 다음 납부까지 여유 있습니다.',
+      4: '4월 26일까지 92만 원 부가세 예정고지', 5: '5월 31일까지 323만 원 종합소득세와 지방소득세', 6: '6월 낼 세금 없음 다음 납부까지 여유 있습니다.',
+      7: '7월 26일까지 아직 계산 전 부가세', 8: '8월 낼 세금 없음 다음 납부까지 여유 있습니다.', 9: '9월 낼 세금 없음 다음 납부까지 여유 있습니다.',
+      10: '10월 25일까지 아직 계산 전 부가세 예정고지', 11: '11월 30일까지 147만 원 종합소득세 중간예납', 12: '12월 낼 세금 없음 다음 납부까지 여유 있습니다.',
+    };
+    // 동전이 다 쌓인 뒤에 고르는 손님, 쌓이는 도중에 고르는 손님, 그림을 받지 못한 손님
+    for (const [width, height, how] of [[1440, 900, ''], [390, 664, ''], [390, 664, 'early'], [1440, 900, 'noPicture']]) {
+      const tag = `${width} ${how}`, page = await browser.newPage({ viewport: { width, height } });
+      page.setDefaultTimeout(20000);
+      t.after(() => page.close());
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url()), css = url.pathname.endsWith('.css');
+        if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });
+        if (url.origin !== origin) return route.abort();
+        if (css || url.pathname === '/assets/v13/solio-story.js') return route.fulfill({ contentType: css ? 'text/css' : 'text/javascript', body: source(url.pathname.slice(1)) });
+        if (/\/solio-story\/.+\.webp$/.test(url.pathname) && how !== 'noPicture') return route.fulfill({ contentType: 'image/webp', body: fs.readFileSync(new URL(url.pathname.slice(1), root)) });
+        return route.abort();
+      });
+      await page.goto(origin + '/shift/solio/', { waitUntil: 'domcontentloaded' });
+      const wall = () => page.evaluate(() => ['[data-by]', '.y-won', '[data-tax]'].map(q => document.querySelector('.year .wall ' + q).textContent).join(' '));
+      const read = month => page.waitForFunction(want => ['[data-by]', '.y-won', '[data-tax]'].map(q => document.querySelector('.year .wall ' + q).textContent).join(' ') === want, dues[month], { timeout: 4000 })
+        .catch(async () => assert.fail(`${tag}: ${month}월을 골랐는데 벽에는 「${await wall()}」`));
+      // 달 조각의 가운데를 정말로 누른다. 유주나 말풍선이 덮고 있으면 다른 것이 눌린다
+      const pick = async month => {
+        const [x, y] = await page.evaluate(m => { const r = document.querySelector(`.mon input[value="${m}"]`).getBoundingClientRect(); return [r.left + r.width / 2, r.bottom - 12]; }, month);
+        await page.mouse.click(x, y);
+        assert.equal(await page.evaluate(() => document.querySelector('.mon input:checked').value), String(month), `${tag}: ${month}월 조각이 눌리지 않는다`);
+      };
+      await page.evaluate(() => document.querySelector('.year .stage').scrollIntoView({ block: 'center', behavior: 'instant' }));
+      if (how === 'early') {
+        await page.waitForFunction(() => document.querySelector('.year').classList.contains('begun'));
+        await pick(11);
+        await page.waitForTimeout(3200);                       // 1월, 4월, 5월을 차례로 짚던 움직임이 다시 5월로 데려가면 안 된다
+        await read(11);
+        continue;
+      }
+      await page.waitForFunction(() => !document.querySelector('.year').classList.contains('wait'));
+      assert.equal(await page.evaluate(() => document.querySelector('.year').classList.contains('begun')), !how, `${tag}: 동전을 쌓는 움직임`);
+      await read(5);
+      for (const month of [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 5]) { await pick(month); await read(month); }
+      // 단추로 열든 벽에 붙은 포스터로 열든, 닫으면 단추로 돌아온다
+      const open = () => page.evaluate(() => document.querySelector('.drafts').open), back = () => page.evaluate(() => document.activeElement === document.querySelector('#noya .cta[data-drafts]'));
+      await page.locator('#noya .cta[data-drafts]').click();
+      assert.equal(await open(), true, `${tag}: 밑그림 창이 열리지 않는다`);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.drafts').open);
+      assert.equal(await back(), true, `${tag}: 닫은 뒤 초점이 단추로 돌아오지 않는다`);
+      await page.locator('#noya .hot[data-drafts]').click();
+      assert.equal(await open(), true, `${tag}: 벽의 포스터로 밑그림 창이 열리지 않는다`);
+      await page.locator('.drafts .x').click();
+      await page.waitForFunction(() => !document.querySelector('.drafts').open);
+      assert.equal(await back(), true, `${tag}: 포스터로 열었다 닫은 뒤 초점이 단추에 없다`);
+      assert.deepEqual(errors, []);
+    }
+  });
+
   await t.test('주소창이 보이는 짧은 휴대폰과 태블릿에서도 큰 시각이 그림 속 글과, 케이크가 금액과, 광고 제목이 병뚜껑과 겹치지 않는다', async t => {
     for (const [width, height] of [[375, 547], [390, 664], [430, 739], [768, 954], [820, 1106]]) {
       for (const start of width < 561 ? ['/ai/', '/en/ai/', '/shift/solio/', '/studio/', '/en/studio/'] : ['/studio/', '/en/studio/']) {
