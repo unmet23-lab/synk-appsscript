@@ -296,17 +296,25 @@ function baseSnapshot(git, base, wanted) {
   return { bindings, ids };
 }
 
-// In a partial clone (CI) the walk in objectIds downloads every missing blob on its own round trip. A merge
-// with 577 new files ran past the Git timeout that way (2026-12-26). Fetch them together first; if that
-// fails, the walk still fetches whatever is missing one by one.
-function fetchMissing(git, revision) {
-  const missing = git(['rev-list', '--objects', '--no-object-names', '--missing=print', revision]).toString('utf8')
-    .split('\n').filter(line => line.startsWith('?')).map(line => line.slice(1));
-  if (!missing.length) return;
+// In a partial clone (CI) every object this check reads and does not have costs its own round trip. A merge with
+// 577 new files ran past the Git timeout that way (2026-12-26). Fetch them together first. When that is not
+// possible, the steps below still fetch or report whatever is missing.
+function fetchMissing(git, openOffline, revision, oids) {
   try {
-    git(['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', '-q', '--no-tags', '--no-write-fetch-head', '--no-auto-maintenance',
-      '--recurse-submodules=no', '--filter=blob:none', '--stdin', 'origin'], Buffer.from(missing.join('\n') + '\n'));
-  } catch { /* objectIds fetches or reports what is still missing */ }
+    // --filter writes the remote it names into the config, so ask only the remote this clone already gets blobs from.
+    if (git(['config', '--type=bool', '--get', 'remote.origin.promisor']).toString('utf8').trim() !== 'true') return;
+    const missing = new Set(git(['rev-list', '--objects', '--no-object-names', '--missing=print', revision]).toString('utf8')
+      .split('\n').filter(line => line.startsWith('?')).map(line => line.slice(1)));
+    // A moved file keeps its blob, which the walk above skips because the base has it.
+    if (oids.length) {
+      const offline = openOffline();
+      for (const line of offline(['cat-file', '--batch-check'], Buffer.from(oids.join('\n') + '\n')).toString('utf8').split('\n')) {
+        if (line.endsWith(' missing')) missing.add(line.slice(0, -' missing'.length));
+      }
+    }
+    if (missing.size) git(['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', '-q', '--no-tags', '--no-write-fetch-head', '--no-auto-maintenance',
+      '--recurse-submodules=no', '--filter=blob:none', '--stdin', 'origin'], Buffer.from([...missing].join('\n') + '\n'));
+  } catch { /* same as not possible */ }
 }
 
 function objectIds(git, revision) {
@@ -422,7 +430,7 @@ async function checkRepository(options, repo = process.cwd(), env = process.env)
   const allChanges = parseChanges(raw);
   const snapshot = baseSnapshot(git, base, new Set(allChanges.map(row => row.path)));
   const changes = allChanges.filter(row => snapshot.bindings.get(row.path) !== row.oid);
-  if (options.allowLazyFetch && !options.cached) fetchMissing(git, `${base}..${head}`);
+  if (options.allowLazyFetch && !options.cached) fetchMissing(git, () => gitReader(repo, env), `${base}..${head}`, changes.map(row => row.oid));
   // Candidates are objects the base snapshot lacks. Divergent histories can list
   // the same blob in the range and the base; keep all changed paths for alias checks.
   let newIds = new Set((options.cached ? changes.map(row => row.oid) : [...objectIds(git, `${base}..${head}`)])
