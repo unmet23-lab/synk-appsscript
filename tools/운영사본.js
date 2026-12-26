@@ -36,7 +36,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const { spawnSync } = require('child_process');
 
-const { git도구, 원격받기, 조상인가, 멈춤, 사용법오류, 잠깐, 날차이읽기, 트리항목들, 잠금기다리기 } = require('./lib/git-commit-core.cjs');
+const { git도구, 원격받기, 조상인가, 멈춤, 사용법오류, 잠깐, 날차이읽기, 블롭읽기, 장부꼴, 잠금기다리기 } = require('./lib/git-commit-core.cjs');
 const 깃잠금 = require('./git잠금.js');
 
 const 가리킴파일 = 'synk-ops-path';
@@ -56,6 +56,10 @@ const 기본상태폴더 = () => process.env.SYNK_운영사본_상태
 const 시작로컬앱 = process.env.LOCALAPPDATA;
 
 const 기록자리인가 = (경로) => 기록자리.some((p) => 경로.startsWith(p));
+/** 예약이 줄을 덧붙이기만 하는 기록 */
+const 장부인가 = (경로) => 기록자리인가(경로) && 장부꼴.test(경로);
+/** 예약이 쓰는 글 기록 — 같은 자리의 그림 · 영상(며칠 치면 몇 GB)과 달리 한꺼번에 읽어도 된다 */
+const 글기록인가 = (경로) => 기록자리인가(경로) && /\.(?:jsonl?|md|csv|tsv|txt)$/i.test(경로);
 
 function 같은곳(가, 나) {
   if (!가 || !나) return false;
@@ -130,17 +134,23 @@ function 기록바뀜(git) {
     ...기록자리.map((p) => p.replace(/\/$/, ''))]));
 }
 
+/** 작업본의 그 경로 → { 크기(파일이 아니면 -1), 때 }. 없으면 null */
+function 파일꼴(git, p) {
+  try { const st = fs.lstatSync(path.join(git.저장소, p)); return { 크기: st.isFile() ? st.size : -1, 때: st.mtimeMs }; }
+  catch (e) { if (['ENOENT', 'ENOTDIR'].includes(e.code)) return null; throw e; }
+}
+
 /**
- * 작업본 파일이 어느 blob과 같은지 → 경로마다 { 판: 그 파일의 blob 이름들(git add가 만들 것 · 바이트 그대로), 크기 }. 없는 파일은 빠진다.
+ * 작업본 파일이 어느 blob과 같은지 → 경로마다 { 판: 그 파일의 blob 이름들(git add가 만들 것 · 바이트 그대로), 크기, 때 }. 없는 파일은 빠진다.
  * 둘 다 보는 까닭 — 속성으로 줄끝을 바꿔 꺼내는 파일은 앞의 것만, CRLF가 그대로 든 blob은 뒤의 것만 맞는다
  */
 function 파일판들(git, 경로들) {
   const 결과 = new Map(), 파일 = [];
   for (const p of 경로들) {
-    let st;
-    try { st = fs.lstatSync(path.join(git.저장소, p)); } catch (e) { if (['ENOENT', 'ENOTDIR'].includes(e.code)) continue; throw e; }
-    결과.set(p, { 판: new Set(), 크기: st.isFile() ? st.size : -1 });
-    if (st.isFile()) 파일.push(p);
+    const 꼴 = 파일꼴(git, p);
+    if (!꼴) continue;
+    결과.set(p, { 판: new Set(), ...꼴 });
+    if (꼴.크기 >= 0) 파일.push(p);
   }
   for (const 덧 of 파일.length ? [[], ['--no-filters']] : []) {
     git.글(['hash-object', ...덧, '--stdin-paths'], { input: `${파일.join('\n')}\n` }).split('\n').forEach((sha, i) => 결과.get(파일[i]).판.add(sha));
@@ -151,12 +161,18 @@ function 파일판들(git, 경로들) {
 /**
  * 경로들 가운데 작업본 내용이 커밋 O의 판과 다른 것. 따라가기가 중간에 끊긴 자국(Windows가 연 파일 하나로 read-tree가 128로 멈추면 HEAD·인덱스는
  * 옛 판인데 다른 파일은 이미 새 판으로 써져 있다)은 origin 판과 같아 여기서 빠진다 — 다음 따라가기가 3방향(작업본 = origin 판)으로 맞춘다.
- * git diff --name-only로는 못 가린다 — 이 저장소는 diff.autoRefreshIndex=false라 내용이 같아도 시각만 바뀐 파일까지 내놓는다(12-26)
+ * 이 저장소는 diff.autoRefreshIndex=false라 git의 차이에는 내용이 같고 시각만 바뀐 파일도 「M」으로 나온다(12-26) — 그것만 내용을 견줘 뺀다.
+ * 인덱스에서만 지운 것 같은 나머지는 git이 말한 대로 다르다고 본다
  */
 function 판과다른(git, O, 경로들) {
   if (!경로들.length) return [];
-  const 판 = 트리항목들(git, O, 경로들), 지금 = 파일판들(git, 경로들);
-  return 경로들.filter((p) => (판.has(p) ? !지금.get(p)?.판.has(판.get(p).sha) : 지금.has(p)));
+  const 다름 = new Map();
+  // 경로를 인자로 주지 않는다 — 끊긴 자국이 수백 개면 Windows 명령 길이를 넘는다. 합치다 만 경로는 두 줄로 나온다
+  for (const x of 날차이읽기(git(['diff-index', '--no-renames', '--no-abbrev', '-z', O, '--']))) {
+    다름.set(x.경로, !다름.has(x.경로) && x.상태 === 'M' && x.옛모드 === x.새모드 ? x.옛 : null);
+  }
+  const 판 = 파일판들(git, 경로들.filter((p) => 다름.get(p)));
+  return 경로들.filter((p) => 다름.has(p) && !판.get(p)?.판.has(다름.get(p)));
 }
 
 /**
@@ -181,13 +197,17 @@ function 상태읽기(상태폴더 = 기본상태폴더()) {
   try { return JSON.parse(fs.readFileSync(path.join(상태폴더, '상태.json'), 'utf8')); } catch { return null; }
 }
 
-/** 임시 파일에 다 쓰고 바꾼다. Windows는 읽는 쪽(헤르메스 감시)이 열고 있으면 바꾸기를 잠깐 거절해 몇 번 다시 한다 */
-function 바꿔쓰기(파일, 글) {
+/**
+ * 임시 파일에 다 쓰고 바꾼다 → 바꿨나. Windows는 읽는 쪽(헤르메스 감시)이 열고 있으면 바꾸기를 잠깐 거절해 몇 번 다시 한다.
+ * 그대로인가를 주면 바꾸기 바로 앞마다 묻고, 아니면(그사이 누가 썼다) 바꾸지 않는다
+ */
+function 바꿔쓰기(파일, 글, 그대로인가 = null) {
   fs.mkdirSync(path.dirname(파일), { recursive: true });
   const 임시 = `${파일}.${process.pid}.tmp`;
   fs.writeFileSync(임시, 글);
   for (let 차례 = 0; ; 차례++) {
-    try { fs.renameSync(임시, 파일); return; } catch (e) {
+    if (그대로인가 && !그대로인가()) { fs.rmSync(임시, { force: true }); return false; }
+    try { fs.renameSync(임시, 파일); return true; } catch (e) {
       if (차례 >= 4 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) { try { fs.rmSync(임시, { force: true }); } catch {} throw e; }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * (차례 + 1));
     }
@@ -559,9 +579,11 @@ function 옮김표시(상태폴더 = 기본상태폴더()) {
  * HEAD가 B면 — B와 T 사이에 바뀐 파일 가운데 T 판과 같은 것과 쓰다 만 것(0바이트이거나 없는 파일 — git은 옛 파일을 지우고 새로 만들어 쓴다)만 B 판으로
  *   돌린다. B와도 T와도 다른 파일은 누가 고친 것이라 손대지 않고 갱신의 「고친 파일」에 맡긴다. 따라가기가 B 판으로 돌려 둔 겹친 파일은 원래 판을 되살린다.
  * HEAD가 T면(인덱스까지 T여서 HEAD만 남았던 것도 옮긴 뒤 여기로 온다) — 겹친 파일의 결과만 못 쓴 것이라 그것을 마저 쓴다. 기록 합치기로 합친 것은 대기 목록이
- *   맡는다(합친기록맞추기). 겹친 파일을 그사이 도구가 다시 썼으면 덮지 않고 원래 판 · 결과를 보류에 둔다.
+ *   맡는다(합친기록맞추기). 겹친 파일을 그사이 도구가 고쳐 썼으면 덮지 않고 원래 판 · 결과를 보류에 둔다.
+ * 예약들은 갱신 잠금 없이 기록을 쓴다. 그래서 견준 뒤에 다시 쓰인 파일은 바꾸지 않고, 장부(.jsonl)에 덧붙은 줄은 떼어 제 판 뒤에 붙인다 — 비워진 장부에
+ *   덧붙은 채로 두면 다음 올리기가 origin의 옛 줄까지 지웠다(12-26 검수).
  */
-function 끊긴따라가기풀기(git, 상태폴더, { 잠금살피기 = () => 깃잠금.살피기(git.저장소), 잠금기다림ms = 20_000 } = {}) {
+function 끊긴따라가기풀기(git, 상태폴더, { 잠금살피기 = () => 깃잠금.살피기(git.저장소), 잠금기다림ms = 20_000, 시험고리 = {} } = {}) {
   const 파일 = 옮김파일(상태폴더);
   try {
     let 표시 = null;
@@ -574,6 +596,34 @@ function 끊긴따라가기풀기(git, 상태폴더, { 잠금살피기 = () => �
     if (!잠금.풀림) return { 못함: 잠금.이유 };
     const 칸 = (버퍼) => 버퍼.toString('utf8').split('\0').filter(Boolean);
     const 자리 = (p) => path.join(git.저장소, p);
+    /** 견준 뒤 아무도 다시 쓰지 않았나 */
+    const 그대로 = (p, 앞) => { const 꼴 = 파일꼴(git, p); return 앞 ? 꼴?.크기 === 앞.크기 && 꼴.때 === 앞.때 : !꼴; };
+    /** T가 새로 넣은 파일과, 그래서 비게 된 폴더를 지운다(git처럼) — 폴더가 남으면 앞 판에서 파일이던 자리를 막는다 */
+    const 치우기 = (파일) => {
+      fs.rmSync(파일, { force: true });
+      try { for (let 폴더 = path.dirname(파일); ; 폴더 = path.dirname(폴더)) fs.rmdirSync(폴더); } catch { return true; }   // 비지 않은 폴더에서 멈춘다
+    };
+    /** 되살린 기록의 시각을 마지막으로 예약이 쓴 때로 — 지금 시각이면 「기록 쓰는 중」으로 보여 이번 회차가 따라가지 않는다 */
+    const 때돌리기 = (p, 때) => fs.utimesSync(자리(p), new Date(), new Date(때));
+    const 줄들 = (판) => String(판 || '').split('\n').map((줄) => 줄.trim()).filter(Boolean);
+    /**
+     * 장부 p에 제 판을 놓는다 → 썼나. 따라가기가 그 자리를 판들(앞 판 · 새 판) 가운데 하나나 빈 파일로 바꿔 둔 사이 덧붙은 줄은 제 판 뒤에 붙인다.
+     * 덧붙인 꼴이 아니면 누가 고쳐 쓴 것이라 손대지 않고 null
+     */
+    const 장부놓기 = (p, 제판, 판들) => {
+      for (let 차례 = 0; 차례 < 5; 차례++) {
+        const 앞 = 파일꼴(git, p);
+        if (앞?.크기 < 0) return null;
+        const 지금 = 앞 ? fs.readFileSync(자리(p)) : Buffer.alloc(0);
+        const 밑 = 판들.filter((판) => 판?.length && 지금.subarray(0, 판.length).equals(판)).sort((가, 나) => 나.length - 가.length)[0];
+        if (!밑) { const 있던줄 = new Set(판들.flatMap(줄들)); if (줄들(지금).some((줄) => 있던줄.has(줄))) return null; }
+        const 덧붙은 = 지금.subarray(밑 ? 밑.length : 0);
+        const 이은 = Buffer.concat([제판, Buffer.from(덧붙은.length && 제판.length && 제판.at(-1) !== 10 ? '\n' : ''), 덧붙은]);
+        if (앞 && 이은.equals(지금)) return false;
+        if (바꿔쓰기(자리(p), 이은, () => 그대로(p, 앞))) { if (앞) 때돌리기(p, 앞.때); return true; }
+      }
+      throw new Error(`예약이 ${p}에 줄을 이어서 더 적고 있다`);
+    };
     const 겹친 = Array.isArray(표시.고침) ? 표시.고침 : [];
     const 차이 = new Map(날차이읽기(git(['diff-tree', '-r', '--no-renames', '--no-abbrev', '-z', B, T])).map((x) => [x.경로, x]));
     /** 따라가기가 남긴 모양인가 — 'B'(앞 판 그대로) · '자국'(T 판, 쓰다 만 빈 파일, 없는 파일) · '고침'(누가 썼다) */
@@ -593,31 +643,50 @@ function 끊긴따라가기풀기(git, 상태폴더, { 잠금살피기 = () => �
       const 뺄것 = new Set(겹친.map((x) => x.경로));
       // sparse로 뺀 큰 미디어 폴더의 파일은 작업본에 없는 것이 맞다
       for (const 줄 of 칸(git(['ls-files', '-v', '-z']))) if (/^s/i.test(줄)) 뺄것.add(줄.slice(2));
-      const 볼것 = [...차이.values()].filter((x) => !뺄것.has(x.경로));
+      const 볼것 = [...차이.values()].filter((x) => !뺄것.has(x.경로)).sort((가, 나) => Boolean(가.옛) - Boolean(나.옛));   // T가 새로 넣은 것부터 치운다
       const 판 = 파일판들(git, 볼것.map((x) => x.경로));
-      const 자국 = new Set(볼것.filter((x) => 모양(x.경로, 판.get(x.경로)) === '자국'));
-      for (const x of 자국) if (!x.옛) fs.rmSync(자리(x.경로), { force: true });
-      // 지운 새 파일이 앞 판과 대소문자만 다른 이름이면 Windows에서는 앞 판도 함께 없어진다 — 지운 뒤에 없는 것까지 돌린다
-      const 돌릴 = 볼것.filter((x) => x.옛 && (자국.has(x) || !fs.existsSync(자리(x.경로)))).map((x) => x.경로);
-      if (돌릴.length) git(['--literal-pathspecs', 'checkout', B, '--pathspec-from-file=-', '--pathspec-file-nul'], { input: `${돌릴.join('\0')}\0` });
-      손댐 += 자국.size;
+      // 글 기록은 앞 판을 미리 읽어 두고 그대로인지 본 바로 다음에 바꾼다 — checkout에 맡기면 git이 뜨는 사이 예약이 쓴 것까지 덮는다
+      const 글판 = 블롭읽기(git, new Map(), 볼것.filter((x) => x.옛 && 글기록인가(x.경로) && 모양(x.경로, 판.get(x.경로)) !== 'B')
+        .flatMap((x) => (장부인가(x.경로) ? [x.옛, x.새] : [x.옛])));
+      시험고리.견준뒤?.();
+      const 돌릴 = new Set();
+      for (const { 경로: p, 옛, 새 } of 볼것) {
+        const 앞 = 판.get(p), 꼴 = 모양(p, 앞);
+        let 함 = false;
+        if (꼴 === 'B') continue;
+        if (옛 && 장부인가(p)) 함 = 장부놓기(p, 글판.get(옛), [글판.get(옛), 글판.get(새)]);
+        else if (꼴 === '고침' || !그대로(p, 앞)) continue;
+        else if (!옛) 함 = 치우기(자리(p));
+        else if (글기록인가(p)) 함 = 바꿔쓰기(자리(p), 글판.get(옛), () => 그대로(p, 앞));
+        else 함 = 돌릴.add(p);
+        if (함) 손댐++;
+      }
+      // 앞 판의 자리에 새 폴더가 서 있었거나, 치운 새 파일이 앞 판과 대소문자만 다른 이름이면(Windows) 앞 판도 지금 없다 — 없는 것까지 돌린다
+      for (const x of 볼것) if (x.옛 && !fs.existsSync(자리(x.경로))) 돌릴.add(x.경로);
+      if (돌릴.size) git(['--literal-pathspecs', 'checkout', B, '--pathspec-from-file=-', '--pathspec-file-nul'], { input: `${[...돌릴].join('\0')}\0` });
     }
     const 읽기 = (sha) => (sha ? git(['cat-file', 'blob', sha]) : null);
     const 보류 = [];
     for (const x of 겹친) {
       if (머리 === T && (x.합침 || x.결과 === undefined)) continue;         // 결과가 T 판 그대로이거나 대기 목록이 맡은 것
-      const 쓸판 = 읽기(머리 === T ? x.결과 : x.원래);
-      const 지금 = fs.existsSync(자리(x.경로)) ? fs.readFileSync(자리(x.경로)) : null;
+      const p = x.경로, 쓸판 = 읽기(머리 === T ? x.결과 : x.원래);
+      const 지금 = 파일꼴(git, p)?.크기 >= 0 ? fs.readFileSync(자리(p)) : null;
       if (쓸판 ? !지금?.equals(쓸판) : 지금) {
-        if (모양(x.경로, 파일판들(git, [x.경로]).get(x.경로)) === '고침') {
-          if (!x.합침) 보류.push({ 경로: x.경로, 합친판: 읽기(x.결과), 전판: 읽기(x.원래), 까닭: '따라가기가 이 기록을 옮기다 끊긴 사이 도구가 다시 썼다 — 덮지 않았다' });
-          continue;
+        let 함 = 쓸판 && 장부인가(p) ? 장부놓기(p, 쓸판, [쓸판, 읽기(차이.get(p)?.옛), 읽기(차이.get(p)?.새)]) : null;
+        if (함 === null) {
+          const 앞 = 파일판들(git, [p]).get(p);
+          if (모양(p, 앞) === '고침') {
+            // 쓸 판 뒤에 덧붙기만 했으면(되살린 뒤에 썼다) 잃은 것이 없다
+            const 덧붙기만 = 쓸판?.length && 지금?.subarray(0, 쓸판.length).equals(쓸판);
+            if (!x.합침 && !덧붙기만) 보류.push({ 경로: p, 합친판: 읽기(x.결과), 전판: 읽기(x.원래), 까닭: '따라가기가 이 기록을 옮기다 끊긴 사이 도구가 고쳐 썼다 — 덮지 않았다' });
+            continue;
+          }
+          함 = 쓸판 ? 바꿔쓰기(자리(p), 쓸판, () => 그대로(p, 앞)) : 그대로(p, 앞) && 치우기(자리(p));
+          if (!함) throw new Error(`푸는 사이 ${p}이 다시 쓰였다`);
         }
-        if (쓸판) 바꿔쓰기(자리(x.경로), 쓸판); else fs.rmSync(자리(x.경로), { force: true });
-        손댐++;
+        if (함) 손댐++;
       }
-      // 시각도 돌린다 — 지금 시각이면 「기록 쓰는 중」으로 보여 이번 회차가 따라가지 않는다
-      if (쓸판 && x.수정ms) fs.utimesSync(자리(x.경로), new Date(), new Date(x.수정ms));
+      if (쓸판 && x.수정ms && 파일꼴(git, p)?.크기 === 쓸판.length) 때돌리기(p, x.수정ms);   // 그 뒤에 덧붙은 줄이 없을 때만
     }
     if (보류.length) 보류에넣기(상태폴더, 보류);
     fs.rmSync(파일, { force: true });
@@ -625,6 +694,13 @@ function 끊긴따라가기풀기(git, 상태폴더, { 잠금살피기 = () => �
   } catch (e) {
     return { 못함: e.이유 || e.message };
   }
+}
+
+/** 운영 사본의 잠금을 쥔 바로올리기가 일하기 전에 부른다 — 두 판이 섞인 채로 올리거나 따라가지 않게 → 못 풀었으면 까닭, 아니면 null */
+function 먼저풀기(저장소, 옵션 = {}) {
+  const 상태폴더 = 기본상태폴더(), r = 끊긴따라가기풀기(git도구(저장소), 상태폴더, 옵션), 이전 = r?.판 && 상태읽기(상태폴더);
+  if (이전) { try { 상태쓰기(상태폴더, { ...이전, finishedInterruptedFollow: r.판, finishedInterruptedAt: new Date().toISOString() }); } catch {} }   // 알림용이라 못 적어도 잇는다
+  return r?.못함 || null;
 }
 
 /**
@@ -1009,6 +1085,6 @@ function 운영시험(입력, { 시험 = require('./관련시험.js'), 기다림
   } finally { 자리.놓기(); }
 }
 
-module.exports = { 찾기, 운영사본인가, 만들기, 갱신, 밀린뒤, 상태, 헤르메스맞추기, 기록자리인가, 남은장부읽기, 남은장부적기, 잠그기, 올리기잠그기, 운영시험, 옮김표시, 상태읽기, 같은곳, 인자읽기, main, 가리킴파일, 뺄폴더, 사람몫, 헤르메스판단, 합친기록보류읽기, 임시폴더안 };
+module.exports = { 찾기, 운영사본인가, 만들기, 갱신, 밀린뒤, 상태, 헤르메스맞추기, 기록자리인가, 남은장부읽기, 남은장부적기, 잠그기, 올리기잠그기, 운영시험, 옮김표시, 먼저풀기, 상태읽기, 같은곳, 인자읽기, main, 가리킴파일, 뺄폴더, 사람몫, 헤르메스판단, 합친기록보류읽기, 임시폴더안 };
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
