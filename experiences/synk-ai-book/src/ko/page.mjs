@@ -345,7 +345,7 @@ export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, toc
 <meta name="description" content="${esc(description)}">
 <meta name="theme-color" content="#d9d8d5">
 <meta name="referrer" content="no-referrer">
-${preview ? '<meta name="synk-visit-scope" content="excluded">\n<meta name="robots" content="noindex,nofollow">' : VISIT}
+${preview ? '<meta name="synk-visit-scope" content="excluded">\n<meta name="robots" content="noindex,nofollow">' : `${TEXTSCALE}\n${VISIT}`}
 <link rel="canonical" href="https://synk.im/ai/book/">
 <link rel="alternate" hreflang="ko" href="https://synk.im/ai/book/">
 <link rel="alternate" hreflang="en" href="https://synk.im/ai/book/en/">
@@ -365,7 +365,6 @@ ${jsonld}
 <link rel="preload" as="image" href="${asset(pic.wide)}" media="(min-width:901px)">
 <link rel="preload" as="image" href="${asset(pic.tall)}" media="(max-width:900px)">
 <link rel="stylesheet" href="${asset('page.css')}">
-${TEXTSCALE}
 <script type="module" src="${asset('book.mjs')}"></script>
 <script type="module" src="${asset('book-ko.mjs')}"></script>
 </head>

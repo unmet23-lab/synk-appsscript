@@ -271,6 +271,8 @@ video[data-src].on{opacity:1}
 @media (max-width:560px),(max-width:599px) and (orientation:portrait){
   .prize{grid-template-columns:1fr;height:auto}
   .prize>a{height:56.25vw}
+  /* 글씨를 키운 휴대폰에서는 수상작 칸이 글만큼 길어진다 */
+  html[style*="--tz"] .prize>a{height:auto;min-height:calc(56.25vw + (var(--tz) - 1)*120px)}
   .prize h2{font-size:calc(7.6vw/var(--tz,1))}
   .tall .t{padding-right:12px}
   :lang(en) .prize h2{font-size:calc(6.3vw/var(--tz,1))}

@@ -51,8 +51,8 @@ body{background:var(--b);color:var(--a)}
 .under a{padding:10px 0;white-space:nowrap}
 
 /* 3. 모티프: 같은 두 문장의 순서가 바뀐다 */
-.motif{--n1:1;--n2:2;--f:min(9.1vw,14.6vh);--f:min(9.1vw,14.6svh);--l:1.13em;--gap:.42em;display:flex;flex-direction:column;height:100vh;height:100svh;min-height:600px;overflow:hidden}
-.two{position:relative;margin:auto var(--pad);height:calc((var(--n1) + var(--n2))*var(--l) + var(--gap));font-size:calc(var(--f)/var(--tz,1));line-height:var(--l);letter-spacing:-.06em;font-weight:300;white-space:nowrap}
+.motif{--n1:1;--n2:2;--f:min(9.1vw,14.6vh);--f:min(9.1vw,14.6svh);--l:calc(1.13em*var(--tz,1));--gap:calc(.42em*var(--tz,1));display:flex;flex-direction:column;height:100vh;height:100svh;min-height:600px;overflow:hidden}
+.two{position:relative;margin:auto var(--pad);height:calc((var(--n1) + var(--n2))*var(--l) + var(--gap));font-size:calc(var(--f)/var(--tz,1));line-height:1.13;letter-spacing:-.06em;font-weight:300;white-space:nowrap}
 .two p{position:absolute;left:-.045em;top:0}
 .two .time{font-weight:300;transform:translateY(calc(var(--n1)*var(--l) + var(--gap)))}
 .two .sorry{font-weight:800}

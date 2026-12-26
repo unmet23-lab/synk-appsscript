@@ -320,7 +320,9 @@ h2{font:700 clamp(32px,3.75vw,54px)/1.16 var(--kr);letter-spacing:-.05em;text-wr
   .try .lead{margin:20px 0 28px}
   .try .btn{min-height:76px;font-size:calc(min(5.8vw,30px)/var(--tz,1))}
   .try-k{padding:38px var(--pad) 40px;gap:30px}
-  .try-k span span{font-size:calc(min(5.4vw,36px)/var(--tz,1))}
+  .try-k span span{font-size:min(5.4vw,36px)}
+  /* 글씨를 크게 키운 휴대폰에서는 긴 단추 글이 두 줄로 선다 */
+  html[style*="--tz"] .btn{white-space:normal;text-align:center;padding-block:10px}
   .try-in{padding-bottom:28px}
   .try-in img{bottom:18px;width:min(24vw,150px)}
   .try-won{font-size:calc(min(19.6vw,170px)/var(--tz,1))}

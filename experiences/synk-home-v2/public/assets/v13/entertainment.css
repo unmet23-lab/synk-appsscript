@@ -57,7 +57,7 @@ video[data-src].on{opacity:1}
 .wall div{background:#fff;color:#0a0a0a}
 .wall a.t{background:#0a0a0a;color:#fff;padding:30px var(--pad) 26px 24px}
 .wall h2{font-size:17px;font-weight:800;letter-spacing:-.02em}
-.wall p{font-size:calc(min(2.02vw,34px)/var(--tz,1));line-height:1.32;font-weight:600;letter-spacing:-.045em;text-wrap:balance}
+.wall p{font-size:min(2.02vw,34px);line-height:1.32;font-weight:600;letter-spacing:-.045em;text-wrap:balance}
 .wall .links{display:flex;flex-direction:column;font-size:17px;font-weight:600;letter-spacing:-.02em}
 .wall b{font-weight:700;font-size:calc(min(4.1vw,84px)/var(--tz,1));line-height:1;letter-spacing:-.06em;margin-left:-.04em}
 @media (hover:hover){.wall a:hover img{transform:scale(1.035)}}
@@ -118,7 +118,7 @@ video[data-src].on{opacity:1}
 :lang(en) .row h3{font-size:calc(var(--c)*.74)}
 :lang(en) .row .fact{max-width:25vw;text-align:right;text-wrap:balance}
 :lang(en) .life{--big:min(5vw,12vh);--big:min(5vw,12svh)}
-:lang(en) .wall p{font-size:calc(min(1.72vw,29px)/var(--tz,1));line-height:1.26;letter-spacing:-.03em}
+:lang(en) .wall p{font-size:min(1.72vw,29px);line-height:1.26;letter-spacing:-.03em}
 :lang(en) .wall b{font-size:calc(min(3.3vw,68px)/var(--tz,1))}
 :lang(en) .walk h3{font-size:calc(min(calc(2.8vw - 4px),52px)/var(--tz,1))}
 /* 한 칸을 넓혀 볼 때 좁아지는 옆 칸에서 Career in Korea가 잘리지 않게, 한국어보다 덜 넓힌다 */
@@ -155,7 +155,7 @@ video[data-src].on{opacity:1}
 @media (max-width:560px),(max-width:1100px) and (orientation:portrait){
   .apps,.wall h2,.wall .links,.row .play{font-size:15px}
   /* 여덟 명이 두 줄로 서는 단체 사진. 뒷줄은 NOCTIN, 앞줄은 RIVET */
-  .cast{--fs:min(15.4vw,var(--H)*.094);--foot:calc(120px + 11vw + (var(--tz,1) - 1)*70px);--U:min(var(--H) - 68px - var(--foot) - var(--fs)*2.12,118vw);--g:24.4vw}
+  .cast{--fs:min(15.4vw,var(--H)*.094);--foot:calc(120px + 11vw + min(135px,(var(--tz,1) - 1)*185px));--U:min(var(--H) - 68px - var(--foot) - var(--fs)*2.12,118vw);--g:24.4vw}
   .cast h1{text-align:left;left:var(--pad);bottom:calc(var(--foot) + var(--U) + .05em);white-space:normal;line-height:1.02;font-size:calc(var(--fs)/var(--tz,1))}
   .cast h1 span{display:block}
   .cast .who{left:calc(50% + (var(--j) - 1.5)*var(--g) + var(--off) - var(--pw)*var(--k)/2)}
@@ -186,10 +186,12 @@ video[data-src].on{opacity:1}
   .row .fact{top:auto;bottom:21.5px;height:auto;font-size:15px;opacity:0;transition:opacity .3s}
   .row .m::after{background:linear-gradient(rgba(6,9,15,.62),transparent 46%),linear-gradient(to top,rgba(6,9,15,.78),rgba(6,9,15,.5) 16%,transparent 40%)}
   .row.on .fact{opacity:1}
+  /* 글씨를 키운 휴대폰에서는 작품 설명이 「전체 보기」 위에 선다. 한 줄에 나란히 두면 서로 겹친다 */
+  html[style*="--tz"] .row .fact{left:var(--pad);right:var(--pad);bottom:calc(24px + 24px*var(--tz))}
   .wall{grid-template-columns:1fr 1fr}
   .wall>*{aspect-ratio:4/5}
   .wall div{grid-column:1/-1;aspect-ratio:auto;padding:22px var(--pad) 16px;gap:18px}
-  .wall p{font-size:calc(7vw/var(--tz,1))}
+  .wall p{font-size:7vw}
   .wall .links{flex-direction:row;gap:22px;flex-wrap:wrap}
   .wall a.t{grid-column:1/-1;aspect-ratio:auto;padding:26px var(--pad) 28px;gap:40px}
   .wall b{font-size:calc(17.6vw/var(--tz,1))}
@@ -203,12 +205,12 @@ video[data-src].on{opacity:1}
   .walk img{object-position:50% var(--y)}
   .walk h3,.walk a:first-child h3{left:var(--pad);bottom:14px;font-size:calc(8.6vw/var(--tz,1))}
   .player .name{display:none}
-  :lang(en) .cast{--fs:min(10.7vw,var(--H)*.078);--foot:calc(140px + 11vw + (var(--tz,1) - 1)*70px)}
+  :lang(en) .cast{--fs:min(10.7vw,var(--H)*.078);--foot:calc(140px + 11vw + min(135px,(var(--tz,1) - 1)*185px))}
   :lang(en) .cast .foot .fact{text-wrap:balance}
   :lang(en) .cast .big.pets{font-size:calc(20vw/var(--tz,1));white-space:normal;line-height:.92;bottom:calc(var(--foot) + var(--U)*.42)}
   :lang(en) .row h3{font-size:calc(9.4vw/var(--tz,1));line-height:.98;white-space:normal;width:78vw}
   :lang(en) .row .fact{max-width:58vw}
-  :lang(en) .wall p{font-size:calc(6vw/var(--tz,1))}
+  :lang(en) .wall p{font-size:6vw}
   :lang(en) .wall b{font-size:calc(14vw/var(--tz,1))}
   :lang(en) .walk h3,:lang(en) .walk a:first-child h3{font-size:calc(8vw/var(--tz,1))}
   :lang(en) .life .big3{font-size:calc(11.4vw/var(--tz,1))}

@@ -170,7 +170,7 @@
 .dp-artist .lineup figcaption{position:absolute;left:50%;top:calc(100% + 12px);transform:translateX(-50%);display:flex;gap:6px;align-items:baseline;white-space:nowrap;font-family:var(--mix);font-size:13px;font-weight:600;color:#8a8a8a}
 .dp-artist .lineup figcaption b{color:var(--ink);font-weight:700}
 .dp-artist .hero .foot-row{position:relative;z-index:3;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 0;align-items:end;margin-top:auto;padding-top:44px}
-.dp-artist .hero .foot-row h1{grid-column:1/3;font-size:clamp(38px,3.6vw,52px)}
+.dp-artist .hero .foot-row h1{grid-column:1/3;font-size:calc(clamp(38px,3.6vw,52px)/var(--tz,1))}
 .dp-artist .hero .foot-row > div{grid-column:3/5}
 .dp-artist .hero .d-lede{color:#444;max-width:30em;text-wrap:balance}
 .dp-artist .hero .d-btns{margin-top:22px}
@@ -211,7 +211,7 @@
 .dp-artist .d-cell{position:relative;overflow:hidden;background:#141414}
 .dp-artist .d-cell img{width:100%;aspect-ratio:3/4;object-fit:cover;transition:opacity .45s}
 .dp-artist .d-cell img.alt{position:absolute;inset:0;height:100%;opacity:0}
-.dp-artist .d-cell figcaption{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:baseline;padding:56px 20px 18px;background:linear-gradient(to top,rgba(0,0,0,.62),transparent);color:#fff}
+.dp-artist .d-cell figcaption{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;padding:56px 20px 18px;background:linear-gradient(to top,rgba(0,0,0,.62),transparent);color:#fff}
 .dp-artist .d-cell figcaption b{font-size:22px;font-weight:800;letter-spacing:-.03em}
 .dp-artist .d-cell figcaption span{font-family:var(--logo);font-size:12px;font-weight:600;letter-spacing:.14em;opacity:.8}
 @media (hover:hover){
@@ -257,7 +257,7 @@
   .dp-artist .lineup figcaption{position:static;transform:none;justify-content:center;margin:8px 0 10px;font-size:12px}
   .dp-artist .hero .foot-row{grid-template-columns:minmax(0,1fr);margin-top:0;padding-top:26px}
   .dp-artist .hero .foot-row h1,.dp-artist .hero .foot-row > div{grid-column:1}
-  .dp-artist .hero h1{font-size:min(9.6vw,42px)}
+  .dp-artist .hero h1{font-size:calc(min(9.6vw,42px)/var(--tz,1))}
   .dp-artist .roster{padding:28px 0 72px}
   .dp-artist .d-rows a{grid-template-columns:34px minmax(0,1fr) auto;gap:0 10px;padding:18px 0}
   .dp-artist .d-rows .no{padding-top:.5em}
@@ -363,7 +363,8 @@
 @media (max-width:860px){
   .dp-contents .hero{padding-top:96px}
   .dp-contents .hero .head{grid-template-columns:minmax(0,1fr)}
-  .dp-contents .hero h1{font-size:min(9.8vw,42px)}
+  .dp-contents .hero h1{font-size:calc(min(9.8vw,42px)/var(--tz,1))}
+  .dp .next b{font-size:calc(min(12.4vw,64px)/var(--tz,1))}
   .dp-contents .shelf{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 22px;margin-top:32px;padding:0 22px;scrollbar-width:none}
   .dp-contents .card .cue{left:10px;bottom:10px;width:42px;height:42px}
   .dp-contents .shelf::-webkit-scrollbar{display:none}
