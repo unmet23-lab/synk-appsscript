@@ -1,4 +1,19 @@
 // Run before the module shell without requiring inline-script CSP permission.
+// 쿠키와 사이트 데이터를 모두 막아 둔 브라우저에서는 localStorage를 부르기만 해도 오류가 나서, 이 칸을 바로 읽는 여러 파일 가운데 하나만 만나도
+// 「불러오고 있어요」에서 멈췄다. 그런 브라우저에서만 이 창이 열려 있는 동안 쓸 칸을 대신 둔다. 창을 닫으면 사라지고, 저장이 되는 브라우저는 건드리지 않는다.
+window.__synkMemoryOnly = false;
+['localStorage', 'sessionStorage'].forEach(function (name) {
+  try { globalThis[name].getItem('synk'); return; } catch (error) { /* 아래에서 대신한다 */ }
+  var kept = new Map(), store = Object.create({
+    getItem: function (key) { return kept.has(String(key)) ? kept.get(String(key)) : null; },
+    setItem: function (key, value) { kept.set(String(key), String(value)); },
+    removeItem: function (key) { kept.delete(String(key)); },
+    clear: function () { kept.clear(); },
+    key: function (at) { return Array.from(kept.keys())[at] ?? null; },
+    get length() { return kept.size; }
+  });
+  try { Object.defineProperty(globalThis, name, { configurable: true, value: store }); window.__synkMemoryOnly = true; } catch (error) { /* 바꾸지 못하면 전처럼 둔다 */ }
+});
 window.__SYNK_WORLD_CONNECTED__ = true;
 window.__SYNK_WORLD_CONFIG__ = JSON.parse(document.getElementById('synk-world-config').textContent);
 window.__synkOpeningSafetyTimer = setTimeout(function () {
@@ -45,6 +60,7 @@ window.__synkOpeningSafetyTimer = setTimeout(function () {
   }
   // 스스로 다시 연 적이 없을 때만 참. 표시를 남기지 못하면 고리에 빠질 수 있으니 스스로 열지 않는다.
   function firstMiss() {
+    if (window.__synkMemoryOnly) return false; // 대신 둔 칸의 표시는 다시 열면 사라진다
     try {
       if (sessionStorage.getItem(KEY)) return false;
       sessionStorage.setItem(KEY, '1');
