@@ -55,10 +55,16 @@ export async function createPKCE(cryptoAPI = globalThis.crypto) {
   const challenge = base64url(new Uint8Array(await cryptoAPI.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   return { verifier, state, challenge };
 }
+// 로그인 화면이 앱과 같은 말로 열리게, 로그인을 누른 화면의 말(<html lang>)을 이 탭의 요청에 함께 적어 둔다(account-language.mjs가 읽는다).
+// 서버에는 보내지 않고, 요청을 지울 때 함께 지워진다.
+function screenLanguage() {
+  const lang = String(globalThis.document?.documentElement?.lang || '').slice(0, 2).toLowerCase();
+  return ['ko', 'en', 'mn'].includes(lang) ? { lang } : {};
+}
 export async function beginOAuth({ config, product, storage, now = Date.now(), cryptoAPI }) {
   const client = config.clients[product];
   if (!config.configured || !client?.clientId || !client.redirectUri) throw new Error('이 화면의 로그인 설정이 아직 없어요.');
-  const pkce = await createPKCE(cryptoAPI), transaction = { ...pkce, product, clientId: client.clientId, redirectUri: client.redirectUri, createdAt: now };
+  const pkce = await createPKCE(cryptoAPI), transaction = { ...pkce, product, clientId: client.clientId, redirectUri: client.redirectUri, createdAt: now, ...screenLanguage() };
   storage.setItem(`synk.oauth.pending.${product}`, JSON.stringify(transaction));
   const url = new URL('/auth/v1/oauth/authorize', config.supabaseUrl);
   url.search = new URLSearchParams({ response_type: 'code', client_id: client.clientId, redirect_uri: client.redirectUri,

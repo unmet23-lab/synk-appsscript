@@ -65,13 +65,8 @@ test('a new unregistered consumer is detected while historical QA and dependenci
   const unknown = unknownCopies(root, ownedFiles(root, rawCopies(root)));
   assert.deepEqual(unknown, ['experiences/new-product/atlas-learning.js', 'experiences/new-product/vendor/ask.js', 'experiences/new-product/vendor/flow.js', 'experiences/relationship-care/care-later.js']);
 });
-test('the registry names every current consumer: marketing tool outputs, travel staging, WORLD bundles, product-owned modules', t => {
-  const { root, write } = fixture(t);
+test('the registry names every current consumer: marketing tool outputs, WORLD bundles, product-owned modules', () => {
   assert.deepEqual(Object.keys(TOOL_OUTPUTS), ['computer', 'meeting', 'katana', 'skills', 'move', 'manual']);
-  write('website/dist/try/travel/index.html', '<!doctype html>');
-  const travel = rawCopies(root, path.join(root, 'website')).filter(row => row.label.startsWith('website/dist/try/travel/atlas/')).map(row => path.basename(row.destination));
-  assert.deepEqual(travel.sort(), ['ask.js', 'domain.js', 'engine.js', 'interpretation.js', 'personalization.js', 'temper-outcomes.js', 'trail-life.js', 'travel.js']);
-  for (const name of ['trail-life', 'temper-outcomes']) assert.ok(fs.existsSync(path.join(repo, `atlas/${name}.js`)), `canonical atlas/${name}.js exists`);
   // The WORLD builders and their outputs are real files here; each builder verifies its output with --check.
   assert.equal(WORLD_BUNDLES.length, 3);
   assert.deepEqual(PRODUCT_BUNDLES, []); // the Study bundle (experiences/korean-study) was retired on 2026-12-12
@@ -97,9 +92,9 @@ test('missing canonical files cannot cause a partial raw-copy write', t => {
 
 test('the full check refuses a missing Talk server generator before changing any local copies', t => {
   const { root, write } = fixture(t), existing = write('experiences/path-vr/vendor/engine.js', '// keep');
-  write('talk/package.json', '{}'); write('website/package.json', '{}');
+  write('talk/package.json', '{}');
   write('talk/supabase/functions/_shared/synk-atlas.js', '// stale server');
-  const options = { root, talkRoot: path.join(root, 'talk'), websiteRoot: path.join(root, 'website') };
+  const options = { root, talkRoot: path.join(root, 'talk') };
   for (const check of [true, false]) assert.throws(() => runAll({ ...options, check }), /Missing Talk server generator/);
   assert.equal(fs.readFileSync(existing, 'utf8'), '// keep');
 });

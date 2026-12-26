@@ -74,14 +74,16 @@ const 안전한자리 = (자리) => { if (path.dirname(path.resolve(자리)) !==
 /** 이 도구가 만든 사본이라는 표식. 꾸러미와 앱을 찾을 원본 자리도 적어 둔다. */
 const 표식 = (자리) => path.join(자리, '.git', 'synk-review.json'), 버림꼴 = /\.버림-\d+-\d+$/;
 const 원본들 = (자리) => { try { return JSON.parse(fs.readFileSync(표식(자리), 'utf8')).뿌리들; } catch { return null; } };
-export const 우리사본인가 = (자리) => 버림꼴.test(자리) || Boolean(원본들(자리));
+/** 시험이 끊겨 남은 버리는 집(검수돌리기.mjs). 이름과 그 안에 지어 둔 폴더가 모두 맞아야 우리 것이다. */
+const 남은집인가 = (자리) => /^집-[A-Za-z\d]{6}$/.test(path.basename(자리)) && fs.existsSync(path.join(자리, 'AppData', 'Local'));
+export const 우리사본인가 = (자리) => 버림꼴.test(자리) || 남은집인가(자리) || Boolean(원본들(자리));
 
 /** 그 파일이 든 앱의 뿌리. package.json이 있는 가장 가까운 폴더이고, 없으면 저장소의 큰 갈래다.
- * 문서 더미는 통째로 펴면 4GB가 넘으므로, 얕은 자리의 글은 그 폴더 바로 아래 파일만 꺼낸다(끝에 별표). */
+ * docs는 통째로 펴면 4GB, experiences는 1GB가 넘으므로, 그 바로 아래 파일과 얕은 자리의 글은 그 폴더 바로 아래만 꺼낸다(끝에 별표). */
 export function 앱뿌리(뿌리들, 파일) {
   for (let d = path.posix.dirname(파일); d !== '.'; d = path.posix.dirname(d)) if (뿌리들.some((r) => fs.existsSync(path.join(r, d, 'package.json')))) return d;
   const 토막 = 파일.split('/').slice(0, -1);
-  if (토막[0] === 'docs' && 토막.length < 3 && /\.(?:md|txt|csv|jsonl?)$/i.test(파일)) return `${토막.join('/')}/*`;
+  if (/^(?:docs|experiences)$/.test(토막.join('/')) || (토막[0] === 'docs' && 토막.length < 3 && /\.(?:md|txt|csv|jsonl?)$/i.test(파일))) return `${토막.join('/')}/*`;
   return 토막.slice(0, 토막[0] === 'docs' ? 3 : 토막[0] === 'experiences' ? 2 : 1).join('/');
 }
 
@@ -208,7 +210,7 @@ export function 사본맞추기(자리, 커밋) {
 /** 사본을 연다. 이미 있으면 맞추고, 그사이 는 앱만 더 꺼낸다. */
 export function 사본열기({ 뿌리, 이름, 커밋, 파일들, 꺼냄 = [] }) {
   const 자리 = path.join(사본뿌리(), 이름), 공용 = 공용git(뿌리), 뿌리들 = [뿌리, path.dirname(공용)];
-  const 폴더들 = [...new Set(['tools', 'tests', 'packages', ...꺼냄, ...파일들.map((p) => 앱뿌리(뿌리들, p))])].filter(Boolean);
+  const 폴더들 = [...new Set(['tools', 'tests', 'packages', ...꺼냄.map((d) => /^(?:docs|experiences)$/.test(d) ? `${d}/*` : d), ...파일들.map((p) => 앱뿌리(뿌리들, p))])].filter(Boolean);
   if (원본들(자리) && fs.existsSync(꺼냄파일(자리))) 사본맞추기(자리, 커밋);
   else {
     사본닫기(자리);

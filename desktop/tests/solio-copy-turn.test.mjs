@@ -227,13 +227,21 @@ test('기다리는 사이 다른 방으로 가셨으면 데려오지 않고, 돌
   assert.deepEqual([h.opened.length, h.asks.length], [1, 1]);
 });
 
-test('이 창에서 복사하거나 붙여 넣은 글은 본 글로 함께 보낸다', async () => {
+test('이 창에서 복사하거나 붙여 넣은 글은 본 글로 함께 보낸다. 앱을 껐다 켜도 그대로다', async () => {
   const h = rig();
   h.turn.own('안녕하세요, 12월 26일 토요일 오후 3시에 가능합니다.');
   for (let i = 0; i < 10; i++) h.turn.own(`토요일에 케이크 ${i}개 될까요?`);
   await h.bring('토요일에  케이크 9개\n될까요?');
   assert.equal(h.asks[0].action, 'copied');
   assert.deepEqual([h.asks[0].seen.length, h.opened], [8, []]);
+  // 노트북을 덮어 두셨다가 다음 날 앱을 다시 켜셔도, 어제 복사한 글이 클립보드에 그대로 있다
+  const next = rig({ store: h.store });
+  await next.bring('토요일에 케이크 9개 될까요?');
+  assert.deepEqual([next.asks.length, next.opened], [1, []]);
+  // 꺼 두셨으면 이 PC에 아무것도 적지 않는다
+  const off = rig({ on: false });
+  off.turn.own('토요일에 케이크 될까요?');
+  assert.equal(off.store.m.size, 0);
 });
 
 test('본체의 답이 틀어져도 멈추지 않고, 다음에 앞으로 나오면 다시 본다', async () => {

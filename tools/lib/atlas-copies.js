@@ -10,7 +10,6 @@ const GAMES = Object.freeze(['korean-racing', 'korean-runner', 'korean-rhythm', 
 const WORLD_MAP_GAMES = Object.freeze(['subway-rush']);
 // Every tool in docs/마케팅/맞춤도구/build.mjs ships atlas/engine.js as atlas-engine.js next to its dist/<name>.manifest.json.
 const TOOL_OUTPUTS = Object.freeze({ computer: 'brief/computer', meeting: 'brief/meeting', katana: 'brief/katana', skills: 'brief/skills', move: 'builds/move', manual: 'builds/manual' });
-const WEBSITE_GAMES = Object.freeze({ racing: 'korean-racing', runner: 'korean-runner', rhythm: 'korean-rhythm', 'order-rush': 'order-rush', 'story-classroom': 'story-classroom', 'entry-check': 'entry-check', 'blank-slice': 'blank-slice', 'talk-rally': 'talk-rally' });
 // WORLD inlines atlas/ into three esbuild bundles. Each builder owns its output and verifies it with --check.
 // The builders resolve esbuild from experiences/synk-account first and fall back to the repo root's, so a
 // clean CI checkout (npm ci at the root) checks them like the learning bundles.
@@ -32,9 +31,9 @@ const text = bytes => bytes.toString('utf8').replace(/\r\n/g, '\n');
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const slash = value => value.replace(/\\/g, '/');
 
-function rawCopies(root, websiteRoot) {
+function rawCopies(root) {
   const pairs = [];
-  const add = (source, destination, repo = root) => pairs.push({ source: path.join(root, source), destination: path.join(repo, destination), label: `${repo === root ? '' : 'website/'}${destination}` });
+  const add = (source, destination) => pairs.push({ source: path.join(root, source), destination: path.join(root, destination), label: destination });
   for (const name of ['engine', 'trail', 'personalization']) add(`atlas/${name}.js`, `experiences/path-vr/vendor/${name}.js`);
   for (const name of ['engine', 'personalization']) add(`atlas/${name}.js`, `desktop/assets/launcher/${name}.js`);
   for (const output of Object.values(TOOL_OUTPUTS)) {
@@ -42,15 +41,6 @@ function rawCopies(root, websiteRoot) {
     // A clean checkout need not contain every optional marketing build. Once its
     // directory exists, a missing engine is an error, not a silently skipped copy.
     if (fs.existsSync(path.dirname(path.join(root, destination)))) add('atlas/engine.js', destination);
-  }
-  if (websiteRoot) {
-    for (const [slug, game] of Object.entries(WEBSITE_GAMES)) if (fs.existsSync(path.join(websiteRoot, 'dist/try', slug))) {
-      add(`experiences/${game}/atlas-learning.js`, `dist/try/${slug}/atlas-learning.js`, websiteRoot);
-    }
-    // planner-feedback.mjs also imports trail-life and temper-outcomes (served live at synk.im/try/travel/).
-    if (fs.existsSync(path.join(websiteRoot, 'dist/try/travel'))) for (const name of ['engine', 'personalization', 'domain', 'interpretation', 'ask', 'travel', 'trail-life', 'temper-outcomes']) {
-      add(`atlas/${name}.js`, `dist/try/travel/atlas/${name}.js`, websiteRoot);
-    }
   }
   return pairs;
 }
@@ -62,9 +52,9 @@ function ownedFiles(root, pairs) {
   return new Set(files.map(file => path.resolve(root, file)));
 }
 
-function unknownCopies(root, owned, { website = false } = {}) {
+function unknownCopies(root, owned) {
   const unknown = [], ignored = new Set(['node_modules', '.git', 'qa', 'tests', 'test', 'dist', 'site-package', 'source', 'sources', '__pycache__']);
-  const bases = website ? ['dist'] : ['experiences', 'desktop/assets', 'docs/마케팅/맞춤도구/dist'];
+  const bases = ['experiences', 'desktop/assets', 'docs/마케팅/맞춤도구/dist'];
   const walk = directory => {
     if (!fs.existsSync(directory)) return;
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -121,19 +111,18 @@ function syncRaw(root, pairs, { check = true } = {}) {
   return { problems, changed, copies: rows.length };
 }
 
-function runAll({ root, check = true, local = false, talkRoot = path.resolve(root, '../SYNK-talk'), websiteRoot = path.resolve(root, '../SYNK-website') }) {
+function runAll({ root, check = true, local = false, talkRoot = path.resolve(root, '../SYNK-talk') }) {
   const results = [], problems = [];
-  if (!local) for (const [name, directory] of [['Talk', talkRoot], ['website', websiteRoot]]) {
-    if (!fs.existsSync(path.join(directory, 'package.json'))) throw new Error(`Missing ${name} checkout; use --local explicitly for a local-only check: ${directory}`);
+  if (!local && !fs.existsSync(path.join(talkRoot, 'package.json'))) {
+    throw new Error(`Missing Talk checkout; use --local explicitly for a local-only check: ${talkRoot}`);
   }
   if (!local && !fs.existsSync(path.join(talkRoot, 'tools/synk-server-build.js'))) {
     throw new Error('Missing Talk server generator: the full copy check requires tools/synk-server-build.js');
   }
-  const pairs = rawCopies(root, local ? null : websiteRoot);
-  const owned = ownedFiles(root, pairs);
-  const unknown = [...unknownCopies(root, owned), ...(!local ? unknownCopies(websiteRoot, owned, { website: true }).map(file => `website/${file}`) : [])];
+  const pairs = rawCopies(root);
+  const unknown = unknownCopies(root, ownedFiles(root, pairs));
   // Unknown consumers must be classified before a write can silently omit them.
-  if (unknown.length) return { ok: false, scope: local ? 'local' : 'local+talk+website-staging', problems: unknown.map(file => `Unregistered Atlas copy: ${file}`), results };
+  if (unknown.length) return { ok: false, scope: local ? 'local' : 'local+talk', problems: unknown.map(file => `Unregistered Atlas copy: ${file}`), results };
   const run = (label, args, env = {}) => {
     const result = spawnSync(process.execPath, args, { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 8000000 });
     results.push({ label, command: ['node', ...args], exitCode: result.status, output: (result.stdout + result.stderr).trim() });
@@ -144,14 +133,14 @@ function runAll({ root, check = true, local = false, talkRoot = path.resolve(roo
   for (const bundle of WORLD_BUNDLES) run(bundle.label, [bundle.build, ...(check ? ['--check'] : [])]);
   for (const bundle of PRODUCT_BUNDLES) run(bundle.label, [bundle.build, ...(check ? ['--check'] : [])]);
   // Avoid copying stale bundles when a producer could not rebuild.
-  if (!check && problems.length) return { ok: false, scope: local ? 'local' : 'local+talk+website-staging', problems, results };
+  if (!check && problems.length) return { ok: false, scope: local ? 'local' : 'local+talk', problems, results };
   const raw = syncRaw(root, pairs, { check });
   results.push({ label: 'raw consumers and engine metadata', ...raw }); problems.push(...raw.problems);
   if (!local) {
     run('Talk app and server', ['tools/sync-atlas.js', '--consumer', 'talk', ...(check ? ['--check'] : [])], { SYNK_TALK_ROOT: talkRoot });
     run('Strata source map', ['tools/strata-build.js', '--check', '--talk-root', talkRoot]);
   }
-  return { ok: problems.length === 0, scope: local ? 'local' : 'local+talk+website-staging', generatedBundles: GAMES.length + 1 + WORLD_BUNDLES.length + PRODUCT_BUNDLES.length, rawCopies: raw.copies, problems, results,
-    excluded: ['historical QA/release archives', 'retired website letter', ...(local ? ['Talk checkout', 'website staging', 'Strata sibling source validation'] : []), 'deployed servers and public pages'] };
+  return { ok: problems.length === 0, scope: local ? 'local' : 'local+talk', generatedBundles: GAMES.length + 1 + WORLD_BUNDLES.length + PRODUCT_BUNDLES.length, rawCopies: raw.copies, problems, results,
+    excluded: ['historical QA/release archives', ...(local ? ['Talk checkout', 'Strata sibling source validation'] : []), 'deployed servers and public pages'] };
 }
-module.exports = { GAMES, WORLD_MAP_GAMES, TOOL_OUTPUTS, WEBSITE_GAMES, WORLD_BUNDLES, PRODUCT_BUNDLES, PRODUCT_OWNED, rawCopies, ownedFiles, unknownCopies, syncRaw, runAll };
+module.exports = { GAMES, WORLD_MAP_GAMES, TOOL_OUTPUTS, WORLD_BUNDLES, PRODUCT_BUNDLES, PRODUCT_OWNED, rawCopies, ownedFiles, unknownCopies, syncRaw, runAll };

@@ -9,7 +9,7 @@ const createSolioByokApp=(...args)=>require('./solio-byok-app.cjs').createSolioB
 const createSolioByokProviders=(...args)=>require('./solio-byok-providers.cjs').createSolioByokProviders(...args),createSolioByokDesignProviders=(...args)=>require('./solio-byok-providers.cjs').createSolioByokDesignProviders(...args);
 
 const {CLIENTS,DEV_URLS,PLATFORM_ENTRY,identity,sourceScope}=require('./catalog.cjs');
-const {safeEntry,assertSender,trustedEntry,worldNotificationAllowed,moonMicAllowed,preferences,allowedNavigation,externalDestination,contentSecurityPolicy,nativeContentSecurityPolicy}=require('./security.cjs');
+const {safeEntry,assertSender,trustedEntry,worldNotificationAllowed,moonMicAllowed,copyAllowed,preferences,allowedNavigation,externalDestination,contentSecurityPolicy,nativeContentSecurityPolicy}=require('./security.cjs');
 const {createNoticeOpener,BIZINFO_SOURCES}=require('./notice-link.cjs');
 const {createClientLifecycle}=require('./client-lifecycle.cjs');
 const {resolveProgramRoot,ownsNativeNotifications}=require('./program-root.cjs');
@@ -340,6 +340,7 @@ function ensureEstimate(){
     // 새 문의를 다 훑었으면 「오늘」이 다시 읽게 한다
     onMail:()=>sendDesktop('synk:solio-ops-changed',{}),
     onToday:card=>requestPlatformWindow({type:'open-reply',card}),
+    onOwnCopy:text=>{void copyCatch.own(text);},
     deviceEnabled:runtime.clientId==='platform'&&!smoke,
     atLogin:()=>desktopPreferences?.snapshot()?.preferences?.launchAtLogin===true,
     getRenewingBinding:()=>({owner:renewingAccount(),generation:pulseAccountGeneration()}),
@@ -2111,8 +2112,10 @@ function createWindow(){
   const worldNotification=(contents,permission,url,isMainFrame)=>nativeNotifications&&!!window&&!window.isDestroyed()&&contents===window.webContents&&worldNotificationAllowed({clientId:runtime.clientId,permission,url,entry,isMainFrame});
   // The other is the evening moon: audio only, from the native main window, right after the user touches the moon (security.cjs, solio-moon.cjs).
   const moonMic=(contents,permission,url,isMainFrame,media)=>!!window&&!window.isDestroyed()&&contents===window.webContents&&moonMicAllowed({clientId:runtime.clientId,permission,url,isMainFrame,media,armed:moonService?.armed()===true});
-  ownSession.setPermissionRequestHandler((contents,permission,callback,details)=>callback(worldNotification(contents,permission,details?.requestingUrl,details?.isMainFrame)||moonMic(contents,permission,details?.requestingUrl,details?.isMainFrame,details?.mediaTypes)));
-  ownSession.setPermissionCheckHandler((contents,permission,_origin,details)=>worldNotification(contents,permission,details?.requestingUrl||contents?.getURL?.(),details?.isMainFrame)||moonMic(contents,permission,details?.requestingUrl||contents?.getURL?.(),details?.isMainFrame,details?.mediaType?[details.mediaType]:[]));
+  // Copy buttons: writing text only, from the native main window. Reading the clipboard stays closed (security.cjs).
+  const copying=(contents,permission,url,isMainFrame)=>!!window&&!window.isDestroyed()&&contents===window.webContents&&copyAllowed({clientId:runtime.clientId,permission,url,isMainFrame});
+  ownSession.setPermissionRequestHandler((contents,permission,callback,details)=>callback(worldNotification(contents,permission,details?.requestingUrl,details?.isMainFrame)||moonMic(contents,permission,details?.requestingUrl,details?.isMainFrame,details?.mediaTypes)||copying(contents,permission,details?.requestingUrl,details?.isMainFrame)));
+  ownSession.setPermissionCheckHandler((contents,permission,_origin,details)=>worldNotification(contents,permission,details?.requestingUrl||contents?.getURL?.(),details?.isMainFrame)||moonMic(contents,permission,details?.requestingUrl||contents?.getURL?.(),details?.isMainFrame,details?.mediaType?[details.mediaType]:[])||copying(contents,permission,details?.requestingUrl||contents?.getURL?.(),details?.isMainFrame));
   if(smoke&&runtime.clientId==='platform')ownSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,callback)=>{smokeNetworkRequests.push(details.url);callback({cancel:true});});
   // A development entry on a fixed local port is loaded only while this OS user's own program answers it.
   else if(localServer.required)ownSession.webRequest.onBeforeRequest({urls:['http://*/*','ws://*/*']},(details,callback)=>localServer.decide(details.url,callback));

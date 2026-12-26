@@ -32,13 +32,17 @@ export function 막힌까닭(글) {
   return (줄.findLast((l) => /한도|막힘|실패|시간을 넘|계정이 없|limit|quota|not logged in|unauthorized/i.test(l)) || 줄.findLast((l) => /Error|Cannot find/.test(l)) || 줄.at(-1) || '').slice(0, 260);
 }
 
-/** Codex 안에서 6.3 아스트라를 돌린다. 계정 고르기, 마지막 확인, 샌드박스 준비는 GPT 워커의 것을 쓰되, 일꾼 계정이 모두 막혔으면 그림 굽기 계정의 남은 몫까지 본다. */
+/** GPT 계정을 고르지 못한 까닭. 「계정이 없다」고 적으면 반 시간 동안 아무도 GPT를 부르지 않으므로, PC가 붐벼 답이 늦은 것은 그렇게 적지 않는다. */
+export function 못고른까닭(점검목록) {
+  const 목록 = 점검목록.map((a) => `${a.이름} ${a.까닭 || ''}${a.주간사용 == null ? '' : `(주간 ${a.주간사용}%)`}`).join(', ');
+  return /제때 답하지 않음/.test(목록) ? `GPT 계정의 답을 기다리다 시간을 넘겼다: ${목록}` : `쓸 수 있는 GPT 계정이 없다: ${목록}`;
+}
+
+/** Codex 안에서 6.3 아스트라를 돌린다. 계정 고르기와 샌드박스 준비는 GPT 워커의 것을 쓰되, 일꾼 계정이 모두 막혔으면 그림 굽기 계정의 남은 몫까지 본다. */
 async function GPT돌리기(자리, 지시문) {
   const 워커 = require(path.join(워커자리(), 'GPT워커.js'));
   const { 선택, 점검목록 } = await 워커.계정고르기({ 검수: true });
-  if (!선택) throw new Error(`쓸 수 있는 GPT 계정이 없다: ${점검목록.map((a) => `${a.이름} ${a.까닭 || ''}${a.주간사용 == null ? '' : `(주간 ${a.주간사용}%)`}`).join(', ')}`);
-  const 확인 = await 워커.계정실행직전확인({ 선택, 검수: true });
-  if (!확인.통과) throw new Error(확인.까닭);
+  if (!선택) throw new Error(못고른까닭(점검목록));
   console.log(`GPT 계정: ${선택.이름}, 주간 ${선택.주간사용}% 씀${선택.빌림 ? '. 일꾼 계정이 모두 막혀 그림 굽기 계정의 몫을 빌린다' : ''}`);
   if (process.platform === 'win32') 워커.윈도우샌드박스준비(선택.home, {});
   const r = await 워커.codexExec호출({ 작업폴더: 자리, 모델: 'gpt-6.3-astra', 수준: 'high', home: 선택.home, 프롬프트: 지시문, 제한ms: 45 * 분, 무응답ms: 12 * 분 });

@@ -82,7 +82,7 @@ ${얼굴('r-13.4', 540, 702, 960, .5)}
   s.push(쪽('낮', `
 ${줄('값', { w: 660, y: 44, fill: '#0a0a0a' })}
 ${p(784, 42, 464, 'f', 사실(첫[2]), 'font-size:27px;line-height:1.3;letter-spacing:-.035em')}
-${p(784, 86, 464, 'd', T.p5.받침, 'margin:0;font-size:17px;text-wrap:balance')}
+${p(784, 86, 464, 'd', T.p5.받침.replace('않습니다. ', '않습니다.<br>'), 'margin:0;font-size:17px;text-wrap:balance')}
 <div class="ab" style="left:32px;top:196px;width:1216px">${남.map(([n, v, 표]) => `<div class="값"><p style="font:700 30px/1.2 'Inter Tight','SUIT';letter-spacing:-.035em" data-t>${n}</p><p class="t" data-t>${사실(표)}</p><p style="font:300 68px/1 'Inter Tight','SUIT';letter-spacing:-.055em;text-align:right;white-space:nowrap" data-t>${v}</p></div>`).join('')}</div>
 `, '맡길 일과 값'));
 }
@@ -160,6 +160,13 @@ ${p(33, 574, 500, 'f', T.p10.링크이름[0], 'font-size:22px')}
 <div class="ab lg" style="right:32px;top:528px;width:220px">${로고('흰')}</div>
 `, '시작하기'));
 
-내기('A3', 'SYNK PULSE 소개서', css + `.값{display:grid;grid-template-columns:300px 1fr 420px;align-items:center;height:122px;border-top:1px solid #0a0a0a}.t{font:500 20px/1.4 'Inter Tight','SUIT';letter-spacing:-.02em;color:#c6c6c6}
-a{color:inherit;text-decoration:none}.의견{display:grid;grid-template-columns:188px 1fr;align-items:center;height:124px;border-top:1px solid #3a3a3a}.의견:last-child{border-bottom:1px solid #3a3a3a}.때{font:300 60px/1 'Inter Tight';letter-spacing:-.05em;color:#8d8d8d}.말{font:600 30px/1.3 'Inter Tight','SUIT';letter-spacing:-.045em;color:#8d8d8d}.켬 .때,.켬 .말{color:#fff}`, s);
-console.log('A3 지음', s.length + '쪽');
+const 판css = css + `.값{display:grid;grid-template-columns:300px 1fr 420px;align-items:center;height:122px;border-top:1px solid #0a0a0a}.t{font:500 20px/1.4 'Inter Tight','SUIT';letter-spacing:-.02em;color:#c6c6c6}
+a{color:inherit;text-decoration:none}.의견{display:grid;grid-template-columns:188px 1fr;align-items:center;height:124px;border-top:1px solid #3a3a3a}.의견:last-child{border-bottom:1px solid #3a3a3a}.때{font:300 60px/1 'Inter Tight';letter-spacing:-.05em;color:#8d8d8d}.말{font:600 30px/1.3 'Inter Tight','SUIT';letter-spacing:-.045em;color:#8d8d8d}.켬 .때,.켬 .말{color:#fff}`;
+내기('A3', 'SYNK PULSE 소개서', 판css, s);
+// 가게용 네 쪽: 문의하신 가게에 그날 바로 붙여 보내는 판이다. 위 열 쪽에서 골라 묶기만 하니 글과 값은 늘 열 쪽 판과 같다.
+// 표지가 빠져 제품 쪽이 첫 쪽이 되므로, 어디서 온 소개서인지 그 쪽 오른쪽 아래에 로고 하나만 더한다
+const 가게 = ['제품과 모델', '맡길 일과 값', '세 번 확인', '시작하기'].map((n) => s.find((x) => x.includes(`aria-label="${n}"`)));
+if (가게.some((x) => !x)) throw new Error('가게용 판의 쪽 이름이 바뀌었다');
+가게[0] = 가게[0].replace(/<\/section>\s*$/, `<div class="ab lg" style="right:32px;top:644px;width:176px;z-index:7">${로고('먹')}</div>\n</section>`);
+내기('A3_가게', 'SYNK PULSE 소개서, 가게', 판css, 가게);
+console.log('A3 지음', s.length + '쪽, 가게용', 가게.length + '쪽');

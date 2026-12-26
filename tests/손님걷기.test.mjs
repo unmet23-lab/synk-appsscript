@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { 달라진점수, 대비재기, 심기 } from '../tools/lib/손님눈.mjs';
-import { main, 걷는회차, 견주기, 기록폴더, 다시본뒤, 바뀐길들, 바뀐쪽시간, 살아있나, 새벽칸들, 영수증, 인자읽기, 지도읽기, 차례, 칸들, 칸몫초, 흠줄 } from '../tools/손님걷기.mjs';
+import { main, 걷는회차, 견주기, 기록폴더, 다시본뒤, 링크보기, 바뀐길들, 바뀐쪽시간, 살아있나, 새벽칸들, 영수증, 인자읽기, 지도읽기, 차례, 칸들, 칸몫초, 흠줄 } from '../tools/손님걷기.mjs';
 import { 브라우저열기 } from '../tools/체험스모크.mjs';
 
 const 글 = '손님이 읽는 안내 글입니다. 이 화면에서는 무엇을 얻는지 한눈에 보입니다. ';
@@ -154,6 +154,7 @@ before(async () => {
     if (길 === '/자주' && Date.now() < 서버.풀릴때) { r.writeHead(429).end(); return; }
     if (길 === '/늘막힘') { r.writeHead(429).end(); return; }
     if (길 === '/시험글꼴') { r.writeHead(200, { 'content-type': 'font/otf' }).end(글꼴); return; }
+    if (길 === '/느린모양') { setTimeout(() => r.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'no-store' }).end(), Number(new URL(q.url, 'http://x').searchParams.get('ms'))).unref(); return; }
     const 몸 = 서버.한번?.[길] || 쪽들.get(길 === '/잠깐503' ? '/다음' : 길);
     delete 서버.한번?.[길];
     r.writeHead(몸 ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }).end(몸 || '없음');
@@ -371,6 +372,47 @@ test('바탕과 섞어 그리는 글(mix-blend-mode)은 적힌 색이 아니라 
   assert.deepEqual(줄들.filter((_, i) => 몫들[i] >= 0.5).map((x) => x.글), ['흰바탕에뒤집은검은글', '회색바탕에뒤집은흰글', '흰바탕의흰글', '제바탕을깐칸의흰글', '제층에갇힌흰글']);
 });
 
+test('열린 창이 그림자를 퍼뜨려 어둡게 한 뒤엣글은 흠이 아니고, 그 창 안의 글과 창 위의 알림과 바탕을 넓힌 칸 둘레의 안 읽히는 글은 찾는다', { timeout: 60_000 }, async (t) => {
+  if (브라우저없음) return t.skip(브라우저없음);
+  const { browser } = await 브라우저열기((await import('playwright')).chromium);
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }), 재는쪽 = await browser.newPage();
+  await page.goto(`${바탕}/${encodeURIComponent('멀쩡')}`);
+  await page.evaluate(심기);
+  const 묻힌것 = async (몸) => {
+    await page.evaluate((x) => { document.body.innerHTML = x; }, 몸);
+    const { 줄들 } = await page.evaluate(() => window.__손님눈.둘러보기({ 언어: 'ko' }));
+    const 몫들 = await 재는쪽.evaluate(대비재기, [(await page.screenshot()).toString('base64'), 줄들]);
+    return 줄들.filter((_, i) => 몫들[i] >= 0.5).map((x) => x.글);
+  };
+  const 뒤 = '<p style="position:absolute;left:800px;top:820px;margin:0;color:#111">화질과 답변 저장 안내</p>', 그늘 = 'box-shadow:0 0 0 100vmax rgba(6,7,9,.8),0 40px 120px rgba(0,0,0,.6)';
+  const 창 = (덧, 속 = '') => `<div style="position:fixed;left:100px;top:90px;width:1240px;height:700px;z-index:100;background:#0c0d10;${덧}"><p style="color:#fff">방을 둘러봅니다</p>${속}</div>`;
+  const 흰글 = (글, 덧 = '') => `<p style="background:#fff;color:#fff;${덧}">${글}</p>`;
+  assert.deepEqual(await 묻힌것(뒤 + 창(그늘)), []);
+  assert.deepEqual(await 묻힌것(뒤 + 창(그늘, 흰글('창 안의 흰 글')) + 흰글('창 위에 뜬 알림', 'position:fixed;left:20px;bottom:10px;margin:0;z-index:200')), ['창 안의 흰 글', '창 위에 뜬 알림']);
+  // 뒤를 덮지 않는 그림자 옆의 글과, 바탕색을 옆으로 넓히려고 같은 그림자를 쓴 칸 둘레의 글은 손님이 읽는 글이다
+  assert.deepEqual(await 묻힌것(흰글('그림자 옆의 흰 글', 'position:absolute;left:800px;top:820px;margin:0') + 창('box-shadow:0 8px 20px rgba(0,0,0,.6)')), ['그림자 옆의 흰 글']);
+  assert.deepEqual(await 묻힌것(`<section style="width:600px;margin:0 auto;background:#0c0d10;color:#fff;box-shadow:0 0 0 100vmax #0c0d10;clip-path:inset(0 -100vmax)">넓힌 바탕</section>${흰글('그 아래의 흰 글')}`), ['그 아래의 흰 글']);
+});
+
+test('무거운 쪽을 드나드느라 10초 넘게 여는 중인 화면은 비었다고 하지 않고, 끝내 못 본 것은 덜 본 칸으로 남기며, 정말 빈 화면은 찾는다', { timeout: 200_000 }, async (t) => {
+  if (브라우저없음) return t.skip(브라우저없음);
+  // 모양 파일을 기다리는 동안에는 글이 한 줄도 없다
+  const 느린모양 = (ms) => `<link rel="stylesheet" href="/느린모양?ms=${ms}"><script>1</script>`;
+  const 돌아올때 = (할일) => `<script>if(performance.getEntriesByType('navigation')[0].type==='back_forward'){${할일}}</script><script>1</script>`;
+  const 화면 = (갈곳, 머리 = '', 끝 = '') => 틀(`<p>${글.repeat(3)}</p><a href="${갈곳}">내 홈</a>${끝}`, 머리);
+  const 늦게 = (ms) => 돌아올때(`document.write('<link rel="stylesheet" href="/느린모양?ms=${ms}">')`);
+  쪽들.set('/느린쪽', 틀(`<p>${글}</p>`, 느린모양(13_000)));
+  쪽들.set('/느린쪽에감', 화면('/느린쪽'));
+  쪽들.set('/늦게돌아옴', 화면('/다음', 늦게(13_000)));
+  쪽들.set('/못돌아옴', 화면('/다음', 늦게(90_000)));
+  쪽들.set('/돌아오면빔', 화면('/다음', '', 돌아올때("document.body.innerHTML=''")));
+  const r = await 걷기(t, ['느린쪽에감', '늦게돌아옴', '못돌아옴', '돌아오면빔'].map((x) => 길(x)), [1440], { 칸한도초: 26 });
+  const 칸 = Object.fromEntries(r.칸.map((x) => [x.길, x]));
+  assert.deepEqual(Object.fromEntries(Object.entries(칸).map(([이름, x]) => [이름, x.흠.map((v) => v.종류)])), { 느린쪽에감: [], 늦게돌아옴: [], 못돌아옴: [], 돌아오면빔: ['뒤로 오면 빔'] });
+  assert.deepEqual([칸.못돌아옴.덜봄.includes('눌러 보기'), 칸.돌아오면빔.덜봄, r.도구오류], [true, [], []]);
+});
+
 test('다시 걷다가 시간이 끝나거나 쪽이 안 열리면, 처음에 본 흠을 없던 일로 하지 않고 덜 본 칸으로 남긴다', () => {
   const 흠 = (열쇠, 구간) => ({ 열쇠, 구간 }), 처음 = [흠('가', '훑기'), 흠('나', '훑기'), 흠('다', '눌러 보기')];
   const 가른것 = (다시) => { const { 믿을것, 한번만, 못봄 } = 다시본뒤(처음, { 흠: [], 덜봄: [], ...다시 }); return [믿을것.map((x) => x.열쇠).join(''), 한번만.map((x) => x.열쇠).join(''), 못봄]; };
@@ -431,6 +473,17 @@ test('링크: 404와 지운 유튜브 영상은 죽은 것, 403은 모름, 503�
   번 = 0;
   assert.equal((await 살아있나('https://a/', 답(503), 1)).상태, '서버');
   assert.equal(번, 3);
+});
+
+test('링크: 접속조차 안 되는 곳은 한 번만 두드리고 나머지 링크를 모두 보며, 한 쪽만 503인 서버의 다른 링크는 그대로 본다', async () => {
+  const 사전 = Array.from({ length: 30 }, (_, i) => `https://dict.example/${i}`), 산곳 = ['https://a.example/1', 'https://b.example/503', 'https://b.example/1', 'https://a.example/2'];
+  const 두드림 = [], 답 = new Map();
+  await 링크보기([...사전, ...산곳], (주소, v) => 답.set(주소, v.상태), { 보기: async (주소) => {
+    두드림.push(주소);
+    return 주소.includes('dict.') ? { 상태: '서버', 까닭: 'UND_ERR_CONNECT_TIMEOUT' } : 주소.endsWith('503') ? { 상태: '서버', 까닭: 'HTTP 503' } : { 상태: '산다' };
+  } });
+  assert.deepEqual(두드림.sort(), [...산곳, 사전[0]].sort());
+  assert.deepEqual([사전.every((x) => 답.get(x) === '서버'), 답.get('https://b.example/1'), 답.size], [true, '산다', 34]);
 });
 
 test('새벽에는 파는 길의 두 폭을 먼저, 그다음은 오래 안 걸은 칸부터 걷는다', () => {
