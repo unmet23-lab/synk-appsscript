@@ -24,6 +24,7 @@ process.on('exit', () => { try { fs.rmSync(기본상태, { recursive: true, forc
 
 const 도구 = require(path.join(REPO, 'tools', '운영사본.js'));
 const 바로 = require(path.join(REPO, 'tools', '바로올리기.js'));
+const 깃잠금 = require(path.join(REPO, 'tools', 'git잠금.js'));
 const 정책 = JSON.parse(fs.readFileSync(path.join(REPO, 'tools', 'git-storage-policy.json'), 'utf8'));
 
 function 깃(폴더) {
@@ -62,6 +63,7 @@ function 새판(t, 파일 = {}) {
   공용.g('init', '-q', '-b', 'master');
   공용.g('config', 'core.autocrlf', 'false');
   공용.g('config', 'extensions.worktreeConfig', 'true');
+  공용.g('config', 'diff.autoRefreshIndex', 'false');   // 실제 저장소와 같게 — 내용이 같아도 시각만 바뀐 파일이 diff --name-only에 나온다
   공용.쓰기('tools/git-storage-policy.json', `${JSON.stringify(정책, null, 2)}\n`);
   const 바탕 = { '.gitignore': 'node_modules/\n', 'tools/a.js': '1\n', 'docs/캐릭터/큰그림.txt': '큰 파일\n', 'docs/_ops/장부.jsonl': '{"n":1}\n', ...파일 };
   for (const [p, v] of Object.entries(바탕)) 공용.쓰기(p, v);
@@ -88,7 +90,7 @@ function 새판(t, 파일 = {}) {
     const 다른 = path.join(뿌리, `다른-${crypto.randomBytes(3).toString('hex')}`);
     execFileSync('git', ['clone', '-q', '-c', 'core.autocrlf=false', 원격, 다른], { stdio: 'pipe' });
     const g = 깃(다른);
-    for (const [p, v] of Object.entries(파일들)) 쓰기(다른, p, v);
+    for (const [p, v] of Object.entries(파일들)) if (v === null) fs.rmSync(path.join(다른, p)); else 쓰기(다른, p, v);
     g('add', '-A');
     g('commit', '-q', '-m', 메시지);
     g('push', '-q', 'origin', 'master');
@@ -658,6 +660,148 @@ test('갱신: 따라가기가 중간에 끊겨(Windows가 연 파일로 read-tre
   const 멈춤 = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스: () => ({ 결과: '맞음' }) });
   assert.equal(멈춤.결과, '멈춤', JSON.stringify(멈춤));
   assert.deepEqual(멈춤.걸림, ['tools/a.js']);
+});
+
+// ── 도중에 죽은 따라가기(12-26) ───────────────────────────────────────────────
+const 표시파일 = (상태폴더) => path.join(상태폴더, '따라가기중.json');
+const 잠금파일 = (작업본) => 작업본.g('rev-parse', '--path-format=absolute', '--git-path', 'index.lock').trim();
+/** 갱신 한 번. 잠금보다 먼저 시작한 git은 PC 전체에서 세지 않고 준 수로 본다 — 다른 세션의 git이 돌고 있으면 시험이 흔들린다 */
+const 회차 = (판, { 먼저시작한 = 0, ...더 } = {}) => 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스: () => ({ 결과: '맞음' }),
+  잠금살피기: () => 깃잠금.살피기(판.운영.폴더, { 먼저시작한git: () => 먼저시작한 }), 잠금기다림ms: 0, ...더 });
+/**
+ * read-tree가 도중에 죽은 모양을 만드는 시험고리(12-25 운영 사본에서 본 것). 실제 따라가기를 read-tree 직전까지 돌린 뒤 옮김의 파일만 T 판으로 바꾸고
+ * (T가 지운 파일은 지운다) 빔의 파일은 쓰다 만 0바이트로 둔다. 0바이트 index.lock을 남기고 던지므로 HEAD · 인덱스는 B 그대로다
+ */
+const 도중에죽기 = (작업본, T, { 옮김 = [], 빔 = [] }) => ({ 읽은나무직전() {
+  const 있는 = new Set(작업본.g('ls-tree', '-r', '--name-only', T).split('\n'));
+  for (const p of 옮김) if (있는.has(p)) 작업본.쓰기(p, 작업본.g('show', `${T}:${p}`)); else fs.rmSync(path.join(작업본.폴더, p));
+  for (const p of 빔) 작업본.쓰기(p, '');
+  fs.writeFileSync(잠금파일(작업본), '');
+  오래전(잠금파일(작업본));
+  throw new Error('시험: read-tree가 여기서 죽었다');
+} });
+const 섞일파일 = { 'tools/c.js': 'c1\n', 'tools/d.js': 'd1\n', 'tools/빌.js': '빌1\n', 'tools/지울.js': '곧 지움\n', 'docs/마케팅/편/게시/준비.json': '{"상태":"준비"}\n' };
+const 섞일T = { 'tools/a.js': '2\n', 'tools/c.js': 'c2\n', 'tools/빌.js': '빌2\n', 'tools/지울.js': null, 'tools/새.js': '새1\n', 'docs/캐릭터/큰그림.txt': '더 큰 파일\n', 'docs/_ops/장부.jsonl': '{"n":1}\n{"n":2}\n' };
+
+test('갱신: 따라가기가 read-tree 도중에 죽어 두 판이 섞이고 그사이 origin이 더 나아가도 다음 회차가 스스로 풀고 따라간다 — 예약 기록과 미추적 파일은 그대로', async (t) => {
+  const 판 = 새판(t, 섞일파일);
+  await 판.만들기();
+  const B = 판.운영.머리(), 준비 = 'docs/마케팅/편/게시/준비.json';
+  판.운영.쓰기(준비, '{"상태":"예약이 적음"}\n');
+  오래전(path.join(판.운영.폴더, 준비));
+  판.운영.쓰기('synk-radio-render.exe', 'MZ');
+  const T = 판.남push(섞일T);
+  const 끊김 = await 회차(판, { 시험고리: 도중에죽기(판.운영, T, { 옮김: ['tools/a.js', 'tools/지울.js', 'tools/새.js', 'docs/_ops/장부.jsonl'], 빔: ['tools/빌.js'] }) });
+  assert.equal(끊김.결과, '실패', JSON.stringify(끊김));
+  assert.equal(판.운영.머리(), B);
+  assert.equal(판.운영.g('diff', '--cached', '--name-only', B).trim(), '', '인덱스도 옛 판이다');
+  const 표시 = JSON.parse(fs.readFileSync(표시파일(판.상태폴더), 'utf8'));
+  assert.deepEqual([표시.B, 표시.T], [B, T], '작업 파일을 건드리기 전에 바탕과 갈 곳을 적었다');
+  const O = 판.남push({ 'tools/a.js': '3\n', 'tools/새.js': '새2\n', 'docs/_ops/장부.jsonl': '{"n":1}\n{"n":2}\n{"n":3}\n' });
+  const r = await 회차(판);
+  assert.equal(r.결과, '따라감', JSON.stringify(r));
+  assert.equal(r.마무리, B, '바탕 판으로 돌린 뒤 따라갔다');
+  assert.equal(판.상태().finishedInterruptedFollow, B);
+  assert.equal(판.운영.머리(), O);
+  assert.deepEqual(판.운영.상태(), [` M ${준비}`]);
+  assert.equal(판.운영.읽기(준비), '{"상태":"예약이 적음"}\n');
+  assert.equal(판.운영.읽기('synk-radio-render.exe'), 'MZ');
+  assert.equal(판.운영.읽기('tools/빌.js'), '빌2\n');
+  assert.equal(판.운영.있나('tools/지울.js'), false);
+  assert.equal(판.운영.있나('docs/캐릭터/큰그림.txt'), false, '뺀 폴더의 파일이 없는 것은 자국이 아니다');
+  assert.equal(fs.existsSync(표시파일(판.상태폴더)), false);
+  assert.equal(fs.existsSync(잠금파일(판.운영)), false);
+});
+
+test('갱신: 도중에 죽은 따라가기는 잠금 주인이 있으면 건드리지 않고, 없어지면 네트워크가 끊겨 있어도 앞 판으로 돌린다 — 사람이 고친 파일은 그대로 두고 알린다', async (t) => {
+  const 판 = 새판(t, 섞일파일);
+  await 판.만들기();
+  const B = 판.운영.머리();
+  const T = 판.남push(섞일T);
+  await 회차(판, { 시험고리: 도중에죽기(판.운영, T, { 옮김: ['tools/a.js', 'tools/지울.js', 'tools/새.js'], 빔: ['tools/빌.js'] }) });
+  판.운영.쓰기('tools/c.js', '사람이 고침\n');         // T도 바꾸는 파일
+  판.운영.쓰기('tools/d.js', '');                       // T가 바꾸지 않는 파일을 비웠다 — 쓰다 만 파일이 아니다
+  const 섞인 = 판.운영.상태();
+  const 기다림 = await 회차(판, { 먼저시작한: 1 });
+  assert.equal(기다림.결과, '멈춤', JSON.stringify(기다림));
+  assert.match(기다림.이유, /index\.lock 주인 있음/);
+  assert.equal(판.상태().reasonKey, '따라가기');
+  assert.deepEqual(판.운영.상태(), 섞인, '아무것도 건드리지 않았다');
+  assert.ok(fs.existsSync(표시파일(판.상태폴더)) && fs.existsSync(잠금파일(판.운영)));
+  판.공용.g('remote', 'set-url', 'origin', path.join(판.뿌리, '없는곳'));
+  const 망끊김 = await 회차(판);
+  assert.equal(망끊김.결과, '실패', JSON.stringify(망끊김));
+  assert.deepEqual(판.운영.상태(), [' M tools/c.js', ' M tools/d.js'], '사람이 고친 것만 남고 나머지는 앞 판이다');
+  assert.equal(판.운영.있나('tools/새.js'), false);
+  assert.equal(판.상태().finishedInterruptedFollow, B);
+  판.공용.g('remote', 'set-url', 'origin', 판.원격);
+  const r = await 회차(판);
+  assert.equal(r.까닭, '고친 파일', JSON.stringify(r));
+  assert.deepEqual(r.걸림, ['tools/c.js', 'tools/d.js']);
+  assert.deepEqual([판.운영.읽기('tools/c.js'), 판.운영.읽기('tools/d.js')], ['사람이 고침\n', '']);
+  assert.equal(판.상태().finishedInterruptedFollow, B, '스스로 푼 기록을 다음 회차가 덮지 않는다');
+  판.운영.g('checkout', '--', 'tools/c.js', 'tools/d.js');
+  const 다음 = await 회차(판);
+  assert.equal(다음.결과, '따라감', JSON.stringify(다음));
+  assert.equal(판.운영.머리(), T);
+});
+
+test('갱신: 따라가기가 앞 판으로 돌려 둔 예약 기록은 끊긴 뒤 원래 판을 되살리고, HEAD까지 옮겼으면 합친 결과를 마저 쓰며, 그사이 도구가 다시 썼으면 덮지 않는다', async (t) => {
+  const 판 = 새판(t, 섞일파일);
+  await 판.만들기();
+  const 장부 = 'docs/_ops/장부.jsonl', 자리 = path.join(판.운영.폴더, 장부), 내줄 = '{"내":1}\n';
+  const 줄 = (n) => Array.from({ length: n }, (_, i) => `{"n":${i + 1}}\n`).join('');
+  fs.appendFileSync(자리, 내줄);
+  오래전(자리);
+  const T1 = 판.남push({ [장부]: 줄(2), 'tools/a.js': '2\n' });
+  await 회차(판, { 시험고리: 도중에죽기(판.운영, T1, { 옮김: [장부] }) });
+  assert.equal(판.운영.읽기(장부), 줄(2), '예약이 적은 줄이 빠진 채 끊겼다');
+  const r1 = await 회차(판);
+  assert.equal(r1.결과, '따라감', JSON.stringify(r1));
+  assert.equal(판.운영.읽기(장부), 줄(2) + 내줄);
+  오래전(자리);
+  const T2 = 판.남push({ [장부]: 줄(3) });
+  await 회차(판, { 시험고리: { 따라가기쓰기직전() { throw new Error('시험: 결과를 쓰기 전에 죽었다'); } } });
+  assert.deepEqual([판.운영.머리(), 판.운영.읽기(장부)], [T2, 줄(3)]);
+  const r2 = await 회차(판);
+  assert.equal(r2.결과, '같음', JSON.stringify(r2));
+  assert.equal(판.운영.읽기(장부), 줄(3) + 내줄, '쓰려던 결과를 마저 썼다');
+  오래전(자리);
+  const T3 = 판.남push({ [장부]: 줄(4) });
+  await 회차(판, { 시험고리: 도중에죽기(판.운영, T3, {}) });
+  판.운영.쓰기(장부, `${줄(3)}{"새":1}\n`);
+  await 회차(판);
+  assert.equal(판.운영.읽기(장부), `${줄(3)}{"새":1}\n`, '끊긴 사이 도구가 다시 쓴 기록은 덮지 않는다');
+  assert.equal(fs.readFileSync(도구.합친기록보류읽기(판.상태폴더)[장부].원래자리, 'utf8'), 줄(3) + 내줄, '원래 판은 보류에 있다');
+  assert.equal(fs.existsSync(표시파일(판.상태폴더)), false);
+});
+
+test('갱신: read-tree가 옮기다 거절하면 두 판이 섞인 채로 다음 회차를 기다리지 않고 그 자리에서 앞 판으로 돌린다', async (t) => {
+  const 판 = 새판(t, 섞일파일);
+  await 판.만들기();
+  const B = 판.운영.머리(), T = 판.남push(섞일T);
+  // 새 판으로 써진 파일이 인덱스와 어긋나 read-tree가 128로 멈춘다
+  const r = await 회차(판, { 시험고리: { 읽은나무직전() { 판.운영.쓰기('tools/a.js', '2\n'); 판.운영.쓰기('tools/새.js', '새1\n'); } } });
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.match(r.이유, /read-tree가 멈췄다/);
+  assert.equal(r.마무리, B);
+  assert.equal(판.상태().reasonKey, '따라가기');
+  assert.deepEqual(판.운영.상태(), []);
+  assert.deepEqual([판.운영.읽기('tools/a.js'), 판.운영.있나('tools/새.js')], ['1\n', false]);
+  assert.equal(fs.existsSync(표시파일(판.상태폴더)), false);
+  const 다음 = await 회차(판);
+  assert.equal(다음.결과, '따라감', JSON.stringify(다음));
+  assert.equal(판.운영.머리(), T);
+});
+
+test('바로올리기: 운영 사본에서 부른 따라가기도 파일을 옮기기 전에 표시를 적어 다음 갱신이 풀 수 있다', async (t) => {
+  t.after(() => fs.rmSync(표시파일(기본상태), { force: true }));
+  const 판 = 새판(t, 섞일파일);
+  await 판.만들기();
+  const B = 판.운영.머리(), T = 판.남push(섞일T);
+  await assert.rejects(바로.따라가기({ 저장소: 판.운영.폴더, 실행: true, 시험고리: 도중에죽기(판.운영, T, { 옮김: ['tools/a.js'] }) }), /여기서 죽었다/);
+  const 표시 = JSON.parse(fs.readFileSync(표시파일(기본상태), 'utf8'));
+  assert.deepEqual([표시.B, 표시.T], [B, T]);
 });
 
 test('따라가기: 같은 사본을 따라간 다른 프로세스가 HEAD를 먼저 옮겼으면 앞 판으로 되돌리지 않는다 — HEAD와 인덱스 · 작업본이 갈라지지 않게', async (t) => {
