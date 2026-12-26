@@ -81,9 +81,11 @@ async function launchWithProfile(options) {
   }
 }
 // 깔린 Edge와 크롬, 받아 둔 Chromium 차례로 띄운다. 다른 자리의 브라우저는 SYNK_CHROMIUM=<실행 파일>로 준다.
+// 리눅스에서는 크롬이 먼저다. GitHub 기계의 Edge는 제 AI 기능을 재느라 코어 넷 가운데 둘을 수십 초 가져가, 함께 도는 다른 화면 시험이 늦어진다(12-26).
+const installed = process.platform === 'win32' ? [{ channel: 'msedge' }, { channel: 'chrome' }] : [{ channel: 'chrome' }, { channel: 'msedge' }];
 async function launch() {
   let last = new Error('Playwright가 없다');
-  for (const how of chromium ? [process.env.SYNK_CHROMIUM && { executablePath: process.env.SYNK_CHROMIUM }, { channel: 'msedge' }, { channel: 'chrome' }, {}].filter(Boolean) : []) {
+  for (const how of chromium ? [process.env.SYNK_CHROMIUM && { executablePath: process.env.SYNK_CHROMIUM }, ...installed, {}].filter(Boolean) : []) {
     try { return await launchWithProfile({ headless: true, ...how, args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }); } catch (error) { last = error; }
   }
   throw last;

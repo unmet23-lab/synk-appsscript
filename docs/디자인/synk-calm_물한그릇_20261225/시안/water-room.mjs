@@ -182,15 +182,17 @@ function mark(on) {
   calm.dataset.sound = on ? 'on' : 'off';
   $('sound').setAttribute('aria-pressed', String(on)); $('sound').setAttribute('aria-label', on ? '소리 끄기' : '소리 켜기');
 }
-/** 단추는 손끝을 뗀 그 순간에 듣는다. 화면을 휙 민 바로 다음의 톡을 click으로 알려 주지 않는 브라우저가 있다 */
+/** 단추는 손끝을 뗀 그 순간에 듣는다. 화면을 휙 민 바로 다음의 톡을 click으로 알려 주지 않는 브라우저가 있다.
+ *  뒤따르는 click은 같은 손길이니 버린다. 소리 장치를 여느라 화면이 붙들리면 1초를 넘겨 오기도 해서, 때를 재지 않고 이미 들은 손길인지를 기억한다 */
 function press(el, act) {
-  let at = -1e4;
+  let heard = false;
+  for (const n of ['pointerdown', 'keydown']) el.addEventListener(n, () => { heard = false; });   // 새로 누른 것은 바로 뒤라도 듣는다
   el.addEventListener('pointerup', (e) => {
     const r = el.getBoundingClientRect(), out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;   // 누른 채 밖으로 나가서 떼면 그만둔 것이다
     if (e.pointerType === 'mouse') return;
-    at = performance.now(); if (!out) act();
+    heard = true; if (!out) act();
   });
-  el.addEventListener('click', () => { if (performance.now() - at > 1000) act(); });
+  el.addEventListener('click', () => { const same = heard; heard = false; if (!same) act(); });
 }
 /** 두 손으로 들고만 있으면 손끝이 닿지 않아 화면이 저절로 꺼진다. 그러지 않게 붙든다 */
 function keepOn() { navigator.wakeLock?.request('screen').catch(() => { /* 못 붙들면 기기의 설정을 따른다 */ }); }
@@ -239,16 +241,16 @@ const picture = (src, left = 3) => new Promise((ok, no) => {
   i.src = src;
 });
 async function open() {
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); held = true; });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());   // 기기가 그림판을 거둬 갔다가 돌려주면 처음부터 다시 연다. 여는 도중에 거둬 가기도 해서 맨 먼저 듣는다
   core = asked.has('느린셈') ? null : await quick('./lib/water.wasm');
   fit();
   let later; window.addEventListener('resize', () => { clearTimeout(later); later = setTimeout(() => { fit(); if (hand) draw(); }, 160); });
-  const [moon, twig] = await Promise.all([picture('./art/moon.webp'), picture('./art/twig.webp'), document.fonts.load('800 40px "SUIT Variable"', '그릇').catch(() => { /* 서체를 못 받으면 기기의 글씨로 새긴다 */ })]);
+  const [moon, twig] = await Promise.all([picture('./art/moon.webp'), picture('./art/twig.webp'), document.fonts.load('800 40px "SUIT Variable"', '그릇').catch(() => { /* 서체를 못 받으면 기기의 글씨로 새긴다 */ }), pic.ready()]);
   pic.put('moon', moon); pic.put('twig', twig);
   hand = new Hand(canvas, window, s.way === 'tilt'); suit();      // 기울기 감지기가 달린 노트북도 마우스가 주인이면 마우스만 듣는다
   begin(); hint(); sound.fetch().catch(() => { /* 못 받았으면 첫 손끝에서 다시 받는다 */ });
   document.addEventListener('visibilitychange', away);
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); held = true; });
-  canvas.addEventListener('webglcontextrestored', () => location.reload());   // 기기가 그림판을 거둬 갔다가 돌려주면 처음부터 다시 연다
   press($('again'), () => { begin(); wake(); if (!touched) hint(0); });   // 소리를 아직 안 켰으면 이 손길에 켠다
   canvas.addEventListener('pointerup', wake);
   press($('sound'), () => { muted = calm.dataset.sound === 'on'; if (muted) hush(false); else if (awake || asking) hush(true); else wake(); });      // 허락 창이 떠 있는 동안에도 마지막에 고른 대로 둔다
