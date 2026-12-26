@@ -15,9 +15,10 @@ const KEYS = { 2: ['KeyF', 'KeyJ'], 4: ['KeyD', 'KeyF', 'KeyJ', 'KeyK'], 7: ['Ke
 const store = { get(k, or) { try { return JSON.parse(localStorage.getItem(`synk-beat.${k}`)) ?? or; } catch { return or; } }, set(k, v) { try { localStorage.setItem(`synk-beat.${k}`, JSON.stringify(v)); } catch { /* 저장이 막힌 곳 */ } } };
 const json = (url) => grab(url, async (r) => { const x = await r.json(); if (!x) throw new Error(`${url} 빈 파일`); return x; });
 /** 겉의 옷(beat.css). 한 쪽에 한 번만 입힌다. link로 걸면 앱이 미리 받아 둔 것을 두고 또 받는다 */
-const worn = () => document.querySelector('style[data-beat]'), dress = async () => {
-  if (worn()) return; const css = await grab(new URL('beat.css', HERE), async (r) => { const x = await r.text(); if (!x.includes('.b-stage')) throw new Error('beat.css가 아니다'); return x; });
-  if (worn()) return; const s = document.createElement('style'); s.dataset.beat = ''; s.textContent = css; document.head.append(s);
+const worn = () => document.querySelector('[data-beat]'), dress = async () => {
+  if (worn()) return; const at = new URL('beat.css', HERE), textContent = await grab(at, async (r) => { const x = await r.text(); if (!x.includes('.b-stage')) throw new Error('beat.css가 아니다'); return x; });
+  if (worn()) return; const wear = (tag, own) => { const x = Object.assign(document.createElement(tag), own); x.dataset.beat = ''; document.head.append(x); return x; }, s = wear('style', { textContent }); if (s.sheet) return;
+  s.remove(); await new Promise((ok, no) => { const x = wear('link', { rel: 'stylesheet', href: at.href, onload: ok, onerror: () => { x.remove(); no(new Error('beat.css를 걸지 못했다')); } }); });      // 쪽 안에 적은 옷을 막는 앱(style-src 'self')에서는 파일째 건다
 };
 const NUMBERS = ['하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟'];
 /** 허리가 잘록한 정도. 허리가 붙은 한 덩이는 그 가운데 하나만 친다는 약속이다 */

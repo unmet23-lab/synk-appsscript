@@ -128,11 +128,13 @@ for (const [side, width, height] of [['tall', 390, 844], ['wide', 844, 390]]) te
 test('미리 받은 것이 읽히지 않으면 새로 받아 앉는다. 옷은 한 번만 받아 한 번만 입힌다', async (t) => {
   const p = phone(t), deck = read('synk-games/decks/level-u13.json'), { warm } = await import('../experiences/synk-beat/game.mjs'), open = globalThis.fetch, asked = []; let broken = null, worn = []; const login = () => new Response('<!doctype html><title>로그인</title>', { headers: { 'Content-Type': 'text/html' } });
   globalThis.fetch = async (url, how) => { const x = String(url).split('/synk-beat/')[1]; asked.push(x); if (broken && (x === 'songs/index.json' || x === 'beat.css')) return broken(); const r = await open(url, how); return { ...r, text: async () => readFileSync(new URL(url), 'utf8') }; }; const times = (x) => asked.filter((y) => y === x).length;
-  Object.assign(globalThis.document, { querySelector: () => worn[0] ?? null, head: { append: (s) => worn.push(s) } }); const css = readFileSync(new URL('../experiences/synk-beat/beat.css', import.meta.url), 'utf8');
+  Object.assign(globalThis.document, { querySelector: () => worn[0] ?? null, head: { append: (s) => { worn.push(s); s.onload(); } } }); const css = readFileSync(new URL('../experiences/synk-beat/beat.css', import.meta.url), 'utf8');
   for (const [name, bad] of [['멀쩡함', null], ['끊김', () => { throw new TypeError('Failed to fetch'); }], ['503', () => new Response('', { status: 503 })], ['204', () => new Response(null, { status: 204 })], ['빈 글', () => new Response('')], ['잘린 글', () => new Response('[{"id":"meeting"')], ['로그인 쪽', login], ['null', () => new Response('null')]]) {
     worn = []; asked.length = 0; broken = bad; await warm({ deck, song: 'meeting' }); broken = null; const { a, game } = await p.open('meeting', { deck }), want = bad ? 2 : 1; assert.equal(a.song.id, 'meeting', name); assert.equal(times('songs/index.json'), want, `${name}: 목록을 받은 수`); assert.equal(times('beat.css'), want, `${name}: 옷을 받은 수`); assert.equal(worn.length, 1); assert.ok(worn[0].textContent === css, `${name}: 옷이 다르다`);
     game.leave(); const again = await p.open('meeting', { deck }); assert.equal(times('beat.css'), want, '다시 앉힐 때 옷을 또 받았다'); again.game.leave();
   }
+  // 쪽 안에 적은 옷을 막는 앱(style-src 'self')에서는 옷을 파일째 건다
+  worn = []; const make = globalThis.document.createElement; globalThis.document.createElement = (k) => (k === 'style' ? Object.assign(make(k), { sheet: null, remove: () => { worn = []; } }) : make(k)); for (let k = 0; k < 2; k += 1) { const { game } = await p.open('meeting', { deck }); assert.equal(worn.length, 1); assert.equal(worn[0].rel, 'stylesheet'); assert.ok(worn[0].href.endsWith('/synk-beat/beat.css')); game.leave(); }
 });
 
 test('처음 두 번 만나는 「꾹」 곁에는 길게 누르라는 뜻이 붙는다. 한국어 화면에는 붙지 않는다', async (t) => {
