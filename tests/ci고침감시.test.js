@@ -461,6 +461,11 @@ test('손님 걷기가 찾은 흠은 한 번에 맡기고, 여러 쪽의 같은 
   const 볼 = 감시.볼것(r.새상태);
   assert.deepEqual(볼[0].걷기.자리, [{ 주소: 'https://synk.im/바닥글/', 언어: 'ko', 폭들: [390] }, { 주소: 'https://synk.im/ai/', 언어: 'en', 폭들: [390] }]);
   assert.deepEqual(볼[1].걷기.자리, [{ 주소: 'https://a.example/x', 폭들: [] }]);
+  // 숫자만 다른 글은 같은 흠이지만 숫자만 다른 파일은 다른 파일이고, 죽은 링크는 먼저 찾은 쪽이 바뀌어도 하나다
+  const 셈 = (...들) => 밤돌기(빈(), 들.map(([글, 종류, 열쇠 = `synk.im/${글}/|ko|${종류}|p`]) => 밤흠('', 1, { 글, 종류, 열쇠 })), 5).맡길.length;
+  assert.deepEqual([셈(['「3명 남음」', '글자 잘림'], ['「2명 남음」', '글자 잘림']), 셈(['/덮개/1.webp', '깨진 그림'], ['/덮개/2.webp', '깨진 그림']), 셈(['404 https://a.example/1.js', '못 받은 것'], ['404 https://a.example/2.js', '못 받은 것'])], [1, 2, 2]);
+  const 링크 = (쪽, 시) => 밤흠('', 시, { 글: `${쪽}의 「요금」 → HTTP 404`, 종류: '죽은 링크', 열쇠: 'https://a.example/x|링크|죽은 링크', 폭들: [] });
+  assert.equal(Object.keys(밤돌기(밤돌기(빈(), [링크('synk.im/', 1)], 5).새상태, [링크('synk.im/en/', 25)], 30).새상태.사건).length, 1);
   // 한 회차에 넷까지만 맡기고, 시험이 먼저다
   const 많음 = 밤돌기(빈(), Array.from({ length: 6 }, (_, i) => 밤흠('가나다라마바'[i], 1)), 5, { 흐름들: 감시.깃허브읽기({ sh: 가짜(빨강둘()).sh }).흐름들 });
   assert.deepEqual([많음.맡길.length, 많음.새상태.사건[많음.맡길[0]].이름, Object.keys(많음.새상태.사건).length], [5, '가', 7]);
@@ -495,7 +500,7 @@ test('손님 걷기의 흠: 영수증을 상태 폴더 옆에서 읽고, 아침�
   const 부르기 = (argv, 시) => 감시.실행(argv, { 환경: { SYNK_CI고침_상태: 상태파일 }, 지금: 날(시), sh: 가짜().sh });
   const 영수증쓰기 = (값) => { fs.mkdirSync(path.dirname(영수증), { recursive: true }); fs.writeFileSync(영수증, typeof 값 === 'string' ? 값 : JSON.stringify({ schema: 'synk-nightly-qa/v1', ranAt: 때(1), summary: {}, ...값 })); };
   try {
-    for (const [값, 시] of [[null, 5], ['{', 5], [{ failures: ['옛 꼴'] }, 5], [{ schema: 'other', 흠: [밤흠('가', 1)] }, 5], [{ 흠: [밤흠('가', 1)] }, 50]]) {
+    for (const [값, 시] of [[null, 5], ['{', 5], [{ failures: ['옛 꼴'] }, 5], [{ schema: 'other', 흠: [밤흠('가', 1)] }, 5], [{ 흠: [밤흠('가', 1)] }, 50], [{ 흠: [밤흠('가', 1), null] }, 5], [{ 흠: [밤흠('가', 1, { 글: 7 })] }, 5]]) {
       if (값) 영수증쓰기(값);
       assert.equal(부르기(['--json'], 시).code, 0, JSON.stringify(값));
     }
@@ -508,6 +513,11 @@ test('손님 걷기의 흠: 영수증을 상태 폴더 옆에서 읽고, 아침�
     assert.deepEqual(감시.걷기점검({ 상태파일, 지금: 날(9) }), ['못 고친 것: [글자 잘림] https://synk.im/다/: 「다」 (원본이 없다)', '고쳐 두었고 내보내기만 남은 것: 나를 고쳤다', '고친 것: 가를 고쳤다']);
     assert.deepEqual(감시.걷기점검({ 상태파일, 지금: 날(33) }).map((x) => x.split(':')[0]), ['못 고친 것', '고쳐 두었고 내보내기만 남은 것']);
     assert.deepEqual(감시.점검({ 상태파일, 지금: 날(9) }), [], 'GitHub 시험 줄에 섞이지 않는다');
+    // 이레 뒤 다시 맡아 고치는 동안에도 내보낼 것이 남았다는 말은 그대로다
+    const 다시맡음 = 밤돌기(JSON.parse(fs.readFileSync(상태파일, 'utf8')), [밤흠('나', 193)], 197).새상태;
+    assert.equal(감시.볼것(다시맡음, { 시작: true, 지금: 날(197) }).length, 1);
+    fs.writeFileSync(상태파일, JSON.stringify(다시맡음));
+    assert.deepEqual(감시.걷기점검({ 상태파일, 지금: 날(198) }), ['고쳐 두었고 내보내기만 남은 것: 나를 고쳤다']);
     assert.deepEqual(감시.걷기점검({ 상태파일: path.join(dir, '없음.json') }), []);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

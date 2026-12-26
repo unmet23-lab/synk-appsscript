@@ -93,11 +93,12 @@ function 상태쓰기(파일, 값) {
   fs.renameSync(임시, 파일);
 }
 
-/** 손님 걷기의 영수증에 지금 남아 있는 흠들. 없거나 깨졌거나 이틀이 지났거나 흠 목록이 없던 옛 꼴이면 null이다(그때는 사건을 열지도 닫지도 않는다). */
+/** 손님 걷기의 영수증에 지금 남아 있는 흠들. 없거나 한 줄이라도 깨졌거나 이틀이 지났거나 흠 목록이 없던 옛 꼴이면 null이다(그때는 사건을 열지도 닫지도 않는다). */
 function 걷기읽기(상태파일, 지금) {
+  const 온전한가 = (x) => [x?.열쇠, x?.종류, x?.글].every((v) => typeof v === 'string') && Array.isArray(x.폭들) && [x.처음, x.본때].every((v) => Number.isFinite(Date.parse(v)));
   try {
     const v = JSON.parse(fs.readFileSync(path.join(path.dirname(상태파일), '..', 'nightly-qa', 'latest.json'), 'utf8'));
-    return v.schema === 'synk-nightly-qa/v1' && Array.isArray(v.흠) && 지금.getTime() - Date.parse(v.ranAt) < 걷기.낡음ms ? v.흠 : null;
+    return v.schema === 'synk-nightly-qa/v1' && Array.isArray(v.흠) && v.흠.every(온전한가) && 지금.getTime() - Date.parse(v.ranAt) < 걷기.낡음ms ? v.흠 : null;
   } catch { return null; }
 }
 
@@ -295,10 +296,14 @@ function 기다릴까닭(사건, 둘째시각, 지금ms) {
   return null;
 }
 
-/** 걷기의 흠들을 사건 하나씩으로 묶는다. 머리줄이나 바닥글처럼 여러 쪽에 같은 글로 나온 흠은 하나다. */
+/**
+ * 걷기의 흠들을 사건 하나씩으로 묶는다. 머리줄이나 바닥글처럼 여러 쪽에 같은 글로 나온 흠은 하나다. 글의 숫자는 날마다 바뀌는 값일 수 있어 보지 않는다.
+ * 다만 글이 통째로 못 받은 파일의 경로면 숫자까지 그 파일의 이름이고, 죽은 링크의 글에는 먼저 찾은 쪽이 적혀 날마다 달라지니 링크의 주소로 가른다.
+ */
 function 걷기묶기(흠들) {
-  const 묶음 = Map.groupBy([...흠들].sort((a, b) => Date.parse(a.처음) - Date.parse(b.처음)), (x) => `${걷기.머리}${x.종류}|${x.글.replace(/\d+/g, '#')}`);
-  return [...묶음].map(([id, 들]) => {
+  const 이름 = (x) => (x.종류 === '죽은 링크' ? x.열쇠.split('|')[0] : /^(\d{3} https?:\/)?\/\S+$/.test(x.글) ? x.글 : x.글.replace(/\d+/g, '#'));
+  const 들모음 = Map.groupBy([...흠들].sort((a, b) => Date.parse(a.처음) - Date.parse(b.처음)), (x) => `${걷기.머리}${x.종류}|${이름(x)}`);
+  return [...들모음].map(([id, 들]) => {
     const 자리 = 들.map(({ 열쇠, 폭들 }) => { const [쪽, 언어] = 열쇠.split('|'); return { 주소: /^https?:/.test(쪽) ? 쪽 : `https://${쪽}`, ...(/^(ko|en|mn)$/.test(언어) ? { 언어 } : {}), 폭들 }; });
     return { id, 본때: 들.map((x) => x.본때).sort().at(-1), 이름: `[${들[0].종류}] ${자리[0].주소}${들.length > 1 ? ` 외 ${들.length - 1}곳` : ''}: ${들[0].글}`, 자리: 자리.slice(0, 12), 첫본때: 들[0].처음 };
   });
@@ -527,12 +532,12 @@ function 점검({ 상태파일 = 상태경로(), 지금 = new Date() } = {}) {
 function 걷기점검({ 상태파일 = 상태경로(), 지금 = new Date() } = {}) {
   let 사건들;
   try { 사건들 = Object.values(상태읽기(상태파일).사건).filter((e) => e.걷기); } catch { return []; } // 못 읽는 파일은 점검()이 말한다
-  const 지금ms = new Date(지금).getTime(), 결과 = (e) => 마지막(e)?.결과;
+  const 지금ms = new Date(지금).getTime(), 적은것 = (e) => e.맡음.findLast((m) => m.결과); // 다시 맡아 고치는 동안에는 앞 결과가 아직 맞는 말이다
   const 줄 = (들, 머리, 글) => 들.map((e) => `${머리}: ${String(글(e)).slice(0, 160)}`);
   return [
     ...줄(사건들.filter((e) => e.못고침 && !e.닫힘), 걷기.못고친말, (e) => `${e.이름.slice(0, 90)} (${e.못고침.글})`),
-    ...줄(사건들.filter((e) => 결과(e) === '공개 남음' && !e.닫힘), 걷기.남은말, (e) => 마지막(e).글),
-    ...줄(사건들.filter((e) => 결과(e) === '고침' && 지금ms - Date.parse(마지막(e).끝) < 24 * 시간), 걷기.고친말, (e) => 마지막(e).글),
+    ...줄(사건들.filter((e) => 적은것(e)?.결과 === '공개 남음' && !e.닫힘), 걷기.남은말, (e) => 적은것(e).글),
+    ...줄(사건들.filter((e) => 적은것(e)?.결과 === '고침' && 지금ms - Date.parse(적은것(e).끝) < 24 * 시간), 걷기.고친말, (e) => 적은것(e).글),
   ];
 }
 
