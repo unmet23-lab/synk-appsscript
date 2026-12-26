@@ -24,9 +24,9 @@ const PROJECT = 'synk-path-media', REGION = 'asia-northeast3', BUCKET = 'synk-pa
 const BILLING_READ_QUOTA = 'synk-bake-unmet27';
 const TOPIC = `projects/${PROJECT}/topics/path-media-budget`, FUNCTION = 'path-media-cap';
 // 위에 적은 세 꼴만 받는다. 읽기(--최근)나 금액을 잘못 적었는데 배포가 도는 일을 막는다
-const args = process.argv.slice(2).join(' ');
-if (!/^(--최근|--amount [1-9]\d*)?$/.test(args)) throw new Error(`unknown argument, nothing was deployed: ${args}`);
-const AMOUNT = args.split('--amount ')[1] || '10000';
+const args = process.argv.slice(2);
+if (!/^\[("--최근"|"--amount","[1-9]\d*")?\]$/.test(JSON.stringify(args))) throw new Error(`unknown argument, nothing was deployed: ${args.join(' ')}`);
+const AMOUNT = args[1] || '10000';
 const RUNTIME_SA = `path-media-cap@${PROJECT}.iam.gserviceaccount.com`, BUILD_SA = `path-media-build@${PROJECT}.iam.gserviceaccount.com`;
 
 async function call(method, url, body, headers = {}) {

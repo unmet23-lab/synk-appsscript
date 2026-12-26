@@ -109,7 +109,7 @@ function 대화읽기(파일, id, 지금) {
       if (!줄.includes('"task_complete"')) continue;
       let j;
       try { j = JSON.parse(줄); } catch { continue; } // 읽기 시작한 자리에서 잘린 줄
-      const 때 = Date.parse(j.timestamp), 답 = j.payload?.type === 'task_complete' && j.payload.last_agent_message;
+      const 때 = Date.parse(j.timestamp), 답 = j.payload?.type === 'task_complete' && j.payload.last_agent_message?.trim();
       if (!답 || !때) continue;
       const 누구 = /<automation_id>\s*([^<\s]+)/.exec(답)?.[1];
       if (누구 && 누구 !== id) continue; // 크몽 접수 재개처럼 다른 예약이 같은 대화를 함께 쓴다
@@ -142,7 +142,7 @@ function 새대화회차(집, { id, last_run_at: 시작한때 }, 회차들, 지�
     const 파일 = 파일찾기(대화);
     return Boolean(파일 && 대화읽기(파일, id, 지금).지난);
   };
-  const 회차 = 회차들.find((r) => r.말 || 답있음(r)) ?? 회차들.at(-1);
+  const 회차 = 회차들.find((r) => r.말?.trim() || 답있음(r)) ?? 회차들.at(-1);
   return { 지난: Number(회차?.created_at ?? 시작한때) || 0, 남긴말: [] };
 }
 // Codex 앱이 돌리는 예약의 상태와 마지막으로 끝까지 돈 때. 같은 이름이 둘이면 켜진 것을 본다.
@@ -155,7 +155,7 @@ async function 코덱스예약(이름, env, 지금) {
     줄 = db.prepare("SELECT id, status, last_run_at, target_thread_id FROM automations WHERE name = ? ORDER BY status = 'ACTIVE' DESC, last_run_at DESC LIMIT 1").get(이름);
     if (줄 && !줄.target_thread_id) {
       회차들 = db.prepare(`SELECT thread_id, created_at, archived_assistant_message AS 말 FROM automation_runs
-        WHERE automation_id = ? ORDER BY created_at DESC LIMIT 40`).all(줄.id);
+        WHERE automation_id = ? ORDER BY created_at DESC`).all(줄.id);
     }
   } finally { db.close(); }
   if (!줄) return { 상태: '', 지난: 0, 남긴말: [] };

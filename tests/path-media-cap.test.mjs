@@ -200,7 +200,7 @@ test('the deploy tool reads the billing account from the project instead of nami
 test('the deploy tool stops on an argument it does not know, and reads before it deploys', async () => {
   const { spawnSync } = await import('node:child_process'), { readFileSync } = await import('node:fs'), { fileURLToPath } = await import('node:url');
   const tool = fileURLToPath(new URL('../tools/path-media-cap/deploy.mjs', import.meta.url));
-  for (const wrong of [['--최건'], ['--amount', '9000', '최근'], ['--amount', '10,000'], ['--amount', '0'], ['--amount', '--최근'], ['--amount'], ['--amount', '9000', '--amount']]) {
+  for (const wrong of [[''], ['--amount 9000'], ['--최건'], ['--amount', '9000', '최근'], ['--amount', '10,000'], ['--amount', '0'], ['--amount', '--최근'], ['--amount'], ['--amount', '9000', '--amount']]) {
     const r = spawnSync(process.execPath, [tool, ...wrong], { encoding: 'utf8', env: { ...process.env, HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9' }, timeout: 60_000 });
     assert.equal(r.status, 1); assert.match(r.stderr, /unknown argument, nothing was deployed/);
   }

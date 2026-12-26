@@ -142,7 +142,7 @@ export function 새때(글, 찾기, 지금) {
 }
 
 export async function 자료셈(것, 지금, 읽기 = 글읽기) {
-  const 줄 = { 이름: 것.이름, 때: null, 한도: 것.한도시간 ? 것.한도시간 * 시간 : null, 이미알림: 것.이미알림 || null, 문제: null };
+  const 줄 = { 이름: 것.이름, 때: null, 한도: 것.한도시간 ? 것.한도시간 * 시간 : null, 이미알림: 것.이미알림 || null, 먼저: Boolean(것.먼저), 문제: null };
   let 글, 때 = null;
   try { 글 = await 읽기(것); if (것.찾기) 때 = 새때(글, 것.찾기, 지금); } catch (e) {
     // 때를 재지 않는 명령은 끝 코드가 곧 답이다
@@ -167,9 +167,10 @@ export async function 결과보기({ 지금 = Date.now(), 목록 = JSON.parse(fs
   return [await 게시, ...예약, ...await Promise.all(목록.볼것.map((것) => 자료셈(것, ms)))];
 }
 
-/** 아침 점검이 부른다. 다른 점검이 이미 알리는 것은 두 번 말하지 않는다. */
+/** 아침 점검이 부른다. 다른 점검이 이미 알리는 것은 두 번 말하지 않는다. 알림은 앞의 몇 건만 싣고 자르니, 돈이 걸린 것(먼저)을 맨 앞에 세운다. */
 export async function 아침줄(옵션) {
-  return (await 결과보기(옵션)).filter((x) => x.문제 && !x.이미알림).map((x) => x.문제);
+  const { 앞 = [], 뒤 = [] } = Object.groupBy((await 결과보기(옵션)).filter((x) => x.문제 && !x.이미알림), (x) => (x.먼저 ? '앞' : '뒤'));
+  return [...앞, ...뒤].map((x) => x.문제);
 }
 
 async function 손으로보기(모두) {
