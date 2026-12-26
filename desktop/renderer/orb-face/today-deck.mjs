@@ -26,7 +26,7 @@ export function installTodayDeck(core) {
   function workListAct(o, still) {
     const api = core.getOpsApi(), { revision, shop } = core.opsData || {}, note = core.OPS_NOTE;
     if (!api || typeof api.run !== 'function' || !core.opsAllowed() || typeof revision !== 'string') return { ok: false, note: note.fail };
-    const send = (cmd, value) => Promise.resolve().then(() => api.run({ action: 'studio', revision, payload: bodyOf(cmd, value, shop) })).catch(() => null);
+    const send = (cmd, value) => opsAsk(o.id, seen => ({ action: 'studio', revision: seen, payload: bodyOf(cmd, value, shop) }), still, o.work.back === true);
     return runWork(o.work, { send, copy, text: note }).then(r => {
       if (!still()) return { stale: true };
       if (r.note) return { ok: r.ok, copied: r.copied === true, note: r.note };
@@ -35,7 +35,7 @@ export function installTodayDeck(core) {
         return { ok: true, say: [o.say, r.more].filter(Boolean).join(' '), undo: r.undo ? { id: o.id, work: r.undo } : null };
       }
       const code = r.res?.code, say = r.res?.message;
-      if (code === 'STALE') { core.requestOpsSnapshot(true); return { ok: false, note: note.stale }; }
+      if (code === 'STALE') { if (!r.res.reread) core.requestOpsSnapshot(true); return { ok: false, note: note.stale }; }
       return { ok: false, note: code === 'VALUE' && typeof say === 'string' && say ? say : note.fail };
     });
   }
@@ -56,8 +56,20 @@ export function installTodayDeck(core) {
       if (fresh.data.shop !== shop) return r;
     }
   }
-  /* 가게 판을 새로 읽어 바꾼다. 읽는 사이 다른 판이 섰으면 그보다 뒤의 것을 다시 읽는다. 바꾸었으면 true다 */
-  async function reread() {
+  /* 카드에서 누르신 일을 본체에 부탁한다. 답장이 막 나갔거나 새 문의가 들어와 그사이 자료의 판이 바뀌었으면, 새로 읽어 누르신 카드가 보시던 그대로일 때만 한 번 더 부탁한다.
+     카드가 달라졌으면 부탁하지 않고 다시 보시게 한다. 되돌리기(token)는 카드가 이미 없어졌어도 본체가 되돌리기 표로 대조한다 */
+  const seenCard = id => JSON.stringify([core.opsData?.shop, core.opsData?.asOf, (Array.isArray(core.opsData?.cards) ? core.opsData.cards : []).find(c => c?.id === id) || null]);
+  async function opsAsk(id, make, still, token = false) {
+    const api = core.getOpsApi(), was = seenCard(id), run = () => Promise.resolve().then(() => api.run(make(core.opsData?.revision))).catch(() => null);
+    const res = await run();
+    if (res?.code !== 'STALE' || !still() || !(await reread())) return res;
+    return still() && (token || seenCard(id) === was) ? run() : { ...res, reread: true };
+  }
+  /* 가게 판을 새로 읽어 바꾼다. 읽는 사이 다른 판이 섰으면 그보다 뒤의 것을 다시 읽는다. 바꾸었으면 true다.
+     답장이 나갔다는 신호와 누르신 일이 함께 부탁하면 서로의 읽기를 밀어내므로 하나씩 읽는다 */
+  let reading = Promise.resolve();
+  const reread = () => (reading = reading.then(readShop, readShop));
+  async function readShop() {
     const api = core.getOpsApi(), acct = core.extraAccount(), mine = () => !core.disposed && core.opsAllowed() && core.extraAccount() === acct;
     for (let i = 0; api && i < 3 && mine(); i++) {
       const gen = ++core.opsGen, r = await Promise.resolve().then(() => api.snapshot()).catch(() => null);
@@ -129,7 +141,7 @@ export function installTodayDeck(core) {
   }
 
   // 다른 조각이 부르는 이름
-  Object.assign(core, { workListAct, shopMarks, todayDeckOf, todayHandle });
+  Object.assign(core, { opsAsk, workListAct, shopMarks, todayDeckOf, todayHandle });
 
   // 조종기를 세우는 문장. 목록 조정기(state.mjs)가 선 다음에 돈다
   return function init() {

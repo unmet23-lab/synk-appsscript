@@ -619,6 +619,25 @@ test('저절로 다시 읽을 때 업무 폴더가 잠시 끊겨 주문이 빠�
   }
   assert.equal(h.room().today.foot.failLine, '');
 });
+test('답장이 막 나가 자료의 판만 바뀌었으면 누르신 일을 한 번에 끝낸다. 메일을 먼저 읽어 두는 동의는 보신 판 그대로일 때만 켠다', async t => {
+  const x = workBridge(), runs = [];
+  x.data.mail = { reading: false, on: false };
+  x.data.cards[1].choices = [{ id: 'sent', label: '직접 연락했어요' }];
+  x.data.cards.push({ id: 'order-watch', kind: 'work', title: '메일 문의 먼저 읽어 두기', choices: [{ id: 'on', label: '켜 두기' }] });
+  x.api.run = async input => {
+    runs.push([input.id, input.revision]);
+    if (input.revision !== x.data.revision) return { ok: false, code: 'STALE', message: '자료가 바뀌었습니다.' };
+    x.data = { ...x.data, revision: x.data.revision + '+', cards: x.data.cards.filter(c => c.id !== input.id) };
+    return { ok: true, data: x.data };
+  };
+  const { h } = await daylong(t, x);
+  x.data = { ...x.data, revision: 'r2' };
+  tap(h, 'row:ops:b1'); assert.equal(tap(h, 'act:ops:b1:ch0'), true); await settle();
+  assert.deepEqual([runs, opsRows(h)], [[['b1', 'r1'], ['b1', 'r2']], ['ops:day-quiet-20261222']]);
+  runs.length = 0; x.data = { ...x.data, revision: 'r3' };
+  tap(h, 'row:setup:mail'); assert.equal(tap(h, 'act:setup:mail:on'), true); await settle();
+  assert.deepEqual(runs, [['order-watch', 'r2+']], '메일함이 달라졌을 수 있어 다시 보고 누르시게 한다');
+});
 test('켤 때부터 업무 폴더가 끊겨 있었으면, 낮 12시에 저절로 읽은 뒤로 이어질 때까지 1분마다 다시 읽는다', async t => {
   const full = workBridge().data, x = workBridge({ orders: null, cards: [] }), { h, go } = await daylong(t, x);
   assert.deepEqual([x.reads, opsRows(h).length, await go(22, 11, 59)], [1, 0, [1, 0]]);
