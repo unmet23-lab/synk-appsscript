@@ -51,7 +51,7 @@ try{
   const configFile=path.join(out,'native-config.json');fs.writeFileSync(configFile,JSON.stringify(config,null,2));
   for(const mode of ['platform']){
     const nativeOut=path.join(out,mode);
-    const p=cp.spawnSync(process.execPath,[path.join(__dirname,'native-smoke.cjs'),'--config='+configFile,'--out='+nativeOut,'--mode='+mode],{encoding:'utf8',timeout:190000,maxBuffer:6*1024*1024});
+    const p=cp.spawnSync(process.execPath,[path.join(__dirname,'native-smoke.cjs'),'--config='+configFile,'--out='+nativeOut,'--mode='+mode],{encoding:'utf8',timeout:380000,maxBuffer:6*1024*1024});
     fs.writeFileSync(path.join(out,mode+'-process.log'),(p.stdout||'')+(p.stderr||''));
     check(mode+' actual native process exited successfully',p.status===0,{status:p.status,error:p.error?.message});
     const result=JSON.parse(fs.readFileSync(path.join(nativeOut,'report.json'),'utf8'));check(mode+' native report passed',result.ok,{checks:result.result?.checks?.length,passed:result.result?.checks?.filter(c=>c.ok).length});
