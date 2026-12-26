@@ -1,5 +1,5 @@
-// 첫 화면. 방 하나에 놓인 커튼, 가야금, 고양이가 저마다 그 방의 문이다.
-// 커튼을 누르면 자락이 끝까지 드리우고, 가야금과 고양이는 둘레가 어두워지며 놓인 자리에서 다가온다. 그 사이에 진짜 방이 뒤에서 열린다.
+// 첫 화면. 방 하나에 놓인 커튼, 서린 창, 가야금, 고양이가 저마다 그 방의 문이다.
+// 커튼을 누르면 자락이 끝까지 드리우고, 창을 누르면 커튼과 나무가 물러나며 창이 화면 가득 넓어지고, 가야금과 고양이는 놓인 자리에서 다가온다. 그 사이에 진짜 방이 뒤에서 열린다.
 import { ASSETS, ICON, esc } from '../ui/dom.mjs';
 import { WIDE, hang, readView, seatInFilm, seats } from '../rooms/seats.mjs';
 
@@ -10,13 +10,14 @@ const EASE = 'cubic-bezier(.6,0,.1,1)';
 const FALL_STEPS = 36;
 // 커튼 자락의 물결. [자락을 따라간 자리(0~1), 늘어진 정도(0~1)]
 const FOLDS = [[0, 0.05], [0.12, 1], [0.29, 0.08], [0.42, 0.12], [0.55, 1], [0.68, 0.08], [0.78, 1], [0.86, 0.1], [0.93, 0.95], [1, 0.15]];
-const LIT_WAIT_MS = 2500; // 그림 셋이 다 오기를 기다리는 가장 긴 시간
+const LIT_WAIT_MS = 2500; // 그림 넷이 다 오기를 기다리는 가장 긴 시간
 
 const LIGHT = '#c2cad8'; // 첫 화면 맨 위의 커튼 빛깔
 const WAYS = [
-  { id: 'curtain', clip: 'cloth', sense: '눈으로', what: '커튼에 바람을 불러와요', ground: '#dfe4ec' },
-  { id: 'strings', clip: 'wood', sense: '귀로', what: '가야금 열두 줄을 쓸어요', ground: '#000' },
-  { id: 'noya', clip: 'cat', sense: '손으로', what: '자는 고양이를 쓰다듬어요', ground: '#000' },
+  { id: 'curtain', clip: 'cloth', sense: '눈으로', what: ['커튼에 바람을', '불러와요'], ground: '#dfe4ec' },
+  { id: 'window', clip: 'frost', sense: '글씨로', what: ['김 서린 창에', '말을 적어요'], ground: '#5f646d' },
+  { id: 'strings', clip: 'wood', sense: '귀로', what: ['가야금 열두 줄을', '쓸어요'], ground: '#000' },
+  { id: 'noya', clip: 'cat', sense: '손으로', what: ['자는 고양이를', '쓰다듬어요'], ground: '#000' },
 ];
 const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13.5 6.5 19 12l-5.5 5.5"/></svg>';
 const video = (way) => `<video class="${way.clip}" data-clip="room-${way.id}" muted loop playsinline disablepictureinpicture tabindex="-1"></video>`;
@@ -24,16 +25,16 @@ const video = (way) => `<video class="${way.clip}" data-clip="room-${way.id}" mu
 export function homeMarkup({ platform }) {
   const mark = `<img src="${ASSETS}/brand/synk-master-dark.svg" alt="SYNK" />Calm`;
   const back = platform.inPlatform && platform.backHref;
-  const [curtain, strings, noya] = WAYS;
+  const [curtain, frost, strings, noya] = WAYS;
   return `
   <section class="home" id="home" aria-label="무엇으로 숨을 고를지">
-    <div class="scene" aria-hidden="true">${video(strings)}<i class="fade"></i>${video(curtain)}<i class="shade"></i>${video(noya)}</div>
+    <div class="scene" aria-hidden="true"><div class="glass"><div class="mist">${video(frost)}</div><i class="dim"></i></div><div class="dark">${video(strings)}<i class="fade"></i></div>${video(curtain)}<i class="shade"></i>${video(noya)}</div>
     <header class="bar">
       ${back ? `<a class="mark" href="${esc(platform.backHref)}" aria-label="${esc(platform.backLabel)}으로 돌아가기">${ICON.back}${mark}</a>` : `<span class="mark">${mark}</span>`}
       <button type="button" class="key" id="recordsBtn" data-open-sheet="records" aria-expanded="false"><span data-label="기록">기록</span></button>
     </header>
     <h1><span>무엇으로 숨을</span> <span>고를까요</span></h1>
-    <nav aria-label="방 고르기">${WAYS.map((w) => `<button type="button" class="way ${w.id}" data-room="${w.id}"><span><strong>${w.sense}</strong><em>${w.what}${ARROW}</em></span></button>`).join('')}</nav>
+    <nav aria-label="방 고르기">${WAYS.map((w) => `<button type="button" class="way ${w.id}" data-room="${w.id}"><span><strong>${w.sense}</strong><em><span>${w.what[0]}</span> <span>${w.what[1]}${ARROW}</span></em></span></button>`).join('')}</nav>
   </section>`;
 }
 
@@ -75,6 +76,32 @@ function fall(pic, reach, tall, ms) {
   return [cloth.animate(outer, { duration: ms, fill: 'both' }), pic.animate(inner, { duration: ms, fill: 'both' })];
 }
 
+/**
+ * 커튼은 걷히고 나무와 고양이는 반대쪽으로 물러나며 그 사이의 창이 화면 가득 넓어진다. to는 방이 밤을 놓을 자리(rooms/seats.mjs의 hang), tall이면 위아래로, 아니면 양옆으로 갈라진다.
+ * 창틀(.glass)은 커튼과 같은 걸음으로 걷히고, 그 안의 그림은 그만큼 거꾸로 옮겨 첫 화면의 자리에서 방의 자리까지 한 길로만 간다
+ */
+function part(node, to, tall, ms) {
+  const [w, h] = [window.innerWidth, window.innerHeight];
+  const one = (sel) => node.querySelector(sel);
+  const [glass, mist, dark, cloth] = ['.glass', '.mist', '.dark', '.cloth'].map(one);
+  const at = (el) => el.getBoundingClientRect();
+  const [pic, sill] = [at(mist), at(dark)];
+  const hem = at(one('.way.curtain'));
+  const go = (x, y, s = 1) => `translate(${x}px,${y}px) scale(${s})`;
+  const pace = { duration: ms, easing: EASE, fill: 'both' };
+  const slide = (el, x, y, s) => el.animate([{ transform: 'none', transformOrigin: '0 0' }, { transform: go(x, y, s), transformOrigin: '0 0' }], pace);
+  const [back, off] = tall ? [[0, -hem.bottom * 1.16], [0, h - sill.top]] : [[-hem.right * 1.1, 0], [w - sill.left, 0]];
+  const clear = (el, end) => el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0, offset: end }, { opacity: 0 }], { duration: ms, fill: 'both' });
+  return [
+    slide(glass, ...back),
+    slide(mist, to.left - pic.left - back[0], to.top - pic.top - back[1], to.width / pic.width),
+    slide(cloth, ...back),
+    ...['.dark', '.shade', '.cat'].map((sel) => slide(one(sel), ...off)),
+    clear(one('.frost'), 0.45), clear(one('.dim'), 0.7),
+    ...[...node.querySelectorAll('.bar, h1, .way')].map((el) => clear(el, 0.3)),
+  ];
+}
+
 export function mountHome(app) {
   const { root } = app;
   const node = root.querySelector('#home');
@@ -95,7 +122,7 @@ export function mountHome(app) {
     }
   }
 
-  /** 세로인지 가로인지에 맞는 그림을 입히고 셋이 다 오면 빛을 들인다. 창이 바뀌면 옛 그림을 걷는다. 그림이 늦으면 바탕빛만 먼저 깔아 그 위의 글이 읽히게 한다 */
+  /** 세로인지 가로인지에 맞는 그림을 입히고 다 오면 빛을 들인다. 창이 바뀌면 옛 그림을 걷는다. 그림이 늦으면 바탕빛만 먼저 깔아 그 위의 글이 읽히게 한다 */
   function dress() {
     const file = (v) => `${ASSETS}/home/${v.dataset.clip}${wide.matches ? '-w' : ''}`;
     if (clips.every((v) => v.dataset.now === file(v))) return;
@@ -128,7 +155,7 @@ export function mountHome(app) {
 
   /** 그 방의 첫 빛으로 찍어 둔 온 그림. 거는 자리는 방과 같은 셈으로 정한다(rooms/seats.mjs) */
   const stillOf = (id) => `${ASSETS}/home/${id}${wide.matches ? '-pc' : ''}.webp`;
-  /** 방으로 자랄 그림 셋을 미리 받아 둔다. 누른 뒤에 받으면 빈 바탕부터 자란다 */
+  /** 방으로 자랄 그림들을 미리 받아 둔다. 누른 뒤에 받으면 빈 바탕부터 자란다 */
   function stock() { held = WAYS.map(({ id }) => Object.assign(new Image(), { src: stillOf(id) })); }
 
   /**
@@ -173,9 +200,20 @@ export function mountHome(app) {
     const ms = app.still ? 1 : grow ? GROW_MS : FADE_MS;
     let moves = [];
     let along = [];
+    const pace = { duration: ms, easing: EASE, fill: 'both' };
+    /** 첫 화면에 놓인 자리에서 방의 자리까지 자란다 */
+    const grown = (el, x, y, s) => el.animate([{ transform: `translate(${x}px,${y}px) scale(${s})`, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }], pace);
     if (grow && id === 'curtain') {
       const { right, bottom } = node.querySelector('.way.curtain').getBoundingClientRect();
       moves = fall(frame, wide.matches ? right : bottom, !wide.matches, ms);
+    } else if (grow && id === 'window') {
+      const to = hang(id, readView(root), step);
+      const pic0 = node.querySelector('.mist').getBoundingClientRect();
+      const s = pic0.width / to.width;
+      const from = [pic0.left - to.left * s, pic0.top - to.top * s, s];
+      moves = [grown(frame, ...from)];
+      along = part(node, to, !wide.matches, ms);
+      if (back) along.push(grown(root.querySelector('.stage'), ...from));
     } else if (grow) {
       const view = readView(root);
       const clip = node.querySelector(`.${way.clip}`);
@@ -183,19 +221,19 @@ export function mountHome(app) {
       const [x0, y0, s0] = seatInFilm(id, view, clip.getBoundingClientRect());
       const s = s0 / s1;
       const [x, y] = [x0 - x1 * s, y0 - y1 * s];
-      const pace = { duration: ms, easing: EASE, fill: 'both' };
-      const grown = (el) => el.animate([{ transform: `translate(${x}px,${y}px) scale(${s})`, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }], pace);
-      moves = [grown(frame)];
+      moves = [grown(frame, x, y, s)];
       // 밑에 깔린 첫 화면의 그림도 같은 걸음으로 자란다. 제자리에 두면 떠오르는 동안 둘로 겹쳐 보인다
       along = [clip, ...(way.clip === 'cat' ? node.querySelectorAll('.shade') : [])].map((el) => {
         const b = el.getBoundingClientRect();
         const to = `translate(${(b.left - x) / s - b.left}px,${(b.top - y) / s - b.top}px) scale(${1 / s})`;
         return el.animate([{ transform: 'none', transformOrigin: '0 0' }, { transform: to, transformOrigin: '0 0' }], pace);
       });
-      if (back) along.push(grown(root.querySelector('.stage'))); // 물러나는 방의 그림도 함께 줄어든다
+      if (back) along.push(grown(root.querySelector('.stage'), x, y, s)); // 물러나는 방의 그림도 함께 줄어든다
     }
     // 떠오르는 움직임도 자라는 움직임과 길이를 같게 짠다. 그래야 돌아갈 때 온 길을 그대로 되짚는다
-    const rise = (was ? pane : box).animate([{ opacity: 0, easing: 'ease-in-out' }, { opacity: 1, offset: Math.min(1, FADE_MS / ms) }, { opacity: 1 }], { duration: ms, fill: 'both' });
+    // 창은 첫 화면의 그림이 스스로 방의 자리까지 넓어지므로, 덮는 그림은 다 넓어진 끝에서야 걸린다
+    const veil = grow && id === 'window' ? [{ opacity: 0 }, { opacity: 0, offset: 0.86 }, { opacity: 1 }] : [{ opacity: 0, easing: 'ease-in-out' }, { opacity: 1, offset: Math.min(1, FADE_MS / ms) }, { opacity: 1 }];
+    const rise = (was ? pane : box).animate(veil, { duration: ms, fill: 'both' });
     moves.push(rise);
     if (back) for (const move of [...moves, ...along]) move.currentTime = ms;
     const settled = (list) => Promise.allSettled(list.map((move) => move.finished));

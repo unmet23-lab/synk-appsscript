@@ -47,8 +47,16 @@
     "perChannelPerHour": 150,
     "platformLimits": {
       "facebook": {
-        "perRunPerChannel": 4,
-        "perChannelPerHour": 40
+        "perRunPerChannel": 0,
+        "perChannelPerHour": 0
+      },
+      "instagram": {
+        "perRunPerChannel": 0,
+        "perChannelPerHour": 0
+      },
+      "threads": {
+        "perRunPerChannel": 0,
+        "perChannelPerHour": 0
       }
     },
     "perChannelDeletePerHour": 30,

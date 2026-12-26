@@ -434,33 +434,20 @@ const 금지모집글인가 = (row, cache = null) => {
 };
 const 대댓글반응어 = new Set(['баярлалаа', 'баярлаа', 'баярласан', 'гоё', 'сайхан', 'сайн', 'тийм', 'үгүй', 'за', 'мөн',
   'thanks', 'thank', 'merci', '감사', '감사합니다', '고마워', '고마워요', 'hello', 'hi', 'ok', 'okay', 'yes', 'no', 'wow', 'nice']);
-// 체험과 사전예약 입구의 실제 공개를 확인한 다음에만 이 변경을 운영에 넣는다.
-// 답글 자체의 기존 판정을 유지하고 승인된 두 채널의 새 이름 답글에만 한 줄을 붙인다.
+// 답글 자체의 기존 판정을 유지하고 인스타그램 @synk.mn의 새 이름 답글에만 프로필 링크를 알리는 한 줄을 붙인다.
+// 페이스북 답글에는 주소를 붙이지 않는다(12-26). 같은 주소를 하루에 수백 번 단 뒤 페이지 활동이 막혔다. 주소는 첫 댓글 하나에만 둔다.
 function 이름카드안내(기존, { persona, channel, row, config, recentReplies, dmKeywords }) {
   if (기존?.source !== 'mongolian_name_auto' || 기존.action !== 'reply' || persona?.id !== 'lab-mn' ||
-      !channel || !row || row.channelId !== channel.id || row.platform !== channel.platform) return 기존;
+      !channel || !row || row.platform !== 'instagram' || row.channelId !== channel.id || row.platform !== channel.platform) return 기존;
   const 명시핸들 = String(channel.handle || channel.externalHandle || '').trim().toLowerCase().replace(/^@/, '');
   const 계정주소 = String(channel.url || '').trim().toLowerCase();
-  const 핸들 = 명시핸들 || (row.platform === 'facebook' && /^https:\/\/(?:www\.)?facebook\.com\/synkworld\/?$/.test(계정주소) ? 'synkworld' :
-    row.platform === 'instagram' && /^https:\/\/(?:www\.)?instagram\.com\/synk\.mn\/?$/.test(계정주소) ? 'synk.mn' : '');
-  const 페북 = row.platform === 'facebook' && 핸들 === 'synkworld';
-  const 인스타 = row.platform === 'instagram' && 핸들 === 'synk.mn';
-  if (!페북 && !인스타) return 기존;
-  const 주소 = 'https://synk.im/korean/name/';
-  const 안내 = 페북
-    ? 'Дагаж бичээд карт болгон хадгалаарай. ' + 주소
-    : 'Профайл дахь линкээс Хангыль нэрийн карт хэсгийг олж, дагаж бичээд карт болгон хадгалаарай.';
-  const replyText = 기존.replyText + '\n' + 안내;
-  // 원래 검사를 통과한 본문에 사용자 정보가 없는 고정 주소 하나만 추가한다.
-  // 공통 허용 목록과 일반 생성 답글, 다른 채널의 검사에는 영향을 주지 않는다.
-  if (검증.findUrls(기존.replyText).length) return 기존;
-  const q = 검증.checkReplyQuality(replyText, {
-    persona: 페북 ? { ...persona, allowedLinks: [주소] } : persona,
-    comment: row, replyLanguage: 'mn', config, recentReplies, dmKeywords,
-  });
+  const 핸들 = 명시핸들 || (/^https:\/\/(?:www\.)?instagram\.com\/synk\.mn\/?$/.test(계정주소) ? 'synk.mn' : '');
+  if (핸들 !== 'synk.mn') return 기존;
+  const replyText = 기존.replyText + '\nПрофайл дахь линкээс Хангыль нэрийн карт хэсгийг олж, дагаж бичээд карт болгон хадгалаарай.';
+  const q = 검증.checkReplyQuality(replyText, { persona, comment: row, replyLanguage: 'mn', config, recentReplies, dmKeywords });
   if (!q.ok) return 기존;
   const 후보 = { ...기존, replyText };
-  if (인스타 && row.parentExternalId &&
+  if (row.parentExternalId &&
       대댓글답장검사(후보, row, { persona, config, recentReplies, dmKeywords }).action !== 'reply') return 기존;
   return 후보;
 }
@@ -1506,6 +1493,7 @@ async function run(opts, deps = {}) {
         const isMetaThrottled = row.platform === 'instagram' || row.platform === 'facebook';
         const rawPerRun = Number.isFinite(Number(cfg.perRunPerChannel)) ? Number(cfg.perRunPerChannel) : 20;
         // 플랫폼마다 더 낮게 묶을 한도는 정본 JSON의 platformLimits에 적는다(12-25). 페이스북은 여섯 시간에 748건쯤 답한 직후 페이지 활동이 두 번 막혔다.
+        // 12-25 밤 메타 계정이 잠긴 뒤로 메타 세 곳을 같은 값으로 묶는다(12-26). 0은 멈춤이다.
         const 플랫폼한도 = cfg.platformLimits?.[row.platform];
         const basePerRun = 낮은한도(isMetaThrottled ? rawPerRun : Math.min(rawPerRun, 10), 플랫폼한도?.perRunPerChannel);
         const rawPerHour = Number.isFinite(Number(cfg.perChannelPerHour)) ? Number(cfg.perChannelPerHour) : 150;

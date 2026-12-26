@@ -24,6 +24,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  이름카드안내줄,
   편틀오류, 쓰기대상검증, 원자쓰기, 실경로, 안쪽인가, 달력날짜인가, 획점검, 잠금경로, 계정표읽기, 슬롯칸고르기, 언어확인, 언어계정, 나라이름, 작업실등록끔, 지원언어, 게시상태막기,
 } from '../../LAB_손글씨이름틀/틀/새편.mjs';
 
@@ -46,6 +47,7 @@ export const 형식접두 = Object.freeze({ 참여그래픽: 'LAB_참여그래�
 /** 세부 포맷 → 형식(목록 차례가 순번 동점의 차례다) */
 export const 포맷표 = Object.freeze({ 생일한국이름: '참여그래픽', 댓글한줄한글: '참여그래픽', '3초발음퀴즈': '참여그래픽', 댓글사연풀이: '댓글참여', 참여한글퀴즈: '댓글참여' });
 export const 포맷들 = Object.freeze(Object.keys(포맷표));
+export const 이름찾기포맷들 = Object.freeze(['생일한국이름']);
 export const 형식포맷 = (형식) => 포맷들.filter((f) => 포맷표[f] === 형식);
 // 틀 원천에서 그대로 찍는 파일 · 손글씨이름 틀에서 가져오는 한글 획순 엔진(.gitignore · 글꼴 · config.ts는 따로 만든다)
 export const 틀파일들 = Object.freeze([
@@ -622,6 +624,7 @@ function 편세우기안(opts) {
   남은일.push(`node_modules: node tools/새편.js 부품 --실행 뒤 이 편 remotion/에 잇는다(npx remotion render play-${언어})`);
   if (포맷 === '생일한국이름' && 생일읽기표[언어].검수 === '초안') 남은일.push(`생일 표 읽기 · 뜻은 초안 — 원어민 대본 검문에서 기획.md 「생일 표」를 함께 보고 고친다`);
   남은일.push(`원어민 대본 검문 → (선택) 소리 파일 · config.ts 「vo」 → 렌더 → 표지(npx remotion still src/index.ts cover-${언어}) → 올리기전검사`);
+  if (언어 === 'mn' && 이름찾기포맷들.includes(포맷)) 남은일.push(이름카드안내줄);
   if (실행 && !기준건너뜀) {
     const 기준 = 기준impl || ((dir) => require(path.join(뿌리, 'tools', '영상기준.js')).main([dir]));
     if (기준(편폴더) !== 0) 남은일.push('영상 기준 읽기가 실패했다 — node tools/영상기준.js <편 폴더> 로 다시 읽는다');

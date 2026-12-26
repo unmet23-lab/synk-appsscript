@@ -52,7 +52,7 @@ async function open() {
   const letters = createLetters({ view: v, on, known });
   const yard = createYard({ clock, stage, sound, art, letters }), first = createFirst({ clock, stage, letters, sound, yard }), play = createPlay({ clock, stage, letters, sound, captions, art, yard, keep }); play.off = true; story.now = first; seatWords();
   const deck = { clock, stage, sound, captions, art, acts: play.acts }, particle = createParticle(deck), tail = createTail(deck); let board = null; const desk = spring(0, 1.7, 0.86);      // desk 0이면 자수틀이, 1이면 문장판이 앞에 있다
-  const menu = createMenu({ host: canvas.parentElement, canvas, stage, art, sound, lang, on: { open: () => captions.hide(), take: (w) => { if (story.now === play) play.take(w); }, go: (scene) => go(scene) } }); menu.made = play.made; menu.place(v);
+  const menu = createMenu({ host: canvas.parentElement, canvas, stage, art, sound, lang, on: { open: () => { captions.hide(); sound.hush('say'); }, take: (w) => { if (story.now === play) play.take(w); }, go: (scene) => go(scene) } }); menu.made = play.made; menu.place(v);
   /** 줄 수가 바뀌면 화면을 다시 짠다 */
   const setRows = (n) => { if (rows === n) return; rows = n; size(); letters.relayout(v); seatWords(); menu.place(v); };
 
@@ -66,7 +66,7 @@ async function open() {
   addEventListener('resize', () => { size(); if (!play.off) { play.hang(v, true); } letters.relayout(v); if (!play.off) play.place(v); if (story.now?.drawTable) story.now.place(v); seatWords(); menu.place(v); });
 
   // ── 그림을 받는 대로 ──
-  const has = (n) => art.map.sheets[n]; await Promise.all([art.plate(`street-${v.plate}`), ...Object.keys(art.map.shades ?? {}).map((n) => art.shade(n)), ...['hand', 'letters', 'mongle', 'bag', 'first-a', 'wisp'].filter(has).map((n) => art.sheet(n)), draw.ready]); size(); sound.load().then(() => sound.tape('night')).catch(() => {}).then(() => sound.book('talk')).catch(() => {});      // 첫 그림이 온 다음에 소리를 받는다
+  const has = (n) => art.map.sheets[n]; await Promise.all([art.plate(`street-${v.plate}`), ...Object.keys(art.map.shades ?? {}).map((n) => art.shade(n)), ...['hand', 'letters', 'mongle', 'bag', 'first-a', 'wisp'].filter(has).map((n) => art.sheet(n)), draw.ready]); size(); sound.book('talk').catch(() => {}); sound.load().then(() => sound.tape('night')).catch(() => {});      // 첫 그림이 온 다음에 소리를 받는다
   const from = at.get('from') ?? (keep.get('first') ? 'play' : 'fire'), soon = [...(/^(play|particle|tail)$/.test(from) ? ['first-e', 'lump', 't-bal'] : ['first-b', 'first-c', 'first-d', 'first-e', 'lump']), 'mouth', 'icons', 'shadow', 'ui', 'flower', 't-gam'].filter(has);
   (async () => { for (const n of soon) await art.sheet(n).catch(() => {}); for (const n of Object.keys(art.map.sheets).filter((k) => !soon.includes(k) && k !== (v.side ? 'cloth-t' : 'cloth-w')).sort((a, b) => /^g-/.test(b) - /^g-/.test(a))) await art.warm(n).catch(() => {}); })();      // 곧 쓸 그림은 차례대로 올리고, 나머지는 파일만 받아 둔다. 이 화면의 꼴에 안 쓰는 천은 창을 돌려 열 때 받는다
 
@@ -76,14 +76,14 @@ async function open() {
   /** 배경음악은 첫 불이 켜지는 순간 함께 들어오고, 물을 만들면 물속처럼 먹먹해진다 */
   let heard = ''; const band = () => { const on = story.now !== first || !/^(fire|left)$/.test(first.at), deep = on && !story.now?.drawTable && letters.word() === '물', k = `${on} ${deep}`; if (k !== heard) { heard = k; sound.song(on ? 1 : 0, { deep, sec: on ? 1.8 : 0.8 }); } };
   function frame(now) {
-    if (!last) last = now; const raw = (now - last) / 1000; last = now; draw.tick(now / 1000); const dt = Math.min(raw, 0.05); t += dt; shown.step(dt);
+    if (!last) last = now; const raw = (now - last) / 1000; last = now;
+    frames += 1; if (frames > 40 && raw < 0.2) { slow = raw > 0.024 ? slow + 1 : Math.max(0, slow - 2); if (slow > 50 && quality > 0.55) { quality *= 0.82; slow = 0; frames = 0; size(); } }      // 느린 기기에서는 촘촘함을 낮춘다. 크기를 바꾸면 그림판이 지워지니 그리기 전에 한다
+    draw.tick(now / 1000); const dt = Math.min(raw, 0.05); t += dt; shown.step(dt);
     if (menu.open) story.now?.touch?.(); letters.step(dt); clock.step(dt); story.now?.step(dt); stage.step(dt); yard.step(dt); menu.step(dt); band(); const under = clamp(menu.k.x); if (story.now?.drawTable) board = story.now; desk.to = story.now?.drawTable ? 1 : 0; desk.step(dt);
     if (plate) {
       stage.draw(draw, view, v, plate); const a = Math.max(desk.x, under), b = Math.max(1 - desk.x, under); if (a < 0.985) drawTable(draw, down(a), v, art, letters, stage, t); if (board && b < 0.985) board.drawTable(draw, down(b)); menu.draw(draw, view); stage.drawBits(draw, view, true);
       draw.finish({ glowing: 0.085, cut: 1.05, seed: Math.floor(t * 12) % 61, dim: 0.42, exposure: shown.x * 1.18, edge, vig: [0.5, v.side ? 0.55 : 0.6, 0.42, 1.2] });
     }
-    // 느린 기기에서는 촘촘함을 낮춘다
-    frames += 1; if (frames > 40 && raw < 0.2) { slow = raw > 0.024 ? slow + 1 : Math.max(0, slow - 2); if (slow > 50 && quality > 0.55) { quality *= 0.82; slow = 0; frames = 0; size(); } }
     requestAnimationFrame(frame);
   }
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => location.reload());      // 기기가 그림판을 거둬 갔다 돌려주면 하던 자리에서 다시 연다
