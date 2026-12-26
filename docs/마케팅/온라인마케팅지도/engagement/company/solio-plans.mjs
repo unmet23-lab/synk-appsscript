@@ -14,9 +14,9 @@ const monthly = {
 };
 
 export const SOLIO_PLANS = freeze({
-  free: { top: 1, quotas: { run: { per: 'week', count: 45, tokens: 306000 }, read: read(10) } },
-  basic: { top: 2, quotas: { run: { per: 'day', count: 45, tokens: 306000 }, read: read(60), ...monthly } },
-  ultra: { top: 3, quotas: { run: { per: 'day', count: 135, tokens: 918000 }, read: read(200), ...monthly, polish: { per: 'day', count: 2 } } },
+  free: { top: 1, quotas: { run: { per: 'week', count: 45, tokens: 306000 }, read: read(3) } },
+  basic: { top: 2, quotas: { run: { per: 'day', count: 45, tokens: 306000 }, read: read(20), ...monthly } },
+  ultra: { top: 3, quotas: { run: { per: 'day', count: 135, tokens: 918000 }, read: read(100), ...monthly, polish: { per: 'day', count: 2 } } },
 });
 
 // 손님 문의를 AI가 알아듣는 일(2026-12-25). 유호님이 켜라고 하시기 전까지 꺼 둔다. 끄고 켜는 자리는 여기 하나다.

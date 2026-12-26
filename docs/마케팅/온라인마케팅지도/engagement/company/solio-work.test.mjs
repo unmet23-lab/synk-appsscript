@@ -1129,7 +1129,7 @@ test('꺼져 있으면 문의 읽기의 모델은 이 길을 열지 않고, 켜�
   assert.equal((await setup({ pack: only, env }).call(STATUS)).open, false);
   const status = await setup({ pack: only, env, read: { live: true, everyone: true } }).call(STATUS);
   assert.deepEqual([status.open, status.read.used], [true, 0]);
-  const wrong = { ...PICKED, lines: [{ n: 9, count: 1 }] }, s = opened({ fetch: (model, init) => success(model, init.body.includes(NOW.doc) && model === 'luna' ? wrong : init.body.includes(NOW.doc) ? PICKED : answer) });
+  const wrong = { ...PICKED, lines: [{ n: 9, count: 1 }] }, s = opened({ plan: 'basic', fetch: (model, init) => success(model, init.body.includes(NOW.doc) && model === 'luna' ? wrong : init.body.includes(NOW.doc) ? PICKED : answer) });
   for (let i = 0; i < 4; i++) assert.equal((await s.call(NOW)).ok, true);
   assert.deepEqual(s.calls, ['luna', 'haiku', 'luna', 'haiku', 'luna', 'haiku', 'haiku']);
   assert.equal((await s.call(ASK)).ok, true);
