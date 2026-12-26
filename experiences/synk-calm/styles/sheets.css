@@ -1,6 +1,7 @@
-/* 소리, 기록, 근거 시트. 넓은 화면은 오른쪽 판, 휴대폰은 아래에서 오르는 판. 닫히는 동안에는 시트도 그늘도 손길을 받지 않는다. 받으면 닫자마자 누른 뒤의 단추를 투명해진 그늘이 가로챈다 */
+/* 소리, 기록, 근거 시트. 넓은 화면은 오른쪽 판, 휴대폰은 아래에서 오르는 판. 그늘은 여는 순간부터 닫는 순간까지만 손길을 받는다. 닫히며 옅어지는 동안에도 받으면 뒤의 단추를 가로챈다 */
 .scrim { position: absolute; z-index: 6; inset: 0; background: rgba(4, 4, 5, 0.52); opacity: 0; pointer-events: none; transition: opacity 320ms linear; }
-.scrim.is-open { opacity: 1; pointer-events: auto; }
+.scrim.is-open { opacity: 1; }
+[data-sheet] .scrim { pointer-events: auto; }
 
 .sheet {
   --pad: 32px;

@@ -778,19 +778,19 @@ const parts = {
       });
       const [w, h] = PHONE;
       const send = (type, at, x, y) => cdp.send('Input.dispatchTouchEvent', { type, ...(at && { timestamp: at }), touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
-      /** 72ms 동안 쓸고 8ms 뒤에 떼고, then을 주면 80ms 뒤 그 자리를 톡 누른다. 손은 화면이 답하기를 기다리지 않는다 */
-      const swipe = async ([x0, y0], [x1, y1], then = null) => {
+      /** 72ms 동안 쓸고(back이면 갔다가 제자리로 온다) 8ms 뒤에 떼고, then을 주면 80ms 뒤 그 자리를 톡 누른다. 손은 화면이 답하기를 기다리지 않는다 */
+      const swipe = async ([x0, y0], [x1, y1], then = null, back = false) => {
         const beat = (ms) => new Promise((r) => { setTimeout(r, ms); });
         const at = Date.now() / 1000 - 0.08;
         const sent = [];
-        for (let k = 0; k <= 6; k += 1) sent.push(send(k ? 'touchMove' : 'touchStart', at + k * 0.012, (x0 + (x1 - x0) * k / 6) * w, (y0 + (y1 - y0) * k / 6) * h));
+        for (let k = 0; k <= 6; k += 1) { const f = back ? 1 - Math.abs(k - 3) / 3 : k / 6; sent.push(send(k ? 'touchMove' : 'touchStart', at + k * 0.012, (x0 + (x1 - x0) * f) * w, (y0 + (y1 - y0) * f) * h)); }
         sent.push(send('touchEnd', at + 0.08));
         if (then) { await beat(80); sent.push(send('touchStart', 0, ...then)); await beat(40); sent.push(send('touchEnd', 0)); }
         await Promise.all(sent);
       };
-      /** 더보기의 한가운데. 다른 것이 그 자리를 덮고 있으면 null */
-      const spot = () => S(pg, () => { const r = document.querySelector('#moreBtn').getBoundingClientRect(); const [x, y] = [r.left + r.width / 2, r.top + r.height / 2]; return document.elementFromPoint(x, y)?.closest('#moreBtn') ? [x, y] : null; });
-      return { pg, swipe, spot };
+      /** 누를 것(없으면 더보기)의 한가운데. 다른 것이 그 자리를 덮고 있으면 null */
+      const spot = (what = '#moreBtn') => S(pg, (q) => { const el = document.querySelector(q); const r = el.getBoundingClientRect(); const [x, y] = [r.left + r.width / 2, r.top + r.height / 2]; return el.contains(document.elementFromPoint(x, y)) ? [x, y] : null; }, what);
+      return { pg, send, swipe, spot };
     };
     const four = async ({ pg, swipe }, at, from, to, ready) => {
       const tries = [];
@@ -822,7 +822,60 @@ const parts = {
     await show();
     const top = await S(it.pg, () => (document.querySelector('#nearSheet .sheet-head').getBoundingClientRect().top + 12) / window.innerHeight);
     ok('시트를 휙 쓸어내려 닫고 곧바로 누른 단추가 눌린다', ...await four(it, at, [0.5, top], [0.5, Math.min(0.98, top + 0.3)], show));
+
+    // 옆으로 쓸기를 크롬이 뒤로 가기로 받으면 시트가 닫혀, 뒤이어 누른 전화가 걸리지 않는다
+    await S(it.pg, () => { window.__calls = 0; document.addEventListener('click', (e) => { if (e.target.closest('a.call')) { e.preventDefault(); window.__calls += 1; } }, true); });
+    await show();
+    const [, line] = await it.spot('#nearSheet .part-hint');
+    await it.swipe([0.1, line / PHONE[1]], [0.9, line / PHONE[1]], await it.spot('#nearSheet a.call'));
+    await nap(it.pg, 900);
+    const call = await S(it.pg, () => `전화 ${window.__calls}번, 시트 ${window.__synkCalmDebug.getOpenDrawer()}`);
+    ok('도움 전화의 글을 옆으로 쓸어도 시트가 그대로이고, 곧바로 누른 전화가 걸린다', call === '전화 1번, 시트 near', call);
+
+    // 같은 순간에 열고 닫으며 더보기 자리에 무엇이 있는지 본다. 첫 장을 그리기 전에도, 옅어지는 동안에도 맞아야 한다
+    const turns = await S(it.pg, async ([x, y]) => {
+      const { sheets } = window.__synkCalmDebug.app;
+      const under = () => (document.elementFromPoint(x, y)?.closest('#moreBtn') ? '단추' : '그늘');
+      const rest = () => new Promise((r) => { setTimeout(r, 900); });
+      if (sheets.open) { sheets.close(); await rest(); }
+      const seen = [];
+      sheets.show('near'); seen.push(under());
+      sheets.close(); seen.push(under());
+      await rest(); seen.push(document.querySelector('#drawerScrim').hidden && document.querySelector('#nearSheet').hidden ? '치움' : '남음');
+      return seen.join(' ');
+    }, at);
+    ok('그늘은 시트를 여는 순간부터 닫는 순간까지만 손길을 받는다', turns === '그늘 단추 치움', turns);
     await it.pg.context().close();
+
+    // 도움 단추를 누르고 0.2초 만에 쓸어 닫은 뒤 곧바로 다시 누른다. 두 번 톡톡을 거르는 때(0.45초) 안이라 때를 적어 보낸다
+    const { pg, send, spot } = await hands('?room=window');
+    const help = await spot('.help');
+    const t0 = Date.now() / 1000;
+    await send('touchStart', t0, ...help); await send('touchEnd', t0 + 0.04);
+    await till(pg, () => window.__synkCalmDebug.getOpenDrawer() === 'near' && document.querySelector('#nearSheet .sheet-head').getBoundingClientRect().top < window.innerHeight * 0.75);
+    const grip = await S(pg, () => document.querySelector('#nearSheet .sheet-head').getBoundingClientRect().top + 12);
+    for (let k = 0; k <= 6; k += 1) await send(k ? 'touchMove' : 'touchStart', t0 + 0.2 + k * 0.012, PHONE[0] / 2, grip + 220 * k / 6);
+    await send('touchEnd', t0 + 0.28);
+    const shut = await till(pg, () => !window.__synkCalmDebug.getOpenDrawer(), null, 1500);
+    await send('touchStart', t0 + 0.38, ...help); await send('touchEnd', t0 + 0.42);
+    ok('열자마자 쓸어 닫은 시트를 같은 단추로 곧바로 다시 연다', shut && await till(pg, () => window.__synkCalmDebug.getOpenDrawer() === 'near', null, 2000), shut ? '' : '쓸어 닫히지 않았다');
+    await pg.context().close();
+
+    // 숨을 이끄는 동안에는 톡이 단추를 감춘다. 쓸었다가 제자리로 돌아온 손길까지 톡으로 세면 곧바로 누른 멈춤이 사라진다
+    for (const room of ['curtain', 'strings', 'noya']) {
+      const lead = await hands(`?room=${room}&view=session`);
+      let hit = false;
+      let i = 0;
+      for (; i < 3 && !hit; i += 1) {
+        if (i) await lead.pg.touchscreen.tap(PHONE[0] / 2, PHONE[1] * 0.4);
+        await till(lead.pg, () => document.querySelector('.calm').dataset.awake === 'true');
+        await nap(lead.pg, 700);
+        const pause = await lead.spot('#pause');
+        if (pause) { await lead.swipe([0.15, 0.5], [0.8, 0.5], pause, true); hit = await till(lead.pg, () => window.__synkCalmDebug.getState().status === 'paused', null, 1500); }
+      }
+      ok(`${room}: 숨을 이끄는 동안 쓸고 곧바로 누른 잠시 멈춤이 눌린다`, hit, `${i}번째`);
+      await lead.pg.context().close();
+    }
   },
 
   async words({ open }) {
