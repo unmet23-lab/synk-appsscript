@@ -655,7 +655,7 @@ test('적는 칸을 여시면 앞의 일을 마쳤다는 알림은 내려가고,
 });
 test('직접 고르신 일의 종류는 창 폭이 바뀌거나 다른 거래를 보고 오셔도 그대로다', () => {
   let sized; const st = stage(createTaxBookView, w => { w.ResizeObserver = class { constructor(f) { sized = f; } observe() {} disconnect() {} }; }), draw = v => st.view.render({ ...buildBook({ data: { ...book([]), wageRate: 2 }, snap: snap(), ui: bui({ form: { kind: 'pay', fail: '', v } }) }), account: 'm' }), all = () => [...st.host.querySelectorAll('.tb-form [data-k]')], at = k => all().find(n => n.dataset.k === k), type = (k, v) => { const n = at(k); n.value = v; n.dispatchEvent(new st.window.Event(k === 'sort' ? 'change' : 'input', { bubbles: true })); };
-  draw(null); type('work', '보조 촬영비'); type('sort', 'keep'); const was = at('sort'); st.window.innerWidth = 700; sized(); assert.equal(at('sort') === was, false, '칸을 다시 지었다'); type('work', '보조 촬영비 둘째 날'); assert.equal(at('sort').value, 'keep');
+  draw(null); type('work', '보조 촬영비'); type('sort', 'keep'); const was = at('sort'); st.window.innerWidth = 700; sized(); assert.ok(at('sort') === was, '적으시던 칸은 그대로 둔다'); type('work', '보조 촬영비 둘째 날'); assert.equal(at('sort').value, 'keep');
   // 다른 거래를 누르시면 고르신 표시도 함께 건넨다. 짐작과 같은 것을 고르셨어도 고르신 것이다
   st.view.dispose();
   const s2 = stage(createTaxBookView), go = v => s2.view.render({ ...buildBook({ data: { ...book([]), wageRate: 2 }, snap: snap(), ui: bui({ form: { kind: 'pay', fail: '', v } }) }), account: 'm' }), box = k => [...s2.host.querySelectorAll('.tb-form [data-k]')].find(n => n.dataset.k === k);

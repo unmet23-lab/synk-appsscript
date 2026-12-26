@@ -472,6 +472,13 @@
     "modules": 1
    }
   },
+  "solio-receipt-ocr.cjs": {
+   "kind": "local",
+   "what": "종이 영수증 사진의 글자와 그 자리를 Windows PowerShell에서 WinRT 문자 인식기로 읽기. 사진은 표준 입력으로만 넘긴다",
+   "places": {
+    "modules": 1
+   }
+  },
   "solio-starter.cjs": {
    "kind": "service",
    "what": "솔리오 세팅 주문, 승인 조회와 점검 기록 전용 회사 API",

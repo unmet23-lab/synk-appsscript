@@ -55,7 +55,8 @@ function toldOf(s, d, x, page = false) {
   if (calc.coming) put(`11월에 먼저 내실 중간예납 ${x.won(calc.coming)}은 미리 뺐습니다. 지난해 세금으로 계산한 예상 금액입니다.`);
   if (calc.midGuess) put(`11월에 내신 중간예납은 예상 금액 ${x.won(calc.midGuess)}으로 뺐습니다. 고지서의 금액을 적어 주시면 정확해집니다.`, x.open('midfix', '낸 금액 적기', { form: 'paid' }, { block: true }));
   if (calc.profit < 0) put('번 돈보다 쓴 돈이 많습니다. 낼 세금이 없어도 장부로 신고해 두시면 이 손해를 다음 해 세금에서 뺄 수 있습니다.');
-  if (d.split) put(`소득세가 1천만 원을 넘어 나눠 내실 수 있습니다. ${x.dayKo(d.due)}까지 ${x.won(d.split.first)}, ${x.dayKo(d.split.date)}까지 ${x.won(d.split.rest)}입니다.`);
+  // 천 원도 안 되게 넘은 것은 말하지 않는다. 한 해 세금 달력도 그만큼은 다 내신 것으로 본다
+  if (d.split?.rest > 1000) put(`소득세가 1천만 원을 넘어 나눠 내실 수 있습니다. ${x.dayKo(d.due)}까지 ${x.won(d.split.first)}, ${x.dayKo(d.split.date)}까지 ${x.won(d.split.rest)}입니다.${d.b > 1e6 + 1000 ? ' 지방소득세도 같은 날까지 나눠 내실 수 있습니다.' : ''}`);
   if (d.check) put('한 해에 번 돈이 커서 세무사님의 확인서를 함께 내야 하는 가게입니다. 그래서 신고 기한이 6월 말입니다.');
   if (d.books === 'double') put(['pro', 'drug'].includes(d.trade) ? '전문 자격으로 하시는 일은 번 돈과 관계없이 복식부기로 신고하셔야 합니다. 간편장부로 내시면 가산세가 붙으니 세무사님께 맡기시는 편이 안전합니다.' : `${agoKo(d)}에 번 돈으로 보면 복식부기로 신고하셔야 하는 가게입니다. 간편장부로 내시면 가산세가 붙을 수 있으니 세무사님께 맡기시는 편이 안전합니다.`);
   const back = d.guess < 0, rate = x.won(Math.abs(d.guess ?? 0));
@@ -242,7 +243,7 @@ const FORMS = {
     take(v, s) { const year = novOf(s), g = cash(v.g, null); return !year ? { fail: none.lead } : g === null ? { fail: BAD } : { do: 'paid', year, g }; },
   },
   filed: {
-    form(s, v, id) { const f = s.parts?.income?.last?.year === id ? s.parts.income.last : null, may = n => (f && !f.guess ? num(n) : ''); return { title: '신고하신 금액 적기', go: '적기', lead: `신고서에 적힌 납부할 세액을 적어 주세요. 돌려받으셨으면 앞에 빼기(-)를 붙여 주세요.${s.parts?.income?.trade === 'solo' ? '' : ' 11월에 낼 중간예납을 이 금액으로 계산합니다.'}${f?.guess ? ` 지금은 예상 금액 ${num(f.a)}원과 ${num(f.b)}원으로 적혀 있습니다.` : ''}`, fields: [{ key: 'a', label: '소득세', value: may(f?.a), max: 14, num: true, unit: '원' }, { key: 'b', label: '개인지방소득세', value: may(f?.b), max: 14, num: true, unit: '원' }] }; },
+    form(s, v, id) { const f = s.parts?.income?.last?.year === id ? s.parts.income.last : null, may = n => (f && !f.guess ? num(n) : ''); return { title: `${/^20\d\d$/.test(id) ? `${id}년 종합소득세 ` : ''}신고 금액 적기`, go: '적기', lead: `신고서에 적힌 납부할 세액을 적어 주세요. 돌려받으셨으면 앞에 빼기(-)를 붙여 주세요.${s.parts?.income?.trade === 'solo' ? '' : ' 11월에 낼 중간예납을 이 금액으로 계산합니다.'}${f?.guess ? ` 지금은 예상 금액 ${num(f.a)}원과 ${num(f.b)}원으로 적혀 있습니다.` : ''}`, fields: [{ key: 'a', label: '소득세', value: may(f?.a), max: 14, num: true, unit: '원' }, { key: 'b', label: '개인지방소득세', value: may(f?.b), max: 14, num: true, unit: '원' }] }; },
     take(v, s, id) { const a = cash(v.a, null, true), b = cash(v.b, null, true); return a === null || b === null ? { fail: BAD } : /^20\d\d$/.test(id) ? { do: 'filed', year: id, a, b } : { fail: '다시 눌러 주세요.' }; },
   },
 };
