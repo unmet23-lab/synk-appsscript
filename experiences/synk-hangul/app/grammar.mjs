@@ -2,7 +2,7 @@
 import { STAGE } from './layout.mjs';
 import { WORDS } from './words.mjs';
 import { createBoard } from './board.mjs';
-import { NOUNS, EXTRA, TAILS, SAID, sentence, means } from './cast.mjs';
+import { NOUNS, VERBS, EXTRA, TAILS, SAID, sentence, means } from './cast.mjs';
 import { closed } from './hangul.mjs';
 import { clamp, mix, smooth, TAU } from './motion.mjs';
 
@@ -22,11 +22,11 @@ export const CAST = Object.keys(INFO);
 function frame({ clock, stage, sound, captions, art, most, B }) {
   const G = { B, on: {}, off: true, said: new Set(), idle: 0, ready: false }; let turn = 0, times = 0;
   G.next = () => { turn += 1; const me = turn; return (p) => new Promise((ok) => { Promise.resolve(p).then((v) => { if (me === turn) ok(v); }); }); };
-  G.cut = () => { turn += 1; };
+  G.cut = () => { turn += 1; B.let(); };      // 떠난다: 하던 일을 끊고 쥔 조각을 놓는다
   /** 들어온다. 그림을 받는 사이 떠났거나 다시 들어왔으면 거짓이고, 자리가 다 잡힐 때까지는 손을 받지 않는다 */
   G.come = async (...sets) => { const mine = times += 1; G.off = false; G.ready = false; G.log = []; await need(...sets); return !G.off && mine === times; };
   G.down = (x, y, touch) => { if (G.off || !G.ready) return false; G.idle = 0; return B.down(x, y, touch) || Boolean(G.press?.(x, y, touch)); };
-  G.move = (x, y) => B.move(x, y); G.up = () => { G.idle = 0; if (B.held) B.up(); else G.lift?.(); }; G.find = (x, y, pad) => B.hit(x, y, false) ?? G.over?.(x, y, pad); G.touch = () => { G.idle = 0; }; G.change = () => {};
+  G.move = (x, y) => B.move(x, y); G.up = () => { G.idle = 0; if (G.off) return; if (B.held) B.up(); else G.lift?.(); }; G.find = (x, y, pad) => B.hit(x, y, false) ?? G.over?.(x, y, pad); G.touch = () => { G.idle = 0; }; G.change = () => {};
   G.drawTable = (gl, view) => B.draw(gl, view, stage);
   B.on.pick = () => { sound.play('pick'); sound.play('peg', { late: 0.02 }); };
   B.on.drop = (t, ok) => { sound.play(ok ? 'seat' : 'peg', { gain: ok ? 1 : 0.6 }); if (ok) sound.play('peg', { late: 0.06 }); };
@@ -82,10 +82,12 @@ export function createParticle({ clock, stage, sound, captions, art, acts }) {
   /** 하던 일을 거두고 둘을 제자리에 세운다 */
   async function clear(live) { const eater = things.find((T) => T.full); const all = []; if (eater) { all.push(live(spit(eater, live))); all.push(live(back(eater))); } for (const T of things) if (T !== eater && !T.hidden && !(eater && T.path)) all.push(live(back(T))); if (all.length) await live(Promise.all(all)); }
 
+  /** 조각 하나만 바꾸면 나올 문장들을 미리 받아 둔다. 바꿔 거는 순간 목소리가 함께 난다 */
+  const near = ({ x, y, verb, flip }) => { for (const t of [sentence(x, y, verb, !flip), sentence(y, x, verb, flip), ...Object.keys(VERBS).map((v) => sentence(x, y, v, flip)), ...CAST.filter((n) => n !== x && n !== y).flatMap((n) => [sentence(n, y, verb, flip), sentence(x, n, verb, flip)])]) sound.ready?.(t); };
   /** 문장대로 한 번 벌인다 */
   async function perform(first = false) {
     const live = G.next(), s = read(), gone = things.filter((T) => ![s.x, s.y].includes(T.word)); acts.stop(null, ...(things.length > 1 ? things : [null, null])); busy = true; G.idle = 0; const fresh = !G.said.has(s.text); G.said.add(s.text); G.log?.push({ t: clock.t, say: s.text, first: fresh });
-    const [mn, en] = means(s.x, s.y, s.verb, s.flip); captions.mean(s.text, mn, en, { key: s.text }); sound.speak(s.text, { late: first ? 0.1 : 0.16 }); G.on.said?.(s, fresh);
+    const [mn, en] = means(s.x, s.y, s.verb, s.flip); captions.mean(s.text, mn, en, { key: s.text }); sound.speak(s.text, { late: first ? 0.1 : 0.16 }); near(s); G.on.said?.(s, fresh);
     if (!first) await clear(live); for (const T of gone) stash(T); const need = [s.x, s.y].filter((w) => !things.some((T) => T.word === w)), free = [0, 1].filter((i) => !things.some((T) => T.slot === i)); await live(Promise.all(need.map((w, i) => pull(w, free[i], live)))); if (first) await live(clock.wait(0.25));
     const A = things.find((T) => T.word === s.doer), P = things.find((T) => T.word === s.done); const ok = await live(acts.play({ act: s.verb === '먹어요' ? 'gobble' : 'carry' }, A, P)); if (!ok) return; acts.done(); busy = false; G.idle = 0; knock = 1.1; M.feel(A.full ? 'front' : 'joyfront'); G.on.done?.(s);
   }
@@ -102,10 +104,10 @@ export function createParticle({ clock, stage, sound, captions, art, acts }) {
     const right = v.left + v.w; homes = v.side ? [[0.24, 0, 1.0], [1.08, -0.11, 0.92]] : [[0.15, 0, 0.90], [0.68, -0.13, 0.72]]; K.edge = [v.left + 0.03, right - 0.03]; B.place(v); for (const T of things) { const was = T.home; fit(T); if (!busy && !T.on && !T.full && !T.hidden && Math.abs(T.x.x - was[0]) < 0.05) { T.x.jump(T.home[0]); T.y.jump(T.home[1]); T.size.jump(K.base(T)); } }
   };
   G.enter = async (v) => {
-    if (!(await G.come('w_gom', 'peg'))) return; stage.thing.clear(); stage.thing.hidden = true; for (const T of [...things]) lose(T); G.place(v); bag.on = true; M.hidden = false; M.size = 1; M.stand(-0.615); M.feel('front'); stage.guest.hidden = true; stage.stitch.to = 0; I.lamp.to = 1; I.fire.to = 0; I.door.to = 0; I.moon.to = 0.42; I.win.to = 1; I.hill1.to = 0.8; I.hill2.to = 0.9; stage.dark.to = stage.stars.to = 0; stage.signs.국.to = stage.signs.밥.to = 1;
+    const s = read(); sound.ready?.(s.text); near(s); if (!(await G.come('w_gom', 'peg'))) return; stage.thing.clear(); stage.thing.hidden = true; for (const T of [...things]) lose(T); G.place(v); bag.on = true; M.hidden = false; M.size = 1; M.stand(-0.615); M.feel('front'); stage.guest.hidden = true; stage.stitch.to = 0; I.lamp.to = 1; I.fire.to = 0; I.door.to = 0; I.moon.to = 0.42; I.win.to = 1; I.hill1.to = 0.8; I.hill2.to = 0.9; stage.dark.to = stage.stars.to = 0; stage.signs.국.to = stage.signs.밥.to = 1;
     G.ready = true; const live = G.next(); await live(clock.wait(0.35)); await perform(true);
   };
-  G.leave = () => { G.off = true; G.ready = false; G.cut(); acts.stop(null, ...(things.length > 1 ? things : [null, null])); acts.done(); busy = false; captions.hide(); for (const T of [...things]) lose(T); };
+  G.leave = () => { G.off = true; G.ready = false; G.cut(); acts.stop(null, ...(things.length > 1 ? things : [null, null])); acts.done(); busy = false; captions.hide(); sound.hush('say'); for (const T of [...things]) lose(T); };
   G.step = (dt) => {
     if (G.off) return; acts.step(dt); B.step(dt); for (const T of things) if (T.info.set === 'dal' && !T.hidden) I.moon.to = 0.42 + 0.4 * T.size.x; if (!things.some((T) => T.info.set === 'dal' && !T.hidden)) I.moon.to = 0.42;
     const A = things.find((T) => T.full); if (A && !busy) { knock -= dt; if (knock < 0) { knock = 1.5 + stage.rnd() * 1.1; A.kick(stage.rnd() < 0.5 ? 5 : -5); A.lean.kick((stage.rnd() - 0.5) * 3.4); sound.play('thud', { gain: 0.20, rate: 1.5 }); if (M.mood === 'front') { M.feel('look'); clock.wait(0.7).then(() => { if (!busy && !G.off) M.feel('front'); }); } } }      // 배 속에서 꿈틀거린다
@@ -183,12 +185,12 @@ export function createTail({ clock, stage, sound, captions, art, acts }) {
   G.key = (code) => { if (code === 'Space' && !G.off && G.ready) { sound.play('peg'); B.swap(B.racks[0][taught % 2], B.row[3]); } };
   G.place = (v) => { const right = v.left + v.w; place = v.side ? { from: Math.min(right + 0.35, 3.0), trip: 0.80, hit: -0.615, land: [[-0.10, -0.045], [0.24, -0.085], [-0.34, -0.030], [1.28, -0.050]] } : { from: right + 0.32, trip: 0.52, hit: -0.615, land: [[-0.13, -0.050], [0.16, -0.090], [-0.36, -0.030], [0.76, -0.060]] }; acts.K.edge = [v.left + 0.03, right - 0.03]; B.place(v); air = throwing(); if (!G.off && stone) show(); };
   G.enter = async (v) => {
-    captions.hide(); stage.thing.clear(); stage.thing.hidden = true; if (!(await G.come('w_bito', 'peg', 'bowl', 'bito', 'dol'))) return; A.set = 'bito'; A.size = 1; A.float = 0; A.hidden = false; A.deco = []; A.tint = null; M.hidden = false; M.stand(-0.615); M.feel('front'); bag.on = false;
+    captions.hide(); stage.thing.clear(); stage.thing.hidden = true; for (const q of Object.values(TAILS)) sound.ready?.(q.text.replace(/\.$/, '')); if (!(await G.come('w_bito', 'peg', 'bowl', 'bito', 'dol'))) return; A.set = 'bito'; A.size = 1; A.float = 0; A.hidden = false; A.deco = []; A.tint = null; M.hidden = false; M.stand(-0.615); M.feel('front'); bag.on = false;
     I.lamp.to = 1; I.fire.to = 0; I.door.to = 0; I.moon.to = 0.5; I.win.to = 1.15; I.hill1.to = 1.1; I.hill2.to = 1.2; stage.dark.to = stage.stars.to = 0; stage.stitch.to = 0; for (const s of Object.values(stage.signs)) s.to = 1;
     const TINT = [[1, 1, 1], [1.22, 1.02, 0.80], [0.82, 0.95, 1.18], [1.26, 0.92, 0.92], [1.05, 1.08, 0.86]]; bowls = TINT.map((c) => { const T = stage.createThing(); T.show('bowl', 0); T.mid = [0.22, 0.07]; T.size.jump(BS); T.tint = c; T.word = '그릇'; stage.things.push(T); return T; }); stone = stage.createThing(); stone.show('dol', 0); stone.size.jump(0.30); stone.y.jump(-0.055); stone.word = '돌'; stage.things.push(stone);
     end = B.row[3].word; G.place(v); play(0); show(); say(true); G.ready = true;
   };
-  G.leave = () => { G.off = true; G.ready = false; G.cut(); captions.hide(); A.hidden = true; A.z = undefined; A.lean = 0; A.face = 1; A.mood = 'none'; stage.things = stage.things.filter((T) => !bowls.includes(T) && T !== stone); bowls = []; stone = null; M.stand(-0.615); bag.on = true; };
+  G.leave = () => { G.off = true; G.ready = false; G.cut(); captions.hide(); sound.hush('say'); A.hidden = true; A.z = undefined; A.lean = 0; A.face = 1; A.mood = 'none'; stage.things = stage.things.filter((T) => !bowls.includes(T) && T !== stone); bowls = []; stone = null; M.stand(-0.615); bag.on = true; };
   G.step = (dt) => {
     if (G.off || !stone) return; B.step(dt); const h = B.held;
     // 꼬리 조각을 줄로 가져갈수록(또는 줄에서 떼어 낼수록) 시간이 손을 따라 되감긴다

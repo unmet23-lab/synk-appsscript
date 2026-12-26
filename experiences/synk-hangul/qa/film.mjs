@@ -11,11 +11,11 @@ import { split } from '../app/hangul.mjs';
 
 /** 적어 둔 소리를 다시 섞는다(화면 안에서 돈다) */
 const remix = async ({ from, end }) => {
-  const { sound } = globalThis.hangul, R = 44100, ctx = new OfflineAudioContext(1, Math.ceil(end * R), R), bus = ctx.createGain(), room = ctx.createGain(), guard = ctx.createDynamicsCompressor();
+  const { sound } = globalThis.hangul, { aside } = sound, R = 44100, ctx = new OfflineAudioContext(1, Math.ceil(end * R), R), bus = ctx.createGain(), room = ctx.createGain(), guard = ctx.createDynamicsCompressor();
   guard.threshold.value = -7; guard.ratio.value = 5; guard.attack.value = 0.002; guard.release.value = 0.12; const out = ctx.createGain(); out.gain.value = 0.8; bus.connect(guard); guard.connect(out); out.connect(ctx.destination); room.connect(bus);
   const log = sound.log.map((q) => ({ ...q, t: q.t - from })).sort((a, b) => a.t - b.t), last = {};
   const node = (pack, mark, { t, gain, rate = 1, to, loop = false }) => { const s = ctx.createBufferSource(), g = ctx.createGain(), a = mark[0] + pack.lead; s.buffer = pack.b; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g); g.connect(to); const at = Math.max(0, t); if (loop) { s.loop = true; s.loopStart = a; s.loopEnd = a + mark[1]; s.start(at, a); } else s.start(at, a, mark[1]); return { s, g }; };
-  const loops = {}, cut = (from, t) => { const w = last[from]; if (w && w.end > t) { w.g.gain.setTargetAtTime(0, t, 0.012); w.s.stop(t + 0.08); w.end = t; } }, duck = (t, long) => { room.gain.setTargetAtTime(0.5, t, 0.03); room.gain.setTargetAtTime(1, t + long, 0.12); band?.lull(t, long); }; sound.air(ctx, bus); let band = null;
+  const loops = {}, cut = (from, t) => { const w = last[from]; if (w && w.end > t) { w.g.gain.setTargetAtTime(0, t, 0.012); w.s.stop(t + 0.08); w.end = t; } }, duck = (t, long, to) => { room.gain.setTargetAtTime(to, t, 0.03); room.gain.setTargetAtTime(1, t + long, 0.12); band?.lull(t, long); }; sound.air(ctx, bus); let band = null;
   for (const q of log) {
     if (q.t > end) continue;
     if (q.song) { band ??= sound.tune(ctx, bus, Math.max(0, q.t)); band?.to(q.song, Math.max(0, q.t)); }
@@ -25,11 +25,11 @@ const remix = async ({ from, end }) => {
       const p = sound.packs.foley, m = p?.marks[q.loop]; if (!m) continue; const l = loops[q.loop] ??= { ...node(p, m, { t: 0, gain: 0.0001, to: room, loop: true }), level: 0 }, t = Math.max(0, q.t);
       l.g.gain.setValueAtTime(Math.max(0.0001, l.level), t); l.g.gain.linearRampToValueAtTime(Math.max(0.0001, q.level), t + q.sec); l.level = q.level;
     } else if (q.say) {
-      const p = sound.packs[q.from], m = p?.marks[q.say]; if (!m || q.t < 0) continue; const long = m[1] / q.rate, t = q.from === 'say' ? Math.max(q.t, last.syl?.end ?? 0) : q.t; cut(q.from, t);
+      const p = sound.packs[q.from], m = p?.marks[q.say]; if (!m || q.t < 0) continue; const long = m[1] / q.rate, t = q.from === 'say' ? Math.max(q.t, last.syl?.end ?? 0) : q.t; if (last.say?.line) cut('say', q.t); cut(q.from, t);      // 앱과 같이 새 낱말이 나면 말하던 문장은 멎는다
       if (q.from === 'syl' && last.say?.end > t) { const g = last.say.g.gain; g.setTargetAtTime(0.22 * last.say.gain, t, 0.02); g.setTargetAtTime(last.say.gain, t + long, 0.08); }
-      last[q.from] = { ...node(p, m, { t, gain: q.gain, rate: q.rate, to: bus }), gain: q.gain, end: t + long }; duck(t, long);
+      last[q.from] = { ...node(p, m, { t, gain: q.gain, rate: q.rate, to: bus }), gain: q.gain, end: t + long }; duck(t, long, aside[q.from]);
     } else if (q.speak) {
-      const b = await sound.ready(q.speak); if (!b || q.t < 0) continue; cut('syl', q.t); cut('say', q.t); last.say = { ...node({ b, lead: 0 }, [0, b.duration], { t: q.t, gain: q.gain, to: bus }), gain: q.gain, end: q.t + b.duration }; duck(q.t, b.duration);
+      const b = await sound.ready(q.speak); if (!b || q.t < 0) continue; cut('syl', q.t); cut('say', q.t); last.say = { ...node({ b, lead: 0 }, [0, b.duration], { t: q.t, gain: q.gain, to: bus }), gain: q.gain, end: q.t + b.duration, line: true }; duck(q.t, b.duration, aside.say);
     } else if (q.tone && q.t >= 0) {
       band?.lull(q.t, (q.long ?? 0.75) * 0.8, 0.35);
       for (const [k, g, m] of [[1, 1, 1], [3.93, 0.26, 0.28], [9.24, 0.07, 0.1]]) { const long = (q.long ?? 0.75) * m; if (q.tone * k > 14000) continue; const o = ctx.createOscillator(), v = ctx.createGain(); o.frequency.value = q.tone * k; v.gain.setValueAtTime(0.0001, q.t); v.gain.exponentialRampToValueAtTime(q.gain * g, q.t + 0.004); v.gain.exponentialRampToValueAtTime(0.0001, q.t + long); o.connect(v); v.connect(room); o.start(q.t); o.stop(q.t + long + 0.02); }
@@ -45,7 +45,7 @@ const hand = await open({ w: Number(w), h: Number(h), dpr: Number(d ?? 2), url, 
 try {
   await page.evaluate(() => { const g = globalThis.hangul; g.freeze(1); g.sound.log = []; const e = document.createElement('div'); e.id = 'finger'; e.style.cssText = 'position:fixed;z-index:99999;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,255,255,.34);pointer-events:none;opacity:0;left:0;top:0'; document.body.append(e); });
   await page.waitForFunction(() => { const s = globalThis.hangul.sound.packs; return s.foley && s.syl && s.say; }, null, { timeout: 40_000 });
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 200));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2000));      // 바쁜 컴퓨터에서는 멈추라는 말이 닿기까지 1초가 넘기도 한다
   let n = 0, owed = 0; const from = await page.evaluate(() => performance.now() / 1000);
   const frame = async () => { owed += 1000 / FPS; const ms = Math.floor(owed); owed -= ms; await page.clock.runFor(ms); await page.screenshot({ path: path.join(dir, `${String(n += 1).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92, animations: 'allow' }); };
   const wait = async (ms) => { for (let i = Math.max(1, Math.round(ms * FPS / 1000)); i > 0; i -= 1) await frame(); };
