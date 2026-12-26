@@ -73,8 +73,9 @@ class 멈춤 extends Error { constructor(글, 코드 = 1) { super(글); this.코
 
 function 돌리기(명령, 인자, { cwd, env, input, timeout, 허용 = [0] } = {}) {
   const r = spawnSync(명령, 인자, { cwd, env, input, timeout, encoding: 'utf8', windowsHide: true, maxBuffer: 256 << 20 });
-  if (r.error) throw new 멈춤(`${명령}을 못 돌렸다: ${r.error.code || r.error.message}`);
-  if (허용 && !허용.includes(r.status)) throw new 멈춤(`${명령} ${인자.slice(0, 3).join(' ')} 실패(${r.status}): ${String(r.stderr || r.stdout).split('\n').filter((x) => x.trim()).slice(-6).join(' / ').slice(0, 600)}`); // git은 진짜 까닭을 뒤따르는 오류 네댓 줄보다 먼저 적는다
+  const 끝줄들 = () => String(r.stderr || r.stdout || '').split('\n').filter((x) => x.trim()).slice(-6).join(' / ').slice(0, 600); // git은 진짜 까닭을 뒤따르는 오류 네댓 줄보다 먼저 적는다
+  if (r.error) throw new 멈춤(`${명령}을 못 돌렸다: ${r.error.code || r.error.message} ${끝줄들()}`.trim());
+  if (허용 && !허용.includes(r.status)) throw new 멈춤(`${명령} ${인자.slice(0, 3).join(' ')} 실패(${r.status}): ${끝줄들()}`);
   return r;
 }
 const git = (root, 인자, 옵션 = {}) => String(돌리기('git', ['-c', 'core.quotepath=false', '--no-pager', ...인자], { cwd: root, ...옵션 }).stdout).replace(/\r?\n$/, '');
@@ -979,23 +980,33 @@ function 합치기({ root, 바탕, 머리, 이름, 부르기 = gh, 쉼ms = 3000 
   return 1;
 }
 
+/** 받다 멈춘 git이 무엇을 기다리던 중인지 적고 끝낸다. 이 사본에서 도는 것만 적고 끈다. 저장소를 통째로 받는 검사 넷도 같은 글을 쓴다. */
+const 멈춘git치우기 = `here=$(for p in $(pgrep -x 'git|git-remote-http'); do if [ "$(readlink "/proc/$p/cwd")" = "$PWD" ]; then echo "$p"; fi; done)
+for p in $here; do ps -o pid=,etimes=,stat=,wchan:24=,args= -p "$p"; ss -tnpio | grep -A1 "pid=$p,"; done || true
+for p in $here; do kill -9 "$p" || true; done
+`;
+
 /** 도구만 받은 사본에 나머지 파일을 편다. 받을 목록은 시험이 원래 도는 워크플로의 것을 쓴다 — 여기 또 적으면 두 곳이 어긋난다.
  *  「넓게」는 wide-tests.yml의 시험을 고른 때다. 그 시험은 그림과 소리도 읽어서, 없으면 깨지거나 켜 둔 시험 서버를 못 닫고 끝없이 기다린다.
- *  받던 연결이 멈추면 git은 스스로 끝나지 않는다(12-26, 보통 1분 안에 끝나는 걸음이 10분 한도까지 서 있다가 시험도 못 해 보고 깨졌다).
- *  2분 동안 거의 오지 않으면 git이 놓게 하고 한 번 더 받는다. 멀쩡할 때도 GitHub가 파일을 묶는 12초쯤은 거의 오지 않는다(12-26에 잼). */
-function 펼치기(root, 어디) {
+ *  파일을 받던 연결이 아주 느려지거나 멈춰도 git은 스스로 놓지 않는다(12-26, 보통 1~2분인 걸음이 10분 한도까지 서 있다가 시험도 못 해 보고 두 번 깨졌다).
+ *  받을 파일의 목록은 통째로 보내 3분의 1로 압축되게 하고(http.postBuffer), 그래도 5분 안에 못 받으면 그 git을 치우고 새 연결로 한 번 더 받는다. */
+function 펼치기(root, 어디, { 첫한도 = 300000 } = {}) {
   const 받기 = (인자, 옵션) => {
-    const 부르기 = () => 돌리기('git', ['sparse-checkout', ...인자], { cwd: root, env: { ...process.env, GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }, ...옵션 });
-    try { 부르기(); } catch (e) {
-      if (!/could not fetch \w+ from promisor remote/.test(e.message)) throw e; // 잠금처럼 받기와 상관없는 실패는 다시 하지 않는다
-      console.log(`  파일을 받다 끊겨 한 번 더 받는다: ${e.message}`);
-      부르기();
+    const env = { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.postBuffer', GIT_CONFIG_VALUE_0: '33554432' };
+    let 못받음;
+    for (const timeout of [첫한도, 600000]) {
+      try { 돌리기('git', ['sparse-checkout', ...인자], { cwd: root, env, timeout, ...옵션 }); return 0; } catch (e) {
+        if (!/ETIMEDOUT|could not fetch \w+ from promisor remote/.test(e.message)) throw e; // 잠금처럼 받기와 상관없는 실패는 다시 하지 않는다
+        const 치운것 = spawnSync('bash', ['-c', `${멈춘git치우기}rm -f .git/index.lock .git/info/sparse-checkout.lock`], { cwd: root, encoding: 'utf8', timeout: 30000, windowsHide: true });
+        console.log(`  파일을 받다 끊겼다: ${e.message}\n${치운것.stdout || ''}`);
+        못받음 = e;
+      }
     }
-    return 0;
+    throw 못받음;
   };
   if (어디 === '화면') {
     const 폴더 = [...new Set(화면들.map((x) => x.폴더))];
-    return 받기(['add', ...폴더.map((p) => `/${p}/`), ...화면들.flatMap((x) => x.준비?.읽는것 || []).map((p) => `/${p}`)], { timeout: 300000 });
+    return 받기(['add', ...폴더.map((p) => `/${p}/`), ...화면들.flatMap((x) => x.준비?.읽는것 || []).map((p) => `/${p}`)]);
   }
   if (어디 && 어디 !== '넓게') throw new 멈춤(`펼칠 것은 화면이나 넓게다: ${어디}`, 2);
   const 목록 = (흐름) => {
@@ -1006,7 +1017,7 @@ function 펼치기(root, 어디) {
   const 기본 = 목록('syntax-check.yml');
   // 뒤에 적은 줄이 앞줄을 이긴다. 넓은 목록 뒤에, 구문 검사만 따로 받는 것을 더한다
   const 규칙 = 어디 === '넓게' ? [...목록('wide-tests.yml'), ...기본.filter((x) => x.startsWith('/') && x !== '/*')] : 기본;
-  return 받기(['set', '--no-cone', '--stdin'], { input: `${규칙.join('\n')}\n`, timeout: 600000 });
+  return 받기(['set', '--no-cone', '--stdin'], { input: `${규칙.join('\n')}\n` });
 }
 
 /** syntax-check.yml이 까는 파이썬 꾸러미 목록(판과 해시). 판을 한 곳에만 적는다. */
@@ -1104,7 +1115,7 @@ async function main(argv = process.argv.slice(2)) {
   return 끝;
 }
 
-module.exports = { 이름다듬기, 돌리기, 열쇠찾기, 안전검사, 문법, html문법, 문법검사, 바뀐파일, 더한줄읽기, 내용들, 후보짓기, 보내기, 옛줄, 새실패가리기, 시험돌리기, 도구쓰나, 시험계획, 몫읽기, 내몫, 넓은시험인가, 펼치기, 시험한도초, 코드검사, 합친판, 함께볼시험, 화면에닿나, 화면들, 지운주소, 결함열쇠, 화면견주기,
+module.exports = { 이름다듬기, 돌리기, 멈춘git치우기, 열쇠찾기, 안전검사, 문법, html문법, 문법검사, 바뀐파일, 더한줄읽기, 내용들, 후보짓기, 보내기, 옛줄, 새실패가리기, 시험돌리기, 도구쓰나, 시험계획, 몫읽기, 내몫, 넓은시험인가, 펼치기, 시험한도초, 코드검사, 합친판, 함께볼시험, 화면에닿나, 화면들, 지운주소, 결함열쇠, 화면견주기,
   합치기한번, 합치기, 마저합치기, 실행찾기, 결과까지, 부를검사, 작업기록, 커밋확인, 파이썬목록, 인자읽기, main, 멈춤, 자리앞, 본가지, git, gh, 받기, 저장소이름, 짧게 };
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e instanceof 멈춤 ? e.message : e.stack || e.message); process.exitCode = e.코드 || 1; });
