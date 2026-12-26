@@ -624,23 +624,25 @@ test('사본의 앱이 옆 사본으로 이어져 있으면 그 꾸러미는 치
   assert.ok(fs.existsSync(path.join(옆것, 'node_modules/.cache/쓰는 것')));
 });
 
-test('계정이 하나도 없는 눈은 반 시간 동안 다시 부르지 않고 다음 눈이 바로 본다', async (t) => {
+test('계정이 하나도 없는 눈은 반 시간 동안 다시 부르지 않고 다음 눈이 바로 보되, 계정이 답을 늦게 한 것뿐이면 다음 검수가 다시 부른다', async (t) => {
   const { 저장소, 작업, g, 기록 } = 무대(t);
-  짓기(저장소, { 'app/a.cjs': 'exports.a=1;\n', 'app/b.cjs': 'exports.b=1;\n', 'app/package.json': '{}' });
+  const 이름들 = ['a', 'b', 'c'], 제품 = (값) => Object.fromEntries(이름들.map((x) => [`app/${x}.cjs`, `exports.${x}=${값};\n`]));
+  짓기(저장소, { ...제품(1), 'app/package.json': '{}' });
   g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
   g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
-  짓기(작업, { 'app/a.cjs': 'exports.a=2;\n', 'app/b.cjs': 'exports.b=2;\n' });
-  const { 실행 } = await 불러오기('검수.mjs'), 부른눈 = [];
+  짓기(작업, 제품(2));
+  const { 실행 } = await 불러오기('검수.mjs'), { 못고른까닭 } = await 불러오기('lib/검수눈.mjs'), 부른눈 = [];
   const 치기 = (...a) => 실행(a, { 띄우기: async (누가, { 자리 }) => {
     부른눈.push(누가);
-    if (누가 === 'gpt') return { 됨: false, 까닭: '쓸 수 있는 GPT 계정이 없다: 한도 도달', 분: 0 };
+    if (누가 === 'gpt') return { 됨: false, 까닭: 못고른까닭([{ 이름: 'bake1', 까닭: '한도 도달·조회 실패', 주간사용: 100 }, 부른눈.length > 1 ? { 이름: 'bake2', 까닭: '로그인 필요(장부 표시)' } : { 이름: 'bake2', 까닭: '제때 답하지 않음' }]), 분: 0 };
     짓기(자리, { '재현/결과.json': JSON.stringify({ promise: '값', findings: [] }) });
     return { 됨: true, 까닭: '', 분: 1 };
   } });
   process.chdir(작업);
-  for (const x of ['a', 'b']) assert.equal(await 치기('깨보기', `skip-${x}`, `app/${x}.cjs`, '--쓴이', 'claude', '--배경', '값을 바꾼다'), 0);
-  assert.deepEqual(부른눈, ['gpt', 'opus', 'opus']);
-  assert.match(기록('skip-b').회차[0].눈들[0].막힘, /GPT 계정이 없다/, '왜 다른 눈이 봤는지는 기록에 남는다');
+  for (const x of 이름들) assert.equal(await 치기('깨보기', `skip-${x}`, `app/${x}.cjs`, '--쓴이', 'claude', '--배경', '값을 바꾼다'), 0);
+  assert.deepEqual(부른눈, ['gpt', 'opus', 'gpt', 'opus', 'opus']);
+  assert.match(기록('skip-a').회차[0].눈들[0].막힘, /시간을 넘겼다: bake1 .*100%\), bake2 제때 답하지 않음/);
+  assert.match(기록('skip-c').회차[0].눈들[0].막힘, /GPT 계정이 없다/, '왜 다른 눈이 봤는지는 기록에 남는다');
 });
 
 test('한꺼번에 도는 수를 묶되, 기다리는 동안 다른 눈을 멈추지 않는다', async (t) => {
