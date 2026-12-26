@@ -1,5 +1,5 @@
 // 눈을 감고 물소리만 따라가는 동안 소리가 끊기면 어떻게 되나. 이 PC의 크롬으로만 돈다: node --test 소리끊김.test.mjs
-// 켜져 있다면서 시계가 서 있는 아이폰을 흉내 낸다. 재우라는 말을 듣고도 켜진 척하고, 한 번 더 재웠다 깨워야 다시 흐른다
+// 앞의 둘은 켜져 있다면서 시계가 서 있는 아이폰을 흉내 낸다. 재우라는 말을 듣고도 켜진 척하고, 한 번 더 재웠다 깨워야 다시 흐른다
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { only, phone } from './화면.mjs';
@@ -37,4 +37,12 @@ test('다른 앱에 다녀온 뒤 소리 장치가 켜진 척만 하면 한 번 
     const back = await page.waitForFunction(() => window.__재움 > window.__떠남 && __물.sound.flowing, null, { timeout: 5000 }).then(() => true, () => false);
     assert.ok(back, `재운 횟수 ${await page.evaluate(() => window.__재움)}`);
   });
+});
+test('기기가 배터리를 아끼려고 화면 붙들기를 도로 거둬 가면, 숨을 권할 때 다시 붙든다', only, async () => {
+  const got = await phone((page) => page.evaluate(async () => {
+    const held = [], w = __물, rest = () => new Promise((k) => setTimeout(k, 60));
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { const l = new EventTarget(); l.release = async () => l.dispatchEvent(new Event('release')); held.push(l); return l; } } });
+    w.hold(); w.wake(); await rest(); const first = held.length; await held[0]?.release(); await rest(); w.invite(); await rest(); return `${first}, ${held.length}`;
+  }));
+  assert.equal(got, '1, 2');
 });

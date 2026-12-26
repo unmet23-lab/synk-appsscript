@@ -76,5 +76,6 @@ final class Fingers: XCTestCase {
     XCUIDevice.shared.press(.home); rest(6); safari.activate(); rest(4); judge("다른 앱에 갔다 와도 소리가 돌아온다") { text("audio") == "running" }; shot("7-back")
     say(brief()); say("\(until(12) { ((page()["floor"] as? [NSNumber])?.first?.intValue ?? 1) == 0 } ? "좋음" : "탈  ") 바닥에 칠이 빠진 자리가 없다")
     judge("콘솔에 탈이 없다 \(text("err"))") { (page()["err"] as? [Any])?.isEmpty ?? false }
+    say("끝까지 보았다")
   }
 }

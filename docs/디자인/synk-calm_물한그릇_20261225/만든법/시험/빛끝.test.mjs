@@ -66,11 +66,12 @@ test('움직임을 줄여 달라고 해 둔 기기에서는 다 된 모습으로
   const got = await phone((page) => page.evaluate(async () => {
     const room = __물, p = room.pic, was = p.draw; let n = 0;
     const open = { dawn: room.s.dawn, words: room.words() };
-    p.draw = function (...a) { n++; return was.apply(this, a); };
+    let ink; p.draw = function (o) { n++; ink = o.fade; return was.call(this, o); };
     while (room.s.t < 2.8) await new Promise((k) => setTimeout(k, 50));      // 3초가 되면 기울기가 안 들리는 화면이라 손끝으로 하라는 글로 갈아 새긴다. 그 앞까지만 센다
-    return { ...open, n };
+    const drawn = n; room.hold(); room.begin(); room.run(0.1); return { ...open, n: drawn, again: [...ink].sort().join() };
   }), { reducedMotion: 'reduce' });
   console.log(`열린 순간의 밝기 ${got.dawn}, 글 ${got.words}, 2.8초가 될 때까지 그린 장 ${got.n}`);
   assert.ok(got.dawn === 1 && got.words === 1, '다 된 모습으로 열리지 않았다');
   assert.ok(got.n <= 3, `고요한 채로 열렸는데 ${got.n}장을 그렸다`);
+  assert.equal(got.again, '0,1', '「처음부터」를 누른 첫 장에 앞의 글이 남아 겹친다');
 });

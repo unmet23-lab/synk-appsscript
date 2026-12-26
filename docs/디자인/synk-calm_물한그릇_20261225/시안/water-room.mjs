@@ -117,7 +117,7 @@ function begin() {
   breath = null; sound.tide(null); water.reset(); knock = new Knock(); hand.rest();         // 지금 든 자세를 반듯한 자리로 새로 잡는다. 처음부터를 다른 자세로 누르기도 한다
   if (!still.matches) water.tilt(0.055, 0.020);            // 방금 두 손에 건네받은 물처럼 한 번 출렁이고 가라앉는다. 움직임을 줄여 달라고 해 둔 기기에서는 고요한 물과 다 떠오른 글로 바로 연다
   carve('hold');
-  if (still.matches) { Object.assign(slots[front], { fade: 1, loose: 0 }); s.dawn = 1; }      // 첫 장부터 다 된 모습이다
+  if (still.matches) { for (const w of [slots.a, slots.b]) w.fade = w.want; slots[front].loose = 0; s.dawn = 1; }      // 첫 장부터 다 된 모습이다
   $('again').classList.remove('on'); $('again').hidden = true;
 }
 
@@ -304,7 +304,9 @@ let kept = false, lock = null;
 function keep(on) {
   if (on === kept) return;
   kept = on;
-  if (on) lock = navigator.wakeLock?.request('screen').catch(() => { kept = false; });      // 못 붙들면 기기의 설정을 따르고, 다음 손길에서 다시 해 본다
+  if (on) {                                                // 못 붙들거나, 기기가 배터리를 아끼려고 도로 거둬 가면 다음 손길이나 숨을 권할 때 다시 해 본다
+    const mine = lock = navigator.wakeLock?.request('screen').then((l) => { l.addEventListener('release', () => { if (lock === mine) kept = false; }); return l; }).catch(() => { if (lock === mine) kept = false; });
+  }
   else { lock?.then((l) => l?.release()).catch(() => { /* 이미 놓였다 */ }); lock = null; }
 }
 function away() {                                          // 다른 앱에 다녀올 때

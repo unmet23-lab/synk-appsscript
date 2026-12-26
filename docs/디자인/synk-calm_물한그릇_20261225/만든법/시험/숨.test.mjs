@@ -35,6 +35,10 @@ const follower = ({ inn = 2.1, out = 2.6, wait = 0.45, ahead = 0 } = {}) => {
 /** 물을 듣지 않고 제 빠르기로만 오가는 손 */
 const alone = (inn, out, rest = 1.2) => (t) => { const u = (t - rest) % (inn + out); return t < rest ? [0, 1] : u < inn ? [1, inn * 0.95] : [-1, out * 0.95]; };
 const steps = (whole) => whole.slice(1).map((v, i) => v / whole[i]);
+/** 기운 각도(옆, 몸 쪽. 도)를 그대로 넣는다. turns는 [때, 누가, 들숨인가]다 */
+const tilts = (pose, sec) => { const b = new Breath(), turns = []; for (let t = 0; t < sec && b.step !== 'over'; t += DT) { const [x, y] = pose(t).map((d) => d * Math.PI / 180), e = b.read(x, -y, DT); if (e) turns.push([+t.toFixed(1), e.by, e.rising]); } return { b, turns }; };
+/** inn초 동안 갔다가 out초 동안 되돌아오기를 되풀이한다(0~1) */
+const there = (t, inn, out) => { const u = t % (inn + out), e = (k) => 0.5 - 0.5 * Math.cos(Math.PI * k); return t < 0 ? 0 : u < inn ? e(u / inn) : 1 - e((u - inn) / out); };
 
 test('따라오는 손: 지금 숨에서 출발해 10분의 1씩 길어지고 날숨에서 끝난다', () => {
   const { b, t, whole, against } = play({ hand: follower() });
@@ -82,6 +86,30 @@ test('그릇의 물을 찰랑이며 노는 손에서는 글이 깜빡이지 않�
     assert.ok(news <= 2, `한 획 ${half}초, 폭 ${wide}: 노는 ${end.toFixed(0)}초 동안 글이 ${news}번 바뀌었다`);
     assert.ok(off / all < 0.25, `한 획 ${half}초, 폭 ${wide}, ${inn}/${out}초 숨: 숨을 시작한 뒤 어긋난 몫 ${(off / all).toFixed(2)}`);
     assert.ok(b.natural && b.natural.inn + b.natural.out > (inn + out) * 0.6, `읽은 숨 ${JSON.stringify(b.natural)}`);
+  }
+});
+test('가고 오는 빠르기가 다른 놀이도 놀이로 본다. 12초를 놀면 물이 먼저 이끈다', () => {
+  for (const [inn, out] of [[0.4, 1.1], [0.55, 1.05], [0.8, 0.95], [1, 0.7], [1.1, 0.55]]) {
+    const { b, turns } = tilts((t) => [0, 10 * there(t - 1, inn, out)], 16);
+    assert.ok(b.step === 'lead' && turns.some(([, by]) => by === 'water') && turns.length <= 5, `${inn}/${out}초: ${b.step} ${turns.join(' | ')}`);
+  }
+});
+test('옆으로만 조금 기울이는 손도 처음 기울인 쪽이 들숨이다', () => {
+  for (const [deg, inn, out] of [[3.2, 2, 3], [3.5, 4, 6], [8, 4, 5]]) for (const side of [1, -1]) {
+    const { b, turns } = tilts((t) => [side * deg * there(t, inn, out), 0], 2 * (inn + out) + 3), [at, by, rising] = turns[0] || [];
+    assert.ok(by === 'hand' && rising && at < inn && b.natural, `옆으로 ${side * deg}도, ${inn}/${out}초: ${turns.join(' | ')}`);
+  }
+});
+test('크게 쉬다가 멈춘 손이 작게 흔들리는 것은 숨이 아니다. 끝에 길어졌다고 말하지 않는다', () => {
+  for (const [deg, sec] of [[1.5, 9], [2.3, 10.5], [2.3, 3]]) {
+    const { b } = tilts((t) => [0, t < 16 ? 10 * there(t, 2, 2) : deg * there(t - 16, sec / 2, sec / 2)], 200), g = b.grew;
+    assert.ok(b.step === 'over' && !(b.together && g && g.to > g.from * 1.15), `${deg}도, ${sec}초: ${b.joined}/${b.turns} ${JSON.stringify(g)}`);
+  }
+});
+test('느리게 시작한 아주 느린 숨도 두 번까지는 손을 읽는다', () => {
+  for (const [start, inn, out] of [[6, 6, 10], [4, 7, 11], [1, 6, 10]]) {
+    const { b, turns } = tilts((t) => [0, 10 * there(t - start, inn, out)], start + 2 * (inn + out) + 3);
+    assert.ok(b.n >= 2 && turns.slice(0, 4).every(([, by]) => by === 'hand'), `${start}초 뒤 ${inn}/${out}초: ${b.n}번 ${turns.join(' | ')}`);
   }
 });
 test('처음에 까딱이며 놀았어도, 길어졌다는 말은 제 숨으로 돌아온 뒤의 숨부터 센다', () => {

@@ -26,4 +26,5 @@ for try in 1 2 3; do
 done
 cat "$SHARE/hand.log" 2>/dev/null || tail -40 ../out/test.txt
 cp "$SHARE"/* ../out/ 2>/dev/null || true
+grep -q "끝까지 보았다" "$SHARE/hand.log" 2>/dev/null || { echo "탈   시험이 중간에 끊겼다"; exit 1; }      # 도구가 도중에 멈추면 앞에 적힌 「좋음」만 남는다
 grep -q "^.*탈  " "$SHARE/hand.log" && exit 1 || exit 0

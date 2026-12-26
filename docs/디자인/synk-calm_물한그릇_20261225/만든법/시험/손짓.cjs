@@ -28,13 +28,13 @@ const ok = (name, yes, more = '') => { if (!yes) bad++; console.log(`${yes ? '�
       DeviceOrientationEvent.requestPermission = () => (kind === '아이폰늦음' ? new Promise((ok) => { window.__늦은답 = () => { window.__허락 = true; ok('granted'); }; }) : window.__밀림 ? Promise.reject(new DOMException('Requesting device orientation access requires a user gesture to prompt', 'NotAllowedError')) : new Promise((ok) => setTimeout(() => { window.__물음 = (window.__물음 || 0) + 1; window.__허락 = kind !== '아이폰거절'; ok(window.__허락 ? 'granted' : 'denied'); }, 400)));
     } else if (kind === '손끝') { window.__허락 = false; DeviceOrientationEvent.requestPermission = async () => 'denied'; } else if (kind === '마우스') window.__허락 = false;
     window.__기울기 = (beta, gamma) => { if (!('__허락' in window) || window.__허락) window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta, gamma, absolute: false })); };
+    // 진짜 휴대폰처럼 쪽을 여는 순간부터 60분의 1초마다 신호를 낸다. 처음 든 각도는 38도, 손떨림도 조금 섞는다
+    window.__손 = () => [0, 0]; const t0 = performance.now(); setInterval(() => { const t = (performance.now() - t0) / 1000, [b, g] = window.__손(t); __기울기(38 + b + 0.25 * Math.sin(t * 9.1) + 0.12 * Math.sin(t * 23), g + 0.25 * Math.sin(t * 7.7) + 0.12 * Math.cos(t * 21)); }, 16);
   }, kind);
   await page.goto(url);
   await page.waitForFunction(() => window.__열림 || window.__탈, null, { timeout: 60000 });
   ok('열림', !(await page.evaluate(() => window.__탈)), await page.evaluate(() => window.__탈 || ''));
   const see = () => page.evaluate(() => ({ step: __물.s.step, way: __물.s.way, kind: __물.hand.kind, hint: document.getElementById('hint').className === 'on' ? document.getElementById('hint').textContent : '', say: document.getElementById('say').textContent, sound: __물.sound.ready, played: __물.sound.played, buzz: __울림.length, x: +__물.hand.rawX.toFixed(3), y: +__물.hand.rawY.toFixed(3), stir: +__물.water.stir.toFixed(3), core: !!__물.water.core, again: !document.getElementById('again').hidden, light: +__물.s.light.toFixed(2), shut: __물.s.shut > 0, tides: __물.sound.tides, rings: __물.s.rings, ...(__물.breath && { breath: [__물.breath.step, __물.breath.n, +__물.breath.len.toFixed(1)] }) }));
-  // 신호는 페이지 안에서 60분의 1초마다 낸다. 처음 든 각도는 38도, 손떨림도 조금 섞는다
-  await page.evaluate(() => { window.__손 = () => [0, 0]; const t0 = performance.now(); setInterval(() => { const t = (performance.now() - t0) / 1000, [b, g] = window.__손(t); __기울기(38 + b + 0.25 * Math.sin(t * 9.1) + 0.12 * Math.sin(t * 23), g + 0.25 * Math.sin(t * 7.7) + 0.12 * Math.cos(t * 21)); }, 16); });
   await page.waitForTimeout(1500);
   let a = await see();
   console.log('   ', JSON.stringify(a));
