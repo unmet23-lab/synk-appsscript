@@ -422,6 +422,19 @@ SYNK-appsscript 메인 작업본은 Claude 세션 여럿과 GPT가 같은 폴더
 - 12-20 덧붙임(Claude, D: 워크트리에서 SYNK LEVEL 학교 화면 올리기): 서버는 그대로 두고 `experiences/school-front/`만 바꿔도 `world-school-browser`가 관련 시험에 들어 같은 `HTTP 500 /atlas/loader.mjs`로 깨진다. 시험 자리를 49분 기다린 뒤에야 깨졌다. 월드 앱이나 학교 화면을 올릴 때는 `--실행` 전에 `packages/atlas/node_modules`가 있는지 보고, 없으면 위 `robocopy`로 먼저 복사한다. 복사한 뒤 그 파일이 2/2 통과했다.
 - 앞선 기록은 [지난기록](지난기록/git_줄끝_잠금.md)에 있다.
 
+<a id="long-branch-one-commit-1226"></a>
+### 본선을 여러 번 합쳐 온 긴 가지는 저장 용량 검사와 솔리오 이력 시험에 걸린다. 같은 나무를 한 커밋으로 묶어 올린다 (2026-12-26 Claude)
+- 증상: 다섯 세션이 사흘 동안 지은 솔리오 장부의 가지(155커밋)를 `node tools/문지기.js 올리기`로 보내자 「저장 용량 검사: FAIL: 1443 changed path/blob pairs, 665 new blobs」로 멈췄다. 걸린 파일은 이 가지가 만지지 않은 본선의 그림과 영상(`desktop/assets/office-mini/noya_alert.walnut.webm` 따위)이었다. 서버 시험에서는 `desktop/tests/solio-chief-host.test.cjs`의 「2단계 경계」가 `spawnSync git ENOBUFS`로 깨졌다.
+- 원인: 용량 검사는 올릴 커밋마다 더해진 파일을 센다. 본선을 합친 커밋에는 그동안 본선이 더한 파일이 모두 들어 있어 내가 더한 것으로 잡힌다. 이력 시험은 `git log -m --name-only`의 글이 1.3MB라 노드가 자식의 글을 받는 그릇(기본 1MB)을 넘었다.
+- 고침: 본선을 마지막으로 합치고 커밋한 뒤 `git commit-tree "HEAD^{tree}" -p origin/master -F <글 파일>`로 같은 나무를 한 커밋으로 묶어 새 가지로 보낸다. 부딪힘을 다시 풀 일이 없고, 옛 가지는 이 PC에 남아 이력을 볼 수 있다. 묶는 사이 `origin/master`가 움직였으면 다시 합치고 묶는다. 이력 시험의 그릇은 64MB로 늘렸다.
+- 다시 확인: `git diff <옛 가지> <새 가지>`가 비어 있고, 문지기의 확인이 모두 통과한다(`ca6294c885`).
+
+### 공용 저장소가 얕아지면 솔리오 이력 시험이 「얕은 저장소(--depth)에서는 …」으로 깨진다 (2026-12-26 Claude)
+- 증상: 서버에서 돌린 솔리오 시험 가운데 앞 회차까지 통과하던 「2단계 경계」 하나가 이 글로 깨졌다. 그사이 고친 코드와는 이어지지 않았다.
+- 원인: 12-25 23시 0분에 공용 `.git/shallow`가 생겼다. 같은 때 다른 세션이 가지 하나를 이력 없이 받았다. 워크트리는 모두 이 파일을 함께 쓰므로 한 곳에서 `--depth`로 받으면 모든 사본이 얕은 저장소가 된다.
+- 고침: `git fetch --no-tags --unshallow origin +refs/heads/master:refs/remotes/origin/master`로 이력을 마저 받는다(75초). 가지 하나만 볼 때도 공용 저장소에서는 `--depth`를 쓰지 않는다.
+- 다시 확인: `git rev-parse --is-shallow-repository`가 `false`이고 `node --test --test-name-pattern="2단계 경계" desktop/tests/solio-chief-host.test.cjs`가 통과한다.
+
 ### 맞는 키인데 `git fetch` · `바로올리기`가 「Permission denied (publickey)」를 번갈아 낸다 — GitHub 쪽 성능 저하일 때가 있다 (2026-11-04 Claude)
 - 증상: 11-04 19시대에 `git fetch` · `ls-remote` · `바로올리기 따라가기`가 `git@github.com: Permission denied (publickey).`로 끝났다. 같은 키로 `ssh -T git@github.com`이 몇 초 간격으로 「Hi unmet23-lab!」와 실패를 번갈아 냈고, `ssh -v`에는 `Offering public key` 뒤 `Authentications that can continue`만 남았다. 바로 앞 시각까지 같은 명령이 됐다.
 - 원인: 이 PC의 키 · 권한 · 설정은 그대로였고(키 ACL은 본인 `(R)` 하나), 그 시각 githubstatus.com의 Git Operations · Actions가 `degraded_performance`였다. GitHub이 까닭을 따로 밝힌 것은 아니어서, 확인한 것은 「같은 키가 번갈아 받아들여지고 그때 GitHub이 성능 저하였다」까지다.
