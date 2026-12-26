@@ -18,9 +18,9 @@ for (const k of ['createGain', 'createDynamicsCompressor', 'createConvolver', 'c
 
 /** 휴대폰 한 대. open으로 노래를 앉히고, to로 노래의 그 때까지 흘려보낸다 */
 function phone(t, { width = 390, height = 844 } = {}) {
-  let serial = 0, glyph = null, resized = null, foley = null, touch = true, root = null, blind = false; const box = { width, height, top: 0, left: 0 }, timers = new Map(), frames = new Map(), events = {}, games = [];
-  const gl = fake({ LINK_STATUS: 1, getProgramParameter: (_, what) => (what === 1 ? true : 0), isContextLost: () => false, texSubImage2D: (...a) => { if (a.at(-1) instanceof Float32Array) glyph = a.at(-1); } }), pen = fake({ getImageData: () => ({ data: [] }), measureText: (s) => ({ actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 2, width: s.length * 30 }) });
-  const parts = {}, element = () => fake({ classList: { contains: () => false }, children: [], dataset: {}, style: { setProperty(k, v) { this[k] = v; } }, addEventListener: (k, f) => { events[k] = f; }, getBoundingClientRect: () => box, getContext: (k) => (k !== 'webgl2' ? pen : blind ? null : gl), querySelector: (k) => (parts[k] ??= element()) });
+  let serial = 0, glyph = null, resized = null, foley = null, touch = true, root = null, blind = false, bare = false /* 그림판이 지워진 채인지 */, onto = null; const box = { width, height, top: 0, left: 0 }, timers = new Map(), frames = new Map(), events = {}, games = [];
+  const gl = fake({ LINK_STATUS: 1, getProgramParameter: (_, what) => (what === 1 ? true : 0), isContextLost: () => false, createFramebuffer: () => ({}), bindFramebuffer: (_, to) => { onto = to; }, drawArrays: () => { if (!onto) bare = false; }, texSubImage2D: (...a) => { if (a.at(-1) instanceof Float32Array) glyph = a.at(-1); } }), pen = fake({ getImageData: () => ({ data: [] }), createImageData: () => ({ data: [] }), measureText: (s) => ({ actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 2, width: s.length * 30 }) });
+  const parts = {}, element = () => fake({ classList: { contains: () => false }, children: [], dataset: {}, style: { setProperty(k, v) { this[k] = v; } }, addEventListener: (k, f) => { events[k] = f; }, getBoundingClientRect: () => box, getContext: (k) => (k !== 'webgl2' ? pen : blind ? null : gl), querySelector: (k) => (parts[k] ??= k === '.b-stage' ? Object.defineProperty(element(), 'width', { set: () => { bare = true; }, get: () => box.width }) : element()) });
   const world = {
     AudioContext: Board, OfflineAudioContext: Board, devicePixelRatio: 1, localStorage: { getItem: () => null, setItem: noop }, document: { createElement: (k) => { const made = element(); if (k === 'div') root = made; return made; }, querySelector: () => true, addEventListener: noop, removeEventListener: noop, hidden: false }, matchMedia: (q) => ({ matches: touch && q.includes('coarse') }), addEventListener: noop, removeEventListener: noop, ResizeObserver: class { constructor(f) { resized = f; } observe() {} disconnect() {} }, createImageBitmap: async () => ({ width: 1, height: 1, close: noop }),
     fetch: async (url) => { if (String(url).endsWith('foley.wav')) await foley; const bytes = () => readFileSync(new URL(url)); return { ok: true, headers: new Headers({ 'content-length': statSync(new URL(url)).size }), json: async () => JSON.parse(bytes()), blob: async () => new Blob([bytes()]), arrayBuffer: noop }; }, innerWidth: width, innerHeight: height, requestAnimationFrame: (f) => { frames.set(serial += 1, f); return serial; }, cancelAnimationFrame: (id) => frames.delete(id), setTimeout: (f, ms = 0) => { timers.set(serial += 1, { f, at: now + ms }); return serial; }, clearTimeout: (id) => timers.delete(id),
@@ -30,7 +30,7 @@ function phone(t, { width = 390, height = 844 } = {}) {
   const tick = (ms = 16) => { now += ms; for (const [id, { at, f }] of [...timers]) if (at <= now && timers.delete(id)) f(); for (const [id, f] of [...frames]) if (frames.delete(id)) f(now); }, settle = () => new Promise((done) => { setImmediate(done); });
   return {
     tick, settle, parts, get root() { return root; }, /** 다음에 앉힐 화면의 크기. 글쇠로 치는 컴퓨터면 key가 참이다 */ size(w, h, key = false) { Object.assign(box, { width: w, height: h }); touch = !key; }, set foley(p) { foley = p; }, /** 3D 그림판이 없는 기기 */ set blind(v) { blind = v; }, click: (dataset) => events.click({ target: { closest: () => ({ dataset, classList: { contains: () => false }, setAttribute: noop }) } }),
-    async resize(w, h) { Object.assign(box, { width: w, height: h }); await resized(); tick(); }, tapPaper: () => events.pointerdown({ target: { closest: () => null }, preventDefault: noop, clientX: 180, clientY: 70, timeStamp: now, pointerId: 2 }),
+    /** 화면의 크기를 바꾼다. 브라우저는 그 장을 그린 뒤에야 바뀐 크기를 알리고, 그 답이 끝나는 대로 화면에 내보낸다. look은 그 순간에 불린다 */ async resize(w, h, look = noop) { Object.assign(box, { width: w, height: h }); const done = resized(); await settle(); look(bare); await done; tick(); }, get bare() { return bare; }, tapPaper: () => events.pointerdown({ target: { closest: () => null }, preventDefault: noop, clientX: 180, clientY: 70, timeStamp: now, pointerId: 2 }),
     async open(id, { deck = null, lang = 'mn', onEnd, ...options } = {}) {
       const { mount } = await import('../experiences/synk-beat/game.mjs'), coming = mount(element(), { song: id, lang, deck, onEnd, options: { skipCount: true, lanes: 2, word: 1, hand: 'normal', seed: 7, ...options } }); let sat = false; coming.then(() => { sat = true; }, () => { sat = true; }); for (let k = 0; k < 2000 && !sat; k += 1) { await settle(); tick(); } assert.ok(sat, `${id}이 앉지 않는다`);
       const game = await coming, a = game.inside, slot = (li) => a.stage.slotOf(`l${li}.${a.stage.frame.tall}`), seen = { flies: [], says: [], pads: [] }, { paint } = a.stage; games.push(game); a.stage.paint = (s) => { seen.flies = s.flies.filter((f) => !f.flat); seen.says = s.flies.filter((f) => f.flat).map((f) => f.text); seen.pads = s.pads; paint(s); };
@@ -207,6 +207,18 @@ test('폰을 눕힌 낮은 화면에서도, 조금씩 낮아져도 노랫말이 
   await p.resize(844, 390); for (let h = 388; h >= 280; h -= 2) await p.resize(844, h); const slow = where(); await p.resize(844, 390); await p.resize(844, 280); const once = where(); assert.ok(Math.abs(slow.y - once.y) < 4 && Math.abs(slow.size - once.size) < 4, `조금씩 줄이면 ${slow.y.toFixed(1)}px, 한 번에 줄이면 ${once.y.toFixed(1)}px`);
   // 치는 동안 미리 짜 둔 다음 종이도 줄어든 높이에 맞춰 다시 짠다
   await p.resize(844, 390); const next = await p.open('green'); await next.start(); next.to(5); await p.resize(844, 300); next.to(paging(next.a.song, next.a.chart.notes).turnAt[1] + .4); const first = next.a.stage.spot(next.slot(1), next.a.song.notes.findIndex((n) => n[4] === 1)); assert.equal(next.a.stage.roll.a, next.slot(1)); assert.ok(first.y - first.size / 2 > 0, `다음 줄의 글자가 ${first.y.toFixed(1)}px에 있다`);
+});
+
+test('화면을 돌리거나 창을 끌어도 까만 장이 나가지 않는다. 크기가 바뀐 그 장에 새 종이까지 걸려 있다', async (t) => {
+  const p = phone(t), sizes = [[390, 844], [390, 788], [390, 844], [844, 390], [800, 380]];
+  for (const state of ['title', 'play', 'pause', 'end']) {
+    const { a, game, start, to } = await p.open('meeting', { from: 44 }); if (state !== 'title') { await start(); to(47); } if (state === 'pause') { game.pause(); p.tick(500); } if (state === 'end') { a.finish(); for (let k = 0; k < 90; k += 1) p.tick(); await p.settle(); } assert.equal(a.state, state);
+    await p.resize(844, 390); let paper = null; const { paint } = a.stage; a.stage.paint = (s) => { paper = [a.stage.frame.tall, a.stage.footing(a.stage.roll.a) !== null]; paint(s); };
+    for (const [w, h] of sizes) { const now_ = a.t; paper = null; await p.resize(w, h, (bare) => { assert.equal(bare, false, `${state}: ${w}x${h}로 바뀐 장이 까맣다`); assert.deepEqual(paper, [h > w, true], `${state}: ${w}x${h}로 바뀐 장의 종이가 비었다`); assert.equal(a.t, now_, '다시 그리는 동안 노래의 때가 흐르지 않는다'); }); }
+    await p.resize(390, 844); game.leave();
+  }
+  // 느린 기기에서 그림의 촘촘함을 낮출 때도 지운 그 장에 다시 그린다
+  const { a } = await p.open('meeting'); a.stage.cost = () => 30; const from = a.stage.quality; for (let k = 0; k < 300; k += 1) { p.tick(30); assert.equal(p.bare, false, '촘촘함을 낮춘 장이 까맣다'); } assert.ok(a.stage.quality < from);
 });
 
 test('이어 하거나 가운데서 시작하면 지금 들리는 줄의 종이가 걸린다', async (t) => {
