@@ -52,6 +52,8 @@ function dataSignature(data){
   rows.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:(a.size??-1)-(b.size??-1)||(key(a)<key(b)?-1:key(a)>key(b)?1:0));
   return createHash('sha256').update(JSON.stringify(rows.map(r=>[r.name,r.size,r.contentSha256])),'utf8').digest('hex');
 }
+/* 동의 창에 띄운 것의 지문. 계획서와 함께 보내는 자료를 한데 묶는다. 자료 목록의 지문만 보면, 새로 놓은 다른 계획서가 창에 뜨기 전에 누르신 동의가 그 계획서에 걸린다(2026-12-26) */
+const shownSignature=pending=>createHash('sha256').update(JSON.stringify([pending.sha256,pending.dataSignature]),'utf8').digest('hex');
 /* 지난 동의가 이번 목록을 덮는지. 계획서 본문만 보내는 놓기(자료 없음, 'none')는 어느 동의든 덮는다(새로 나가는 회사 자료가 없다).
    회사 자료가 붙으면 지난 동의 때와 목록 지문이 같아야 한다. 지문이 없는 옛 동의는 회사 자료가 붙은 놓기를 덮지 않는다 */
 function consentCovers(consent,signature){
@@ -76,6 +78,8 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
   const ping=()=>{try{changed();}catch{}};
 
   async function readConsent(member){
+    // 그만두셨는데 기록을 지우지 못했다. 남은 기록을 동의로 보지 않고 다시 여쭌다
+    if(slot(member).withdrawn)return null;
     try{const v=await store.readJson(path.join(dirOf(member),'consent.json'));if(!v||!Number.isFinite(v.at))return null;return typeof v.dataSignature==='string'&&/^(none|[0-9a-f]{64})$/.test(v.dataSignature)?{at:v.at,dataSignature:v.dataSignature}:{at:v.at};}catch{return null;}
   }
   /* 무료 횟수는 서버가 센다. 1분 안에 읽은 값은 다시 묻지 않는다 */
@@ -130,7 +134,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     // 남은 수 · 심사 중 · 알림은 기다림이 다 끝난 뒤 한꺼번에 읽는다. 사이에 심사가 끝나면 옛 남은 수와 새 「심사 끝」이 섞인 판이 나갔다
     const free=s.free?.value&&!s.free.value.error?s.free.value:null;
     return {ok:true,consent,free:free?.free||null,ready:free?free.ready:null,freeError:s.free?.value?.error||null,maxChars:MAX_FREE_CHARS,
-      busy:s.busy?{...s.busy}:null,pending:s.pending?{plan:s.pending.plan,data:s.pending.data,dataSignature:s.pending.dataSignature,reconsent:!!consent&&!consentCovers(consent,s.pending.dataSignature)}:null,notice:s.notice,saved,view};
+      busy:s.busy?{...s.busy}:null,pending:s.pending?{plan:s.pending.plan,data:s.pending.data,dataSignature:shownSignature(s.pending),reconsent:!!consent&&!consentCovers(consent,s.pending.dataSignature),agreed:s.pending.agreed===true}:null,notice:s.notice,saved,view};
   }
 
   /* 놓은 파일을 목록에 올린다. 동의가 있으면 바로 심사하고, 없으면 동의를 기다린다 */
@@ -139,7 +143,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     if(s.busy)return {ok:false,code:'BUSY'};
     const placement=Symbol();
     s.placement=placement;
-    s.pending=null;
+    s.pending=null;s.asked=null;
     const active=()=>same(member)()&&s.placement===placement;
     const c=classify(paths);
     if(!c.plan){
@@ -172,6 +176,8 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     if(!active())return {ok:false,code:'CANCELLED'};
     s.pending=pending;
     s.notice=null;
+    // 막 그만두어 거두는 중인 동의를 아직 있는 것으로 읽지 않는다
+    await s.undo;
     const consent=await readConsent(member);
     if(!active())return {ok:false,code:'CANCELLED'};
     // 지난 동의가 이번에 함께 보내는 회사 자료 목록을 덮을 때만 바로 심사한다. 자료가 바뀌었으면 목록 전부를 다시 보이고 다시 묻는다
@@ -204,13 +210,15 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
       const code=ac.signal.aborted?'CANCELLED':e.code||'NETWORK';
       // 표를 열기 전에 멈췄으면 서버는 아직 답을 돌려주지 않았다. 무료 심사는 그대로다
       s.notice=code==='CANCELLED'?{code,counted:false}:{code};
+      // 다시 누를 것이 없는 때다(사장님이 멈추셨다, 무료를 다 썼다). 동의한 목록을 더 기다리게 두지 않는다
+      if(['CANCELLED','FREE_USED_UP'].includes(code))s.pending=null;
       if(code==='FREE_USED_UP')void refreshFree(member,{force:true});ping();return {ok:false,code};
     }
     if(ac.signal.aborted||!same(member)()){
       if(s.ac===ac)s.ac=null;
       s.busy=null;void api.finish(opened.ticket,false).catch(()=>{});
       if(!same(member)())return {ok:false,code:'AUTH_CHANGED'};
-      s.notice={code:'CANCELLED',counted:false};ping();return {ok:false,code:'CANCELLED'};
+      s.pending=null;s.notice={code:'CANCELLED',counted:false};ping();return {ok:false,code:'CANCELLED'};
     }
     s.pending=null;
     if(opened.free){s.free={at:now(),value:{free:opened.free,ready:true,maxChars:MAX_FREE_CHARS}};s.freeSeq++;}
@@ -386,24 +394,27 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
         case 'drop':return place(a,Array.isArray(args?.paths)?args.paths:[]);
         case 'consent':{
           if(!s.pending)return {ok:false,code:'PLAN_MISSING'};
-          const signature=s.pending.dataSignature||dataSignature(s.pending.data);
+          const signature=s.pending.dataSignature;
           // 화면에 띄워 둔 목록의 지문과 지금 기다리는 목록의 지문이 달라야 할 까닭이 없다. 그사이 다른 놓기로 목록이 바뀌었으면
           // 사람이 보지 못한 목록에 동의를 남기지 않고, 방이 새 목록을 다시 보이게 한다(2차 검수 GB1)
-          if(args?.dataSignature!==signature)return {ok:false,code:'STALE_CONSENT'};
+          if(args?.dataSignature!==shownSignature(s.pending))return {ok:false,code:'STALE_CONSENT'};
           // 동의를 남기기 전에 기다리는 목록을 붙잡아 두고 디스크의 실제 파일을 다시 읽는다. 동의 창을 띄운 뒤 같은 경로의 회사 자료 내용이 바뀌었으면
           // 사람이 보지 못한 내용에 동의를 남기지 않고 새 지문으로 목록을 다시 보이며(3차 검수 GB1), 계획서 본문이 바뀌었으면 PLAN_CHANGED로 멈춘다(GD1)
           // 장부 다시 읽기 → 지문 확인 → consent.json 쓰기 → 디스크 최종 재확인을 계정 대기열 한 줄에서 끝낸다(r4 GA18).
           // 겹친 다른 동의는 이 줄이 끝난 뒤에야 돌고, 기다리는 목록은 제자리에서 고치지 않고 새 객체로 바꿔 끼운다(붙잡아 둔 쪽이 바뀐 줄 알게)
           const lockedPending=s.pending;
+          // 그만두기(cancel)가 이 누름을 알아본다. off는 그만두셨다, wrote는 동의를 적었다, before는 이 창에서 처음 누르시기 전에 있던 동의다
+          const asked=s.asked||={off:false,wrote:false,before:undefined},gone=()=>({ok:false,code:asked.off?'CANCELLED':'STALE_CONSENT'});
           const readLive=()=>Promise.all([
             readItems((lockedPending.list?.data||[]).map(d=>d.path)),
             lockedPending.list?.plan?.path?bizplan.readPlan(io,lockedPending.list.plan.path).then(p=>p?.sha256||null,()=>null):Promise.resolve(lockedPending.sha256)])
             .then(([r,plan])=>[r.items,plan,r.snaps]);
           const planGone=()=>{s.placement=null;s.pending=null;s.notice={code:'PLAN_CHANGED',names:[lockedPending.plan?.name].filter(Boolean)};ping();return {ok:false,code:'PLAN_CHANGED'};};
           const out=await store.line(member,async()=>{
-            if(s.pending!==lockedPending||!same(member)())return {ok:false,code:'STALE_CONSENT'};
+            if(s.pending!==lockedPending||!same(member)())return gone();
             const [live,planNow,liveSnaps]=await readLive();
-            if(s.pending!==lockedPending||!same(member)())return {ok:false,code:'STALE_CONSENT'};
+            if(asked.before===undefined)asked.before=await readConsent(member);
+            if(s.pending!==lockedPending||!same(member)())return gone();
             if(planNow!==lockedPending.sha256)return planGone();
             const liveSignature=dataSignature(live);
             if(liveSignature!==signature){
@@ -412,27 +423,38 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
             }
             // 쓰기 직전에 확정한 스냅샷(이름 · 크기 · 내용 해시)이다. 이것으로 심사를 시작한다
             let confirmed=Object.freeze({...lockedPending,data:live,dataSnapshots:liveSnaps,dataSignature:signature});
-            await store.writeJson(dirOf(member),'consent.json',{at:now(),dataSignature:signature},same(member));
+            // 이 PC에 적지 못했으면(자리가 없다, 쓸 수 없다) 시작하지 않고 그 까닭을 말한다
+            try{await store.writeJson(dirOf(member),'consent.json',{at:now(),dataSignature:signature},same(member));}
+            catch(e){return {ok:false,code:e.code==='AUTH_CHANGED'?e.code:'CONSENT_SAVE'};}
+            asked.wrote=true;s.withdrawn=false;
             // 동의를 쓰는 사이 다른 놓기 · 취소가 기다리는 목록을 바꿨으면 그 새 목록으로 심사를 시작하지 않는다(3차 검수 GB2 · CB1)
-            if(s.pending!==lockedPending||s.pending.dataSignature!==signature)return {ok:false,code:'STALE_CONSENT'};
+            if(s.pending!==lockedPending||s.pending.dataSignature!==signature)return gone();
             // 쓰는 사이 디스크의 회사 자료 · 계획서가 바뀌었으면 동의한 것과 다른 내용이 나간다. 멈추고 새 목록으로 다시 묻는다(r4 GA19)
             const [after,planAfter,afterSnaps]=await readLive();
-            if(s.pending!==lockedPending||!same(member)())return {ok:false,code:'STALE_CONSENT'};
+            if(s.pending!==lockedPending||!same(member)())return gone();
             if(planAfter!==lockedPending.sha256)return planGone();
             const afterSignature=dataSignature(after);
             if(afterSignature!==signature){
               s.pending=Object.freeze({...lockedPending,data:after,dataSnapshots:afterSnaps,dataSignature:afterSignature});ping();
               return {ok:false,code:'CONSENT_CHANGED'};
             }
-            // 5차 GA17: 마지막으로 읽어 지문이 같음을 확인한 바이트(글)를 심사에 넘긴다
-            confirmed=Object.freeze({...confirmed,dataSnapshots:afterSnaps});
+            // 5차 GA17: 마지막으로 읽어 지문이 같음을 확인한 바이트(글)를 심사에 넘긴다. 시작하지 못하면 이 목록은 동의 창에 남아 까닭을 말한다(agreed)
+            confirmed=Object.freeze({...confirmed,dataSnapshots:afterSnaps,agreed:true});
             s.pending=confirmed;
             return {ok:true,confirmed};
           });
           if(!out.ok)return out;
-          return start(a,out.confirmed);
+          return asked.off?gone():start(a,out.confirmed);
         }
-        case 'cancel':s.placement=null;s.pending=null;s.notice=null;ping();return {ok:true};
+        // 그만두기는 동의 창에만 있다. 동의를 누른 바로 뒤에 눌려도(원본을 다시 읽는 중, 막 시작한 심사) 보내지 않고, 방금 적은 동의를 거둔다(2026-12-26)
+        case 'cancel':{
+          const asked=s.asked;
+          if(asked){
+            asked.off=true;
+            s.undo=store.line(member,()=>!asked.wrote?null:asked.before?store.writeJson(dirOf(member),'consent.json',asked.before,same(member)):io.rm(path.join(dirOf(member),'consent.json'),{force:true})).catch(()=>{s.withdrawn=true;}).then(ping);
+          }
+          s.asked=null;s.placement=null;s.pending=null;s.notice=null;s.ac?.abort();ping();return {ok:true};
+        }
         case 'dismiss':s.notice=null;ping();return {ok:true};
         case 'stop':{if(!s.ac)return {ok:false,code:'NOT_FOUND'};s.ac.abort();ping();return {ok:true};}
         case 'revoke':
@@ -465,7 +487,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
   }
   /* 로그인이 바뀌면 그 계정의 심사를 멈춘다 */
   function accountChanged(login){
-    for(const [member,s] of live)if(login?.synk_user_id!==member){s.ac?.abort();s.placement=null;s.pending=null;}
+    for(const [member,s] of live)if(login?.synk_user_id!==member){s.ac?.abort();s.placement=null;s.pending=null;s.asked=null;}
     // 새로 들어온 계정의 옛 조회 실패(로그인 풀림 따위)는 버리고 다시 묻는다(검수 C3)
     const back=login?.synk_user_id?live.get(login.synk_user_id):null;
     if(back?.free?.value?.error)back.free=null;

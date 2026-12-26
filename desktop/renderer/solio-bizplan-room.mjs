@@ -55,6 +55,9 @@ export function noticeText(n, free = null) {
     case 'NOTHING': return '바꿀 문장이 없어 새 파일을 만들지 않았습니다.';
     case 'STALE_CONSENT':
     case 'CONSENT_CHANGED': return '동의하시는 사이 놓은 파일이 바뀌었습니다. 아래 새 목록을 보시고 다시 동의해 주세요. 보낸 것은 없습니다.';
+    // 누름이 본체에 닿지 못했다. 보낸 것이 없으니 다시 놓으면 된다
+    case 'VALUE': case 'NOT_AVAILABLE': return '심사를 시작하지 못했습니다. 계획서를 다시 놓아 주세요. 보낸 것은 없습니다.';
+    case 'CONSENT_SAVE': return '동의하신 것을 이 PC에 저장하지 못해 심사를 시작하지 않았습니다. 저장 공간이 남아 있는지 보시고 다시 눌러 주세요. 보낸 것은 없습니다.';
     case 'FREE_USED_UP': return '';
     case 'JUDGES_FAILED': return used ? `심사위원이 답을 주지 못해 결과를 내지 못했습니다. ${tail()}` : '심사위원이 답을 주지 못해 심사로 세지 않았습니다. 무료 심사는 그대로입니다.';
     default: return `${reasonText(n.code, { provider: 'claude' }).replace(/다시 읽기로 다시 할 수 있습니다\.$/, '다시 놓으면 다시 심사합니다.')} ${tail('무료 심사는 쓰지 않았습니다.')}`;
@@ -75,7 +78,7 @@ export function actText(code, action = '') {
     // 받기 · 고르기의 NOT_FOUND는 심사 기록이 없는 때다. 열기 · 폴더에서 보기는 받은 파일이 없는 때다(다시 검수 P2)
     case 'NOT_FOUND': return ['save', 'choose'].includes(action) ? '심사 결과를 찾지 못했습니다. 계획서를 다시 놓아 주세요.' : '고친 파일을 찾지 못했습니다. 「추천대로 고친 새 파일 받기」로 다시 받아 주세요.';
     case 'PLAN_MISSING': return '원본 계획서를 찾지 못했습니다. 옮겼다면 그 파일을 다시 놓아 주세요.';
-    case 'NOT_AVAILABLE': return '이 PC에서는 지금 이 일을 할 수 없습니다.';
+    case 'VALUE': case 'NOT_AVAILABLE': return '이 PC에서는 지금 이 일을 할 수 없습니다.';
     default: return noticeText({ code }).replace(/ 무료 심사는 쓰지 않았습니다\.$/, '');
   }
 }
@@ -124,7 +127,8 @@ export function solioBizplanScene(snap, ui = {}) {
   }
   const empty = emptyScene(snap, base);
   // 동의가 없거나, 함께 보내는 회사 자료가 지난 동의 때와 달라졌으면(reconsent) 목록 전부를 다시 보이고 묻는다(사람 멘토 설계 2.2 1번)
-  if (snap.pending && (!snap.consent || snap.pending.reconsent)) return { ...empty, crumb: { name: snap.pending.plan.name, when: '' }, consent: consentScene(snap.pending, free) };
+  // 동의하셨지만 서버에 닿지 못해 시작하지 못한 목록(agreed)도 그 창에 둔다. 창이 닫히면 까닭이 뒤쪽 화면에만 남고 파일을 다시 놓아야 한다(2026-12-26)
+  if (snap.pending && (!snap.consent || snap.pending.reconsent || snap.pending.agreed)) return { ...empty, crumb: { name: snap.pending.plan.name, when: '' }, consent: consentScene(snap.pending, free, snap.notice?.code === 'NETWORK' ? empty.notice.replace('다시 놓아', '다시 눌러') : empty.notice) };
   const n = snap.notice;
   // 못 읽는 형식(옛 Word)만 이 장면이다. 암호가 걸린 .docx 같은 PLAN_LOCKED는 놓는 자리 아래 알림으로 말한다(검수 B4)
   const lockedNames = n?.code === 'PLAN_LOCKED' ? (n.names || []).filter(x => LOCKED_EXT.has(extOf(x))) : [];
@@ -183,7 +187,8 @@ function emptyScene(snap, base) {
       tell: '놓으면 계획서가 SYNK 서버를 거쳐 Claude를 만든 회사로 갑니다. 처음 한 번은 보내기 전에 여쭙니다.' },
     notice: noticeText(snap.notice, base.free) };
 }
-function consentScene(p, free) {
+/* why: 이 창이 덮는 알림 줄의 글. 누른 것이 막힌 까닭을 창 안에서도 말한다 */
+function consentScene(p, free, why = '') {
   const files = [{ role: '계획서', name: p.plan.name, what: `본문 글 ${charsOf(p.plan.chars)}자 전부` }, ...(p.data || []).map(d => ({ role: '회사 자료', name: d.name, what: '계획서 숫자와 겹치는 줄부터, 짧은 파일은 전부' }))];
   const k = files.length;
   return {
@@ -195,7 +200,7 @@ function consentScene(p, free) {
       '심사 결과와 고친 파일은 이 PC에만 남습니다.',
       'AI 회사가 받은 글을 다루는 법은 그 회사의 약관을 따릅니다.',
     ],
-    skipped: (p.skipped || []).length ? `${p.skipped.map(x => `「${x}」`).join(', ')} 파일은 읽지 못해 보내지 않습니다.` : '',
+    why, skipped: (p.skipped || []).length ? `${p.skipped.map(x => `「${x}」`).join(', ')} 파일은 읽지 못해 보내지 않습니다.` : '',
     again: p.reconsent ? '지난번 동의 때와 함께 보내는 회사 자료가 달라져 다시 여쭙니다. 아래 목록이 이번에 보내는 파일 전부입니다.' : '',
     foot: '동의하면 같은 회사 자료로 심사할 때는 다시 묻지 않습니다. 회사 자료가 바뀌면 그때마다 다시 여쭙니다. 설정에서 언제든 거둘 수 있습니다.',
     cancel: { label: '그만두기', act: 'cancel' }, ok: { label: '동의하고 심사받기', act: 'consent' },
@@ -238,7 +243,11 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
   function armPoll() { if (poll) clearTimer(poll); poll = null; if (opened && snap?.busy) poll = setTimer(() => { poll = null; void load(); }, 2000); }
   async function act(action, arg) {
     // 멈추기는 언제나 듣는다. 고르기 · 동의 부름은 본체가 표를 여는 동안(길면 20초) 끝나지 않는데, 화면은 이미 심사 중 장면과 멈추기를 보인다(검수 F4)
-    if (action === 'stop' && ui.acting) { await call('act', 'stop'); await load(); return; }
+    // 그만두기도 그렇다. 동의를 누른 뒤 본체가 원본을 다시 읽는 사이에 눌러도 바로 창을 닫고 보내지 않는다(2026-12-26)
+    if (['stop', 'cancel'].includes(action) && ui.acting) {
+      if (action === 'cancel' && snap) { gen++; snap = { ...snap, pending: null, notice: null }; ui.said = ui.live = ''; changed(); }
+      await call('act', action); await load(); return;
+    }
     if (ui.acting && !['settings', 'settings-close', 'preview', 'human', 'board', 'focus', 'past', 'back'].includes(action)) return;
     switch (action) {
       case 'settings': ui.settings = true; changed(); return;
@@ -253,7 +262,7 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     }
     const map = { pick: ['pick'], consent: ['consent'], cancel: ['cancel'], stop: ['stop'], revoke: ['revoke'], save: ['save'], open: ['open'], reveal: ['reveal'], rescore: ['rescore'], dismiss: ['dismiss'] };
     let res;
-    ui.said = '';
+    ui.said = ui.live = '';
     ui.acting = action; changed();
     try {
       if (action === 'choose') { const [key, kind] = String(arg || '').split('|'); res = await call('act', 'choose', { key, kind }); }
@@ -264,7 +273,7 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     } finally { ui.acting = null; }
     if (action === 'save' && res?.ok) { ui.back = false; ui.live = '고친 파일을 만들었습니다.'; }
     if (['pick', 'rescore'].includes(action)) { ui.back = false; ui.past = false; ui.preview = false; }
-    if (res && res.ok === false && !['CANCELLED'].includes(res.code)) {
+    if (res && res.ok === false && res.code !== 'CANCELLED' && action !== 'cancel') {
       ui.live = noticeText({ code: res.code }) || '';
       // 본체가 알림을 남기지 않는 동작(받기 · 열기 · 폴더에서 보기 · 고르기)은 까닭을 눈에 보이는 알림 줄에도 둔다(검수 F3)
       if (['save', 'open', 'reveal', 'choose'].includes(action)) ui.said = actText(res.code, action);
@@ -272,12 +281,25 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
       if (action === 'consent' && (res.code === 'STALE_CONSENT' || res.code === 'CONSENT_CHANGED')) ui.said = ui.live;
     }
     await load();
+    if (['pick', 'consent', 'rescore'].includes(action)) tell(res);
   }
   async function drop(files) {
     if (ui.acting || snap?.busy) return;
-    ui.acting = 'drop'; ui.back = false; ui.past = false; ui.said = ''; changed();
-    try { await call('dropFiles', files); } finally { ui.acting = null; }
+    // 화면이 받은 FileList는 앱의 다리를 건너면 빈 값이 된다. 배열로 펴서 건넨다(2026-12-26)
+    const given = [...files || []];
+    let res;
+    ui.acting = 'drop'; ui.back = false; ui.past = false; ui.said = ui.live = ''; changed();
+    try { res = await call('dropFiles', given); } finally { ui.acting = null; }
     await load();
+    tell(res);
+  }
+  /* 본체가 알림을 남기지 않고 돌려보낸 일도 조용히 지나가지 않는다. 본체가 남긴 까닭이 있으면(파일 이름이 든다) 그 말을 그대로 둔다 */
+  function tell(res) {
+    if (!opened || ui.said || res?.ok !== false || res.code === 'CANCELLED') return;
+    const sc = solioBizplanScene(snap, ui);
+    if (!('notice' in sc) || sc.notice) return;
+    ui.said = ui.live = noticeText({ code: res.code });
+    changed();
   }
   return {
     open() { if (opened) return; opened = true; if (typeof api?.onChanged === 'function') { try { off = api.onChanged(() => { void load(); }); } catch { off = null; } } void load(); },
@@ -288,7 +310,10 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     refresh: load, act, drop,
     get snap() { return snap; },
     get ui() { return { ...ui }; },
-    scene() { const sc = solioBizplanScene(snap, ui); return { ...sc, ...(ui.said && 'notice' in sc ? { notice: ui.said } : {}), acting: ui.acting, live: ui.live }; },
+    scene() {
+      const sc = solioBizplanScene(snap, ui), said = ui.said && 'notice' in sc, why = sc.consent ? (said ? ui.said : sc.consent.why) : '';
+      return { ...sc, ...(said ? { notice: ui.said } : {}), ...(sc.consent ? { consent: { ...sc.consent, why } } : {}), acting: ui.acting, live: (ui.live && why) || ui.live };
+    },
     humanItems: () => bizplanHumanItems(snap?.view),
   };
 }
