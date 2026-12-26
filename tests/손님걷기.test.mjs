@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { 달라진점수, 대비재기, 심기 } from '../tools/lib/손님눈.mjs';
-import { main, 걷는회차, 견주기, 기록폴더, 다시본뒤, 바뀐길들, 바뀐쪽시간, 살아있나, 새벽칸들, 영수증, 인자읽기, 지도읽기, 차례, 칸들, 칸몫초, 흠줄 } from '../tools/손님걷기.mjs';
+import { main, 걷는회차, 견주기, 기록폴더, 다시본뒤, 링크보기, 바뀐길들, 바뀐쪽시간, 살아있나, 새벽칸들, 영수증, 인자읽기, 지도읽기, 차례, 칸들, 칸몫초, 흠줄 } from '../tools/손님걷기.mjs';
 import { 브라우저열기 } from '../tools/체험스모크.mjs';
 
 const 글 = '손님이 읽는 안내 글입니다. 이 화면에서는 무엇을 얻는지 한눈에 보입니다. ';
@@ -473,6 +473,17 @@ test('링크: 404와 지운 유튜브 영상은 죽은 것, 403은 모름, 503�
   번 = 0;
   assert.equal((await 살아있나('https://a/', 답(503), 1)).상태, '서버');
   assert.equal(번, 3);
+});
+
+test('링크: 접속조차 안 되는 곳은 한 번만 두드리고 나머지 링크를 모두 보며, 한 쪽만 503인 서버의 다른 링크는 그대로 본다', async () => {
+  const 사전 = Array.from({ length: 30 }, (_, i) => `https://dict.example/${i}`), 산곳 = ['https://a.example/1', 'https://b.example/503', 'https://b.example/1', 'https://a.example/2'];
+  const 두드림 = [], 답 = new Map();
+  await 링크보기([...사전, ...산곳], (주소, v) => 답.set(주소, v.상태), { 보기: async (주소) => {
+    두드림.push(주소);
+    return 주소.includes('dict.') ? { 상태: '서버', 까닭: 'UND_ERR_CONNECT_TIMEOUT' } : 주소.endsWith('503') ? { 상태: '서버', 까닭: 'HTTP 503' } : { 상태: '산다' };
+  } });
+  assert.deepEqual(두드림.sort(), [...산곳, 사전[0]].sort());
+  assert.deepEqual([사전.every((x) => 답.get(x) === '서버'), 답.get('https://b.example/1'), 답.size], [true, '산다', 34]);
 });
 
 test('새벽에는 파는 길의 두 폭을 먼저, 그다음은 오래 안 걸은 칸부터 걷는다', () => {
