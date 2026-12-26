@@ -617,6 +617,23 @@ async function 나눠서(들, 몇, 할일) {
   await Promise.all(Array.from({ length: Math.min(몇, 들.length) }, async () => { while (i < 들.length) await 할일(들[i++]); }));
 }
 
+/**
+ * 링크를 여덟씩 나눠 한 번씩 보고, 본 것마다 적기(주소, 답)를 부른다. 접속조차 안 되는 곳은 한 번만 두드리고, 그 서버의 나머지 링크는 같은 답으로 친다.
+ * 그런 링크는 하나에 40초씩 걸린다. 해외 접속을 막은 표준국어대사전에 여덟이 모두 붙들리면 그 밤에는 다른 링크를 하나도 못 본다(12-26). 그래서 서버마다 하나씩 먼저 본다.
+ */
+export async function 링크보기(주소들, 적기, { 끝 = Infinity, 보기 = 살아있나 } = {}) {
+  const 집 = (주소) => new URL(주소).host, 첫 = new Map(), 막힌집 = new Map();
+  for (const x of 주소들) if (!첫.has(집(x))) 첫.set(집(x), x);
+  const 하나 = async (x) => {
+    if (Date.now() > 끝) return;
+    const v = 막힌집.get(집(x)) || await 보기(x);
+    if (/^(UND_ERR_CONNECT_TIMEOUT|E(CONNREFUSED|TIMEDOUT|HOSTUNREACH|NETUNREACH))$/.test(v.까닭)) 막힌집.set(집(x), v);
+    적기(x, v);
+  };
+  await 나눠서([...첫.values()], 8, 하나);
+  await 나눠서(주소들.filter((x) => 첫.get(집(x)) !== x), 8, 하나);
+}
+
 /** 사이트맵에 실린 주소들. 세 번 받아 보고도 못 받거나 틀린 줄이 있으면 못받음에 까닭을 적는다. 틀린 줄은 빼고 걷는다. */
 export async function 지도읽기(주소, 부르기 = fetch) {
   for (let 번 = 1; ; 번 += 1) {
@@ -759,15 +776,13 @@ export async function 걷는회차({ 칸들: 볼칸, 답들 = [], 볼주소들 =
     }
     const 링크흠 = [], 본링크 = [], 서버 = new Map(못받은지도 ? [못받은지도] : []);
     let 링크수 = 0;
-    await 나눠서([...링크], 8, async ([주소, { 쪽들, 글 }]) => {
-      if (Date.now() > 끝 - 8000) return;
-      const v = await 살아있나(주소);
-      const 열쇠 = 링크열쇠(주소);
+    await 링크보기([...링크.keys()], (주소, v) => {
+      const { 쪽들, 글 } = 링크.get(주소), 열쇠 = 링크열쇠(주소);
       링크수 += 1;
       if (/산다|없다/.test(v.상태)) 본링크.push(열쇠); // 서버가 답을 못 했거나 접속을 막은 것은 본 것이 아니다. 어제 죽어 있던 링크를 풀렸다고 하지 않는다
       if (v.상태 === '없다') 링크흠.push({ 열쇠: `${열쇠}|죽은 링크`, 종류: '죽은 링크', 글: `${[...쪽들][0].split('|')[0]}의 「${글}」 → ${v.까닭}`, 쪽들: [...쪽들] });
       if (v.상태 === '서버') 서버.set(주소, v.까닭);
-    });
+    }, { 끝: 끝 - 8000 });
     // 걷는 동안 503이나 끊김이던 것은 다 걸은 뒤 다시 보아 아직도 그런 것만 남긴다
     const 걸린곳 = new Map(결과들.flatMap((r) => r.서버).filter((x) => !서버.has(x.주소)).map((x) => [x.주소, x.까닭]));
     await 나눠서([...걸린곳], 8, async ([주소, 까닭]) => { if (Date.now() > 끝 - 3000 || (await 살아있나(주소)).상태 === '서버') 서버.set(주소, 까닭); });
