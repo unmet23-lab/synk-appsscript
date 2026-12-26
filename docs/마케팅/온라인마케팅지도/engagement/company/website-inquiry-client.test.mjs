@@ -248,7 +248,7 @@ test('four registration cards use server totals, escape sources and filter only 
   const f=fixture(),view=registrationView();view.registrations.products[0].records=11;view.registrations.products[0].sources=[{source:'<img src=x onerror=alert(1)>',records:11,uniqueEmails:2}];
   view.items.push(registered('finished','topik4',{status:'closed'}),registered('test','topik4',{classification:{isTest:true,category:'test'}}),registered('privacy','topik4',{classification:{category:'privacy'}}),registered('other-product','ub-consult'),registered('reserve','app-reserve'));
   f.context.api=async()=>view;await f.api.load();let html=f.api.panel();
-  assert.deepEqual([...html.matchAll(/data-wi-product-card="([^"]+)"/g)].map(m=>m[1]),['app-reserve','ai-manual-season1','topik4','ub-academy','ub-consult'],'the two open pre-orders come first, side by side');
+  assert.deepEqual([...html.matchAll(/data-wi-product-card="([^"]+)"/g)].map(m=>m[1]),['app-reserve','ai-manual-season1','topik4'],'the two open pre-orders come first, and a closed product shows only while a registration is left');
   assert.match(html,/<dt>등록<\/dt><dd>11<small>건/,'the UI does not recompute the server summary from visible rows');assert.match(html,/고유 이메일/);assert.match(html,/수강이나 가입을 확정한 사람 수가 아니에요/);assert.match(html,/유입별 고유 이메일 수를 더하지 않아요/);
   assert.doesNotMatch(html,/<img src=x/);assert.match(html,/&lt;img src=x/);
   await productClick(f,'topik4');html=f.api.panel();assert.deepEqual([...html.matchAll(/data-wi-open="([^"]+)"/g)].map(m=>m[1]),['registration']);assert.equal(f.api.state.scope,'all');
@@ -401,4 +401,11 @@ test('every sentence the inquiry screen writes itself is in the polite 해요 st
     const text=f.api.panel().replace(/<[^>]+>/g,' ');
     assert.doesNotMatch(text,/[가-힣](습니다|합니다|입니다|됩니다)[.!?]?(\s|$)/,text.slice(0,200));
   }
+});
+
+test('12-26 접은 상품은 남은 등록이 있을 때만 카드로 보여, 기록이 숨지 않는다',async()=>{
+  const f=fixture(),view=registrationView(),cards=()=>[...f.api.panel().matchAll(/data-wi-product-card="([^"]+)"/g)].map(m=>m[1]);
+  f.context.api=async()=>view;await f.api.load();assert.equal(cards().includes('ub-consult'),false);
+  view.registrations.products.find(p=>p.id==='ub-consult').records=1;await f.api.load();assert.equal(cards().at(-1),'ub-consult');
+  view.registrations.products.find(p=>p.id==='app-reserve').records=0;await f.api.load();assert.equal(cards()[0],'app-reserve','지금 받는 상품은 0건이어도 보인다');
 });
