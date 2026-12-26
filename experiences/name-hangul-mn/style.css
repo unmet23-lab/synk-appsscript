@@ -251,6 +251,27 @@ button {
   outline-offset: 2px;
 }
 
+.because {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  margin-top: 4px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.because button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .notes-list {
   margin-top: 12px;
   display: grid;

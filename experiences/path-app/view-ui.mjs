@@ -96,10 +96,10 @@ export function itemRow(key, { kind, ck = '', nm, sub = '', rt = '', more = '', 
 
 // ── 첫 화면: 목표 세 줄. 누르면 고르기와 들어가기가 한 번에 된다(pickGoal) ──
 const GOAL_ROWS = [['study', 'ob.study', 'ob.studySub', 'univ'], ['student', 'ob.student', 'ob.studentSub', 'settle'], ['job', 'ob.job', 'ob.jobSub', 'jobs']];
-const goalRows = (V, action) => `<ul class="goals" role="list">${GOAL_ROWS.map(([id, k, sub, icon], i) => `<li><button type="button" class="goal-row goal-choice" data-action="${action}" data-id="${id}" data-i="${i}"${V.goal === id ? ' aria-current="true"' : ''}>${ico(icon)}<span class="tx"><b>${esc(V.t(k))}</b><small>${esc(V.t(sub))}</small></span>${ico('fwd')}</button></li>`).join('')}</ul>`;
+const goalRows = (V, action) => `<ul class="goals" role="list">${GOAL_ROWS.map(([id, k, sub, icon], i) => `<li><button type="button" class="goal-row goal-choice" data-action="${action}" data-id="${id}" data-i="${i}"${(V.goal ?? V.aim) === id ? ' aria-current="true"' : ''}>${ico(icon)}<span class="tx"><b>${esc(V.t(k))}</b><small>${esc(V.t(sub))}</small></span>${ico('fwd')}</button></li>`).join('')}</ul>`;
 export function onboardScreen(V) {
   const { t } = V;
-  const pane = `${head('', t('where.h'))}<p class="lead-s">${esc(t('ob.lead'))}</p>${goalRows(V, 'pickGoal')}
+  const pane = `${head('', t('where.h'))}<p class="lead-s">${esc(t('ob.lead'))}</p>${V.why?.goal || ''}${goalRows(V, 'pickGoal')}
 <div class="quiet-acts"><button type="button" class="lk" data-action="skip">${esc(t('ob.browse'))}${ico('fwd')}</button>${V.onboarded ? `<button type="button" class="lk" data-action="cancelOnboard">${esc(t('ob.cancel'))}</button>` : ''}${V.signedIn ? '' : `<button type="button" class="lk" data-action="accountSignIn">${esc(t('bar.signIn'))}</button>`}</div>`;
   return { photo: 'campus', label: t('ob.capTitle'), cap: { title: t('ob.capTitle'), sub: esc(t('ob.capSub')) }, pane };
 }
@@ -135,7 +135,7 @@ export function todayScreen(V) {
   const segs = (cur) => `<div class="segs" aria-hidden="true">${r.steps.map((s, i) => `<progress class="${[stepState(s, r.now), i === cur ? 'peek' : ''].filter(Boolean).join(' ')}" max="100" value="${s.state === 'now' || s.state === 'done' ? 100 : 0}"></progress>`).join('')}</div>`;
   if (!r.now) {
     // 정하지 않음: 다섯 걸음을 모두 조용한 글로 두고 목표 세 줄을 판에 둔다.
-    const pane = `${head('', t('where.h'))}<p class="lead-s">${esc(t('where.lead'))}</p>${goalRows(V, 'setGoal')}${extras(V, ['drafts', 'cases', 'upcoming'])}${newsSec(V)}`;
+    const pane = `${head('', t('where.h'))}<p class="lead-s">${esc(t('where.lead'))}</p>${V.why?.goal || ''}${goalRows(V, 'setGoal')}${extras(V, ['drafts', 'cases', 'upcoming'])}${newsSec(V)}`;
     return { photo: 'campus', label: t('nav.today'), cap: { over: esc(t('road.label')), title: t('nav.today'), sub: esc(t('where.cap')) }, strip: chap(-1), segs: segs(-1), pane };
   }
   const i = r.now - 1, s = r.steps[i];
@@ -152,7 +152,7 @@ function levelPane(V) {
   const choices = levelChoices(V.T), rows = startRows(V.T), known = Number.isInteger(V.T.profile.topik);
   const seg = `<div class="seg" role="group" aria-label="${esc(t('level.group'))}">${choices.map((c) => `<button type="button" data-action="studySet" data-key="topik" data-id="${c.v === null ? '' : c.v}" aria-pressed="${c.on}">${esc(c.label)}</button>`).join('')}</div>`;
   const list = rows.length ? `<section class="sec" aria-labelledby="start-h">${secH(t(known ? 'level.list' : 'level.listAll'), esc(t('level.pick')), 'start-h')}<ul class="items">${rows.map((p) => `<li class="item prog pick"><button type="button" class="item-t solo" data-action="pathPick" data-id="${esc(p.id)}"><span class="tx"><span class="nm">${esc(p.uni)} <span class="lt">${esc(p.name)}</span></span><span class="sub">${esc(p.city)}${p.term ? `, ${esc(p.term)}` : ''}${p.note ? `<span class="rn">${esc(p.note)}</span>` : ''}</span></span><span class="rt"><span class="du${p.due.cls ? ` ${p.due.cls}` : ''}"><b>${esc(p.due.close || p.due.text)}</b>${p.due.close ? `<small>${esc(p.due.text)}</small>` : ''}</span></span></button></li>`).join('')}</ul></section>` : `<p class="empty">${esc(t('list.empty'))}</p>`;
-  const pane = `${head('', t('level.h'))}<p class="lead-s">${esc(t('level.help'))}</p>${seg}${list}<p class="more-row"><button type="button" class="lk" data-action="nav" data-page="cond">${esc(t('level.cond'))}${ico('fwd')}</button></p>${extras(V, ['drafts', 'cases', 'upcoming'])}${newsSec(V)}`;
+  const pane = `${head('', t('level.h'))}<p class="lead-s">${esc(t('level.help'))}</p>${seg}${V.why?.topik || ''}${list}<p class="more-row"><button type="button" class="lk" data-action="nav" data-page="cond">${esc(t('level.cond'))}${ico('fwd')}</button></p>${extras(V, ['drafts', 'cases', 'upcoming'])}${newsSec(V)}`;
   return { pane, dock: '' };
 }
 /** 2, 3걸음: 남은 날(또는 접수가 끝났다는 사실), 원서와 함께 낼 서류, 원서를 낸 뒤의 날. */
@@ -189,7 +189,7 @@ function stayPane(V) {
   if (s.ask) {
     const q = [['today', 'stay.q0'], ['weeks2', 'stay.q1'], ['month1', 'stay.q2']];
     top = `${head('', t('stay.askH'))}<p class="lead-s">${esc(t('stay.askLead'))}</p><div class="date-pick"><label class="lbl" for="today-arr-date">${esc(t('stay.date'))}</label><span class="dp">${ico('cal')}<input type="date" id="today-arr-date" data-action="arrivalDate" value=""></span></div>
-<div class="quick" role="group" aria-label="${esc(t('stay.quick'))}">${q.map(([id, key], i) => `<button type="button" class="btn sm line" id="today-arr-q${i}" data-action="arrivalQuick" data-value="${id}">${esc(t(key))}</button>`).join('')}</div>`;
+<div class="quick" role="group" aria-label="${esc(t('stay.quick'))}">${q.map(([id, key], i) => `<button type="button" class="btn sm line" id="today-arr-q${i}" data-action="arrivalQuick" data-value="${id}">${esc(t(key))}</button>`).join('')}${V.trip ? `<button type="button" class="btn sm line" data-action="arrivalKnown" data-value="${esc(V.trip)}">${esc(V.T.md(V.trip))}</button>` : ''}</div>${V.why?.trip || ''}`;
   } else if (s.next) {
     // 기한이 지난 일은 0일로 감추지 않고 지난 날수를 빨강으로 보인다(빨강은 지남에만)
     const late = s.next.overdue || (s.next.days ?? 0) < 0, d = Math.abs(s.next.days ?? 0);
@@ -244,7 +244,7 @@ export function univScreen(V) {
   const { t } = V, rows = programRows(V.T), mine = rows.find((r) => r.mine), focus = rows.find((r) => r.id === V.peek) || mine || rows[0];
   // 급수를 아직 안 넣었으면 고르는 칸을 펼쳐 둔다(안내가 「아래에서 고르면」이라 말하는 자리에 칸이 있게). 펼쳐 둔 동안은 「바꾸기」가 없다.
   const choices = levelChoices(V.T), unset = !Number.isInteger(V.T.profile.topik), condOpen = unset || (V.open?.has('cond:level') ?? false);
-  const say = `<div class="cond-say"><p class="cs-h"><span>${esc(t('level.group'))}</span>${unset ? '' : `<button type="button" class="lk" data-action="rowOpen" data-id="cond:level" aria-expanded="${condOpen}" aria-controls="cond-level">${esc(t('say.change'))}${ico('chev')}</button>`}</p><p>${esc(levelSay(V.T))}</p>
+  const say = `<div class="cond-say"><p class="cs-h"><span>${esc(t('level.group'))}</span>${unset ? '' : `<button type="button" class="lk" data-action="rowOpen" data-id="cond:level" aria-expanded="${condOpen}" aria-controls="cond-level">${esc(t('say.change'))}${ico('chev')}</button>`}</p><p>${esc(levelSay(V.T))}</p>${V.why?.topik || ''}
 <div class="cond" id="cond-level"${condOpen ? '' : ' hidden'}><div class="seg" role="group" aria-label="${esc(t('level.group'))}">${choices.map((c) => `<button type="button" data-action="studySet" data-key="topik" data-id="${c.v === null ? '' : c.v}" aria-pressed="${c.on}">${esc(c.label)}</button>`).join('')}</div><p class="cond-n">${esc(t('level.help'))} <button type="button" class="lk" data-action="nav" data-page="cond">${esc(t('level.cond'))}${ico('fwd')}</button></p></div></div>`;
   const colh = (label, first) => `<li class="sub-h prog-h${first ? ' first' : ''}"><span>${esc(label)}</span><span class="ch">${esc(t('list.fee'))}</span><span class="ch">${esc(t('list.due'))}</span><span></span></li>`;
   const others = rows.filter((r) => !r.mine);

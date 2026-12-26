@@ -217,6 +217,8 @@ const strayUrls = (code, name) => [...code.matchAll(/url\(/gi)].map(hit => hit.i
   return !value || !inside(value[1] ?? value[2] ?? value[3], name);
 });
 
+// 결과물 밖에서 부르는 단 하나: SYNK 앱들이 함께 쓰는 상자(experiences/play-common/me). 같은 사이트에 한 벌만 놓인다.
+export const SHARED = '/assets/me/me.js';
 const nodesOf = node => [node, ...(node.childNodes || []).flatMap(nodesOf), ...(node.content ? nodesOf(node.content) : [])];
 const attr = (node, name) => node.attrs.find(a => a.name === name)?.value;
 
@@ -272,6 +274,7 @@ function htmlProblems(html, name) {
       if (key === 'style') return ['style 속성'];
       if (/^on/.test(key)) return ['on* 속성'];
       if (key === 'srcset') return ['srcset(주소는 src로만 부른다)'];
+      if (node.tagName === 'script' && key === 'src' && value === SHARED) return [];
       return ['src', 'href', 'poster', 'data', 'action', 'formaction', 'background'].includes(key) && !inside(value, name) ? ['빌드 결과물 밖 주소'] : [];
     }));
     if (node.tagName === 'style') found.push('<style>');
@@ -295,7 +298,7 @@ function withoutPublic(html) {
 
 // 앱 안 모드 입구(12-18). SYNK LEVEL 앱의 월드 틀은 index.html이 아니라 embed.html?embed=level을 연다. 공개 사본(tools/사이트방문/공개사본.mjs)은
 // 방문 셈(visit-count.js)을 index.html에만 넣으므로, 앱 안에서 푼 회는 웹 시험장의 방문과 완주로 세지 않는다(앱은 /world/에서 따로 센다).
-// index.html에 검색 제외와 측정 제외 표시 두 줄만 CSP 메타 바로 뒤에 더한다. 나머지는 바이트까지 같다.
+// index.html에 검색 제외와 측정 제외 표시 두 줄을 CSP 메타 바로 뒤에 더하고, 앱 안에서는 쓰지 않는 공용 상자(SHARED) 한 줄을 뺀다. 나머지는 바이트까지 같다.
 export const EMBED_PAGE_META = ['<meta name="robots" content="noindex">', '<meta name="synk-visit-scope" content="excluded">'];
 export function embedPage(html) {
   const csp = /(<meta http-equiv="Content-Security-Policy"[^>]*>)(\r?\n)/g;
@@ -303,7 +306,7 @@ export function embedPage(html) {
   if (hits.length !== 1) fail(`index.html의 CSP 메타 줄이 ${hits.length}개다(1개여야 앱 안 입구를 짓는다)`);
   if (/synk-visit-scope|visit-count|name="robots"/i.test(html)) fail('index.html에 이미 측정 · 검색 표시가 있다: 앱 안 입구(embed.html)를 지을 자리를 다시 본다');
   const [whole, meta, nl] = hits[0];
-  return html.slice(0, hits[0].index) + meta + nl + EMBED_PAGE_META.join(nl) + nl + html.slice(hits[0].index + whole.length);
+  return (html.slice(0, hits[0].index) + meta + nl + EMBED_PAGE_META.join(nl) + nl + html.slice(hits[0].index + whole.length)).replace(`<script defer src="${SHARED}"></script>${nl}`, '');
 }
 
 // 브라우저가 실제로 받는 CSP인가: 주석이 아닌 CSP 메타가 하나뿐이고, <head>에서 다른 자원보다 먼저 나오고, 정한 값과 같다.
@@ -341,7 +344,7 @@ export function cspCheck(dir) {
     if (!cspApplied(page)) problems.push(`embed.html: CSP 메타는 <head>에서 다른 자원보다 먼저 하나만 있어야 하고 값은 이것이다: ${CSP}`);
     let same = false;
     try { same = embedPage(index) === page; } catch { same = false; }
-    if (!same) problems.push('embed.html: index.html에 검색 제외와 측정 제외 두 줄만 더한 꼴이어야 한다(build.mjs embedPage)');
+    if (!same) problems.push('embed.html: index.html에 검색 제외와 측정 제외 두 줄을 더하고 공용 상자 한 줄을 뺀 꼴이어야 한다(build.mjs embedPage)');
   }
   return problems;
 }

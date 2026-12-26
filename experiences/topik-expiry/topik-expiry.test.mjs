@@ -153,6 +153,8 @@ test('날짜는 주소와 요청 어디에도 실리지 않는다', () => {
     assert.doesNotMatch(file(name), /sendBeacon|XMLHttpRequest|WebSocket|localStorage|sessionStorage|document\.cookie|calendar\.google|webcal:/, name);
   }
   assert.equal(app.match(/replaceState\([^)]*\)/g).join(), "replaceState(null, '', `#${lang}`)");
+  // SYNK 앱들이 함께 쓰는 상자에는 고르신 말만 넘긴다.
+  assert.deepEqual(app.match(/SynkMe[^;\r\n]*|\bme\?\.[^)]*\)/g), ["SynkMe?.start('expiry')", 'me?.lang()', "me?.pick('lang', lang)"]);
   // 바깥으로 나가는 링크는 달력의 누리집, 몽골 공고, 정해진 누리집 주소뿐이다.
   assert.deepEqual(app.match(/outLink\([a-z][^,]*,/g), ['outLink(a.home,', 'outLink(a.round.source,', 'outLink(a.home,']);
 });

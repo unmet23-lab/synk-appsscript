@@ -38,6 +38,7 @@ import * as viewData from './view-data.mjs';
 import { viewText } from './view-text.mjs';
 import { findEvidence } from './evidence.mjs';
 import { splitProgramName } from './home-feed.mjs';
+import { start as startMe } from '../play-common/me/me.mjs';
 
 // The real app runs unchanged apart from its static ESM imports. This small DOM
 // provides only element parsing, selectors, live input values and event bubbling;
@@ -169,7 +170,7 @@ function fixture() {
   }, '2026-11-09T10:01:00.000Z');
 }
 
-async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null, vrLocalStorage = null, href = null } = {}) {
+async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null, vrLocalStorage = null, href = null, synk = null } = {}) {
   const initial = raw ?? JSON.stringify(legacy ? fixture() : { ...createPathDocument('ko'), state: fixture() });
   const originalKey = legacy ? LEGACY_KEY : GUEST_KEY;
   const records = new Map([[originalKey, initial]]);
@@ -291,6 +292,7 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
     navigator: { language: 'ko' },
     sessionStorage: storage,
     ...(vrLocalStorage ? { localStorage: vrLocalStorage } : {}),
+    ...(synk ? { SynkMe: synk } : {}),
     URL: TestURL, Blob,
     confirm: message => { confirmations.push(message); if (confirmHook) confirmHook(); return confirmation; },
     setTimeout: (callback, delay = 0) => { if (delay === 30) callback(); else timers.push({ callback, delay }); return timers.length; },
@@ -716,6 +718,103 @@ test('편집이 막힌 계정에서도 내 조건은 쓸 수 있고, 저장이 �
   assert.equal(blocked.record(STUDY_KEY), undefined);
   assert.match(blocked.root.querySelector('.sx-store').textContent, /저장할 수 없어서 지금 화면에서만 기억해요/);
   assert.equal(blocked.root.querySelector('#sx-grade').value, '75', '화면 안에서는 넣은 값을 기억한다');
+});
+
+/** 한 브라우저. 앱을 열 때마다 새 창이고, 함께 쓰는 상자는 이 기기에 남는다. */
+function device(lang = 'ko-KR') {
+  const cells = new Map(), local = { get length() { return cells.size; }, key: i => [...cells.keys()][i] ?? null, getItem: k => cells.get(k) ?? null, setItem: (k, v) => { cells.set(k, String(v)); }, removeItem: k => { cells.delete(k); } };
+  return { cells, me: app => startMe(app, { localStorage: local, navigator: { languages: [lang] } }) };
+}
+const openShared = async (t, me, options = {}) => { const app = await boot(t, { synk: { start: me }, ...options }); if (!options.signedIn) app.setStatusOverride({ ...app.session.status(), configured: true, error: null }); return app; };
+const again = (t, me, app) => { const seed = Object.fromEntries(app.keys().map(k => [k, app.record(k)])); return openShared(t, me, { raw: seed[GUEST_KEY], seed }); };
+const toCond = app => { app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]'); };
+const levelBtn = v => `[data-key="topik"][data-id="${v}"]`, chosenLevel = app => [0, 1, 2, 3, 4, 5, 6].filter(v => app.root.querySelector(`[data-action="studySet"]${levelBtn(v)}`)?.getAttribute('aria-pressed') === 'true').join();
+
+test('이 탭에 다른 말로 남은 문서가 있어도, 방금 다른 앱에서 고르신 말로 열리고 단추가 모두 눌린다', async t => {
+  const { me } = device(); me('level').pick('lang', 'en');
+  const app = await openShared(t, me); assert.equal(JSON.parse(app.initial).state.lang, 'ko'); assert.match(app.root.querySelector('nav.nav').textContent, /Schools/);
+  app.click('nav', '[data-page="univ"]'); assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), 'univ');
+});
+
+test('지우신 조건과 입국일은 어디서도 되살아나지 않고, 다른 앱에서 정하신 날은 완료 표시로 지워지지 않는다', async t => {
+  const { cells, me } = device(), cost = me('cost'); cost.share(true);
+  const app = await openShared(t, me); toCond(app); app.click('studySet', levelBtn(4));
+  const funds = app.root.querySelector('#sx-funds'); funds.value = '900'; app.event('input', funds); app.event('change', funds);
+  const fund = () => Object.entries(JSON.parse(cells.get('synk.me.v1')).rows).find(([k]) => k.startsWith('fund|path|'))?.[1].said.v; assert.deepEqual([cost.seat('한국어 급수').value, fund()], [4, 9000000]);
+  funds.value = '20001'; app.event('input', funds); app.event('change', funds); assert.equal(fund(), 9000000, '읽지 못한 금액은 알리지 않는다');
+  app.click('studyClear'); assert.deepEqual([cost.seat('한국어 급수'), fund()], [null, null]);
+  const back = await again(t, me, app); toCond(back); assert.deepEqual([chosenLevel(back), back.root.querySelector('#sx-funds').value], ['', '']);
+
+  const day = new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10), travel = me('travel'); travel.pick('trip', day);
+  const arrive = await openShared(t, me, { raw: JSON.stringify({ ...createPathDocument('ko'), state: stateModel.updateProfile(fixture(), { onboarded: true, primaryGoal: 'student' }) }) });
+  const offered = () => { arrive.click('nav', '[data-page="today"]'); return arrive.root.querySelector('[data-action="arrivalKnown"]')?.getAttribute('data-value') ?? null; };
+  assert.equal(offered(), day); arrive.click('arrivalOpen'); arrive.click('arrivalToggle'); assert.equal(offered(), day);
+  arrive.click('arrivalKnown'); arrive.click('arrivalOpen'); arrive.click('arrivalClear'); assert.equal(offered(), null, '방금 지우신 날을 다시 권하지 않는다');
+});
+
+test('로그아웃하시면 그 계정에서 알린 급수가 다음 분께 보이지 않는다', async t => {
+  const { me } = device(); me('cost').share(true);
+  const app = await openShared(t, me, { signedIn: true }); toCond(app); app.click('studySet', levelBtn(4)); assert.equal(me('cost').seat('한국어 급수').value, 4);
+  app.setStatusOverride({ configured: true, mode: 'guest', accountId: null, accountStatus: 'signed-out', syncStatus: 'local', error: null, canEdit: true }); app.notifyStatus();
+  assert.equal(me('cost').seat('한국어 급수'), null);
+  toCond(app); assert.equal(chosenLevel(app), '');
+});
+
+/** 이 앱이 상자에 알린 말씀 */
+const said = (cells, what) => Object.entries(JSON.parse(cells.get('synk.me.v1')).rows).find(([k]) => k.startsWith(`${what}|path|`))?.[1].said?.v ?? null;
+
+test('로그인하신 뒤에도 방금 고르신 말로 열리고, 로그인 전 임시 자료만 지우실 때 계정의 급수와 지금 있는 곳은 남는다', async t => {
+  const { cells, me } = device(); me('level').pick('lang', 'en'); me('cost').share(true);
+  const app = await openShared(t, me, { signedIn: true }); assert.match(app.root.querySelector('nav.nav').textContent, /Schools/, '계정에는 한국어로 남아 있다');
+  toCond(app); app.click('studySet', levelBtn(4)); app.click('nav', '[data-page="profile"]');
+  const loc = app.root.querySelector('#me-loc'); loc.value = 'korea'; app.event('change', loc); app.click('clearGuest');
+  assert.deepEqual([said(cells, 'grade'), said(cells, 'place')], [4, 'kr']); toCond(app); assert.equal(chosenLevel(app), '4');
+});
+
+test('주소가 정해 준 목표, 저절로 채운 곳, 읽지 못한 금액의 앞자리는 알리지 않고, 손수 고르고 비우신 것만 알린다', async t => {
+  const { cells, me } = device(), raw = JSON.stringify(createPathDocument('ko')); me('cost').share(true);
+  const link = await openShared(t, me, { raw, href: 'https://synk.im/path/app/#arrival' }); assert.equal(link.root.querySelector('.app-shell').getAttribute('data-page'), 'arrival');
+  const app = await again(t, me, link); assert.equal(said(cells, 'aim'), null);
+  const goal = (act, extra) => { app.click('nav', '[data-page="profile"]'); app.click('changeGoal'); app.click(act, extra); return [said(cells, 'aim'), app.root.querySelector('[data-action="meUndo"][data-id="goal"]')]; };
+  assert.deepEqual(goal('pickGoal', '[data-id="study"]'), ['study', null]); assert.equal(said(cells, 'place'), null); assert.deepEqual(goal('skip'), [null, null]);
+  toCond(app); const funds = app.root.querySelector('#sx-funds'); for (const v of ['1', '10', '100', '100-', '100-120']) { funds.value = v; app.event('input', funds); } app.event('change', funds);
+  await again(t, me, app); assert.equal(said(cells, 'fund'), null);
+  const later = device(), alone = await openShared(t, later.me, { raw }); alone.click('pickGoal', '[data-id="study"]'); alone.click('nav', '[data-page="profile"]');
+  const loc = alone.root.querySelector('#me-loc'); loc.value = 'korea'; alone.event('change', loc); later.me('cost').share(true); alone.notifyStatus(); assert.deepEqual([said(later.cells, 'aim'), said(later.cells, 'place')], ['study', 'kr']);
+});
+
+test('추천받은 급수를 바꿨다가 되돌리시면 온 곳까지 그대로 돌아오고, 다른 창에서 끄시면 추천이 사라진다', async t => {
+  const { me } = device(); me('level').pick('grade', 3); me('level').share(true);
+  const app = await openShared(t, me); toCond(app); assert.equal(chosenLevel(app), '3');
+  app.click('studySet', levelBtn(5)); assert.equal(me('cost').seat('한국어 급수').value, 5);
+  app.layerClick('[data-action="undo"]'); assert.equal(chosenLevel(app), '3'); assert.deepEqual(me('cost').seat('한국어 급수').from, ['level']);
+  me('cost').share(false); app.notifyStatus(); assert.equal(chosenLevel(app), '');
+});
+
+test('먼저 적어 두신 급수도 함께 쓰기를 켜신 뒤 다시 여시면 알리고, 사다리에서 손수 푸신 급수는 다시 채우지 않는다', async t => {
+  const { me } = device(), app = await openShared(t, me); toCond(app); app.click('studySet', levelBtn(4)); me('cost').share(true);
+  const back = await again(t, me, app); assert.equal(me('cost').seat('한국어 급수').value, 4);
+  back.click('ladderOpen'); const rung = v => `[data-key="topik"][data-value="${v}"]`, on = v => back.root.querySelector(`[data-action="ladderSet"]${rung(v)}`).getAttribute('aria-pressed');
+  assert.equal(on(4), 'true'); back.click('ladderSet', rung(5)); back.click('ladderSet', rung(5)); assert.deepEqual([on(4), on(5)], ['false', 'false']);
+});
+
+test('함께 쓰기를 켜신 동안에만 급수를 다른 SYNK 앱에 알리고, 저장 글도 그때만 바뀌며, 끄시면 지운다', async t => {
+  const { cells, me } = device(), told = () => [...cells].filter(([k, v]) => k.startsWith('synk.me.') && v.includes('|path|')).length;
+  const cond = async () => { const app = await boot(t, { synk: { start: me } }); app.setStatusOverride({ ...app.session.status(), configured: true, error: null }); app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]'); return app; };
+  const pick = (app, v) => app.click('studySet', `[data-key="topik"][data-id="${v}"]`), store = app => app.root.querySelector('.sx-store').textContent;
+
+  const alone = await cond(); pick(alone, 4);
+  assert.equal(told(), 0, '여쭙기 전에는 이 탭 밖에 적지 않는다');
+  assert.match(store(alone), /이 탭에만 저장돼요/); assert.match(pageText(alone), /자료는 이 탭에만 저장되며/);
+
+  me('cost').share(true);
+  const shared = await cond(); pick(shared, 5);
+  assert.equal(me('cost').seat('한국어 급수').value, 5);
+  assert.match(store(shared), /이 기기의 다른 SYNK 앱에서도 쓰이고/); assert.match(pageText(shared), /다른 SYNK 앱과 함께 쓰는 것만 이 기기에 남고/); assert.doesNotMatch(pageText(shared), /이 탭에만 저장/);
+
+  shared.click('nav', '[data-page="profile"]'); shared.click('meShare');
+  assert.equal(told(), 0, '끄시면 이 앱이 알린 것을 지운다');
+  assert.match(pageText(shared), /자료는 이 탭에만 저장되며/);
 });
 
 test('실제 과정이 있으면 공개판에도 대학 탭이 나오고 예시는 어디에도 나오지 않는다', async t => {

@@ -15,6 +15,7 @@ const 도구폴더 = import.meta.dirname;
 const { sayAudio: 관용구소리이름 } = createRequire(import.meta.url)('../build-idiom-daily.js');
 const 임시루트 = path.resolve(도구폴더, '../../.tmp');
 const 방문자산 = '/assets/v10/visit-count.js?v=37cff7e301e4';
+const 함께쓰는상자 = '/assets/me/me.js'; // SYNK 앱들이 함께 쓰는 상자(experiences/play-common/me). 사본 밖에 한 벌만 놓는다
 const 관용구 = '/korean/idioms/';
 const 업무 = '/shift/ai-one-task/';
 const 진단 = '/studio/fit/';
@@ -846,7 +847,7 @@ export function 화면HTML(문서, 파일들, 쪽) {
     if (공식주소(n) || 대체주소(n)) continue;
     for (const 이름 of ['src', 'href']) {
       const url = 속성(n, 이름);
-      if (url && url !== 방문자산) 자산확인(url, n.tagName);
+      if (url && url !== 방문자산 && !(n.tagName === 'script' && url === 함께쓰는상자)) 자산확인(url, n.tagName);
     }
     const 후보 = 속성(n, 'srcset');
     if (후보 !== undefined && ['img', 'source'].includes(n.tagName)) srcset주소들(후보).forEach(url => 자산확인(url, n.tagName));

@@ -1080,10 +1080,22 @@ test('첫 화면 말: #mn 조각이 저장된 말과 기기 말보다 먼저이�
   // 앱이 저장을 맡는다: 조각으로 고른 말만 저장하고, 앱 안 모드(EMBED)는 pickLang을 부르지 않는다.
   const app = fs.readFileSync(path.join(MOCK, 'src', 'app.mjs'), 'utf8');
   assert.match(app, /lang: EMBED \? 'ko' : pickLang\(\)/);
-  assert.match(app, /chooseLang\(\{ hash: window\.location\.hash, saved, nav: navigator\.language \}\)/);
   assert.match(app, /if \(!save\) return lang;/);
-  assert.match(app, /if \(!kept\) \{ try \{ storage\.setItem\(LANG_KEY, lang\); kept = true; \}/);
   // 12-18 Fable F1: 조각으로 고른 말을 기기에 적었으면 주소에서 조각을 지워, 화면에서 말을 바꾼 뒤 새로 고쳐도 조각 말로 되돌아가지 않는다.
-  assert.match(app, /if \(kept && store\) \{ try \{ window\.history\.replaceState\(window\.history\.state, '', window\.location\.pathname \+ window\.location\.search\)/);
+  const code = /function pickLang\(\) \{[\s\S]*?\n\}\r?\nfunction dropHash\(\) \{[\s\S]*?\n\}/.exec(app)[0];
+  const open = ({ hash = '', saved = null, told = null, blocked = false }) => {
+    const box = new Map(saved ? [['lang', saved]] : []), location = { hash, pathname: '/korean/topik-mock/', search: '?a=1' };
+    const history = { state: null, replaceState: (_state, _title, url) => { assert.equal(url, '/korean/topik-mock/?a=1'); location.hash = ''; } };
+    const storage = { getItem: key => box.get(key) ?? null, setItem: (key, value) => { box.set(key, value); } };
+    const run = new Function('window', 'navigator', 'storage', 'store', 'me', 'chooseLang', 'LANG_KEY', `${code}\nreturn pickLang();`);
+    return [run({ location, history }, { language: 'ko-KR' }, storage, blocked ? null : storage, told && { lang: () => told }, chooseLang, 'lang'), box.get('lang') ?? null, location.hash];
+  };
+  assert.deepEqual(open({ saved: 'en' }), ['en', 'en', '']);
+  assert.deepEqual(open({ hash: '#mn', saved: 'ko' }), ['mn', 'mn', ''], '조각으로 고른 말을 기기에 적고 주소에서 지운다');
+  assert.deepEqual(open({ hash: '#mn', blocked: true }), ['mn', 'mn', '#mn'], '기기에 적지 못했으면 조각을 남긴다');
+  // 12-25: 다른 SYNK 앱에서 나중에 고르신 말이 이 앱에 남은 말보다 먼저다. 주소로 온 말은 그보다 먼저이고, 새로 고쳐도 같은 말로 열리게 조각을 남긴다.
+  assert.deepEqual(open({ saved: 'ko', told: 'mn' }), ['mn', 'ko', '']);
+  assert.deepEqual(open({ hash: '#mn', saved: 'ko', told: 'en' }), ['mn', 'mn', '#mn']);
+  assert.deepEqual(open({ hash: '#mn', saved: 'ko', told: 'mn' }), ['mn', 'mn', '']);
   assert.equal((app.match(/history\.replaceState/g) || []).length, 1, '주소를 바꾸는 곳은 언어 고르기 한 곳뿐이다');
 });

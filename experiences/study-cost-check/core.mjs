@@ -38,6 +38,8 @@ export const CURRENCY_IDS = Object.freeze(CURRENCIES.map((c) => c.id));
 export const DEFAULT_STATE = Object.freeze({
   lang: null, track: null, topik: null, fundsManwon: null, region: 'local',
   livingManwon: null, fxCurrency: 'MNT', fxRate: null, openOnly: false, screen: 'input',
+  // 직접 고르신 것이 아니라 알려 주신 것으로 골라만 둔 칸(track, topik). 열 때마다 지금도 맞는지 다시 본다(app.js suggest)
+  given: Object.freeze([]),
   // 내가 정하는 참고 예상치(대학 공식 금액 아님). 빈칸은 null, 0은 0원으로 받는다.
   housingManwon: null, foodManwon: null, transitManwon: null, healthInsManwon: null, settlementManwon: null
 });
@@ -118,6 +120,7 @@ export function normalizeState(raw) {
   if (LANGS.includes(r.lang)) s.lang = r.lang;
   if (TRACK_IDS.includes(r.track)) s.track = r.track;
   if (intIn(r.topik, 0, MAX_TOPIK)) s.topik = r.topik;
+  s.given = ['track', 'topik'].filter((k) => Array.isArray(r.given) && r.given.includes(k) && s[k] !== null);
   if (intIn(r.fundsManwon, 0, MAX_FUNDS_MANWON)) s.fundsManwon = r.fundsManwon;
   if (REGION_IDS.includes(r.region)) s.region = r.region;
   if (intIn(r.livingManwon, 0, MAX_LIVING_MANWON)) s.livingManwon = r.livingManwon;

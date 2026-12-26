@@ -19,10 +19,15 @@ let state = store.load() || { ...DEFAULT_STATE };
 // 몽골어 유학 쪽(/study-abroad/mn/)의 단추는 #mn으로 들어온다. 주소의 언어가 저장된 언어와 기기 언어보다 먼저다.
 // 읽은 뒤에는 저장하고 주소에서 지운다(그 뒤 손님이 언어를 바꾸면 새로 고쳐도 바꾼 언어로 남는다).
 const urlLang = hashLang(location.hash);
+// SYNK 앱들이 함께 쓰는 상자(play-common/me). 어느 앱에서든 나중에 고르신 말로 연다. 상자를 못 받았으면 지금처럼 이 앱의 기록만 쓴다.
+const me = globalThis.SynkMe?.start('cost');
+const saidLang = me?.lang() ?? null;
+const dropHash = () => { try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* 주소를 못 고쳐도 화면은 그대로 */ } };
 if (urlLang) {
   state = store.save({ ...state, lang: urlLang });
-  try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* 주소를 못 고쳐도 화면은 그대로 */ }
-} else if (!state.lang) state = { ...state, lang: detectLang(navigator) };
+  // 다른 앱에서 고르신 말과 다르면 주소를 남겨, 새로 고쳐도 같은 말로 열리게 한다.
+  if (!saidLang || saidLang === urlLang) dropHash();
+} else state = { ...state, lang: saidLang ?? state.lang ?? detectLang(navigator) };
 let fundsError = false;
 let needFirst = false;
 let pendingOpen = false;
@@ -177,14 +182,14 @@ function langBar() {
     // 언어 전환은 평면 글자 탭이다.
     seg(LANGS.map((lang) => ({
       id: lang, pressed: state.lang === lang, kids: [el('span', { lang: HTML_LANG[lang], text: LANG_NAMES[lang] })],
-      onClick: () => { resetCopy(); setState({ lang }); }
+      onClick: () => { me?.pick('lang', lang); if (location.hash) dropHash(); resetCopy(); setState({ lang }); }
     })), { label: L('langLabel'), className: 'langs', key: 'lang' }));
 }
 
 function trackSeg() {
   return seg(Object.entries(TRACKS).map(([id, tr]) => ({
     id, pressed: state.track === id, kids: [el('span', { text: L(tr.label) }), codeSpan(tr.visa)],
-    onClick: () => picked({ track: id })
+    onClick: () => { me?.pick('aim', id); picked({ track: id }); }
   })), { label: L('q1'), className: 'seg is-track', key: 'track' });
 }
 
@@ -192,12 +197,53 @@ function topikSeg() {
   const levels = Array.from({ length: MAX_TOPIK + 1 }, (_, i) => i);
   return seg(levels.map((n) => ({
     id: String(n), pressed: state.topik === n, kids: [el('span', { text: n === 0 ? L('topikNone') : L('topikLevel', { n }) })],
-    onClick: () => picked({ topik: n })
+    onClick: () => { me?.pick('grade', n); picked({ topik: n }); }
   })), { label: L('q2') + ' (' + L('q2Hint') + ')', className: 'seg is-topik', key: 'topik' });
 }
 
+// 다른 SYNK 앱이나 지난번에 알려 주신 것을 아직 고르지 않으신 칸에 골라만 둔다. 까닭과 되돌리기는 그 칸 아래에 두고, 직접 누르시면 걷는다.
+// 골라 둔 칸은 state.given에 적어, 새로 고치거나 함께 쓰기를 끄신 뒤에도 직접 고르신 것과 섞이지 않게 한다.
+const SLOTS = { track: '어떤 과정', topik: '한국어 급수' };
+const hints = {};
+const notGiven = (...keys) => state.given.filter((k) => !keys.includes(k));
+function suggest() {
+  const next = { ...state, given: [] };
+  for (const [key, slot] of Object.entries(SLOTS)) {
+    const open = state[key] === null || state.given.includes(key);
+    hints[key] = open ? me?.seat(slot) ?? null : null; // 공용 파일을 못 받았으면 까닭도 되돌리기도 보일 수 없으니, 골라 두었던 칸을 비우고 여쭙는다
+    if (open) next[key] = hints[key]?.value ?? null;
+    if (hints[key]) next.given.push(key);
+  }
+  state = normalizeState(next);
+}
+const because = (text, label, key, onClick) => el('p', { class: 'because' }, el('span', { text }), el('button', { type: 'button', 'data-key': key, text: label, onclick: onClick }));
+function hintLine(key) {
+  const seat = hints[key];
+  return seat ? because(seat.why(state.lang), me.words(state.lang).undo, 'undo:' + key, () => {
+    seat.undo();
+    hints[key] = null;
+    resetCopy();
+    setState({ [key]: null, given: notGiven(key) });
+    root.querySelector(`[data-key^="${key}:"]`)?.focus(); // 결과에서 되돌리시면 그 칸만 빈 첫 화면으로 돌아온다
+  }) : null;
+}
+/** 함께 쓰기를 켜고 끄는 줄. 여쭈어 답하신 뒤에만 보인다. */
+function sharingLine() {
+  const on = me?.sharing() ?? null;
+  if (on === null) return null;
+  const words = me.words(state.lang);
+  return because(on ? words.on : words.off, on ? words.stop : words.join, 'sharing', () => {
+    me.share(!on);
+    resetCopy();
+    suggest();
+    setState({});
+  });
+}
+
 /** 과정이나 급수를 골랐을 때. 자금 칩을 먼저 눌러 기다리던 중이면 다 갖춰진 순간 결과를 연다. */
-function picked(patch) {
+function picked(choice) {
+  for (const key of Object.keys(choice)) hints[key] = null;
+  const patch = { ...choice, given: notGiven(...Object.keys(choice)) };
   resetCopy();
   const next = normalizeState({ ...state, ...patch });
   if (pendingOpen && state.screen !== 'result' && isReady(next)) {
@@ -211,6 +257,7 @@ function picked(patch) {
 
 /** 자금을 정했을 때. 앞의 두 가지가 다 있으면 결과 화면을 연다. */
 function chooseFunds(manwon) {
+  me?.pick('fund', manwon * 10000);
   fundsError = false;
   fundsDraft = null;
   resetCopy();
@@ -290,6 +337,11 @@ function fundsBlock(live) {
     chooseFunds(v);
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
+  // 결과에서 고치신 금액과, 어느 화면에서든 비우신 것을 알린다. 첫 화면에 적으신 금액은 결과를 여실 때 알린다(chooseFunds).
+  input.addEventListener('change', () => {
+    if (input.value.trim() === '') me?.pick('fund', null);
+    else if (live && state.fundsManwon !== null) me?.pick('fund', state.fundsManwon * 10000);
+  });
   input.addEventListener('input', () => {
     const raw = input.value.trim();
     const v = raw === '' ? null : parseAmount(raw, { max: MAX_FUNDS_MANWON });
@@ -467,13 +519,14 @@ function inputScreen() {
     el('h1', { class: 'h1', text: L('title') }),
     el('p', { class: 'lead', text: L('lead') }),
     el('section', { class: 'card', 'aria-labelledby': 'q1' },
-      el('h2', { class: 'q', id: 'q1' }, el('span', { class: 'q-n', text: '1' }), L('q1')), trackSeg()),
+      el('h2', { class: 'q', id: 'q1' }, el('span', { class: 'q-n', text: '1' }), L('q1')), trackSeg(), hintLine('track')),
     el('section', { class: 'card', 'aria-labelledby': 'q2' },
-      el('h2', { class: 'q', id: 'q2' }, el('span', { class: 'q-n', text: '2' }), L('q2'), el('small', { text: L('q2Hint') })), topikSeg()),
+      el('h2', { class: 'q', id: 'q2' }, el('span', { class: 'q-n', text: '2' }), L('q2'), el('small', { text: L('q2Hint') })), topikSeg(), hintLine('topik')),
     el('section', { class: 'card', 'aria-labelledby': 'q3' },
       el('h2', { class: 'q', id: 'q3' }, el('span', { class: 'q-n', text: '3' }), L('q3'), el('small', { text: L('q3Hint') })), fundsBlock(false)),
     extrasBlock(),
-    notice());
+    notice(),
+    sharingLine());
 }
 
 /** 큰 숫자 글을 노드로 나눈다. 원화 기호(₩)만 <span class="hero-cur">로 감싸 가볍게 보이고, 나머지(+ · − · 숫자)는 글 노드다.
@@ -741,9 +794,9 @@ function resultScreen() {
       el('span', { class: 'mine-edit' }, el('span', { text: L('mineEdit') }), icon('down'))),
     el('section', { class: 'mine-in', 'aria-labelledby': 'mine-h' },
       el('h2', { class: 'q', id: 'mine-h', text: L('mineTitle') }),
-      el('div', {}, el('p', { class: 'label', text: L('q1') }), trackSeg()),
+      el('div', {}, el('p', { class: 'label', text: L('q1') }), trackSeg(), hintLine('track')),
       // 질문과 시험 이름을 두 줄로 나눈다(몽골어에서 「(TOPIK))」만 다음 줄로 떨어지지 않게).
-      el('div', {}, el('p', { class: 'label' }, L('q2'), el('small', { class: 'label-sub', text: L('q2Hint') })), topikSeg()),
+      el('div', {}, el('p', { class: 'label' }, L('q2'), el('small', { class: 'label-sub', text: L('q2Hint') })), topikSeg(), hintLine('topik')),
       el('div', {}, el('p', { class: 'label', text: L('q3') }), fundsBlock(true)),
       extrasBlock()));
   mine.addEventListener('toggle', () => {
@@ -760,7 +813,8 @@ function resultScreen() {
       el('div', { class: 'side' }, heroBox, actsBox, notesBox, notice()),
       el('div', { class: 'mine-col' }, mine),
       el('div', { class: 'main' }, listBox,
-        el('a', { class: 'cta-2 to-expiry', href: '/study-abroad/topik-expiry/#' + state.lang, 'data-expiry': '' }, el('span', { class: 'cta-2-in', text: L('openExpiry') })))));
+        el('a', { class: 'cta-2 to-expiry', href: '/study-abroad/topik-expiry/#' + state.lang, 'data-expiry': '' }, el('span', { class: 'cta-2-in', text: L('openExpiry') })))),
+    sharingLine());
 }
 
 // 넓은 화면에서는 summary를 숨기므로, 좁을 때 접어 둔 「내 조건」 · 안내가 넓어지는 순간 반드시 펼친다(닫힌 채 숨지 않게).
@@ -928,5 +982,17 @@ function refreshIfDateChanged() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshIfDateChanged(); });
 window.addEventListener('focus', refreshIfDateChanged);
 
+// 이 탭에 적어 두신 것 가운데 상자가 아직 모르는 것을 알리고, 빈칸을 채운다. 옛 탭을 새로 고치신 것일 수 있어, 다른 탭에서 나중에 고르신 것은 덮지 않는다(true).
+const mine = (key) => (state.given.includes(key) ? null : state[key]);
+me?.tell({ aim: mine('track'), grade: mine('topik'), fund: state.fundsManwon === null ? null : state.fundsManwon * 10000 }, true);
+suggest();
 save();
 render();
+// 알려 주신 것으로 이 화면이 달라질 때만, 화면이 다 선 뒤에 한 번 여쭙는다.
+if (me && me.sharing() === null) setTimeout(() => {
+  if (state.screen === 'result') return;
+  me.invite({
+    slots: Object.fromEntries(Object.entries(SLOTS).map(([key, slot]) => [slot, () => state.screen !== 'result' && state[key] === null])), lang: () => state.lang, foot: 'page',
+    done: (yes) => { if (yes) suggest(); setState({}); }
+  });
+}, 700);

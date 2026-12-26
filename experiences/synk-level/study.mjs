@@ -17,6 +17,7 @@ addCopy(STUDY);
 const DAY = 86_400_000;
 const daysTo = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 const pad = (n) => String(n).padStart(2, '0');
+const READ = 6000; // 문형의 풀이는 두세 문장이다. 이보다 빨리 넘기셨으면 읽지 않으신 것으로 본다
 
 export function createStudy(k) {
   const { ui, T, store, player, calm, wide, EASE } = k;
@@ -107,7 +108,7 @@ export function createStudy(k) {
     teach?.look();
     k.goTo('study');
   }
-  const fresh = () => { s.answer = null; s.plays = 0; s.model = 0; s.check = 0; s.open = false; s.typing = ''; };
+  const fresh = () => { s.since = Date.now(); s.answer = null; s.plays = 0; s.model = 0; s.check = 0; s.open = false; s.typing = ''; };
   /** 마지막 물음에 답하고 그 풀이를 보는 중인지. 이때 나가면 다 한 공부다 */
   const seenLast = () => Boolean(s.run && s.answer) && s.run.at + 1 >= s.run.steps.length;
   /** 하던 자리를 적는다. 답한 물음은 다음 걸음부터 잇는다. 다시 나오면 두 번 세고, 방금 본 답으로 틀린 기록이 지워진다 */
@@ -116,6 +117,7 @@ export function createStudy(k) {
     player.stop();
     const { run } = s;
     if (!run) return; // 끝내고 오늘 화면으로 돌아가는 사이
+    if (run.steps[run.at].item?.kind === 'form') k.did(Date.now() - s.since < READ ? 'skip' : 'read'); // 문형의 풀이를 읽으시는지, 바로 풀어 보시는지
     if (run.at + 1 >= run.steps.length) { finish(); return; }
     run.at += 1;
     if (!run.steps[run.at].sound) s.deaf = s.peek = false;
@@ -125,12 +127,13 @@ export function createStudy(k) {
   /** 다음 화면으로 넘긴다. 한 번 들은 뒤로는 그 화면의 소리가 저절로 난다 */
   function turn() {
     k.swap(k.draw, 1);
-    if (s.loud) (k.body.querySelector('[data-auto]') ?? k.dock.querySelector('[data-auto]'))?.click();
+    if (s.loud && !k.quiet()) (k.body.querySelector('[data-auto]') ?? k.dock.querySelector('[data-auto]'))?.click();
   }
   /** 다 한 공부로 적는다. 그날의 칸을 먼저 셈해 함께 적는다. 켜 둔 채 날이 바뀌었어도 방금 한 것이 오늘 칸에 든다 */
   function record() {
     clearInterval(s.clock); clearTimeout(s.later); s.unsaved = false;
     store.refresh();
+    if (!store.get().done.includes(s.run.id)) k.did('done');
     k.save({ day: cellsNow().day, done: [...store.get().done, s.run.id], now: null });
   }
   function close() {
@@ -144,7 +147,7 @@ export function createStudy(k) {
   function finish() { close(); k.goBack(); }
   function leave() {
     if (seenLast()) { finish(); return; }
-    clearTimeout(s.later); clearInterval(s.clock); keep(); k.say(T(store.kept ? 'check_quit' : 'not_saved')); k.goBack();
+    clearTimeout(s.later); clearInterval(s.clock); keep(); k.did('quit'); k.say(T(store.kept ? 'check_quit' : 'not_saved')); k.goBack();
   }
 
   // ── 공부 화면의 틀 ──
@@ -272,7 +275,7 @@ export function createStudy(k) {
     return { rows, el: h('div', { class: 'script' }, rows) };
   }
   /** 뜻 보기: 켜 두면 다음 화면에서도 켜져 있다 */
-  const meanings = (onchange) => (korean() ? null : h('button', { type: 'button', class: 'link', 'aria-pressed': String(s.mean), onclick: (e) => { s.mean = !s.mean; e.currentTarget.setAttribute('aria-pressed', String(s.mean)); e.currentTarget.textContent = T(s.mean ? 'mean_hide' : 'mean_show'); k.grow(onchange); } }, T(s.mean ? 'mean_hide' : 'mean_show')));
+  const meanings = (onchange) => (korean() ? null : h('button', { type: 'button', class: 'link', 'aria-pressed': String(s.mean), onclick: (e) => { s.mean = !s.mean; if (s.mean) k.did('help'); e.currentTarget.setAttribute('aria-pressed', String(s.mean)); e.currentTarget.textContent = T(s.mean ? 'mean_hide' : 'mean_show'); k.grow(onchange); } }, T(s.mean ? 'mean_hide' : 'mean_show')));
   /** 들은 말을 글로. proof는 답의 근거가 된 줄의 번호들 */
   function openScript(lines, sound, proof = null) {
     const { rows, el } = script(lines, sound, { means: false });
@@ -433,6 +436,7 @@ export function createStudy(k) {
         const { missed } = store.get(), key = missOf(k.units, step), marked = mark(missed, key, a.ok, step.recall);
         s.run.asked += 1; if (a.ok) s.run.right += 1; else s.run.lost.push(key);
         if (marked !== missed) k.save({ missed: marked });
+        k.did('answer', { thing: k.things[`${q.id.slice(0, 3)}.${q.item}`], result: a.ok ? 'right' : 'wrong' });
       }
       if (seenLast()) record(); else keep(); // 풀이를 보다가 창을 닫아도 이 물음은 답한 것이고, 마지막 물음이었으면 다 한 공부다
       const was = duo && !calm.matches ? [q.answer, a.pick].map((i) => list.children[i]?.getBoundingClientRect().top) : [];
