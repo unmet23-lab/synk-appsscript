@@ -15,6 +15,7 @@ export const REPLY_TEXT = Object.freeze({
   open: '아직 답하지 않은 말이 있습니다.',
   hint: '답장을 적어 주세요.',
   first: '이 메일함에서 처음 보내는 답장입니다. 보내는 주소가 맞는지 확인해 주세요.',
+  link: '보내면 손님이 답할 주소가 함께 들어갑니다.',
   copied: '답장을 복사했습니다. 메일함에 붙여 넣어 보내신 뒤 「보냈어요」를 눌러 주세요.',
   copyFail: '복사하지 못했습니다. 글을 직접 골라 복사해 주세요.',
   opened: '브라우저에서 메일함을 열었습니다.',
@@ -90,6 +91,9 @@ export function replyAsk(card, mine = null, now = Date.now()) {
   else if (first) acts = [write(late ? '새 글 보고 고치기' : '답 더 적기'), send(both('이대로 보내기')), box, shut];
   else acts = [send(both(r.state === 'failed' ? '다시 보내기' : '보내기')), typed && r.state === 'ready' ? plain : room, box, shut];
 
+  // 견적이 함께 나가면 본체가 글 끝에 손님이 답할 주소를 붙인다. 보신 글보다 더 나가는 것이라 보내시기 전에 알린다
+  const link = !!quote && r.can === 'send' && on.ask?.quote !== false && acts.some(a => a.id === 'send');
+
   const title = cut(flat(r.title), 60);
   return {
     id: key, key, who: name ? `${name} 문의` : cut(title || '받은 문의', 28), when: clockWords(r.at, now), at: Number(r.at) || 0, rank: r.state === 'ready' ? 1 : 0,
@@ -97,7 +101,7 @@ export function replyAsk(card, mine = null, now = Date.now()) {
     acts, go: acts[0].id, made: !empty, quote: !!quote, stuck: r.state !== 'ready', way: r.state === 'unknown' ? 'tell' : r.can === 'send' ? 'send' : 'copy',
     write: {
       key, live: here, titled: !!title, rev: Number(k.rev) || 0, lock: r.state === 'unknown', focus: isObj(k.focus) ? k.focus : null,
-      show: here || !(pricing && empty), text, hint: REPLY_TEXT.hint, max: REPLY_MAX, label: quote ? '답장과 견적' : '답장', to: flat(r.to?.address),
+      show: here || !(pricing && empty), text, hint: REPLY_TEXT.hint, max: REPLY_MAX, label: quote ? '답장과 견적' : '답장', to: flat(r.to?.address), tip: link ? REPLY_TEXT.link : '',
       late: late ? REPLY_TEXT.late : '', open: r.state === 'unknown' ? [] : list(r.open), openTitle: REPLY_TEXT.open, why: list(r.why),
       quote: quote ? [flat(quote.label), won(fit.price ? fit.amount : quote.amount)] : null, price: pricing ? { label: `${item || '상품'}${r.per === '' ? '' : ` 한 ${flat(r.per) || '개'}`} 값`, value: cost || raw } : null,
     },

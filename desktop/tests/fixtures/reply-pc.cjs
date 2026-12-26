@@ -20,7 +20,8 @@ const MINJUN = { from: 'minjun@example.com', name: '이민준', subject: '일요
 const JIWOO = { from: 'jiwoo@example.com', name: '박지우', subject: '가격 문의', text: '딸기 케이크 가격이 어떻게 되나요?', id: '<q3@example.com>' };
 const { setTimeout: later } = globalThis; // 시험이 시계를 멈춰도 기다리는 일은 실제 시간으로 한다
 const wait = ms => new Promise(r => later(r, ms));
-const until = async (ok, what) => { for (let i = 0; i < 600; i++) { if (await ok()) return; await wait(5); } assert.fail(what); };
+// 다른 일로 바쁜 PC에서는 몇 초씩 늦는다. 그칠 때는 멈춰 둔 시험 시계가 아니라 실제 시간으로 잰다
+const until = async (ok, what) => { const end = performance.now() + 30e3; do { if (await ok()) return; await wait(5); } while (performance.now() < end); assert.fail(what); };
 
 /* 시험의 시계. 흐르는 시계는 마지막으로 맞춘 때부터 실제 속도로 간다 */
 function clockOf(live) {

@@ -28,6 +28,12 @@ test('화면이 아는 글자 수와 되돌릴 수 있는 시간은 본체의 �
 });
 
 /* ── 문의 한 건 ── */
+test('견적이 함께 나가면 손님이 답할 주소가 들어간다고 보내시기 전에 알린다. 견적이 나가지 않을 때는 말하지 않는다', () => {
+  const tip = (r, mine = null) => replyAsk(card(1, r), mine, NOW).write.tip, on = more => ({ on: { mark: hex(1), ...more } });
+  const off = fit => on({ off: { say: '금액이 다릅니다.', fit } });
+  assert.deepEqual([tip({}), tip({}, { text: '고친 글', said: reply(1).said }), tip({ first: true }), tip({ first: true }, on({ ask: {} })), tip({ open: ['초도 주시나요?'] }), tip({}, off({ keep: true }))], Array(6).fill(REPLY_TEXT.link));
+  assert.deepEqual([tip({ quote: null }), tip({ can: 'copy' }), tip({ state: 'unknown' }), tip(EMPTY), tip({ first: true }, on({ ask: { quote: false } })), tip({}, off(null))], Array(6).fill(''));
+});
 test('본체가 써 준 답장이 문의 한 건으로 선다: 누가, 언제, 무엇을 물었고, 어디로 무엇이 나가는지', () => {
   const p = replyAsk(card(1), null, NOW);
   assert.deepEqual([p.id, p.who, p.when, p.said], ['ops:inbox-1', '김서연님 문의', '오늘 오전 7:30', '딸기 케이크 문의\n딸기 케이크 1호 한 개 얼마예요?']);
@@ -604,6 +610,7 @@ test('받은 글, 견적, 글 칸이 서고 단추는 장면의 것뿐이다', (
   assert.deepEqual([h.$('.r-open').textContent, h.$('.r-why').textContent, h.$('.r-quote').textContent, h.$('.r-to').textContent, h.area().value], ['초도 주시나요?', '「토요일」을 12월 26일로 읽었습니다.', '딸기 케이크 1호 1개, 12월 26일 오후 3시45,000원', '받는 주소 guest1@example.com', TEXT]);
   assert.deepEqual([h.host.querySelectorAll('button').length, h.window.__errors.length], [h.scene.controls.length, 0]);
   assert.equal(h.$('.d-draft'), null, '초안을 두 번 그리지 않는다');
+  assert.deepEqual([h.area().nextElementSibling?.className, h.$('.r-tip').textContent], ['r-tip', REPLY_TEXT.link], '글 칸 바로 아래에서 알린다');
   h.view.dispose();
 });
 

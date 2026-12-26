@@ -87,7 +87,7 @@ export function createReplyView(doc, { mk, num, table, send = () => {} }) {
     if (w.lock) area.setAttribute('readonly', '');
     return [head, area];
   }
-  /* 받은 글 아래에 서는 것: 새 글이 왔다는 말, 답하지 않은 말, 이렇게 읽었다는 말, 값 칸, 견적 한 줄, 글 칸 */
+  /* 받은 글 아래에 서는 것: 새 글이 왔다는 말, 답하지 않은 말, 이렇게 읽었다는 말, 값 칸, 견적 한 줄, 글 칸, 함께 들어가는 주소를 알리는 말 */
   function build(w, ask) {
     const out = [letter(ask, w)];
     if (w.late) { const p = mk(doc, 'p', 'r-late', w.late); p.setAttribute('role', 'status'); out.push(p); }
@@ -96,6 +96,7 @@ export function createReplyView(doc, { mk, num, table, send = () => {} }) {
     if (w.price) out.push(price(w.price, w));
     if (w.quote) { const t = table([w.quote]); t.classList.add('r-quote'); out.push(t); }
     if (w.show) out.push(...text(w));
+    if (w.tip) out.push(mk(doc, 'p', 'r-tip', w.tip));
     return out.filter(Boolean);
   }
   /* 그린 뒤 한 번: 앱이 바꾼 글을 칸에 넣고, 부탁받은 칸에 초점을 준다 */
