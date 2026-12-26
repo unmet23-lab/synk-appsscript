@@ -1,0 +1,1883 @@
+{
+ "id": "hangul-w1",
+ "app": "hangul",
+ "grade": 1,
+ "title": "한글 한 주",
+ "items": [
+  {
+   "id": "w1.l1",
+   "kind": "letter",
+   "ko": "ㅁ"
+  },
+  {
+   "id": "w1.l2",
+   "kind": "letter",
+   "ko": "ㅗ"
+  },
+  {
+   "id": "w1.l3",
+   "kind": "letter",
+   "ko": "ㅇ"
+  },
+  {
+   "id": "w1.l4",
+   "kind": "letter",
+   "ko": "ㄱ"
+  },
+  {
+   "id": "w1.l5",
+   "kind": "letter",
+   "ko": "ㄹ"
+  },
+  {
+   "id": "w1.l6",
+   "kind": "letter",
+   "ko": "ㅡ"
+  },
+  {
+   "id": "w1.l7",
+   "kind": "letter",
+   "ko": "ㅏ"
+  },
+  {
+   "id": "w1.l8",
+   "kind": "letter",
+   "ko": "ㄴ"
+  },
+  {
+   "id": "w1.l9",
+   "kind": "letter",
+   "ko": "ㅅ"
+  },
+  {
+   "id": "w1.l10",
+   "kind": "letter",
+   "ko": "ㅓ"
+  },
+  {
+   "id": "w1.l11",
+   "kind": "letter",
+   "ko": "ㅜ"
+  },
+  {
+   "id": "w1.l12",
+   "kind": "letter",
+   "ko": "ㅂ"
+  },
+  {
+   "id": "w1.l13",
+   "kind": "letter",
+   "ko": "ㅋ"
+  },
+  {
+   "id": "w1.l14",
+   "kind": "letter",
+   "ko": "ㅣ"
+  },
+  {
+   "id": "w1.l15",
+   "kind": "letter",
+   "ko": "ㅎ"
+  },
+  {
+   "id": "w1.l16",
+   "kind": "letter",
+   "ko": "ㅌ"
+  },
+  {
+   "id": "w1.l17",
+   "kind": "letter",
+   "ko": "ㅔ"
+  },
+  {
+   "id": "w1.l18",
+   "kind": "letter",
+   "ko": "ㅐ"
+  },
+  {
+   "id": "w1.l19",
+   "kind": "letter",
+   "ko": "ㅍ"
+  },
+  {
+   "id": "w1.l20",
+   "kind": "letter",
+   "ko": "ㅊ"
+  },
+  {
+   "id": "w1.l21",
+   "kind": "letter",
+   "ko": "ㅈ"
+  },
+  {
+   "id": "w1.l22",
+   "kind": "letter",
+   "ko": "ㄷ"
+  },
+  {
+   "id": "w1.l23",
+   "kind": "letter",
+   "ko": "ㅕ"
+  },
+  {
+   "id": "w1.l24",
+   "kind": "letter",
+   "ko": "ㅑ"
+  },
+  {
+   "id": "w1.l25",
+   "kind": "letter",
+   "ko": "ㅛ"
+  },
+  {
+   "id": "w1.l26",
+   "kind": "letter",
+   "ko": "ㅠ"
+  },
+  {
+   "id": "w1.l27",
+   "kind": "letter",
+   "ko": "ㅉ"
+  },
+  {
+   "id": "w1.l28",
+   "kind": "letter",
+   "ko": "ㅃ"
+  },
+  {
+   "id": "w1.l29",
+   "kind": "letter",
+   "ko": "ㄸ"
+  },
+  {
+   "id": "w1.l30",
+   "kind": "letter",
+   "ko": "ㄲ"
+  },
+  {
+   "id": "w1.l31",
+   "kind": "letter",
+   "ko": "ㅝ"
+  },
+  {
+   "id": "w1.l32",
+   "kind": "letter",
+   "ko": "ㅘ"
+  },
+  {
+   "id": "w1.l33",
+   "kind": "letter",
+   "ko": "ㅚ"
+  },
+  {
+   "id": "w1.l34",
+   "kind": "letter",
+   "ko": "ㅢ"
+  },
+  {
+   "id": "w1.l35",
+   "kind": "letter",
+   "ko": "ㅟ"
+  },
+  {
+   "id": "w1.l36",
+   "kind": "letter",
+   "ko": "ㅞ"
+  },
+  {
+   "id": "w1.l37",
+   "kind": "letter",
+   "ko": "ㅖ"
+  },
+  {
+   "id": "w1.w1",
+   "kind": "word",
+   "day": 1,
+   "ko": "몽골",
+   "mean": {
+    "mn": "Монгол",
+    "en": "Mongolia"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10vxy5k.mp3"
+   }
+  },
+  {
+   "id": "w1.w2",
+   "kind": "word",
+   "day": 1,
+   "ko": "몽글",
+   "mean": {
+    "mn": "Монгль",
+    "en": "Mongle"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10vxydc.mp3"
+   }
+  },
+  {
+   "id": "w1.w3",
+   "kind": "word",
+   "day": 1,
+   "ko": "강남",
+   "mean": {
+    "mn": "Каннам",
+    "en": "Gangnam"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/xzpyw8.mp3"
+   }
+  },
+  {
+   "id": "w1.w4",
+   "kind": "word",
+   "day": 1,
+   "ko": "몰",
+   "mean": {
+    "mn": "молл",
+    "en": "mall"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10vk.mp3"
+   }
+  },
+  {
+   "id": "w1.w5",
+   "kind": "word",
+   "day": 1,
+   "ko": "말",
+   "mean": {
+    "mn": "морь",
+    "en": "horse"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10pc.mp3"
+   }
+  },
+  {
+   "id": "w1.w6",
+   "kind": "word",
+   "day": 1,
+   "ko": "골",
+   "mean": {
+    "mn": "гоол",
+    "en": "goal"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y5k.mp3"
+   }
+  },
+  {
+   "id": "w1.w7",
+   "kind": "word",
+   "day": 1,
+   "ko": "금",
+   "mean": {
+    "mn": "алт",
+    "en": "gold"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/ydk.mp3"
+   }
+  },
+  {
+   "id": "w1.w8",
+   "kind": "word",
+   "day": 1,
+   "ko": "망고",
+   "mean": {
+    "mn": "манго",
+    "en": "mango"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10ppy5c.mp3"
+   }
+  },
+  {
+   "id": "w1.w9",
+   "kind": "word",
+   "day": 1,
+   "ko": "곰",
+   "mean": {
+    "mn": "баавгай",
+    "en": "bear"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y5s.mp3"
+   }
+  },
+  {
+   "id": "w1.w10",
+   "kind": "word",
+   "day": 1,
+   "ko": "공",
+   "mean": {
+    "mn": "бөмбөг",
+    "en": "ball"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y5x.mp3"
+   }
+  },
+  {
+   "id": "w1.w11",
+   "kind": "word",
+   "day": 1,
+   "ko": "강",
+   "mean": {
+    "mn": "гол",
+    "en": "river"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/xzp.mp3"
+   }
+  },
+  {
+   "id": "w1.w12",
+   "kind": "word",
+   "day": 1,
+   "ko": "나",
+   "mean": {
+    "mn": "би",
+    "en": "me"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yvs.mp3"
+   }
+  },
+  {
+   "id": "w1.w13",
+   "kind": "word",
+   "day": 1,
+   "ko": "감",
+   "mean": {
+    "mn": "хурма",
+    "en": "persimmon"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/xzk.mp3"
+   }
+  },
+  {
+   "id": "w1.w14",
+   "kind": "word",
+   "day": 1,
+   "ko": "나노",
+   "mean": {
+    "mn": "нано",
+    "en": "nano"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yvsz20.mp3"
+   }
+  },
+  {
+   "id": "w1.w15",
+   "kind": "word",
+   "day": 1,
+   "ko": "가나",
+   "mean": {
+    "mn": "Гана",
+    "en": "Ghana"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/xz4yvs.mp3"
+   }
+  },
+  {
+   "id": "w1.w16",
+   "kind": "word",
+   "day": 1,
+   "ko": "서울",
+   "mean": {
+    "mn": "Сөүл",
+    "en": "Seoul"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12581394.mp3"
+   }
+  },
+  {
+   "id": "w1.w17",
+   "kind": "word",
+   "day": 1,
+   "ko": "사우나",
+   "mean": {
+    "mn": "саун",
+    "en": "sauna"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1224138wyvs.mp3"
+   }
+  },
+  {
+   "id": "w1.w18",
+   "kind": "word",
+   "day": 1,
+   "ko": "소스",
+   "mean": {
+    "mn": "соус",
+    "en": "sauce"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/128c12g4.mp3"
+   }
+  },
+  {
+   "id": "w1.w19",
+   "kind": "word",
+   "day": 1,
+   "ko": "손",
+   "mean": {
+    "mn": "гар",
+    "en": "hand"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/128g.mp3"
+   }
+  },
+  {
+   "id": "w1.w20",
+   "kind": "word",
+   "day": 1,
+   "ko": "버스",
+   "mean": {
+    "mn": "автобус",
+    "en": "bus"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/118k12g4.mp3"
+   }
+  },
+  {
+   "id": "w1.w21",
+   "kind": "word",
+   "day": 1,
+   "ko": "부산",
+   "mean": {
+    "mn": "Пусан",
+    "en": "Busan"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11fk1228.mp3"
+   }
+  },
+  {
+   "id": "w1.w22",
+   "kind": "word",
+   "day": 1,
+   "ko": "스키",
+   "mean": {
+    "mn": "цана",
+    "en": "skiing"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12g4157o.mp3"
+   }
+  },
+  {
+   "id": "w1.w23",
+   "kind": "word",
+   "day": 1,
+   "ko": "코리아",
+   "mean": {
+    "mn": "Солонгос",
+    "en": "Korea"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14yc10oc12ys.mp3"
+   }
+  },
+  {
+   "id": "w1.w24",
+   "kind": "word",
+   "day": 1,
+   "ko": "오사카",
+   "mean": {
+    "mn": "Осака",
+    "en": "Osaka"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1350122414s4.mp3"
+   }
+  },
+  {
+   "id": "w1.w25",
+   "kind": "word",
+   "day": 1,
+   "ko": "시카고",
+   "mean": {
+    "mn": "Чикаго",
+    "en": "Chicago"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12ho14s4y5c.mp3"
+   }
+  },
+  {
+   "id": "w1.w26",
+   "kind": "word",
+   "day": 1,
+   "ko": "로마",
+   "mean": {
+    "mn": "Ром",
+    "en": "Rome"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10f010p4.mp3"
+   }
+  },
+  {
+   "id": "w1.w27",
+   "kind": "word",
+   "day": 1,
+   "ko": "러시아",
+   "mean": {
+    "mn": "Орос",
+    "en": "Russia"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10bw12ho12ys.mp3"
+   }
+  },
+  {
+   "id": "w1.w28",
+   "kind": "word",
+   "day": 1,
+   "ko": "바나나",
+   "mean": {
+    "mn": "банан",
+    "en": "banana"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/115gyvsyvs.mp3"
+   }
+  },
+  {
+   "id": "w1.w29",
+   "kind": "word",
+   "day": 1,
+   "ko": "바구니",
+   "mean": {
+    "mn": "сагс",
+    "en": "basket"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/115gy98zbc.mp3"
+   }
+  },
+  {
+   "id": "w1.w30",
+   "kind": "word",
+   "day": 1,
+   "ko": "비누",
+   "mean": {
+    "mn": "саван",
+    "en": "soap"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11l0z5w.mp3"
+   }
+  },
+  {
+   "id": "w1.w31",
+   "kind": "word",
+   "day": 1,
+   "ko": "눈",
+   "mean": {
+    "mn": "цас",
+    "en": "snow"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/z60.mp3"
+   }
+  },
+  {
+   "id": "w1.w32",
+   "kind": "word",
+   "day": 1,
+   "ko": "문",
+   "mean": {
+    "mn": "хаалга",
+    "en": "door"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10zc.mp3"
+   }
+  },
+  {
+   "id": "w1.w33",
+   "kind": "word",
+   "day": 1,
+   "ko": "물",
+   "mean": {
+    "mn": "ус",
+    "en": "water"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10zg.mp3"
+   }
+  },
+  {
+   "id": "w1.w34",
+   "kind": "word",
+   "day": 1,
+   "ko": "불",
+   "mean": {
+    "mn": "гал",
+    "en": "fire"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11fs.mp3"
+   }
+  },
+  {
+   "id": "w1.w35",
+   "kind": "word",
+   "day": 1,
+   "ko": "버거",
+   "mean": {
+    "mn": "бургер",
+    "en": "burger"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/118ky28.mp3"
+   }
+  },
+  {
+   "id": "w1.w36",
+   "kind": "word",
+   "day": 1,
+   "ko": "우산",
+   "mean": {
+    "mn": "шүхэр",
+    "en": "umbrella"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/138w1228.mp3"
+   }
+  },
+  {
+   "id": "w1.w37",
+   "kind": "word",
+   "day": 1,
+   "ko": "마스크",
+   "mean": {
+    "mn": "амны хаалт",
+    "en": "mask"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10p412g41564.mp3"
+   }
+  },
+  {
+   "id": "w1.w38",
+   "kind": "word",
+   "day": 1,
+   "ko": "서비스",
+   "mean": {
+    "mn": "үйлчилгээ",
+    "en": "service"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/125811l012g4.mp3"
+   }
+  },
+  {
+   "id": "w1.w39",
+   "kind": "word",
+   "day": 1,
+   "ko": "산",
+   "mean": {
+    "mn": "уул",
+    "en": "mountain"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1228.mp3"
+   }
+  },
+  {
+   "id": "w1.w40",
+   "kind": "word",
+   "day": 1,
+   "ko": "호텔",
+   "mean": {
+    "mn": "зочид буудал",
+    "en": "hotel"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/16bc15ck.mp3"
+   }
+  },
+  {
+   "id": "w1.w41",
+   "kind": "word",
+   "day": 1,
+   "ko": "토마토",
+   "mean": {
+    "mn": "улаан лооль",
+    "en": "tomato"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15eo10p415eo.mp3"
+   }
+  },
+  {
+   "id": "w1.w42",
+   "kind": "word",
+   "day": 1,
+   "ko": "테니스",
+   "mean": {
+    "mn": "теннис",
+    "en": "tennis"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15cczbc12g4.mp3"
+   }
+  },
+  {
+   "id": "w1.w43",
+   "kind": "word",
+   "day": 1,
+   "ko": "토스트",
+   "mean": {
+    "mn": "шарсан талх",
+    "en": "toast"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15eo12g415mg.mp3"
+   }
+  },
+  {
+   "id": "w1.w44",
+   "kind": "word",
+   "day": 1,
+   "ko": "테스트",
+   "mean": {
+    "mn": "тест",
+    "en": "test"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15cc12g415mg.mp3"
+   }
+  },
+  {
+   "id": "w1.w45",
+   "kind": "word",
+   "day": 1,
+   "ko": "택시",
+   "mean": {
+    "mn": "такси",
+    "en": "taxi"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/159912ho.mp3"
+   }
+  },
+  {
+   "id": "w1.w46",
+   "kind": "word",
+   "day": 1,
+   "ko": "한국",
+   "mean": {
+    "mn": "Солонгос",
+    "en": "Korea"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1658y99.mp3"
+   }
+  },
+  {
+   "id": "w1.w47",
+   "kind": "word",
+   "day": 1,
+   "ko": "한강",
+   "mean": {
+    "mn": "Хан мөрөн",
+    "en": "Han River"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1658xzp.mp3"
+   }
+  },
+  {
+   "id": "w1.w48",
+   "kind": "word",
+   "day": 1,
+   "ko": "항공",
+   "mean": {
+    "mn": "агаарын тээвэр",
+    "en": "airline"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/165py5x.mp3"
+   }
+  },
+  {
+   "id": "w1.w49",
+   "kind": "word",
+   "day": 1,
+   "ko": "한글",
+   "mean": {
+    "mn": "солонгос үсэг",
+    "en": "Hangul"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1658ydc.mp3"
+   }
+  },
+  {
+   "id": "w1.w50",
+   "kind": "word",
+   "day": 1,
+   "ko": "카페",
+   "mean": {
+    "mn": "кафе",
+    "en": "café"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14s415so.mp3"
+   }
+  },
+  {
+   "id": "w1.w51",
+   "kind": "word",
+   "day": 1,
+   "ko": "커피",
+   "mean": {
+    "mn": "кофе",
+    "en": "coffee"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14v8164c.mp3"
+   }
+  },
+  {
+   "id": "w1.w52",
+   "kind": "word",
+   "day": 1,
+   "ko": "콜라",
+   "mean": {
+    "mn": "кола",
+    "en": "cola"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14yk108s.mp3"
+   }
+  },
+  {
+   "id": "w1.w53",
+   "kind": "word",
+   "day": 1,
+   "ko": "코코아",
+   "mean": {
+    "mn": "какао",
+    "en": "cocoa"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14yc14yc12ys.mp3"
+   }
+  },
+  {
+   "id": "w1.w54",
+   "kind": "word",
+   "day": 1,
+   "ko": "카페라테",
+   "mean": {
+    "mn": "латте",
+    "en": "latte"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14s415so108s15cc.mp3"
+   }
+  },
+  {
+   "id": "w1.w55",
+   "kind": "word",
+   "day": 1,
+   "ko": "초코",
+   "mean": {
+    "mn": "шоколад",
+    "en": "chocolate"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14i014yc.mp3"
+   }
+  },
+  {
+   "id": "w1.w56",
+   "kind": "word",
+   "day": 1,
+   "ko": "해",
+   "mean": {
+    "mn": "нар",
+    "en": "sun"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/165w.mp3"
+   }
+  },
+  {
+   "id": "w1.w57",
+   "kind": "word",
+   "day": 1,
+   "ko": "배",
+   "mean": {
+    "mn": "усан онгоц",
+    "en": "ship"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1168.mp3"
+   }
+  },
+  {
+   "id": "w1.w58",
+   "kind": "word",
+   "day": 1,
+   "ko": "새",
+   "mean": {
+    "mn": "шувуу",
+    "en": "bird"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/122w.mp3"
+   }
+  },
+  {
+   "id": "w1.w59",
+   "kind": "word",
+   "day": 1,
+   "ko": "개",
+   "mean": {
+    "mn": "нохой",
+    "en": "dog"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/xzw.mp3"
+   }
+  },
+  {
+   "id": "w1.w60",
+   "kind": "word",
+   "day": 1,
+   "ko": "출구",
+   "mean": {
+    "mn": "метроны гарц",
+    "en": "exit"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14m4y98.mp3"
+   }
+  },
+  {
+   "id": "w1.w61",
+   "kind": "word",
+   "day": 1,
+   "ko": "네",
+   "mean": {
+    "mn": "тийм, за",
+    "en": "yes"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yzo.mp3"
+   }
+  },
+  {
+   "id": "w1.w62",
+   "kind": "word",
+   "day": 1,
+   "ko": "파리",
+   "mean": {
+    "mn": "Парис",
+    "en": "Paris"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15os10oc.mp3"
+   }
+  },
+  {
+   "id": "w1.w63",
+   "kind": "word",
+   "day": 1,
+   "ko": "피아노",
+   "mean": {
+    "mn": "төгөлдөр хуур",
+    "en": "piano"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/164c12ysz20.mp3"
+   }
+  },
+  {
+   "id": "w1.w64",
+   "kind": "word",
+   "day": 1,
+   "ko": "소파",
+   "mean": {
+    "mn": "буйдан",
+    "en": "sofa"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/128c15os.mp3"
+   }
+  },
+  {
+   "id": "w1.w65",
+   "kind": "word",
+   "day": 1,
+   "ko": "책",
+   "mean": {
+    "mn": "ном",
+    "en": "book"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14cl.mp3"
+   }
+  },
+  {
+   "id": "w1.w66",
+   "kind": "word",
+   "day": 1,
+   "ko": "하노이",
+   "mean": {
+    "mn": "Ханой",
+    "en": "Hanoi"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1654z2013ec.mp3"
+   }
+  },
+  {
+   "id": "w1.w67",
+   "kind": "word",
+   "day": 1,
+   "ko": "김밥",
+   "mean": {
+    "mn": "кимбап",
+    "en": "gimbap"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yf4115x.mp3"
+   }
+  },
+  {
+   "id": "w1.w68",
+   "kind": "word",
+   "day": 1,
+   "ko": "피자",
+   "mean": {
+    "mn": "пицца",
+    "en": "pizza"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/164c13f4.mp3"
+   }
+  },
+  {
+   "id": "w1.w69",
+   "kind": "word",
+   "day": 1,
+   "ko": "김치김밥",
+   "mean": {
+    "mn": "кимчитэй кимбап",
+    "en": "kimchi gimbap"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yf414rcyf4115x.mp3"
+   }
+  },
+  {
+   "id": "w1.w70",
+   "kind": "word",
+   "day": 1,
+   "ko": "치즈김밥",
+   "mean": {
+    "mn": "бяслагтай кимбап",
+    "en": "cheese gimbap"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14rc13t4yf4115x.mp3"
+   }
+  },
+  {
+   "id": "w1.w71",
+   "kind": "word",
+   "day": 1,
+   "ko": "참치김밥",
+   "mean": {
+    "mn": "тунатай кимбап",
+    "en": "tuna gimbap"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14c814rcyf4115x.mp3"
+   }
+  },
+  {
+   "id": "w1.w72",
+   "kind": "word",
+   "day": 1,
+   "ko": "드라마",
+   "mean": {
+    "mn": "драма",
+    "en": "drama"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/zq4108s10p4.mp3"
+   }
+  },
+  {
+   "id": "w1.w73",
+   "kind": "word",
+   "day": 1,
+   "ko": "안녕",
+   "mean": {
+    "mn": "сайн уу",
+    "en": "hi"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12ywz11.mp3"
+   }
+  },
+  {
+   "id": "w1.w74",
+   "kind": "word",
+   "day": 1,
+   "ko": "샴푸",
+   "mean": {
+    "mn": "шампунь",
+    "en": "shampoo"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/124415yw.mp3"
+   }
+  },
+  {
+   "id": "w1.w75",
+   "kind": "word",
+   "day": 1,
+   "ko": "셔츠",
+   "mean": {
+    "mn": "цамц",
+    "en": "shirt"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/126s14ps.mp3"
+   }
+  },
+  {
+   "id": "w1.w76",
+   "kind": "word",
+   "day": 1,
+   "ko": "쇼핑",
+   "mean": {
+    "mn": "шопинг",
+    "en": "shopping"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12bg164x.mp3"
+   }
+  },
+  {
+   "id": "w1.w77",
+   "kind": "word",
+   "day": 1,
+   "ko": "슈퍼",
+   "mean": {
+    "mn": "хүнсний дэлгүүр",
+    "en": "grocery store"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12fc15rw.mp3"
+   }
+  },
+  {
+   "id": "w1.w78",
+   "kind": "word",
+   "day": 1,
+   "ko": "티켓",
+   "mean": {
+    "mn": "тасалбар",
+    "en": "ticket"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15o014wj.mp3"
+   }
+  },
+  {
+   "id": "w1.w79",
+   "kind": "word",
+   "day": 1,
+   "ko": "메뉴",
+   "mean": {
+    "mn": "цэс",
+    "en": "menu"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10t0z90.mp3"
+   }
+  },
+  {
+   "id": "w1.w80",
+   "kind": "word",
+   "day": 1,
+   "ko": "집",
+   "mean": {
+    "mn": "гэр",
+    "en": "home"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13v5.mp3"
+   }
+  },
+  {
+   "id": "w1.w81",
+   "kind": "word",
+   "day": 1,
+   "ko": "짐",
+   "mean": {
+    "mn": "ачаа",
+    "en": "luggage"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13v4.mp3"
+   }
+  },
+  {
+   "id": "w1.w82",
+   "kind": "word",
+   "day": 1,
+   "ko": "잠",
+   "mean": {
+    "mn": "нойр",
+    "en": "sleep"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13fk.mp3"
+   }
+  },
+  {
+   "id": "w1.w83",
+   "kind": "word",
+   "day": 1,
+   "ko": "밤",
+   "mean": {
+    "mn": "шөнө",
+    "en": "night"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/115w.mp3"
+   }
+  },
+  {
+   "id": "w1.w84",
+   "kind": "word",
+   "day": 1,
+   "ko": "라면",
+   "mean": {
+    "mn": "рамён",
+    "en": "ramyeon"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/108s10tw.mp3"
+   }
+  },
+  {
+   "id": "w1.w85",
+   "kind": "word",
+   "day": 1,
+   "ko": "제주",
+   "mean": {
+    "mn": "Чэжү",
+    "en": "Jeju"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13j013p8.mp3"
+   }
+  },
+  {
+   "id": "w1.w86",
+   "kind": "word",
+   "day": 1,
+   "ko": "주스",
+   "mean": {
+    "mn": "жүүс",
+    "en": "juice"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13p812g4.mp3"
+   }
+  },
+  {
+   "id": "w1.w87",
+   "kind": "word",
+   "day": 1,
+   "ko": "뉴욕",
+   "mean": {
+    "mn": "Нью-Йорк",
+    "en": "New York"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/z901385.mp3"
+   }
+  },
+  {
+   "id": "w1.w88",
+   "kind": "word",
+   "day": 1,
+   "ko": "요가",
+   "mean": {
+    "mn": "йог",
+    "en": "yoga"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1384xz4.mp3"
+   }
+  },
+  {
+   "id": "w1.w89",
+   "kind": "word",
+   "day": 1,
+   "ko": "로봇",
+   "mean": {
+    "mn": "робот",
+    "en": "robot"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10f011c7.mp3"
+   }
+  },
+  {
+   "id": "w1.w90",
+   "kind": "word",
+   "day": 1,
+   "ko": "야구",
+   "mean": {
+    "mn": "бейсбол",
+    "en": "baseball"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/130cy98.mp3"
+   }
+  },
+  {
+   "id": "w1.w91",
+   "kind": "word",
+   "day": 1,
+   "ko": "짜장면",
+   "mean": {
+    "mn": "жажанмён",
+    "en": "jajangmyeon"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13vg13fp10tw.mp3"
+   }
+  },
+  {
+   "id": "w1.w92",
+   "kind": "word",
+   "day": 1,
+   "ko": "빵",
+   "mean": {
+    "mn": "талх",
+    "en": "bread"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11md.mp3"
+   }
+  },
+  {
+   "id": "w1.w93",
+   "kind": "word",
+   "day": 1,
+   "ko": "떡",
+   "mean": {
+    "mn": "будааны бялуу",
+    "en": "rice cake"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/zvl.mp3"
+   }
+  },
+  {
+   "id": "w1.w94",
+   "kind": "word",
+   "day": 1,
+   "ko": "딸기",
+   "mean": {
+    "mn": "гүзээлзгэнэ",
+    "en": "strawberry"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/zsoyeo.mp3"
+   }
+  },
+  {
+   "id": "w1.w95",
+   "kind": "word",
+   "day": 1,
+   "ko": "땀",
+   "mean": {
+    "mn": "хөлс",
+    "en": "sweat"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/zsw.mp3"
+   }
+  },
+  {
+   "id": "w1.w96",
+   "kind": "word",
+   "day": 1,
+   "ko": "딸",
+   "mean": {
+    "mn": "охин",
+    "en": "daughter"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/zso.mp3"
+   }
+  },
+  {
+   "id": "w1.w97",
+   "kind": "word",
+   "day": 1,
+   "ko": "꽃",
+   "mean": {
+    "mn": "цэцэг",
+    "en": "flower"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/ymb.mp3"
+   }
+  },
+  {
+   "id": "w1.w98",
+   "kind": "word",
+   "day": 1,
+   "ko": "오빠",
+   "mean": {
+    "mn": "ах",
+    "en": "older brother"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/135011ls.mp3"
+   }
+  },
+  {
+   "id": "w1.w99",
+   "kind": "word",
+   "day": 1,
+   "ko": "아빠",
+   "mean": {
+    "mn": "аав",
+    "en": "dad"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12ys11ls.mp3"
+   }
+  },
+  {
+   "id": "w1.w100",
+   "kind": "word",
+   "day": 1,
+   "ko": "어깨",
+   "mean": {
+    "mn": "мөр",
+    "en": "shoulder"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/131wyg8.mp3"
+   }
+  },
+  {
+   "id": "w1.w101",
+   "kind": "word",
+   "day": 1,
+   "ko": "오리",
+   "mean": {
+    "mn": "нугас",
+    "en": "duck"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/135010oc.mp3"
+   }
+  },
+  {
+   "id": "w1.w102",
+   "kind": "word",
+   "day": 1,
+   "ko": "풀",
+   "mean": {
+    "mn": "өвс",
+    "en": "grass"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15z4.mp3"
+   }
+  },
+  {
+   "id": "w1.w103",
+   "kind": "word",
+   "day": 1,
+   "ko": "뿔",
+   "mean": {
+    "mn": "эвэр",
+    "en": "horn"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11w4.mp3"
+   }
+  },
+  {
+   "id": "w1.w104",
+   "kind": "word",
+   "day": 1,
+   "ko": "꿀",
+   "mean": {
+    "mn": "зөгийн бал",
+    "en": "honey"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yps.mp3"
+   }
+  },
+  {
+   "id": "w1.w105",
+   "kind": "word",
+   "day": 1,
+   "ko": "빵집",
+   "mean": {
+    "mn": "талхны дэлгүүр",
+    "en": "bakery"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11md13v5.mp3"
+   }
+  },
+  {
+   "id": "w1.w106",
+   "kind": "word",
+   "day": 1,
+   "ko": "토끼",
+   "mean": {
+    "mn": "туулай",
+    "en": "rabbit"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15eoyv0.mp3"
+   }
+  },
+  {
+   "id": "w1.w107",
+   "kind": "word",
+   "day": 1,
+   "ko": "타워",
+   "mean": {
+    "mn": "цамхаг",
+    "en": "tower"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/158g139o.mp3"
+   }
+  },
+  {
+   "id": "w1.w108",
+   "kind": "word",
+   "day": 1,
+   "ko": "와이파이",
+   "mean": {
+    "mn": "Wi-Fi",
+    "en": "Wi-Fi"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/135s13ec15os13ec.mp3"
+   }
+  },
+  {
+   "id": "w1.w109",
+   "kind": "word",
+   "day": 1,
+   "ko": "화장실",
+   "mean": {
+    "mn": "ариун цэврийн өрөө",
+    "en": "restroom"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/16c413fp12hw.mp3"
+   }
+  },
+  {
+   "id": "w1.w110",
+   "kind": "word",
+   "day": 1,
+   "ko": "회사",
+   "mean": {
+    "mn": "компани",
+    "en": "company"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/16do1224.mp3"
+   }
+  },
+  {
+   "id": "w1.w111",
+   "kind": "word",
+   "day": 1,
+   "ko": "회의",
+   "mean": {
+    "mn": "хурал",
+    "en": "meeting"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/16do13dk.mp3"
+   }
+  },
+  {
+   "id": "w1.w112",
+   "kind": "word",
+   "day": 1,
+   "ko": "의사",
+   "mean": {
+    "mn": "эмч",
+    "en": "doctor"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13dk1224.mp3"
+   }
+  },
+  {
+   "id": "w1.w113",
+   "kind": "word",
+   "day": 1,
+   "ko": "와인",
+   "mean": {
+    "mn": "дарс",
+    "en": "wine"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/135s13eg.mp3"
+   }
+  },
+  {
+   "id": "w1.w114",
+   "kind": "word",
+   "day": 1,
+   "ko": "위스키",
+   "mean": {
+    "mn": "виски",
+    "en": "whisky"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13b812g4157o.mp3"
+   }
+  },
+  {
+   "id": "w1.w115",
+   "kind": "word",
+   "day": 1,
+   "ko": "키위주스",
+   "mean": {
+    "mn": "киви жүүс",
+    "en": "kiwi juice"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/157o13b813p812g4.mp3"
+   }
+  },
+  {
+   "id": "w1.w116",
+   "kind": "word",
+   "day": 1,
+   "ko": "샌드위치",
+   "mean": {
+    "mn": "сэндвич",
+    "en": "sandwich"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1230zq413b814rc.mp3"
+   }
+  },
+  {
+   "id": "w1.w117",
+   "kind": "word",
+   "day": 1,
+   "ko": "스웨터",
+   "mean": {
+    "mn": "ноосон цамц",
+    "en": "sweater"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12g413ag15bk.mp3"
+   }
+  },
+  {
+   "id": "w1.w118",
+   "kind": "word",
+   "day": 1,
+   "ko": "스위스",
+   "mean": {
+    "mn": "Швейцар",
+    "en": "Switzerland"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12g413b812g4.mp3"
+   }
+  },
+  {
+   "id": "w1.w119",
+   "kind": "word",
+   "day": 1,
+   "ko": "스위치",
+   "mean": {
+    "mn": "унтраалга",
+    "en": "switch"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12g413b814rc.mp3"
+   }
+  },
+  {
+   "id": "w1.w120",
+   "kind": "word",
+   "day": 1,
+   "ko": "어디",
+   "mean": {
+    "mn": "хаана",
+    "en": "where"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/131wzro.mp3"
+   }
+  },
+  {
+   "id": "w1.w121",
+   "kind": "word",
+   "day": 1,
+   "ko": "남산타워",
+   "mean": {
+    "mn": "Намсан цамхаг",
+    "en": "Namsan Tower"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yw81228158g139o.mp3"
+   }
+  },
+  {
+   "id": "w1.w122",
+   "kind": "word",
+   "day": 1,
+   "ko": "병원",
+   "mean": {
+    "mn": "эмнэлэг",
+    "en": "hospital"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11ap139s.mp3"
+   }
+  },
+  {
+   "id": "w1.w123",
+   "kind": "word",
+   "day": 1,
+   "ko": "키위",
+   "mean": {
+    "mn": "киви",
+    "en": "kiwi"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/157o13b8.mp3"
+   }
+  },
+  {
+   "id": "w1.w124",
+   "kind": "word",
+   "day": 1,
+   "ko": "한국어",
+   "mean": {
+    "mn": "солонгос хэл",
+    "en": "Korean"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1658y99131w.mp3"
+   }
+  },
+  {
+   "id": "w1.w125",
+   "kind": "word",
+   "day": 1,
+   "ko": "음악",
+   "mean": {
+    "mn": "хөгжим",
+    "en": "music"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13d812yt.mp3"
+   }
+  },
+  {
+   "id": "w1.w126",
+   "kind": "word",
+   "day": 1,
+   "ko": "할인",
+   "mean": {
+    "mn": "хямдрал",
+    "en": "sale"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/165c13eg.mp3"
+   }
+  },
+  {
+   "id": "w1.w127",
+   "kind": "word",
+   "day": 1,
+   "ko": "예약",
+   "mean": {
+    "mn": "захиалга",
+    "en": "reservation"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1348130d.mp3"
+   }
+  },
+  {
+   "id": "w1.w128",
+   "kind": "word",
+   "day": 1,
+   "ko": "편의점",
+   "mean": {
+    "mn": "24 цагийн дэлгүүр",
+    "en": "convenience store"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15tk13dk13io.mp3"
+   }
+  },
+  {
+   "id": "w1.w129",
+   "kind": "word",
+   "day": 1,
+   "ko": "떡볶이",
+   "mean": {
+    "mn": "токпокки",
+    "en": "tteokbokki"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/zvl11bq13ec.mp3"
+   }
+  },
+  {
+   "id": "w1.w130",
+   "kind": "word",
+   "day": 1,
+   "ko": "알아요",
+   "mean": {
+    "mn": "мэднэ",
+    "en": "I know"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12z012ys1384.mp3"
+   }
+  }
+ ]
+}
