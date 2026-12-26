@@ -8,10 +8,10 @@ const vm = require('node:vm');
 
 const script = path.resolve(__dirname, '../tools/build-synk-account.js');
 const source = fs.readFileSync(script, 'utf8');
-const names = ['app', 'client', 'preview', 'platform', 'local-world', 'teacher', 'mongle'];
+const names = ['app', 'client', 'preview', 'platform', 'local-world', 'teacher', 'mongle', 'early'];
 
 // Run the actual builder while isolating the filesystem and esbuild boundary.
-// Invalid compiler output must not replace any of the seven bundles or manifest.
+// Invalid compiler output must not replace any of the bundles or the manifest.
 // Earlier source copies/assets are intentionally outside that guarantee.
 function runBuilder(mutate = files => files) {
   const root = path.resolve('virtual-portal-build'), dir = path.join(root, 'experiences/synk-account');
@@ -48,7 +48,7 @@ function runBuilder(mutate = files => files) {
 }
 
 for (const [name, mutate, message] of [
-  ['missing output', files => files.slice(0, -1), /Missing portal bundle: mongle/],
+  ['missing output', files => files.slice(0, -1), /Missing portal bundle: early/],
   ['duplicate output', files => [...files, files[0]], /Unexpected or duplicate portal bundle/],
   ['unexpected name', (files, dir) => [...files, { path: path.join(dir, 'dist/extra.js'), contents: Buffer.from('extra') }], /Unexpected or duplicate portal bundle/],
   ['wrong directory with a valid name', files => files.map((file, index) => index ? file : { ...file, path: path.join(path.dirname(file.path), '../outside/app.js') }), /Unexpected or duplicate portal bundle/],

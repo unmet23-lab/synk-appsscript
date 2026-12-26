@@ -1,3 +1,5 @@
+import { countryNames } from './country-names.mjs';
+import { written } from './overlay.mjs';
 // Google authenticates the person; SYNK owns registration and its stable account.
 // OAuth tokens/OTP/profile fields are never copied to the pending-flow storage.
 export const COUNTRY_CODES = Object.freeze(('AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW').split(' '));
@@ -135,7 +137,7 @@ export function createGoogleAccess({ config, sdk, enabled = false, phoneEnabled 
     phone_exists: '다른 계정에서 쓰는 휴대폰 번호예요. 그 SYNK 계정으로 로그인하거나 hello@synk.im으로 문의해 주세요.', over_sms_send_rate_limit: '인증번호를 너무 자주 요청했어요. 잠시 뒤 다시 요청해 주세요.', otp_expired: '인증번호가 만료됐거나 맞지 않아요. 문자를 다시 보고 입력해 주세요.', manual_linking_disabled: '지금은 Google 계정을 연결할 수 없어요. 이메일로 로그인해 주세요.', REGISTRATION_CONFLICT: '이미 가입을 마친 계정이에요. 그 계정으로 로그인해 주세요.',
     SYNK_ID_LINKED: '이 Google로 가입을 이미 마쳤어요. 페이지를 새로 고치면 그 SYNK 계정으로 들어가요.', SIGNUP_NOT_ABANDONABLE: '이 Google 계정은 여기서 정리할 수 없어요. hello@synk.im으로 문의해 주세요.',
     SIGNUP_IN_USE: '이 Google 계정에 남은 기록이 있어 여기서 정리할 수 없어요. hello@synk.im으로 문의해 주세요.', ABANDON_UNAVAILABLE: '계정 서버가 잠시 응답하지 않아요. 잠시 뒤 다시 눌러 주세요.' }[error?.code] || (/[가-힣]/.test(error?.message || '') ? error.message : '요청을 마치지 못했어요. 입력한 내용을 다시 보고 시도해 주세요.'));
-  const text = (id, value) => { const target = node(id);if (target && target.textContent !== value) target.textContent = value; };
+  const text = (id, value) => { const target = node(id);if (target && written(target) !== value) target.textContent = value; };
   const confirmedNumber = owner => {
     // Auth/server time is authoritative; a slow device clock must not require a paid re-send.
     if (!owner?.phone_confirmed_at || !Number.isFinite(Date.parse(owner.phone_confirmed_at)) || owner.new_phone) return null;
@@ -175,10 +177,7 @@ export function createGoogleAccess({ config, sdk, enabled = false, phoneEnabled 
     text('google-link-label', hasGoogle ? '다른 Google 계정 더하기' : 'Google 계정 연결');
   }
   const countries = node('google-country');
-  if (countries) {
-    const names = new Intl.DisplayNames(['ko'], { type: 'region' });
-    for (const code of [...COUNTRY_CODES].sort((a, b) => names.of(a).localeCompare(names.of(b), 'ko'))) { const option = document.createElement('option');option.value = code;option.textContent = names.of(code);countries.append(option); }
-  }
+  if (countries) for (const [code, name] of countryNames(COUNTRY_CODES, document.documentElement?.lang)) { const option = document.createElement('option');option.value = code;option.textContent = name;countries.append(option); }
   if (node('google-gender')) node('google-gender').onchange = () => { if (node('google-gender').value !== 'other' && node('google-gender-text')) node('google-gender-text').value = '';render(); };
   async function request(body = null) {
     const active = getSession(), token = generation(), subject = active?.user?.id;
