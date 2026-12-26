@@ -20,7 +20,7 @@ export function simulate(chart, run, { know = 1, sd = .016, late = .004, miss = 
 export function sit(game, { know = 1, sd = .016, late = .004, miss = 0, seed = 11, until = 1e9, skip = [] } = {}) {
   const g = game.inside, r = seeded(seed), bell = () => (r() + r() + r() + r() + r() + r() - 3) / .7071, done = new Set();
   const tick = () => {
-    if (g.state === 'end') return; setTimeout(tick, 40); if (g.state !== 'play') return; const now = performance.now(), t = g.audio.at(now), { chart } = g;
+    if (g.state === 'end' || !g.audio.ctx /* 판을 나갔다 */) return; setTimeout(tick, 40); if (g.state !== 'play') return; const now = performance.now(), t = g.audio.at(now), { chart } = g;
     for (const n of chart.notes) if (n.charge !== undefined && !done.has(n.k) && n.charge > t - .1 && n.charge < t + .12 && n.charge <= until) { done.add(n.k); if (r() < miss || skip.some(([a, b]) => n.t >= a && n.t <= b)) continue; setTimeout(() => { g.strike(n.lane, performance.now()); setTimeout(() => g.lift(n.lane, performance.now()), (n.t - n.charge + .06) * 1000); }, Math.max(0, (n.charge + bell() * sd - t) * 1000)); }
     for (const n of chart.notes) {
       if (n.t < t - .02 || done.has(n.k)) continue; if (n.t > t + .12 || n.t > until) break; done.add(n.k); if (n.right === false) continue;

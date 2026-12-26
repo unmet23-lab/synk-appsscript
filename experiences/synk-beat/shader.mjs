@@ -178,16 +178,19 @@ uniform vec4 uWordAt;            // 글자의 가운데 높이, 반 너비, 반 
 uniform vec4 uPeak;              // 위, 뒤, 밑빛의 가장 밝은 값, 선에 다가오며 속에서 켜지는 흰 빛
 uniform vec3 uBack;              // 긴 젤리의 뒤 끝: 위, 뒤, 노란 빛
 uniform vec4 uFace;              // 긴 젤리의 윗면에 눕혀 적는 글자: 가운데의 깊이, 반 너비, 반 깊이, 안으로 달려가는 빛의 자리
+uniform float uWaist;            // 허리의 좁기. 클수록 홈이 좁다
 uniform float uFull;             // 구운 그림에 담긴 너비(단위). 줄 하나 너비는 1.4, 줄 둘 너비는 2.4
+uniform vec4 uTwin, uWordB;      // 둘 중 하나를 고르는 젤리. uTwin: 두 낱말이 한가운데에서 떨어진 만큼, 오른쪽 낱말의 반 너비와 반 높이, 허리가 잘록한 정도 / uWordB: 오른쪽 낱말의 글자판 자리
 uniform vec3 uEdgeA, uEdgeB;     // 앞 장과 뒤 장의 테두리를 지금 꼴에 맞추는 값: 옆으로 옮길 만큼, 세로 배율, 세로로 옮길 만큼
 vec2 place(vec2 p, vec3 e) { float half_ = uBody.x * .5 + .245, l = p.x + half_, r = half_ - p.x, m = 2. * half_ - 1.03, x = m > .02 ? (l < .515 ? l + e.x : r < .515 ? uFull - r - e.x : .515 + e.x + (uFull - 1.03 - 2. * e.x) * (l - .515) / m) : l <= r ? l + e.x : uFull - r - e.x; return vec2((x - uFull * .5) / 2.4 + .5, (.70 - p.y * e.y - e.z) / 1.5); }   // 가운데 토막을 고르게 늘인다. 한 줄만 뽑아 늘이면 세로로 이음매가 보인다
 vec4 read(vec2 p, vec2 slope, float soft) { vec2 dx = vec2(max(slope.x, soft) / 2.4, 0.), dy = vec2(0., max(slope.y, soft) / 1.5); vec4 a = textureGrad(uJelly, vec3(place(p, uEdgeA), uPick.x), dx, dy), b = textureGrad(uJelly, vec3(place(p, uEdgeB), uPick.y), dx, dy); return mix(a, b, uPick.z); }
 void main() {
   // 그림의 기울기는 모두 여기서 잰다. 갈래 안에서 재면 기기에 따라 젤리 둘레와 글자에 점선이 생긴다
-  vec2 slope = vec2(abs(dFdx(vAt.x)), abs(dFdy(vAt.y))), q = uFace.y > 0. ? vec2(vTop.x, vTop.y - uFace.x) / uFace.yz : (vOn.xy - vec2(0., uWordAt.x)) / uWordAt.yz, luv = mix(uWord.xy, uWord.zw, vec2(q.x, -q.y) * .5 + .5), lx = dFdx(luv), ly = dFdy(luv);
-  vec4 t = read(vAt, slope, 0.); float cover = smoothstep(.04, .96, t.b);
-  float down = clamp((-.16 - vAt.y) / .5, 0., 1.), low = (1. - down) * (1. - down) * .30;
-  if (cover < .99 && down > 0.) { float s = .012 + down * .16; vec4 m = (read(vAt + vec2(-s * .8, 0.), slope, s) + read(vAt + vec2(s * .8, 0.), slope, s) + read(vAt + vec2(0., s * .5), slope, s)) / 3.; t.rga = mix(m.rga, t.rga, cover); }
+  float slim = 1. + uTwin.w * exp(-vAt.x * vAt.x * uWaist), right = step(.001, uTwin.x) * step(0., vOn.x); vec2 body = vec2(vAt.x, uTwin.w > 0. ? uWordAt.x + (vAt.y - uWordAt.x) * slim : vAt.y);      // 구운 그림을 허리에서 위아래로 더 빨리 읽으면, 윤기까지 함께 조여진 한 덩이가 된다
+  vec4 seat = mix(uWord, uWordB, right); vec2 slope = vec2(abs(dFdx(vAt.x)), abs(dFdy(vAt.y)) * slim), q = uFace.y > 0. ? vec2(vTop.x, vTop.y - uFace.x) / uFace.yz : (vOn.xy - vec2(uTwin.x * (2. * right - 1.), uWordAt.x)) / mix(uWordAt.yz, uTwin.yz, right), luv = mix(seat.xy, seat.zw, vec2(q.x, -q.y) * .5 + .5), lx = dFdx(luv), ly = dFdy(luv);
+  vec4 t = read(body, slope, 0.); float cover = smoothstep(.04, .96, t.b);
+  float down = clamp((-.16 - body.y) / .5, 0., 1.), low = (1. - down) * (1. - down) * .30;
+  if (cover < .99 && down > 0.) { float s = .012 + down * .16; vec4 m = (read(body + vec2(-s * .8, 0.), slope, s) + read(body + vec2(s * .8, 0.), slope, s) + read(body + vec2(0., s * .5), slope, s)) / 3.; t.rga = mix(m.rga, t.rga, cover); }
   vec3 e = t.rga * t.rga * uPeak.xyz;
   vec3 on = mix(uLight.xyz, uBack, vOn.z), col = vec3(e.x * on.x * mix(low, 1., cover) + e.y * on.y * cover + e.z * uPeak.w * mix(low, 1., cover)) * vec3(.996, .998, 1.);
   // 속에 든 글자는 겉의 윤기 아래에 있다
@@ -199,7 +202,7 @@ void main() {
   float heat = e.z * on.z * .34 * mix(low * 1.6, 1., cover), lamp = smoothstep(.0, .09, heat) * mix(1., .04, word) * smoothstep(.12, .80, cover); vec3 fire = mix(mix(vec3(.955, .756, .015), vec3(.996, .816, .153), smoothstep(.10, .50, heat)), vec3(1., .905, .545), smoothstep(.62, .98, heat) * .85);
   float wet = shine + streak * (1. - word);
   fire = mix(fire, vec3(1., .985, .90), min(1., wet * .90 + run * .32 * (1. - word)));
-  float flip = smoothstep(.05, .95, textureLod(uJelly, vec3(place(vec2(vAt.x, -.40 - vAt.y), uEdgeA), uPick.x), 4.2).b) * step(vAt.y, -.12) * (1. - down) * (1. - down);
+  float flip = smoothstep(.05, .95, textureLod(uJelly, vec3(place(vec2(body.x, -.40 - body.y), uEdgeA), uPick.x), 4.2).b) * step(body.y, -.12) * (1. - down) * (1. - down);
   float alpha = max(cover, flip * .46);
   if (uPick.w > .5) { vec2 css = vec2(gl_FragCoord.x / uScreen.z, uScreen.y - gl_FragCoord.y / uScreen.z), puv = ((css - uFit.xy) / uFit.z - uFrame.xy) / uFrame.zw; float hide = smoothstep(.10, .55, 1. - textureLod(uPlateC, puv, 0.).b), over = textureLod(uPlateC, puv - vec2(0., .0065), 2.6).b; col *= hide * (1. - .72 * over); alpha *= hide; }
   outColor = vec4(mix(srgb(tone(col)), fire, lamp), max(alpha, lamp)) * uLight.w;

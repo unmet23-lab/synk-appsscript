@@ -97,16 +97,18 @@ function weave(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, weak = []
 
   // ── 줄을 나눈다. 가락이 오르면 오른쪽으로, 빠르게 이어지면 두 손이 번갈아 ──
   const sung = (p, next) => { const e = syl[p.at.at(-1)], end = e.t + e.dur; return next ? Math.min(end, next.t - .1) : end; }, gates = new Set([...song.sections.filter((s) => s.gate).map((s) => pads.find((p) => song.lines[p.line].sec === s.id)), ...pads.filter((p) => song.gates?.includes(p.at[0]))]);
+  // 고르는 짝은 늘 길의 한가운데에 나란히 온다. 자리가 정해져 있으면 가운데로 오는 잘록한 젤리가 둘 중 하나라는 것을 한 번에 안다
+  const duo = lanes === 2 ? [0, 1] : lanes === 4 ? [1, 2] : [2, 4], aside = (p, l, gap) => (lanes > 2 && p.ask && duo.includes(l) ? (gap < .24 ? 6 : gap < .32 ? 1.2 : 0) : 0) /* 짝이 앉는 줄에는 바로 앞뒤의 글자를 되도록 두지 않는다 */;
   const place = (list) => {
     const N = lanes, pitch = list.map((p) => { const m = p.at.map((i) => syl[i].midi).filter((x) => x !== null && x !== undefined); return m.length ? m[0] : null; });
     const known = pitch.filter((x) => x !== null), lo = Math.min(...known), hi = Math.max(...known, lo + 4), want = pitch.map((m, i) => ((m ?? pitch[i - 1] ?? (lo + hi) / 2) - lo) / (hi - lo) * (N - 1));
-    const side = (l) => (l < N / 2 ? 0 : 1); let row = Array.from({ length: N }, (_, l) => ({ c: Math.abs(l - want[0]) * .5, path: [l] }));
+    const side = (l) => (l < N / 2 ? 0 : 1); let row = Array.from({ length: N }, (_, l) => ({ c: Math.abs(l - want[0]) * .5 + (list[0].ask && !duo.includes(l) ? 99 : 0), path: [l] }));
     for (let i = 1; i < list.length; i += 1) {
       const gap = list[i].t - list[i - 1].t, up = (pitch[i] ?? 0) - (pitch[i - 1] ?? 0);
       row = Array.from({ length: N }, (_, l) => {
         let top = null;
         for (const r of row) {
-          const q = r.path.at(-1), qq = r.path.at(-2); let c = r.c + Math.abs(l - want[i]) * .42;
+          const q = r.path.at(-1), qq = r.path.at(-2); let c = r.c + Math.abs(l - want[i]) * .42 + (list[i].ask && !duo.includes(l) ? 99 : 0) + aside(list[i - 1], l, gap) + aside(list[i], q, gap);
           if (q === l) c += gap < .24 ? 9 : gap < .30 ? 1.1 : up === 0 ? .1 : .8; else if (up && Math.sign(l - q) !== Math.sign(up)) c += .8;
           if (q === l && qq === l) c += 1.6; if (side(q) === side(l) && gap < .24) c += 2.2; if (side(q) === side(l) && qq !== undefined && side(qq) === side(l) && gap < .5) c += .7;
           if (list[i].link) c += Math.abs(l - q) === 1 ? (side(q) === side(l) ? -2.2 : .6) : 14;
@@ -128,8 +130,8 @@ function weave(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, weak = []
     place(list).forEach((l, i) => { list[i].lane = l; }); for (const p of list) if (p.link && Math.abs(p.link.pad.lane - p.lane) !== 1) p.link = null;
   }
 
-  /** 갈리는 짝은 다른 손에 둔다. 바로 앞뒤 젤리와 같은 줄에 겹치지 않는 쪽을 고른다 */
-  const away = (p, prev, next) => { if (lanes === 2) return 1 - p.lane; const mid = (lanes - 1) / 2, left = p.lane < mid || (p.lane === mid && rand() < .5), side = Array.from({ length: lanes }, (_, l) => l).filter((l) => (left ? l > mid : l < mid)), near = (l) => [prev, next].filter((q) => q && q.lane === l && Math.abs(q.t - p.t) < .32).length, want = lanes - 1 - p.lane; return side.sort((a, b) => near(a) - near(b) || Math.abs(a - want) - Math.abs(b - want))[0]; };
+  /** 갈리는 짝은 다른 손에 둔다 */
+  const away = (p) => lanes - 1 - p.lane;
 
   // 후렴에서는 마디의 첫 박에 떨어지는 글자가 두 줄 너비의 큰 젤리다. 크기로 강약을 읽고, 그 손의 아무 줄이나 치면 된다. 두 줄로 칠 때는 첫 박과 셋째 박이 온 너비다(쿵 짝 쿵 짝). 좌우로만 번갈아 치면 후렴이 와도 손이 하는 일이 같다
   const heads = song.beats.filter((_, i) => i >= song.lead && (i - song.lead) % (lanes === 2 ? 2 : 4) === 0), loud = (p) => song.sections.find((s) => s.id === song.lines[p.line].sec).light >= 1 && heads.some((b) => Math.abs(b - p.t) < .075), pair = (l) => (lanes === 2 ? 0 : lanes === 7 ? (l === 3 ? null : l < 3 ? 1 : 4) : l < 2 ? 0 : 2);
@@ -148,7 +150,7 @@ function weave(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, weak = []
     list.forEach((p, i) => {
       const next = list[i + 1]; if (!p.ask) { plain(p, next, line); return; }
       const base = { t: p.t, end: p.t, lane: p.lane, span: 1, text: textOf(p.at), ...(syl[p.at[0]].w !== syl[p.at.at(-1)].w ? { label: spaced(p.at) } : {}), at: p.at, line, kind: 'tap', part: 'all', shown: p.t - ahead, how: null, word: null };
-      const g = groups.length, a = p.ask, wrongText = p.whole ? p.at.map((k) => (a.at.includes(k) ? a.wrong[a.at.indexOf(k)] : syl[k].ko)).join('') : a.wrong, sides = [p.lane, away(p, list[i - 1], next)].sort((x, y) => x - y), at = p.side;
+      const g = groups.length, a = p.ask, wrongText = p.whole ? p.at.map((k) => (a.at.includes(k) ? a.wrong[a.at.indexOf(k)] : syl[k].ko)).join('') : a.wrong, sides = [p.lane, away(p)].sort((x, y) => x - y), at = p.side;
       const right = { ...base, part: 'choose', group: g, right: true, how: a.how, word: a.word, lane: sides[at], ask: { own: a.own, lv: a.lv } }, wrong = { ...base, part: 'choose', group: g, right: false, how: a.how, word: a.word, text: wrongText, lane: sides[1 - at] };
       groups.push({ notes: [right, wrong] }); notes.push(right, wrong);
     });
