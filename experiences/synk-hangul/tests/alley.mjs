@@ -17,13 +17,14 @@ for (const [name, s] of Object.entries(map.sheets)) for (const [k, q] of Object.
 /** 밀린 약속을 다 풀어 준다 */
 const breathe = () => new Promise(setImmediate);
 
-export async function alley({ w = 390, h = 844, saved = {}, all = true } = {}) {
+export async function alley({ w = 390, h = 844, saved = {}, all = true, arcade = null } = {}) {
   const keep = { get: (k) => saved[k] ?? null, put: (k, q) => { saved[k] = q; } }, art = { map, sets, plates: {}, shades: {}, want() {}, sheet: async () => ({}), warm: async () => ({}), where: (s) => of[s] ?? null };
   const sound = { play() {}, tone() {}, loop() {}, hush() {}, say: (w) => { voice.push({ t: clock.t, word: w }); return 0.3; }, speak: (t) => { voice.push({ t: clock.t, say: t }); return 0; }, ready: (t) => { voice.push({ t: clock.t, ready: t }); }, packs: {} }, voice = [], captions = { line() {}, talk() {}, hide() {}, mean() {} };
+  const seen = [], tell = (what) => (...a) => { seen.push([what, ...a]); }, show = { near: tell('near'), far: tell('far'), tempo: tell('tempo'), shoot: tell('shoot'), rest: tell('rest'), wake: async () => { seen.push(['wake']); } };
   const clock = createClock(), stage = createStage(art), menu = { here: 'play', open: null }; let size = [w, h], play;
   const view = () => layout(...fit(...size), 2), on = { pick: (l) => play.foresee(l.ch), seat: (l) => play.said(l.ch, 0.3), home: (l, how) => { if (!['hung', 'pushed', 'back'].includes(how)) play.homed(); }, change: (word, parts, how) => play.change(word, parts, how), turn: (a) => play.roll(a), tap: () => play.tap(), flip: () => play.flipped() };
-  const letters = createLetters({ view: view(), on, known }), yard = createYard({ clock, stage, sound, art, letters }); play = createPlay({ clock, stage, letters, sound, captions, art, yard, keep });
-  const deck = { clock, stage, sound, captions, art, acts: play.acts }, g = { clock, stage, letters, play, yard, art, menu, view, voice, particle: createParticle(deck), tail: createTail(deck) };
+  const letters = createLetters({ view: view(), on, known }), yard = createYard({ clock, stage, sound, art, letters }); play = createPlay({ clock, stage, letters, sound, captions, art, yard, keep, arcade: arcade?.(keep) ?? null, show });
+  const deck = { clock, stage, sound, captions, art, acts: play.acts }, g = { clock, stage, letters, play, yard, art, menu, view, voice, keep, saved, seen, particle: createParticle(deck), tail: createTail(deck) };
   /** s초를 흘린다. until이 참이 되면 거기서 멈추고 참을 돌려준다 */
   g.run = async (s, until = null, dt = 1 / 30) => { const scene = menu.here === 'play' ? play : g[menu.here]; for (let left = s; left > 0; left -= dt) { letters.step(dt); clock.step(dt); scene.step(dt); stage.step(dt); yard.step(dt); await breathe(); if (until?.()) return true; } return false; };
   /** 낱자 하나를 자판처럼 놓는다. slot을 주면 그 자리에 */
@@ -35,7 +36,7 @@ export async function alley({ w = 390, h = 844, saved = {}, all = true } = {}) {
   /** 손을 떼고 기다렸다가, 두 번 보아 두 번 다 이상한 것만 돌려준다. 막 걸어오는 손님은 이상한 것이 아니다 */
   g.faults = async () => { await g.run(16, () => !play.going); await g.run(4); const bad = odd(look(g)); if (!bad.length) return bad; await g.run(7); const again = odd(look(g)); return bad.filter((b) => again.some((q) => q.slice(0, 9) === b.slice(0, 9))); };
   g.size = (W, H) => { size = [W, H]; play.hang(view(), true); letters.relayout(view()); play.place(view()); };
-  play.begin(view(), { fresh: true, bare: true }); await g.run(0.6); if (all) { for (const ch of 'ㅅㄷ') play.have.add(ch); play.hang(view(), true); await g.run(0.3); }
+  play.on.shop = () => {}; play.begin(view(), { fresh: true, bare: true }); await g.run(0.6); if (all) { for (const ch of 'ㅅㄷ') play.have.add(ch); play.hang(view(), true); await g.run(0.3); }
   return g;
 }
 export { dice };

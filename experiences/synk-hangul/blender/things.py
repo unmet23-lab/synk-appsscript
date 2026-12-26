@@ -1189,6 +1189,111 @@ def petals():
     return t
 
 
+def chorong():
+    """초롱: 휘어진 장대 끝에 매달린 종이 등. 길 놀이의 길가 등과 같은 꼴이라 계단의 초롱이 그 길로 이어져 보인다. 등만 스스로 빛난다(빛깔은 그릴 때 준다)."""
+    t = Thing()
+    wf, wh = P('pole', '#6E4229', 0.18, 7.0)
+    x0, xl, cz, R, hh = CX - 0.105, CX + 0.075, 0.455, 0.112, 0.112
+    t.body(L.tube('pole', [(x0, 0, 0.0), (x0, 0, 0.20), (x0 + 0.002, 0, 0.42), (x0 + 0.014, 0, 0.58), (x0 + 0.062, 0, 0.685), (xl - 0.045, 0, 0.705), (xl + 0.012, 0, 0.672), (xl + 0.022, 0, 0.640)], 0.0165, wf, radii=[1.25, 1.1, 1.0, 1.0, 0.95, 0.85, 0.7, 0.6]), wh, ln=0.008, long=260)
+    t.body(L.lathe('foot', [(0, 0.052), (0.030, 0.050), (0.056, 0.036), (0.066, 0.014), (0.062, 0.0)], wf, None, (x0, 0, 0), seg=64), wh, ln=0.008, long=160, seed=2)
+    f, h = P('hanji', '#F4E6CC', 0.05, 5.0)
+    for m, e in ((f, 1.9), (h, 1.2)):
+        n = NT(m)
+        setv(n.b, Emission_Color=lin('#FFF0DA'))
+        w = sock(n.node('ShaderNodeLayerWeight'), 'Facing', True)              # 가운데가 더 환하다: 속에 촛불이 있다
+        n.to('Emission Strength', n.math('ADD', 0.35, n.math('MULTIPLY', n.math('POWER', n.math('SUBTRACT', 1.0, w), 1.6), e)))
+    prof = []
+    for i in range(97):
+        q = i / 96
+        prof.append((R * (0.60 + 0.40 * math.sin(math.pi * q) ** 0.62) * (1 + 0.030 * math.cos(TAU * 8 * q)), hh * (1 - 2 * q)))
+    b = t.body(L.lathe('paper', prof, f, None, (xl, 0, cz), seg=112), h, per=52000, ln=0.007, long=700)
+    b.ob.lightgroup = 'self'
+    for q in b.hair:
+        q.h.lightgroup = 'self'
+    cf, ch = P('chorongcap', '#B5392C', 0.15, 7.0)
+    cap = lambda z, s: L.lathe('cap', [(0, 0.017 * s), (0.044, 0.017 * s), (0.071, 0.009 * s), (0.075, -0.004 * s), (0.068, -0.011 * s)][::s], cf, None, (xl, 0, z), seg=72)
+    t.bit([cap(cz + hh + 0.004, 1), cap(cz - hh - 0.004, -1)], (xl, 0, cz), ch, ln=0.007)
+    gf, gh = P('chorongtassel', '#E3A02F', 0.12, 7.0)
+    top, low = cz + hh + 0.018, cz - hh - 0.018
+    t.bit([L.ball('knot', 0.0165, gf, None, (xl, 0, low - 0.012), (1, 1, 0.9), 24, 16)] + [L.tube('thread', [(xl + 0.4 * dx, dy * 0.4, low - 0.022), (xl + dx, dy, low - 0.055), (xl + dx * 1.15, dy, low - 0.088)], 0.0052, gf) for dx, dy in ((-0.012, 0), (0.012, 0.002), (0.0, -0.009), (0.004, 0.009))], (xl, 0, low), gh, ln=0.006)
+    t.bit(L.tube('loop', [(xl, 0, top - 0.004), (xl + 0.004, 0, top + 0.024), (xl + 0.021, 0, 0.648)], 0.0050, M('chorongcord', '#2B2A33', rough=0.8)), (xl, 0, top))
+    return t
+
+
+def notes():
+    """음표 둘: 하나짜리와 이어진 것. 북소리를 따라 창으로 날아든다."""
+    t = Thing()
+    f, h = P('notewool', '#F3BE45', 0.12, 5.0)
+    for m, e in ((f, 0.55), (h, 0.45)):
+        n = NT(m)
+        setv(n.b, Emission_Color=lin('#FFD98A'), Emission_Strength=e)
+    t.body(L.ball('seed', 0.004, f, None, (CX - 0.10, 0, 0.258)), None)      # 두 음표의 머리가 겹치는 자리에 숨는다
+    lean = Matrix.Rotation(math.radians(-24), 3, 'Y')
+    head = lambda x, z: ('ball', (x, 0, z), (0.082, 0.052, 0.060), lean)
+    one = L.clay('one', [head(CX - 0.055, 0.265), ('chain', [(CX + 0.016, 0, 0.285), (CX + 0.016, 0, 0.42), (CX + 0.016, 0, 0.575)], [0.0175, 0.0175, 0.0195]), ('chain', [(CX + 0.016, 0, 0.575), (CX + 0.048, 0, 0.520), (CX + 0.092, 0, 0.470), (CX + 0.112, 0, 0.405), (CX + 0.092, 0, 0.345)], [0.0205, 0.0250, 0.0230, 0.0170, 0.0090])], 0.0052, 8, f)
+    two = L.clay('two', [head(CX - 0.140, 0.250), head(CX + 0.075, 0.285), ('chain', [(CX - 0.070, 0, 0.27), (CX - 0.070, 0, 0.535)], [0.0170, 0.0185]), ('chain', [(CX + 0.145, 0, 0.305), (CX + 0.145, 0, 0.570)], [0.0170, 0.0185]), ('chain', [(CX - 0.070, 0, 0.528), (CX + 0.145, 0, 0.563)], [0.0290, 0.0290])], 0.0052, 8, f)
+    e = [t.bit(o, (CX, 0, 0.40), h, per=60000, ln=0.011, seed=i + 1) for i, o in enumerate((one, two))]
+    for x in e:
+        for o in x.children_recursive:
+            o.lightgroup = 'self'
+
+    def only(k):
+        for i, x in enumerate(e):
+            for o in x.children_recursive:
+                o.hide_render = i != k
+    t.plain = lambda: only(0)
+    t.poses = [('a', lambda: only(0)), ('b', lambda: only(1))]
+    return t
+
+
+def tteok():
+    """떡: 부엌의 통에 담긴 것과 같은 하얀 가래떡 셋. 비취색 접시에 쌓았다."""
+    t = Thing()
+    pf, ph = P('riceb', '#9CC7B4', 0.10, 6.0)
+    t.body(L.lathe('dish', [(0, 0.044), (0.150, 0.046), (0.215, 0.060), (0.262, 0.084), (0.274, 0.082), (0.268, 0.066), (0.215, 0.034), (0.130, 0.016), (0.120, 0.002)], pf, None, (CX, 0, 0), seg=96), ph, ln=0.011, long=700)
+    f, h = P('tteok', '#FCF7EA', 0.05, 6.0)
+    for i, (x, y, z, a, half) in enumerate(((0.0, -0.075, 0.118, 0.05, 0.150), (0.012, 0.078, 0.120, -0.06, 0.150), (-0.010, 0.000, 0.222, 0.16, 0.146))):
+        ca, sa = math.cos(a), math.sin(a)
+        t.body(L.clay('stick', [('chain', [(CX + x + s * half * ca, y + s * half * sa, z + 0.012 * s * (i == 2)) for s in (-1, -0.5, 0, 0.5, 1)], [0.058, 0.0635, 0.0650, 0.0635, 0.058])], 0.0060, 8, f), h, ln=0.009, long=500, seed=i + 1)
+    return t
+
+
+def ramyeon():
+    """라면: 노란 그릇에 담긴 꼬불꼬불한 면. 계란 반 개와 파가 올라앉았다."""
+    t = Thing()
+    bf, bh = P('rambowl', '#D9502F', 0.14, 6.0)
+    bowl(t, bf, bh, 0.285, 0.0, 0.235, 0.13)
+    wf, wh = P('ramline', '#FBF1DC', 0.06, 9.0)
+    t.body(L.tube('line', [(CX + 0.2835 * math.cos(a), 0.2835 * math.sin(a), 0.196) for a in np.linspace(0, TAU, 65)[:-1]], 0.0080, wf, cyclic=True), wh, ln=0.006, long=0)
+    sf, sh = P('ramsoup', '#D8652B', 0.12, 7.0)
+    t.body(L.lathe('soup', [(0, 0.232), (0.12, 0.230), (0.20, 0.222), (0.245, 0.210), (0.245, 0.19)], sf, None, (CX, 0, 0), seg=72), sh, ln=0.009, long=500)
+    nf, nh = P('noodle', '#F6CF67', 0.10, 8.0)
+    rng, curls = np.random.default_rng(4), []
+    for i in range(46):                                      # 꼬불꼬불한 가닥: 물결치는 길을 둥근 더미 위에 감는다
+        a, r, turn, wave, n = rng.random() * TAU, 0.175 * math.sqrt(rng.random()), rng.random() * TAU, 0.0115 + 0.004 * rng.random(), 15
+        long, pts = 0.17 + 0.10 * rng.random(), []
+        for k in range(n):
+            u = (k / (n - 1) - 0.5) * long
+            side = wave * math.sin(k * math.pi / 1.55 + i)
+            bow = turn + u * 3.4
+            x, y = r * math.cos(a) + u * math.cos(bow) - side * math.sin(bow), r * math.sin(a) + u * math.sin(bow) + side * math.cos(bow)
+            d = min(1.0, math.hypot(x, y) / 0.215)
+            x, y = x * min(1.0, 0.215 / max(1e-6, math.hypot(x, y))), y * min(1.0, 0.215 / max(1e-6, math.hypot(x, y)))
+            pts.append((CX + x, y, 0.222 + 0.098 * math.cos(d * math.pi / 2) ** 0.8 + 0.010 * rng.random() + 0.006 * math.cos(k * math.pi / 1.55 + i)))
+        curls.append(L.tube('noodle', pts, 0.0092, nf, res=4))
+    t.bit(curls, (CX, 0, 0.24), nh, per=30000, ln=0.005)
+    ef, eh = P('eggwhite', '#FFFBF1', 0.04, 8.0)
+    yf, yh = P('eggyolk', '#F5A623', 0.10, 8.0)
+    tilt = Matrix.Rotation(math.radians(38), 3, 'X') @ Matrix.Rotation(math.radians(-14), 3, 'Y')
+    at = Vector((CX - 0.070, -0.090, 0.338))
+    t.bit(L.clay('egg', [('ball', tuple(at), (0.076, 0.062, 0.030), tilt)], 0.0050, 6, ef), tuple(at), eh, ln=0.007, seed=5)
+    t.bit(L.clay('yolk', [('ball', tuple(at + tilt @ Vector((0.004, 0, 0.022))), (0.040, 0.037, 0.018), tilt)], 0.0040, 5, yf), tuple(at), yh, ln=0.006, seed=6)
+    gf, gh = P('scallion', '#5FA145', 0.22, 9.0)
+    for i, (x, y, z, a) in enumerate(((0.085, -0.120, 0.322, 0.4), (0.135, -0.040, 0.318, 1.5), (0.045, -0.040, 0.348, 2.4), (0.060, 0.080, 0.340, 0.9), (-0.045, 0.060, 0.346, 2.0))):
+        t.bit(L.cyl('pa', 0.023, 0.022, gf, None, (CX + x, y, z), (0.5 * math.cos(a) + 0.35, 0.4 * math.sin(a), a), 0.006, 24), (CX + x, y, z), gh, ln=0.008, seed=9 + i)
+    return t
+
+
 # ───────────── 그림만 서는 말: 부탁에는 나오지 않지만, 만들면 덩이가 아니라 제 모습으로 나타나 제 장난을 하는 것
 def later(ob, hair=None, per=60000, ln=0.012, lift=0.16, seed=3):
     """둘째 장부터 나타나는 것: 굳혀서 털을 심고, 함께 껐다 켤 것들을 돌려준다."""
@@ -1678,8 +1783,9 @@ def nat():
 ALL = {'국': ('guk', guk), '밥': ('bap', bap), '감': ('gam', gam), '밤': ('bam', bam), '무': ('mu', mu), '눈': ('nun', nun), '달': ('dal', dal), '봄': ('bom', bom), '산': ('san', san), '돌': ('dol', dol),
        '북': ('buk', buk), '손': ('son', son), '발': ('bal', bal), '붓': ('but', but), '갓': ('gat', gat), '옷': ('ot', ot), '솜': ('som', som), '말': ('mal', mal), '소': ('so', so_), '알': ('al', al),
        '방': ('bang', bang), '상': ('sang', sang), '돈': ('don', don), '굴': ('gul', gul), '논': ('non', non), '물고기': ('fish', fish), '그릇': ('bowl', bowl_only), '꽃': ('flower', petals), '덩이': ('dung', dung),
+       '초롱': ('chorong', chorong), '음표': ('note', notes), '떡': ('tteok', tteok), '라면': ('ramyeon', ramyeon),
        '박': ('bak', bak), '강': ('gang', gang), '궁': ('gung', gung), '복': ('bok', bok), '골': ('gol', gol), '담': ('dam', dam), '솔': ('sol', sol), '묵': ('muk', muk), '낫': ('nat', nat)}
-STILL = ('그릇', '꽃', '덩이')                                            # 덩이에서 나오지 않는 것
+STILL = ('그릇', '꽃', '덩이', '초롱', '음표', '떡', '라면')                                            # 덩이에서 나오지 않는 것
 
 
 def run(names, ppu, ppu2, sm, out, look=False, still=False):

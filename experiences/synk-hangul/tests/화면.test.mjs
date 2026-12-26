@@ -83,8 +83,8 @@ test('새 낱말이 나면 말하던 문장은 그 자리에서 멎고, 친구�
   assert.equal(await cut((S) => S.speak('곰이 물고기를 먹어요')), true); assert.equal(await cut((S) => S.say('cold', { from: 'say' })), false);
 });
 
-test('새 말이 나거나 장면을 떠나면 오던 문장은 물러서고, 새 말을 끊지도 않는다', async () => {
-  for (const go of [(S) => S.say('cold', { from: 'say' }), (S) => S.say('cold'), (S) => S.hush('say')]) await ears(async (S, ear) => { let come; ear.net = () => new Promise((ok) => { come = ok; }); S.speak('소가 무를 먹어요', { late: 0.05 }); ear.at = 0.3; go(S); const n = ear.out.length; come(true); await ear.rest(); assert.equal(ear.out.length, n); assert.ok(!ear.out.some((q) => q.cut)); });
+test('새 말이 나거나 장면을 떠나거나 놀이에 다녀오면 오던 문장은 물러서고, 새 말을 끊지도 않는다', async () => {
+  for (const go of [(S) => S.say('cold', { from: 'say' }), (S) => S.say('cold'), (S) => S.hush('say'), (S) => { S.rest(0); S.wake(0); }]) await ears(async (S, ear) => { let come; ear.net = () => new Promise((ok) => { come = ok; }); S.speak('소가 무를 먹어요', { late: 0.05 }); ear.at = 0.3; go(S); const n = ear.out.length; come(true); await ear.rest(); assert.equal(ear.out.length, n); assert.ok(!ear.out.some((q) => q.cut)); });
 });
 
 test('여는 동안 망이 끊겨 놓친 문장의 자리표와 소리 묶음은 다음에 쓸 때 다시 받는다', async () => {
@@ -100,6 +100,6 @@ test('미리 받아 둔 문장은 다시 받지 않고, 너무 늦게 닿은 문
 });
 
 test('느린 기기에서 촘촘함을 낮추는 일은 그 장을 그리기 전에 한다: 그린 뒤에 크기를 바꾸면 지워진 까만 장이 화면에 나간다', () => {
-  const src = fs.readFileSync(new URL('../app/main.mjs', import.meta.url), 'utf8'), frame = src.slice(src.indexOf('function frame('), src.indexOf('requestAnimationFrame(frame)')), shrink = frame.lastIndexOf('size()'), paint = frame.indexOf('stage.draw(');
+  const src = fs.readFileSync(new URL('../app/main.mjs', import.meta.url), 'utf8'), from = src.indexOf('function frame('), frame = src.slice(from, src.indexOf('requestAnimationFrame(frame)', from)), shrink = frame.lastIndexOf('size()'), paint = frame.indexOf('paint();');
   assert.ok(shrink > 0 && paint > 0, '한 장을 그리는 고리를 찾지 못했다'); assert.ok(shrink < paint, '다 그린 다음에 그림판의 크기를 바꾼다');
 });

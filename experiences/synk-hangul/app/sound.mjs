@@ -23,12 +23,13 @@ const LATE = 1.2;
 
 export function createSound(base = './sound/', { get = () => null, put = () => {} } = {}) {
   let ctx = null, awake = false, muted = get() === 'off', bus = null, room = null, wind = null; let book = null, shelf = null, opening = null, speaking = 0, busyTill = 0, band = null, song = null; const packs = {}, loops = new Map(), talks = {}, S = { log: null, aside: ASIDE };
+  let nap = false, doze = 0; const level = () => (muted || nap ? 0 : 1);
   const slow = { priority: 'low' }, pack = async (name, rate) => { const [marks, data] = await Promise.all([grab(`${base}${name}.json`, slow).then((r) => r.json()), grab(`${base}${name}.mp3`, slow).then((r) => r.arrayBuffer())]); const b = await decode(data, rate); packs[name] = { marks, b, lead: lead(b) }; };
   /** 받다가 망이 끊긴 묶음은 다음에 손이 닿을 때 다시 받는다 */
   let lost = []; S.load = (want = [['foley', 44100], ['syl', 24000], ['say', 24000]]) => Promise.allSettled(want.map((q) => pack(...q))).then((r) => { hum(); lost.push(...want.filter((q, i) => r[i].status === 'rejected')); strike(); return r; });
   S.warm = () => {
     if (ctx || !AC) return; session('ambient'); ctx = new AC({ latencyHint: 'interactive' }); S.ctx = ctx;
-    bus = ctx.createGain(); bus.gain.value = muted ? 0 : 1; const guard = ctx.createDynamicsCompressor(); guard.threshold.value = -7; guard.ratio.value = 5; guard.attack.value = 0.002; guard.release.value = 0.12; const out = ctx.createGain(); out.gain.value = LOUD; bus.connect(guard); guard.connect(out); out.connect(ctx.destination); room = ctx.createGain(); room.connect(bus);
+    bus = ctx.createGain(); bus.gain.value = level(); const guard = ctx.createDynamicsCompressor(); guard.threshold.value = -7; guard.ratio.value = 5; guard.attack.value = 0.002; guard.release.value = 0.12; const out = ctx.createGain(); out.gain.value = LOUD; bus.connect(guard); guard.connect(out); out.connect(ctx.destination); room = ctx.createGain(); room.connect(bus);
   };
   /** 아무 일이 없는 동안에도 골목이 텅 비지 않게 아주 낮은 밤바람을 깐다 */
   S.air = (c, to, level = 1) => {
@@ -37,13 +38,13 @@ export function createSound(base = './sound/', { get = () => null, put = () => {
     sway.connect(wide); wide.connect(low.frequency); sway.connect(deep); deep.connect(g.gain); src.connect(high); high.connect(low); low.connect(g); g.connect(to); src.start(); sway.start(); return g;
   };
   /** 손이 닿으면 깨운다 */
-  S.open = (sure = false) => { S.warm(); if (lost.length) { const q = lost; lost = []; S.load(q); } if (!ctx) return; if (sure) awake = true; if (ctx.state !== 'running') ctx.resume?.()?.catch?.(() => {}); if (sure && !wind) wind = S.air(ctx, bus); for (const l of loops.values()) l.start?.(); if (sure && !band) strike(); };
+  S.open = (sure = false) => { if (nap) return; S.warm(); if (lost.length) { const q = lost; lost = []; S.load(q); } if (!ctx) return; if (sure) awake = true; if (ctx.state !== 'running') ctx.resume?.()?.catch?.(() => {}); if (sure && !wind) wind = S.air(ctx, bus); for (const l of loops.values()) l.start?.(); if (sure && !band) strike(); };
   const node = (p, mark, { gain = 1, rate = 1, late = 0, to = bus, loop = false } = {}) => {
     const src = ctx.createBufferSource(), vol = ctx.createGain(), at = ctx.currentTime + late, from = mark[0] + p.lead; src.buffer = p.b; src.playbackRate.value = rate; vol.gain.value = gain; src.connect(vol); vol.connect(to);
     if (loop) { src.loop = true; src.loopStart = from; src.loopEnd = from + mark[1]; src.start(at, from); } else src.start(at, from, mark[1]);
     return { src, vol };
   };
-  const ok = () => ctx && (awake || ctx.state === 'running');
+  const ok = () => ctx && !nap && (awake || ctx.state === 'running');
   /** 손맛 소리 하나. 같은 소리가 기계처럼 들리지 않게 높낮이와 크기를 조금씩 흔든다 */
   S.play = (name, { gain = 1, rate = 1, loose = 0.04, late = 0 } = {}) => {
     S.log?.push({ name, t: performance.now() / 1000 + late, gain, rate }); if (name === 'drum') { if (ok()) S.drum(ctx, room, { gain, rate, at: ctx.currentTime + late }); return; } const p = packs.foley; if (!ok() || !p?.marks[name]) return;
@@ -85,7 +86,7 @@ export function createSound(base = './sound/', { get = () => null, put = () => {
   const turns = new Map(), vary = (marks, text) => { const all = [text, `${text}-2`, `${text}-3`].filter((k) => marks?.[k]); if (all.length < 2) return text; const n = turns.get(text) ?? 0; turns.set(text, n + 1); return all[n % all.length]; };
   /** 말소리. 말하는 동안 다른 소리는 조금 물러선다. 새 말이 나면 앞 문장은 지나간 것이다: 말하던 것은 멎고, 오던 것은 늦게 와도 나오지 않는다. 친구의 말은 작아질 뿐 끊기지 않는다 */
   S.say = (text, { gain = 1, rate = 1, late = 0, from = 'syl' } = {}) => {
-    speaking += 1; const p = packs[from]; text = vary(p?.marks, text); S.log?.push({ say: text, t: performance.now() / 1000 + late, gain, rate, from }); if (!ok() || !p?.marks[text]) return 0;
+    speaking += 1; const p = packs[from]; if (from !== 'syl') from = 'say'; text = vary(p?.marks, text); S.log?.push({ say: text, t: performance.now() / 1000 + late, gain, rate, from }); if (!ok() || !p?.marks[text]) return 0;
     S.hush(from); if (talks.say?.line) S.hush('say'); const long = p.marks[text][1] / rate; if (from === 'say') late = Math.max(late, busyTill - ctx.currentTime);      // 글자 소리가 끝난 다음에 말한다
     const me = node(p, p.marks[text], { gain, rate, late }), now = ctx.currentTime + late; me.gain = gain; band?.lull(now, long); if (from === 'syl') { busyTill = now + long; const t = talks.say; if (t) { t.vol.gain.setTargetAtTime(0.22 * (t.gain ?? 1), now, 0.02); t.vol.gain.setTargetAtTime(t.gain ?? 1, now + long, 0.08); } } room.gain.cancelScheduledValues(now); room.gain.setTargetAtTime(ASIDE[from], now, 0.03); room.gain.setTargetAtTime(1, now + long, 0.12); talks[from] = me; me.src.onended = () => { if (talks[from] === me) talks[from] = null; }; return long;
   };
@@ -104,7 +105,12 @@ export function createSound(base = './sound/', { get = () => null, put = () => {
   };
   S.has = (text, from = 'syl') => Boolean(packs[from]?.marks[text]);
   S.pack = pack;
-  S.mute = (off) => { muted = off; put(off ? 'off' : 'on'); if (bus) bus.gain.setTargetAtTime(off ? 0 : 1, ctx.currentTime, 0.03); };
-  Object.defineProperty(S, 'muted', { get: () => muted }); Object.defineProperty(S, 'packs', { get: () => packs });
+  S.mute = (off) => { muted = off; put(off ? 'off' : 'on'); if (bus) bus.gain.setTargetAtTime(level(), ctx.currentTime, 0.03); };
+  /** 놀이가 소리를 맡는 동안: sec에 걸쳐 물러난 다음 잠든다. 불과 물과 배경음악은 멎은 자리에서 그대로 기다린다 */
+  S.rest = (sec = 0.5) => { if (nap) return; nap = true; speaking += 1; if (!ctx) return; bus.gain.cancelScheduledValues(ctx.currentTime); bus.gain.setTargetAtTime(0, ctx.currentTime, sec / 4); doze = setTimeout(() => { if (nap) ctx.suspend?.()?.catch?.(() => {}); }, sec * 1000 + 60); };
+  S.wake = (sec = 0.8) => { if (!nap) return; nap = false; clearTimeout(doze); if (!ctx) return; session('ambient'); ctx.resume?.()?.catch?.(() => {}); bus.gain.cancelScheduledValues(ctx.currentTime); bus.gain.setTargetAtTime(level(), ctx.currentTime, sec / 4); for (const l of loops.values()) l.start?.(); strike(); };
+  /** 창이 가려졌다 돌아왔다. 자고 있던 소리는 깨우지 않는다 */
+  S.hide = (away) => { if (away) ctx?.suspend?.(); else if (!nap) ctx?.resume?.(); };
+  Object.defineProperty(S, 'muted', { get: () => muted }); Object.defineProperty(S, 'napping', { get: () => nap }); Object.defineProperty(S, 'packs', { get: () => packs });
   return S;
 }

@@ -101,8 +101,8 @@ test('손님이 장난을 당하는 사이에 창 크기가 바뀌면 새 자리
   for (const w of ['북', '발', '논']) { const g = await alley(), P = g.play; P.asks.enter(); await g.run(6, () => P.asks.here); await g.make(w, 0.1); assert.ok(await g.run(6, () => P.gags.busy), w); await g.run(0.5); g.size(1440, 900); await g.run(12, () => !P.going); assert.deepEqual(await g.faults(), [], w); }
 });
 
-test('첫 손님은 국밥집이 열린 다음에 온다. 다른 길로 새는 사람에게는 말 다섯에서 온다', async () => {
-  const g = await alley(), { play: P } = g, see = async (w) => { await g.make(w); await g.run(20, () => !P.going); await g.run(4, () => P.asks.on); return P.asks.on?.who ?? null; }; for (const w of ['밥', '발', '북']) assert.equal(await see(w), null, w); assert.equal(await see('국'), 'noya'); assert.ok(P.shop.open);
+test('첫 손님은 국밥집이 열리고 말 둘을 더 만든 다음에 온다. 다른 길로 새는 사람에게는 말 다섯에서 온다', async () => {
+  const g = await alley(), { play: P } = g, see = async (w) => { await g.make(w); await g.run(20, () => !P.going); await g.run(4, () => P.asks.on); return P.asks.on?.who ?? null; }; for (const w of ['밥', '발', '북']) assert.equal(await see(w), null, w); assert.equal(await see('국'), null); assert.ok(P.shop.open); assert.equal(await see('물'), null); assert.equal(await see('문'), 'noya');
   const h = await alley(), Q = h.play, came = []; for (const w of ['불', '물', '문', '곰', '공']) { await h.make(w); await h.run(20, () => !Q.going); await h.run(4, () => Q.asks.on); came.push(Q.asks.on?.who ?? null); } assert.deepEqual(came, [null, null, null, null, 'noya']);
 });
 

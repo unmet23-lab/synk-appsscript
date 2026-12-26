@@ -32,6 +32,11 @@ export const wordSeat = (v, H, table = false) => {
   const ko = v.side ? Math.max(H < 560 ? 13 : 22, Math.round(v.k * 0.092)) : clamp(Math.round(v.k * 0.1), 18, 34), [x, y] = toScreen(v, v.side ? STAGE : v.left + v.w / 2, v.words - (table ? (v.side ? 0.02 : 0.11) : 0)), tall = 4 + 1.18 * (ko + Math.max(12, ko * 0.6)), screw = toScreen(v, 0, v.hoop.y + v.hoop.D * 0.548)[1];
   return { ko, x, y: v.side && !table ? Math.min(y, screw - tall) : y, tall, screw };
 };
+/** at의 자리로 k(0~1)만큼 다가간 눈. 그 자리를 화면 가운데로 데려오되, 바탕 그림의 끝에서 멎는다 */
+export const closer = (v, at, k) => {
+  if (at.z === 1) return v; const [x0, x1, y0, y1] = v.box, W = v.w / at.z, H = v.h / at.z, w = v.w + (W - v.w) * k, to = (a, b) => a + (b - a) * k;
+  return { ...v, k: v.k * v.w / w, w, h: v.h * w / v.w, left: to(v.left, clamp(at.x - W / 2, x0, x1 - W)), top: to(v.top, clamp(at.y + H * 0.42, y0 + H, y1)) };
+};
 /** 그리는 판에 넘기는 네 값 */
 export const glView = (v) => [2 / v.w, 2 / v.h, -1 - 2 * v.left / v.w, -1 - 2 * (v.top - v.h) / v.h];
 /** 바탕 그림에서 오려 쓸 자리 */
