@@ -548,7 +548,7 @@ const parts = {
     const stroke = async (x, y, dx, n = 24) => { await point('pointerdown', 1, x, y); for (let i = 1; i <= n; i += 1) { await point('pointermove', 1, x + dx * i / n, y); await nap(pg, 16); } await point('pointerup', 1, x + dx, y); };
     const blank = () => S(pg, () => { window.__hide(true); window.__hide(false); });
     await nap(pg, 1200);
-    const seized = await S(pg, () => {
+    const seized = (one) => S(one, () => {
       const c = document.querySelector('.own canvas');
       return ['touchstart', 'touchmove'].filter((type) => {
         const at = [new Touch({ identifier: 9, target: c, clientX: 2, clientY: 300 })];
@@ -557,7 +557,10 @@ const parts = {
         return e.defaultPrevented;
       });
     });
-    ok('손이 닿은 것을 붙들지 않는다(붙들면 아이폰에서 화면 왼쪽 끝을 밀어 뒤로 갈 수 없다)', !seized.length, seized);
+    ok('손이 닿은 것은 붙들지 않고 쓰는 움직임만 막는다', (await seized(pg)).join() === 'touchmove', await seized(pg));
+    const apple = await open('?room=window', ...PHONE.slice(0, 2), { ...PHONE[2], init: () => { const real = CSS.supports.bind(CSS); CSS.supports = (...a) => a[0] === '-webkit-touch-callout' || real(...a); } });
+    ok('아이폰에서는 아무것도 막지 않는다(막으면 화면 왼쪽 끝을 밀어 뒤로 갈 수 없다)', !(await seized(apple)).length, await seized(apple));
+    await apple.context().close();
     await stroke(190, 560, 7, 2);
     await nap(pg, 200);
     ok('처음 톡 건드린 손이 조금 미끄러져도 적은 것이 되지 않고 안내가 남는다', !(await state(pg)).wrote && await told(pg, HINT.hand), await state(pg));
@@ -760,6 +763,42 @@ const parts = {
   },
 
   // 보이는 글과 읽어 주는 글
+  /** 빠르게 쓸고 나서 곧바로 누른 단추도 눌린다. 크롬은 쓰는 움직임을 막지 않으면 화면이 미끄러지는 줄 알고 그사이 누름을 삼킨다. 네 방과 쓸어내려 닫는 시트를 함께 본다 */
+  async flick({ open }) {
+    const swipe = async (hand, pg, [x0, y0], [x1, y1]) => {
+      await hand.down(x0, y0);
+      for (let k = 1; k <= 8; k += 1) { await hand.move(x0 + (x1 - x0) * k / 8, y0 + (y1 - y0) * k / 8); await nap(pg, 10); }
+      await hand.up();
+    };
+    const more = async (pg) => { await press(pg, '#moreBtn'); const on = await till(pg, () => window.__synkCalmDebug.isMenuOpen(), null, 900); await S(pg, () => window.__synkCalmDebug.app.menus.hide()); await nap(pg, 500); return Number(on); };
+    for (const room of ['window', 'curtain', 'strings', 'noya']) {
+      const pg = await open(`?room=${room}`, ...PHONE);
+      const hand = await finger(pg);
+      let got = 0;
+      for (let i = 0; i < 4; i += 1) {
+        await swipe(hand, pg, [0.15, 0.5], [0.87, 0.5]);
+        await nap(pg, 120);
+        got += await more(pg);
+      }
+      ok(`${room}: 빠르게 쓸고 곧바로 누른 단추가 눌린다`, got === 4, `넷 가운데 ${got}`);
+      await pg.context().close();
+    }
+    const pg = await open('?room=window', ...PHONE);
+    const hand = await finger(pg);
+    let got = 0;
+    for (let i = 0; i < 4; i += 1) {
+      await S(pg, () => window.__synkCalmDebug.app.sheets.show('near'));
+      await nap(pg, 700);
+      const top = await S(pg, () => (document.querySelector('#nearSheet .sheet-head').getBoundingClientRect().top + 12) / window.innerHeight);
+      await swipe(hand, pg, [0.5, top], [0.5, Math.min(0.98, top + 0.3)]);
+      const shut = await till(pg, () => !window.__synkCalmDebug.getOpenDrawer(), null, 1500);
+      await nap(pg, 250);
+      got += Number(shut) && await more(pg);
+    }
+    ok('시트를 휙 쓸어내려 닫고 곧바로 누른 단추가 눌린다', got === 4, `넷 가운데 ${got}`);
+    await pg.context().close();
+  },
+
   async words({ open }) {
     const pg = await open('?room=window', 1440, 900);
     const never = ['\u2014', '\u00B7', '입증', '개선', '효과', '촉진', '진단', '비밀', '상담해 드', '드려요', '봐요', 'undefined', 'NaN', 'null'];

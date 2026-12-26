@@ -23,7 +23,7 @@ const word = (x) => (typeof x === 'string' ? x : JSON.stringify(x));
 const log = (...a) => { const line = `${((Date.now() - START) / 1000).toFixed(0).padStart(4)}초 ${a.map(word).join(' ')}`; console.log(line); fs.appendFileSync(`${OUT}/log.txt`, `${line}\n`); };
 const check = (ok, what, detail = '') => { results.push([Boolean(ok), what]); log(`${ok ? '통과' : '실패'} ${what}${detail === '' ? '' : ` — ${word(detail)}`}`); return Boolean(ok); };
 
-// ---------------------------------------------------------------- 기기: js(쪽에서 돌릴 글), go(주소), path(점들, 한 마디 ms) = 떼지 않고 쓸기, hold(점, 될 때까지) = 꾹 누르고 있기, shot(이름), turn(눕히기)
+// ---------------------------------------------------------------- 기기: js(쪽에서 돌릴 글), go(주소), path(점들, 한 마디 ms) = 떼지 않고 쓸기, flick(점, 점, 누를 점) = 빠르게 쓸고 곧바로 누르기, hold(점, 될 때까지) = 꾹 누르고 있기, shot(이름), turn(눕히기)
 let phone;
 if (MODE === 'dry') {
   const { createRequire } = await import('node:module');
@@ -47,6 +47,13 @@ if (MODE === 'dry') {
         await sleep(36);
       }
       await touch('touchEnd');
+    },
+    async flick(a, b, then) {
+      await touch('touchStart', ...a);
+      for (let k = 1; k <= 8; k += 1) { await touch('touchMove', ...[0, 1].map((j) => a[j] + (b[j] - a[j]) * (k / 8))); await sleep(10); }
+      await touch('touchEnd');
+      await sleep(100);
+      await phone.path([then], 40);
     },
     async hold(p, done) { await touch('touchStart', ...p); await done(); await touch('touchEnd'); },
     shot: (name) => pg.screenshot({ path: `${OUT}/${name}.png` }),
@@ -114,6 +121,7 @@ if (MODE === 'dry') {
       cmd.push(`input motionevent UP ${on(points.at(-1))}`);
       await later(['shell', cmd.join('; ')]);
     },
+    async flick(a, b, then) { await later(['shell', `input swipe ${on(a)} ${on(b)} 80; input tap ${on(then)}`]); },
     async hold(p, done) { shell(`input motionevent DOWN ${on(p)}`); await done(); shell(`input motionevent UP ${on(p)}`); },
     async shot(name) { const b = await later(['exec-out', 'screencap', '-p']); if (b?.length > 1000) fs.writeFileSync(`${OUT}/${name}.png`, b); else log('못 찍음', name); },
     async turn(flat) { shell('settings put system accelerometer_rotation 0'); shell(`settings put system user_rotation ${flat ? 1 : 0}`); await sleep(2500); },
@@ -315,6 +323,16 @@ if (!FLAT) await step('유리창', async () => {
   at = await fog([0.5, 0.5], [0.4, 0.6]);
   await later('window-4-breath');
   check(Math.min(...at) > 0.5, '꾹 누르면 다시 서린다', at);
+  // 크롬은 빠르게 쓸고 나면 화면이 미끄러지는 줄 알고 그사이 누름을 삼킨다. calm.mjs가 쓰는 움직임을 막아 두었다
+  let got = 0;
+  for (let i = 0; i < 3; i += 1) {
+    await phone.flick([w * 0.15, h * 0.5], [w * 0.85, h * 0.5], (await spot('more')).slice(0, 2));
+    got += Number((await until((v) => v.menu, 8000)).ok);
+    await phone.js('__synkCalmDebug.app.menus.hide()');
+    await until((v) => !v.menu, 8000);
+    await sleep(1200);
+  }
+  check(got === 3, '빠르게 쓸고 곧바로 누른 단추도 눌린다', got);
   if (MODE === 'android') {
     await rub(0.7, 1400);
     phone.shell('input keyevent KEYCODE_HOME');
