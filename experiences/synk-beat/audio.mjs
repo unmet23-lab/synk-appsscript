@@ -1,11 +1,12 @@
 // 노래와 시계. 목소리와 반주를 한 번에 틀어 두고, 치면 목소리가 앞으로 오고 놓치면 멀어진다. 아주 끊지는 않는다.
+import { grab } from './grab.mjs';
 const AC = globalThis.AudioContext ?? globalThis.webkitAudioContext, OFF = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext;
 const db = (x) => 10 ** (x / 20);
 let before = null, seated = 0;
 /** 아이폰의 소리 자리. 나갈 때는 앱이 쓰던 자리로 되돌린다. 앞 판의 소리가 줄어드는 사이 새 판이 앉았으면 그 판이 나갈 때 되돌린다 */
 const session = (on) => { seated += on ? 1 : -1; try { const s = navigator.audioSession; if (!s) return; if (on) { before ??= s.type; s.type = 'playback'; } else if (seated <= 0 && before !== null) { s.type = before; before = null; } } catch { /* 없는 기기 */ } };
 const fetchTo = async (url, rate) => {
-  const r = await fetch(url); if (!r.ok) throw new Error(`${url} ${r.status}`); const data = await r.arrayBuffer();
+  const r = await grab(url); if (!r.ok) throw new Error(`${url} ${r.status}`); const data = await r.arrayBuffer();
   return new Promise((done, fail) => { new OFF(1, 1, rate).decodeAudioData(data, done, fail); });
 };
 /** 파일 맨 앞에 심어 둔 짧은 표시음의 자리. 인코더가 앞에 붙이는 빈 소리의 길이가 브라우저마다 달라 여기서 잰다 */

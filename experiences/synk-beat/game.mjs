@@ -4,16 +4,19 @@
 import { createAudio } from './audio.mjs';
 import { chart as makeChart, glance, learnt, paging, solos, stack as pile, tellAt, AHEAD, ROLL } from './chart.mjs';
 import { createRun, poured, refill, result as makeResult } from './judge.mjs';
-import { createStage, setType } from './stage.mjs';
-import { ROAD } from './camera.mjs';
+import { createStage, pictures, setType } from './stage.mjs';
+import { fit, ROAD } from './camera.mjs';
+import { grab, keep } from './grab.mjs';
 import { paintPoster } from './poster.mjs';
 import { say } from './words.mjs';
 
 const HERE = new URL('./', import.meta.url), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => 1 - (1 - t) ** 3, smooth = (t) => t * t * (3 - 2 * t);
 const KEYS = { 2: ['KeyF', 'KeyJ'], 4: ['KeyD', 'KeyF', 'KeyJ', 'KeyK'], 7: ['KeyS', 'KeyD', 'KeyF', 'Space', 'KeyJ', 'KeyK', 'KeyL'] }, NAMES = { Space: '␣' };
 const store = { get(k, or) { try { return JSON.parse(localStorage.getItem(`synk-beat.${k}`)) ?? or; } catch { return or; } }, set(k, v) { try { localStorage.setItem(`synk-beat.${k}`, JSON.stringify(v)); } catch { /* 저장이 막힌 곳 */ } } };
-const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url} ${r.status}`); return r.json(); });
+const json = (url) => grab(url).then((r) => { if (!r.ok) throw new Error(`${url} ${r.status}`); return r.json(); });
 const NUMBERS = ['하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟'];
+/** 허리가 잘록한 정도. 허리가 붙은 한 덩이는 그 가운데 하나만 친다는 약속이다 */
+const NECK = 1.05;
 
 /** 줄을 몇 층으로 나눌지. 종이를 가장 크게 채우되 너비가 비지 않고, 뜻마디(starts: 마디가 시작하는 낱말의 번호)를 가르지 않는 쪽을 고른다 */
 export function breakRows(words, W, H, starts = null) {
@@ -21,6 +24,14 @@ export function breakRows(words, W, H, starts = null) {
   const cut = (n, from) => { if (n === 1) return [[words.slice(from)]]; const out = []; for (let i = from + 1; i <= words.length - n + 1; i += 1) for (const rest of cut(n - 1, i)) out.push([words.slice(from, i), ...rest]); return out; };
   for (let n = 1; n <= Math.min(4, words.length); n += 1) for (const rows of cut(n, 0)) { const l = rows.map(len), base = Math.min(...l.map((x) => W / x)), size = l.map((x) => Math.min(W / x, base * 1.75)), tall = size.reduce((a, s) => a + s, 0) * 1.0, k = Math.min(1, H / tall), ink = l.reduce((a, x, i) => a + x * (size[i] * k) ** 2, 0) * (rows.some((r) => r.length === 1 && r[0].length === 1 && words.length > 1) ? .8 : 1) * Math.min(1, k / .9) * .5 ** (starts ? rows.slice(1).filter((r) => !starts.includes(words.indexOf(r[0]))).length : 0); if (!best || ink > best.ink) best = { ink, rows }; }
   return best.rows.map((r) => r.flat());
+}
+
+/** 묶음을 받으면 그 묶음의 노래로 연다 */
+const songFor = (list, deck, pick) => list.find((s) => s.id === pick) ?? list.find((s) => !deck || s.decks.includes(deck.id)) ?? list[0];
+/** 앱이 고르는 화면에서 부른다. 첫 그림과 첫 소리에 드는 파일을 받아만 두고 화면, 그림판, 소리판은 건드리지 않는다. 노래는 mount가 첫 그림을 세운 뒤에 받는다. 못 받아도 조용하다 */
+export async function warm({ deck = null, song: pick = null } = {}) {
+  const at = (x) => new URL(x, HERE), rest = ['art/stage.json', 'art/foley.json', 'art/foley.wav', 'beat.css', ...pictures(fit(innerWidth, innerHeight).tall).map((x) => `art/${x}`)].map((x) => keep(at(x))), list = await keep(at('songs/index.json'));
+  try { const { id } = songFor(JSON.parse(await list.text()), deck, pick); rest.push(...['song.json', ...(deck ? [] : ['deck.json'])].map((x) => keep(at(`songs/${id}/${x}`)))); } catch { /* 목록을 못 받았으면 앉힐 때 다시 받는다 */ } await Promise.all(rest);
 }
 
 /** 연 것을 놓는 일들. 앉히면서 하나씩 쌓고, 나갈 때나 앉히다 넘어졌을 때 거꾸로 모두 놓는다 */
@@ -36,7 +47,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   el.append(root); bin.push(() => root.remove()); const $ = (s) => root.querySelector(s), live = $('.b-live'); let canvas = $('.b-stage');
   const [list, info, marks] = await Promise.all(['songs/index.json', 'art/stage.json', 'art/foley.json'].map((x) => json(new URL(x, HERE))));
   // 묶음을 받으면 그 묶음의 노래만 튼다. 받지 않으면(혼자 열 때) 제목 종이에서 노래를 고른다
-  const given = deck, songs = given ? list.filter((s) => s.decks.includes(given.id)) : list, first = list.find((s) => s.id === pick) ?? songs[0] ?? list[0];
+  const given = deck, songs = given ? list.filter((s) => s.decks.includes(given.id)) : list, first = songFor(list, given, pick);
   let song, chars, wordsOf, wordIndex, lineAt, sectionOf, turnAt, peekAt = [], beside = [], again, knows = [], audio, raf = 0, busy = false, gone = false;
   const later = (f, ms) => { const id = setTimeout(f, ms); timers.add(id); return id; }, timers = new Set(); bin.push(() => audio?.close(), () => { gone = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); });
   function leave() { if (gone) return; empty(bin); onLeave(); }
@@ -165,12 +176,12 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   const INKS = [1, .8, .55];
   /** 판정 글자가 놓이는 자리: 가운데 x, y, 한 단위의 크기 */
   const verdictAt = () => { const tall = stage.frame.tall, [, y, k] = tall ? stage.screen(0, -.66) : stage.screen(-3.15, .62), [x] = tall ? stage.screen(0, 0) : stage.screen(-3.15, -.3); return [x, y, k]; };
-  /** 딱, 빨라, 늦어의 뜻은 판마다 처음 두 번만 옆에 붙는다. 그다음에는 한국어만 남는다 */
-  let meant = [0, 0, 0], meaning = { i: -1, until: 0 };
+  /** 딱, 빨라, 늦어, 꾹의 뜻은 판마다 처음 두 번만 옆에 붙는다. 그다음에는 한국어만 남는다 */
+  let meant = [0, 0, 0, 0], meaning = { i: -1, until: 0 };
   /** 뜻이 보이는 동안에는 판정 글자도 함께 머문다. 같은 판정이 이어지면 뜻은 그대로 있고, 다른 판정이 오면 그 뜻으로 바뀐다 */
   function gloss(i, now) {
     const el = $('.b-mean'); if (!T.mean) return 0; if (meaning.i === i && meaning.until > now) return meaning.until; if (meant[i] >= 2) { meaning.until = 0; delete el.dataset.on; return 0; }
-    meant[i] += 1; const mine = meaning = { i, until: now + 1500 }, [x, y, k] = verdictAt(); el.textContent = T.mean[i]; const off = k * (i ? .50 : .30); el.style.transform = stage.frame.tall ? `translate(${x + off}px,${y}px) translate(0,-50%)` : `translate(${x - off}px,${y}px) translate(-100%,-50%)` /* 가로 화면에서는 길 쪽에 붙이면 젤리에 닿는다 */; el.dataset.on = ''; later(() => { if (meaning === mine) delete el.dataset.on; }, 1300); return mine.until;
+    meant[i] += 1; const mine = meaning = { i, until: now + 1500 }, [x, y, k] = verdictAt(); el.textContent = T.mean[i]; const off = k * (i % 3 ? .50 : .30); el.style.transform = stage.frame.tall ? `translate(${x + off}px,${y}px) translate(0,-50%)` : `translate(${x - off}px,${y}px) translate(-100%,-50%)` /* 가로 화면에서는 길 쪽에 붙이면 젤리에 닿는다 */; el.dataset.on = ''; later(() => { if (meaning === mine) delete el.dataset.on; }, 1300); return mine.until;
   }
   /** 길게 부르는 글자를 한 번 더 누른다. 아직 날아가는 중이면 앉을 때 눌린다 */
   function seep(n, now) { const i = n.at.at(-1), s = run.sung.get(i), slot = slotOfLine(n.line); if (s?.ink && slot >= 0 && !flies.some((f) => f.i === i && f.line === n.line)) stamps.push({ slot, i, ink: s.ink, from: now, deep: 1 }); }
@@ -236,7 +247,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     later(() => { idle.want = 0; }, Math.max(0, 130 - performance.now() + from)); audio.wake(); $('.b-front').hidden = $('.b-songs').hidden = $('.b-hint').hidden = true; later(() => { if (waiting === mine) start(options.from ?? 0); }, 240);
   }
   function go(from) {
-    state = root.dataset.state = 'play'; ended = false; lates.length = 0; meant = [0, 0, 0]; alone = false; build(); for (const n of chart.notes) if (n.t < from) { run.done[n.k] = { type: 'gone' }; } audio.keep = set.keep; audio.unfade(); audio.play(Math.max(-.2, from - (from ? 2.2 : 1.1)), .10); t = from - 3; began = performance.now(); playedFrom = from; page = look.line = -1; toLine(lineOf(from ? from - 2.2 : -1)); if (lost || document.hidden) pause();
+    state = root.dataset.state = 'play'; ended = false; lates.length = 0; meant = [0, 0, 0, 0]; alone = false; build(); for (const n of chart.notes) if (n.t < from) { run.done[n.k] = { type: 'gone' }; } audio.keep = set.keep; audio.unfade(); audio.play(Math.max(-.2, from - (from ? 2.2 : 1.1)), .10); t = from - 3; began = performance.now(); playedFrom = from; page = look.line = -1; toLine(lineOf(from ? from - 2.2 : -1)); if (lost || document.hidden) pause();
   }
   /** 앱이나 가려진 화면이 부른다. 제목의 맛보기와 끝의 이어지는 연주는 그 자리에서 그치고, 노래를 기다리거나 여덟 박을 세던 중이면 제목으로 돌아간다 */
   function pause() { if (state === 'title') audio.untaste(); if (state === 'end') audio.stop(); if (state === 'wait' || state === 'count') { title(); return; } if (state !== 'play') return; drop(); for (const lane of [...run.held.keys()]) run.release(lane, t); hold.clear(); /* 누르던 긴 음은 멈춘 데까지만 불린 것이다 */ state = root.dataset.state = 'pause'; pausedAt = t; restAt = performance.now(); audio.pause(); const b = $('.b-back'); b.hidden = false; b.innerHTML = `<div class="b-menu"><button type="button" class="b-jelly" data-do="resume" data-word="계속">${T.resume}</button><button type="button" data-do="again">${T.again}</button><button type="button" data-do="keep" aria-pressed="${set.keep}">${T.keep}</button><button type="button" data-do="tune">${T.tune}</button><button type="button" data-do="leave">${T.leave}</button></div>`; b.tabIndex = -1; b.focus({ preventScroll: true }); }
@@ -361,8 +372,10 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     if (playing || state === 'end') {
       for (const n of chart.notes) {                                                  // 후렴의 문: 온 길을 덮은 긴 젤리
         if (n.charge === undefined || run.done[n.k]) continue; const y0 = (n.charge - t) * v, y1 = (n.t - t) * v - 1.02, on = charge?.n === n, bump = on && !still ? Math.exp(-(now - charge.bump) / 110) : 0; if (y0 > stage.far + 1.1 || y1 < -.9) continue;
+        if (!n.told && t > n.charge - .75 && state === 'play') { n.told = true; const until = gloss(3, now); if (until) verdict = { text: '꾹', good: true, from: now, until }; }      // 「꾹」이 길게 누르라는 말인지는 처음 만난 사람이 모른다
         const p = clamp((t - n.charge) / (n.t - n.charge)), near = on ? 0 : y0, dead = !on && y0 < -.5 ? .45 : 1, room_ = Math.max(.2, y1 - near), fits = Math.min(1, room_ / 2.9); /* 젤리가 짧아지면 글자는 꼴을 지킨 채 작아지다 스민다. 세로로만 누르면 글자가 찌그러져 보인다 */ pads.push({ x: 0, y: near, to: Math.max(near, Math.min(stage.far + .6, y1)), wide: wideOf(chart.lanes) * (1 + .035 * bump), sx: on ? 1 + .035 * p : 1, thick: on && !still ? 1 + .95 * p * p + .16 * bump + .03 * p * Math.sin(now / 17) : 1, thin, press: on ? Math.min(.94, .5 + (now - charge.from) / 120) - .34 * bump : 0, glow: on ? 2.4 + 1.4 * p : 0, top: on ? top * .34 : top * .92 * dead, back: on ? back * .2 : back * dead, far: on ? [top * .22, back * .3, 2.2 + 1.2 * p] : [top * .5 * dead, back * 1.2 * dead, 0], text: '꾹', face: { at: Math.min(stage.frame.tall ? 1.75 : 1.6, room_ * .54), size: 2.1 * fits * (1 + (on ? .14 * p + .10 * bump : 0)), wide: 1, deep: stage.frame.tall ? 1.25 : 1.35, run: on ? ((t - beatAt(t)) / .36) * 9 : -9 }, lit: on ? 0 : lit(near) * dead, ink: smooth(clamp((room_ - .70) / .70)), show: 1 });
       }
+      const oneOf = (body, a, b) => { const x = body / 4 + .02 * thin; /* 반쪽마다 허리 쪽을 .13, 바깥 쪽을 .09 비우고 그 한가운데에 낱말을 앉힌다 */ return { row: [{ x: -x, text: a }, { x, text: b }], neck: [NECK], room: body / 2 - .22 * thin, even: true }; };
       let near_ = 0; for (let i = Math.max(0, run.head - 6); i < chart.notes.length; i += 1) {
         const n = chart.notes[i], y = (n.t - t) * v; if (y > stage.far + 1.1) break; const d = run.done[i], mate = n.part === 'choose' ? chart.notes[chart.groups[n.group].notes.find((x) => x !== i)] : null; if (mate && !n.right) continue;      // 고르는 짝은 맞는 쪽을 그릴 때 한 덩이로 함께 그린다
         if (n.next !== undefined && !run.done[n.next] && (!d || d.type === 'hit')) { const b = chart.notes[n.next], yb = (b.t - t) * v; if (yb > 0) ribbons.push({ x: laneX(n.lane), x1: laneX(b.lane), half: .17 * thin, from: y, to: yb, cut: d ? 0 : -99, white: d ? 0 : 1, burn: d ? .97 : 0 }); }
@@ -370,7 +383,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
         // 떼창에서 이어지는 글자: 말을 고르기 전에는 가운데로 오는 작은 빈 젤리, 고르면 그 자리로 옮겨 오며 글자가 살아난다
         const lead = n.follow === undefined ? null : run.done[n.follow]; if (lead && lead.type !== 'hit') continue; const free = n.follow !== undefined, went = lead ? smooth(clamp((now - (lead.from ?? 0)) / 130)) : 0, x_ = mate ? 0 : free ? lerp(0, laneX(lead ? lead.lane : 0), went) : laneX(n.lane, n.span), span_ = mate ? 2 : free ? 1 : n.span, bare = n.kind === 'call' || (free && !lead), [one, two] = mate && mate.lane < n.lane ? [mate, n] : [n, mate], apart = mate ? laneX(two.lane) - laneX(one.lane) : 0, room_ = mate && chart.lanes > 2 ? .36 : 0 /* 줄이 좁을 때는 짝의 몸을 조금 넓혀 낱말을 키운다 */, spoke = (x) => (x.over ? x.said : x.label ?? x.text);
         const joined = charge?.n === n ? clamp((t - n.charge) / (n.t - n.charge)) + .001 : 0, miss = d?.type === 'miss', far = clamp(y / stage.far), [sq, lean, air_] = wob(y), jig = miss ? 0 : jolt(x_, y, now), low = smooth(clamp(-y / .72)), gulp = n.over ? Math.exp(-(now - n.over) / 75) * Math.cos((now - n.over) / 27) : 0; if (miss) n.lost ??= now; const out = miss ? clamp((now - n.lost) / 120) : 0, at = y < 0 ? -.62 * (1 - Math.exp(y * 1.7)) : y;   // 놓친 젤리는 선 바로 아래에서 멎으며 식는다. 그대로 흘러가면 아래의 이어친 수를 덮는다
-        if (out >= 1) continue; if (mate && !miss) { const [X, Y, K] = stage.screen(0, at); veils.push([X, Y - .17 * K, (apart + wideOf(1) + room_) * .5 * K, .36 * K]); } if (n.kind === 'call' && !miss) near_ = Math.max(near_, 1 - Math.abs(y) / 1.1); pads.push({ x: x_, y: at, z: n.kind === 'call' ? at + .42 /* 때를 알리는 빈 젤리는 손 밑의 낱말 뒤로 들어간다. 앞에 그리면 고르는 순간에 낱말이 가린다 */ : charge?.n === n ? -.02 /* 문을 여는 글자는 「꾹」 젤리 위로 올라탄다. 뒤에 두면 치기 직전에 글자가 가린다 */ : undefined, wide: mate ? apart + wideOf(1) + room_ : wideOf(span_), ...(mate ? { twin: { text: spoke(two), waist: 1.05 } } : {}), thin, press: joined ? .5 : 0, glow: joined ? 2.4 + 1.3 * joined : 0, top: top * lerp(1, .62, far) * (1 - .72 * low) * (1 - .8 * out) * (joined ? .34 : 1), back: back * lerp(.95, 1.35, far) * (1 - .80 * low) * (1 - .8 * out) * (joined ? .2 : 1), text: i === firstCall ? '▭' : bare ? '' : spoke(one), show: 1 - smooth(out), lit: miss ? 0 : lit(y) * (1 - low), ink: bare ? .30 : 1, big: n.kind === 'gate' ? 1.08 : n.big ? 1.04 : 1, sx: 1 + sq * .55 + .14 * gulp + jig * .55 - .06 * air_, lift: .15 * air_, lean: span_ > 1 ? lean * .3 : lean, sy: (bare ? .62 : 1) * (1 - sq) * (1 - jig) * (1 + .10 * air_) * (1 - .26 * gulp) * (1 - .42 * low) * (1 - .85 * smooth(out)), ...(n.kind === 'hold' ? { to: Math.min(stage.far + .6, y + (n.end - n.t) * v - .345), far: [top * lerp(1, .62, clamp((y + (n.end - n.t) * v) / stage.far)) * (miss ? .35 : 1), back * 1.2 * (miss ? .3 : 1), 0] } : {}) });
+        if (out >= 1) continue; if (mate && !miss) { const [X, Y, K] = stage.screen(0, at); veils.push([X, Y - .17 * K, (apart + wideOf(1) + room_) * .5 * K, .36 * K]); } if (n.kind === 'call' && !miss) near_ = Math.max(near_, 1 - Math.abs(y) / 1.1); pads.push({ x: x_, y: at, z: n.kind === 'call' ? at + .42 /* 때를 알리는 빈 젤리는 손 밑의 낱말 뒤로 들어간다. 앞에 그리면 고르는 순간에 낱말이 가린다 */ : charge?.n === n ? -.02 /* 문을 여는 글자는 「꾹」 젤리 위로 올라탄다. 뒤에 두면 치기 직전에 글자가 가린다 */ : undefined, wide: mate ? apart + wideOf(1) + room_ : wideOf(span_), ...(mate ? oneOf(apart + wideOf(1) + room_, spoke(one), spoke(two)) : {}), thin, press: joined ? .5 : 0, glow: joined ? 2.4 + 1.3 * joined : 0, top: top * lerp(1, .62, far) * (1 - .72 * low) * (1 - .8 * out) * (joined ? .34 : 1), back: back * lerp(.95, 1.35, far) * (1 - .80 * low) * (1 - .8 * out) * (joined ? .2 : 1), text: i === firstCall ? '▭' : bare ? '' : spoke(one), show: 1 - smooth(out), lit: miss ? 0 : lit(y) * (1 - low), ink: bare ? .30 : 1, big: n.kind === 'gate' ? 1.08 : n.big ? 1.04 : 1, sx: 1 + sq * .55 + .14 * gulp + jig * .55 - .06 * air_, lift: .15 * air_, lean: span_ > 1 ? lean * .3 : lean, sy: (bare ? .62 : 1) * (1 - sq) * (1 - jig) * (1 + .10 * air_) * (1 - .26 * gulp) * (1 - .42 * low) * (1 - .85 * smooth(out)), ...(n.kind === 'hold' ? { to: Math.min(stage.far + .6, y + (n.end - n.t) * v - .345), far: [top * lerp(1, .62, clamp((y + (n.end - n.t) * v) / stage.far)) * (miss ? .35 : 1), back * 1.2 * (miss ? .3 : 1), 0] } : {}) });
       }
       for (let i = hits.length - 1; i >= 0; i -= 1) {
         // 눌린 몸이 다시 부풀면 글자 없는 노란 덩어리가 남는다. 글자가 빠져나가면 곧바로 옆으로 퍼지며 선으로 스며든다. 넓은 젤리는 덜 퍼진다
@@ -382,15 +395,19 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
         }
         pads.push({ x: laneX(h.lane, h.span), y: 0, wide: wide * (1 + .04 * p * slim), thin, press: p, sx: 1 + (bad || still ? 0 : (.13 * p + .20 * melt) * slim), glow: (bad ? 0 : 3.5 - .7 * h.grade) * clamp(.65 + u / .03), top: top * (bad ? .7 * (1 - out) : lerp(.85, .30, clamp(u / .03))), back: back * .2 * (1 - out), text: h.text, ink: bad ? 1 : 1 - clamp((u - .026) / .026), show: bad ? 1 - smooth(out) : 1 - clamp((out - .82) / .18), sy: bad ? 1 - .35 * out : (1 - .10 * p) * (1 - .96 * melt) });
       }
+      const pitch = ROAD / chart.lanes, room = pitch * .92 - .28 * thin, bigOf = (x) => (x.length < 2 ? .74 : stack(x).includes('\n') ? .90 : 1); /* 떼창의 낱말 하나에 내어 주는 너비와 크기. 두 층으로 앉은 말은 윗머리가 윤기에 닿지 않게 조금 작다 */
+      if (!tile) { for (const c of laid) if (c.text && t - c.at > .05 && !hits.some((h) => h.lane === c.lane && now - h.from < 120)) rests.push({ n: { lane: c.lane, text: stack(c.text) }, big: bigOf(c.text), room, y: 0, from: now, stay: 0, dir: 0 }); laid = []; }      // 떼창의 마지막 말을 고르면 남은 말은 짝에서처럼 가라앉으며 스민다
       for (let i = rests.length - 1; i >= 0; i -= 1) {
         const r = rests[i], u = (now - r.from) / 1000, out = clamp((u - r.stay) / .17), snap_ = still ? 0 : Math.exp(-u / .045) * .20 - .10 * ease(clamp(u / .10)); if (out >= 1) { rests.splice(i, 1); continue; }
-        pads.push({ x: laneX(r.n.lane) - r.dir * snap_, y: r.y, z: r.y + .01, wide: wideOf(1), thin, press: 0, glow: 0, top: top * (r.stay ? 1.15 : .80) * (1 - .6 * out), back: back * .5, text: r.n.label ?? r.n.text, ink: 1 - clamp(out * 2.2), show: 1 - smooth(clamp((out - .45) / .55)), lit: r.stay ? .5 * (1 - out) : 0, sx: 1 + (still ? 0 : .10 * Math.exp(-u / .06) + .10 * smooth(out)), sy: 1 - .90 * smooth(out) });
+        pads.push({ x: laneX(r.n.lane) - r.dir * snap_, y: r.y, z: r.y + .01, wide: wideOf(1), thin, press: 0, glow: 0, top: top * (r.stay ? 1.15 : .80) * (1 - .6 * out), back: back * .5, text: r.n.label ?? r.n.text, big: r.big, room: r.room, ink: 1 - clamp(out * 2.2), show: 1 - smooth(clamp((out - .45) / .55)), lit: r.stay ? .5 * (1 - out) : 0, sx: 1 + (still ? 0 : .10 * Math.exp(-u / .06) + .10 * smooth(out)), sy: 1 - .90 * smooth(out) });
       }
       for (const n of hold.values()) if (n.end > t) pads.push({ x: laneX(n.spot), y: 0, to: Math.max(0, Math.min(stage.far + .6, (n.end - t) * v - .345)), wide: wideOf(1) * 1.03, thin, press: .94 - (still ? 0 : .34) * Math.exp(-(now - (n.bump ?? -9e9)) / 100), glow: 3.2, run: still ? -9 : (now - (n.bump ?? now - 999)) / 1000 * 26, far: [top * .24, back * .3, 2.0], top: top * .30, back: back * .2, text: '', show: 1, ink: 0, sy: 1 });
       // 넘어가는 받침: 누른 젤리에서 떨어져 나온 작은 젤리가 다리를 건너 다음 젤리에 합쳐지고, 그 젤리의 글자가 불리는 소리로 바뀐다
       for (let i = hops.length - 1; i >= 0; i -= 1) { const h = hops[i], u = still ? 1 : (now - h.from) / Math.min(190, (h.b.t - h.a.t) * 640); if (u >= 1 || run.done[h.b.k]) { h.b.over = now; hops.splice(i, 1); continue; } const q = smooth(clamp(u)); pads.push({ x: lerp(laneX(h.a.lane), laneX(h.b.lane), smooth(q)), y: Math.max(.05, (h.b.t - t) * v) * q, z: Math.max(.05, (h.b.t - t) * v) + .02 /* 다음 젤리의 뒤로 들어간다. 앞에 그리면 두 글자가 겹쳐 뭉개진다 */, wide: .54 * thin, thin: .56 * thin, press: 0, glow: 3.2, top: top * .5, back: back * .3, lit: 0, text: h.b.jamo, big: 1.46, show: 1, lift: .55 * Math.sin(Math.PI * q), sy: 1 + .22 * Math.sin(Math.PI * q) }); }
-      // 떼창의 젤리: 답이 나온 젤리만 새 말로 떠오르고 나머지는 그대로 있다. 고른 말의 남은 글자가 그 자리로 오는 동안에는 비켜섰다가 다시 떠오른다
-      if (!tile) laid = []; else { const busy = new Set([...hold.values()].map((n) => n.spot)); for (let i = run.head; i < chart.notes.length && chart.notes[i].t < t + AHEAD[set.hand]; i += 1) { const n = chart.notes[i], d = n.follow !== undefined && !run.done[i] ? run.done[n.follow] : null; if (d?.type === 'hit') busy.add(d.lane); } tile.text.forEach((x, i) => { const l = tile.lanes[i]; if (laid[i]?.text !== x) laid[i] = { text: x, at: t }; if (busy.has(l) || hits.some((h) => h.lane === l && now - h.from < 120)) { laid[i].at = t; return; } const u = still ? 1 : clamp((t - laid[i].at) / .11); if (x) pads.push({ x: laneX(l), y: 0, wide: wideOf(1) * lerp(.86, 1, ease(u)), thin, press: 0, glow: 0, top: top * (1.02 + .34 * near_), back: back * .5, lit: .22 + .60 * near_, text: stack(x), big: x.length < 2 ? .74 : 1, show: u, sy: lerp(.55, 1.12, ease(u)) }); }); }
+      // 떼창의 젤리: 손 밑의 말들도 짝처럼 허리가 붙은 한 덩이다. 떨어뜨려 두면 둘 다 함께 누르라는 것으로 읽힌다(2026-12-26 처음 보는 눈에게 보이니 그랬다). 답이 나온 칸만 떨어져 나갔다가 새 말로 떠올라 다시 붙고 나머지는 그대로 있다. 고른 말의 남은 글자가 그 자리로 오는 동안에는 비켜섰다가 다시 떠오른다
+      if (tile) { const busy = new Set([...hold.values()].map((n) => n.spot)); for (let i = run.head; i < chart.notes.length && chart.notes[i].t < t + AHEAD[set.hand]; i += 1) { const n = chart.notes[i], d = n.follow !== undefined && !run.done[i] ? run.done[n.follow] : null; if (d?.type === 'hit') busy.add(d.lane); } const body = { y: 0, thin, press: 0, glow: 0, top: top * (1.02 + .34 * near_), back: back * .5, lit: .22 + .60 * near_, room, pitch };
+        let row = []; const lay = () => { if (!row.length) return; const mid = (row[0].x + row.at(-1).x) / 2; pads.push({ ...body, x: mid, wide: row.at(-1).x - row[0].x + wideOf(1), row: row.map((c) => ({ ...c, x: c.x - mid })), neck: row.slice(1).map((c, i) => { const u = t - Math.max(c.at, row[i].at) - .11; return NECK * (still ? 1 : 1 + 1.1 * Math.exp(-u / .05) * Math.cos(u / .045)); }) /* 막 떠오른 칸은 가는 목으로 닿아 출렁이며 붙는다 */, show: 1, sy: 1.12 }); row = []; };
+        tile.text.forEach((x, i) => { const l = tile.lanes[i]; if (laid[i]?.text !== x) laid[i] = { text: x, at: t, lane: l }; if (!x || busy.has(l) || hits.some((h) => h.lane === l && now - h.from < 120)) { laid[i].at = t; lay(); return; } const u = still ? 1 : clamp((t - laid[i].at) / .11), cell = { x: laneX(l), text: stack(x), big: bigOf(x), at: laid[i].at }; if (u >= 1) { row.push(cell); return; } lay(); pads.push({ ...body, x: cell.x, wide: wideOf(1) * lerp(.86, 1, ease(u)), text: cell.text, big: cell.big, show: u, sy: lerp(.55, 1.12, ease(u)) }); }); lay(); }
     }
     // 누르는 젤리는 어디서나 하나다. 제목의 「시작」, 여덟 박의 숫자, 멈춤의 「계속」, 끝의 「또」. 「꾹」은 노래 속에서 길게 누르는 음에만 적는다(시작에도 적었더니 길게 눌러야 하는지 망설였다). 멈춤과 끝에서는 화면 글이 자리를 잡고 그림은 여기서 그린다
     const seat = state === 'pause' ? $('.b-back .b-jelly') : state === 'end' ? $('.b-end[data-on] .b-jelly') : null, idles = state === 'title' || state === 'wait' || state === 'count'; if (!seat) idle.since = 0; else idle.since ||= now + (state === 'end' && !still ? 620 : 40);
