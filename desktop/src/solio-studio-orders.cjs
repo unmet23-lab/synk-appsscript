@@ -47,15 +47,16 @@ const spot=(name,flags='i')=>new RegExp((/^\d/.test(same(name))?'(?<!\\d|\\d[.,]
 // 출장, 설치, 포장은 앞에 다른 이름이 있으면 그 일이 곧 상품일 수 있다(「벽걸이 에어컨 설치비」). 그 이름(of)이 가격표의 다른 상품에 있을 때만(「현수막 설치비」) 받는 방법의 값이다
 const PLACE=/^(?:서울|경기|인천|부산|대구|광주|대전|울산|세종|강원|충[북남청]|전[북남라]|경[북남상]|제주|강남|강북|강동|강서|송파|서초|노원|마포|성북|성동|도봉|은평|종로|양천|구로|금천|영등포|동작|관악|중랑|동대문|서대문|광진|용산|홍대|잠실|성수|신촌|건대|명동|이태원|을지로|충무로|여의도|분당|판교|일산|동탄|수원|성남|용인|안양|부천|고양|파주|김포|하남|구리|의정부|안산|광명|화성|평택|천안|청주|전주|창원|포항|송도|수도권|지방|국내|해외|국제|타지역?|도서|산간|도서산간|전국|시내|시외|관내|관외|근처|근거리|장거리|반경|전|외|내|밖|이내|이하|미만|이상|초과|이후|이전|까지|지역|전지역|[가-힣]{2,5}(?:시|군|구|읍|동|도|역|권|동네|지역)|옆?동네|[동서남북중]구|\d[\d.,]*[가-힣a-z]{0,5}|[월화수목금토일]요일|주말|평일|공?휴일|명절|새벽|야간|오전|오후|당일|익일|지정|일반|기본|추가|별도|왕복|편도|착불|선불|냉장|냉동|소형|중형|대형|특대형?|[소중대특]|방문|[가-힣]{1,2}당|오토바이|다마스|라보|트럭|용달|화물|차량|발송|서비스|배송|주문|시|때|도착|보내[가-힣]{0,3}|부치[가-힣]{0,3}|엘리베이터|엘베|계단|건물|예식장|웨딩홀|행사장|자택|현장|가능|및|[없있][음는])$/;
 // 값을 부르는 말은 가게마다 다르다(「배달팁」, 「택배 운임」, 「퀵 서비스 이용료」, 「설치 인건비」). 사이에 물건의 이름이 끼면(「출장 세차비」) 그 일의 값이다
+// 이름 뒤의 [택배]와 「택배 가능」은 그 상품에 딸린 조건이고(「쿠키 세트 [택배]」), 홀로 적은 [배달]과 「배달 가능」은 받는 방법의 값이다. 닫는 대괄호를 「가능」으로 바꿔 함께 가른다
 const FEE=/^(.*?)(택배|퀵|배송|배달|출장|설치|포장)(?: ?(?:서비스|배송|발송|설치|시공|조립|이용|대행|작업|기사|방문|출동|운반|운송|인건|교통|수고|기름|재료|자재|박스|상자|용기|봉투|추가|기본|왕복|거리|유류|할증))* ?(?:비용?|료|요금|값|가격|단가|팁|운임비?|할증|수수료)(?![가-힣])(.*)$/;
 const SIZED=/\d\s?(?:kg|g|키로|킬로|개입?|장|매|호|구|입|팩|병|박스|상자|세트|망|봉지?|단|송이|인분|평)\s*$/;
 const wayOf=name=>{
-  const plain=name.normalize('NFKC').replace(/\([^()]*\)|[[\]]|(?<=[가-힣]{2})[은는]\s*$/g,' ').toLowerCase().trim(),names=s=>s.replace(/택배|퀵|배송|배달|출장|설치|포장/g,' ').split(/[\s,/~→·+-]+/).filter(w=>w&&!PLACE.test(w));
+  const plain=name.normalize('NFKC').replace(/\([^()]*\)|\[|(?<=[가-힣]{2})[은는]\s*$/g,' ').replace(/\]/g,' 가능 ').toLowerCase().trim(),names=s=>s.replace(/택배|퀵|배송|배달|출장|설치|포장/g,' ').split(/[\s,/~→·+-]+/).filter(w=>w&&!PLACE.test(w));
   const fee=FEE.exec(plain);
   const [,front,word,rest]=fee||/^(.*?)(택배|퀵|배송|배달|출장|설치|포장)(?:서비스|배송|발송)?(.*)$/.exec(plain)||[];
   if(!word||/(?:정기|무료)\s?$/.test(front)||/^\s?(?:불?포함|무료)/.test(rest))return;
   const of=names(word==='포장'?front.replace(/^.*(?:선물|낱개|개별|안전|고급|보자기|리본|박스|상자|쇼핑백|봉투|비닐|에어캡|뽁뽁이|완충|진공|스티로폼|보[냉온](?:백|팩|가방|박스)?|아이스(?:팩|박스)?|지관|띠지)\s?$/,''):front);
-  if(of.length&&/^\s?(?:별도|제외|없)/.test(rest)||!fee&&(names(rest).length||of.length&&(/출장|설치|포장/.test(word)||SIZED.test(front))))return;
+  if(of.length&&/^\s*(?:별도|제외|없|가능)/.test(rest)||!fee&&(names(rest).length||of.length&&(/출장|설치|포장/.test(word)||SIZED.test(front))))return;
   return {word,of:/출장|설치|포장/.test(word)?of:[],front:of};
 },ways=new Map(),wayFor=name=>{if(!ways.has(name)){if(ways.size>2000)ways.clear();ways.set(name,wayOf(name));}return ways.get(name);},by=name=>wayFor(name)?.word;
 // 가게는 「배송비」라고 적고 손님은 「택배로 보내 주세요」라고 한다. 「퀵배송」의 배송은 퀵이다
@@ -83,22 +84,31 @@ const paid=text=>{
 // 상품 칸(canon.products)에 다른 물건이 적혀 있으면(「맞춤 케이크」, 「꽃배달」) 그 값을 「50,000원부터」나 「문의」로 적어 상품으로 읽지 못했어도 그런 가게가 아니다. 상품 칸이 비었으면 가격표의 줄을 모두 본다.
 // 나르는 값과 그날의 값(「퀵 10,000원;주말 12,000원」), 어느 가게나 적는 안내(「부가세 별도」, 「장거리는 전화 주세요」)만 있어야 그런 가게이고, 「케이크 35,000원부터」, 「꽃다발은 전화 주세요」처럼 파는 물건을 말한 줄이 하나라도 있으면 파는 물건이 따로 있다
 // 상품 목록(sold)에는 「택배 수수료」와 한 이름에 값이 둘인 「배송비」가 없다. 그런 줄은 가격표의 줄(rows)에서 찾아 더하고, 값이 둘이면 비운다(null)
-const HAUL=/^(?:퀵|택배|배송|배달|소?화물|서류|물건|짐|용달|운송|운반|탁송|이사|심부름|물류|오토바이|다마스|라보|트럭|\d톤|서비스|대행|전문|접수|발송|픽업|당일|긴급|급행|급송|우천|심야|할증|경유지?|대기료?)+$/,MOVE=/퀵|택배|배송|배달|화물|용달|운송|운반|탁송|이사|심부름|물류|오토바이|다마스|라보|트럭|\d톤|발송|할증|경유|대기료/;
+const HAUL=/^(?:퀵|택배|배송|배달|소?화물|서류|물건|짐|용달|운송|운반|탁송|이사|심부름|물류|오토바이|다마스|라보|트럭|\d톤|서비스|대행|전문|접수|발송|픽업|당일|긴급|급행|급송|우천|새벽|심야|할증|경유지?|대기료?)+$/,MOVE=/퀵|택배|배송|배달|화물|용달|운송|운반|탁송|이사|심부름|물류|오토바이|다마스|라보|트럭|\d톤|발송|할증|경유|대기료/,RIDE=/퀵|화물|용달|탁송|이사|심부름|오토바이|다마스|라보|트럭/;
 // 나르는 일과 그 조건만 말하는가. 「소, 중, 대」, 「당일 40,000원부터」처럼 무엇으로 나르는지가 없으면 파는 물건의 이야기다. 「맞춤가구」, 「상품권」, 「청포도」는 「강남구」, 「경기도」와 끝 글자만 같으니 동네로 보지 않는다
-const known=words=>words.every(w=>HAUL.test(w)||PLACE.test(w)&&(/^(?:수도|경기|강원|충청|전라|경상|제주)[도권]$/.test(w)||!/..(?:시|군|구|읍|동|도|(?<!지)역|권)$/.test(w))),hauling=words=>known(words)&&words.some(w=>MOVE.test(w));
+// 이미 아는 동네에 붙었거나(「강남」과 「강남구」) 퀵이나 용달과 나란히 적었으면(「해운대구 퀵」) 동네다
+const known=words=>{const ride=words.some(w=>RIDE.test(w));return words.every(w=>HAUL.test(w)||PLACE.test(w)&&(ride||!/..(?:시|군|구|읍|동|도|(?<!지)역|권)$/.test(w)||/^(?:수도|경기|강원|충청|전라|경상|제주)[도권]$/.test(w)||/[시군구읍동도역]$/.test(w)&&PLACE.test(w.slice(0,-1))));},moves=words=>words.some(w=>MOVE.test(w)),hauling=words=>known(words)&&moves(words);
 // 어느 가게나 적는 안내의 말: 돈 받는 법, 더하고 빼는 돈, 거리, 문 여는 때, 물어보라는 말. END는 그 뒤에 붙는 말끝이다
-const NOTE=/^(?:부가세|vat|(?:현금)?영수증|(?:세금)?계산서|카드|현금|계좌|이체|입금|결제|정산|발행|할인|추가금|예약제?|보험|보상|고객|단골|기업|대량|무게|중량|부피|(?:대기|통행|톨(?:게이트)?|재료|부품|수수)(?:비용?|료|값)|(?:주차|배송|배달|택배|퀵|출장|설치|포장)(?:비용?|료)?|거리|기타|그|후|것|내용|사항|[월화수목금토일]|[첫둘셋넷]째|연중|매[주월일]|(?:연중)?무휴|휴무일?|영업일?|운영|(?:영업|운영|접수)?시간|문의|전화|연락|카톡|상담|협의|견적|안내|(?:기본)?요금표?|가격표?|금액|기준|(?:가능|불가|있|없|포함|상이|따라|다르|다름|달라|정확|자세|주[시세]|드려|드립니|됩니|입니|합니|받[습아])[가-힣]{0,5})$/i,END=/(?:은|는|이|가|을|를|에|도|만|별로?|마다|으?로|요|입니다|이에요|예요|시)+$/;
+const NOTE=/^(?:부가세|vat|(?:현금)?영수증|(?:세금)?계산서|카드|현금|계좌|이체|입금|결제|정산|발행|할인|추가금|예약제?|보험|보상|고객|단골|기업|대량|무게|중량|부피|(?:대기|통행|톨(?:게이트)?|재료|부품|수수)(?:비용?|료|값)|(?:주차|배송|배달|택배|퀵|출장|설치|포장)(?:비용?|료)?|거리|기타|그|후|것|내용|사항|[월화수목금토일]|첫|[첫둘셋넷]째|연중|매[주월일]|(?:연중)?무휴|휴무일?|영업일?|운영|(?:영업|운영|접수)?시간|문의|전화|연락|카톡|상담|협의|견적|안내|(?:기본)?요금표?|가격표?|금액|기준|(?:가능|불가|있|없|포함|상이|따라|다르|다름|달라|정확|자세|주[시세]|드려|드립니|됩니|입니|합니|받[습아])[가-힣]{0,5})$/i,END=/(?:은|는|이|가|을|를|에|도|만|별로?|마다|으?로|요|입니다|이에요|예요|시)+$/;
 // 줄의 첫머리에 적힌 이름(「현수막은 크기에 따라 달라요」의 현수막)
 const headOf=line=>line.split(/[은는](?=\s)|[:(]|\s\d/)[0].trim();
-// 상품으로 읽지 못한 줄이 파는 물건 이야기가 아닌가. 값을 적은 줄은 나르는 값(「퀵 5,000원부터」)일 때만, 나머지는 모르는 이름이 하나도 없을 때만(「부가세 별도」, 「장거리는 전화 주세요」) 그렇다
-const idle=line=>hauling(headOf(line).split(/\s+/))||!/\d,\d{3}|\d{4}|\d\s*[원만천]/.test(line)&&(RULE.test(line)||line.split(/[\s,/·:()[\]~∼-]+/).every(w=>!/[가-힣a-z]/i.test(w)||w.length<20&&[w,w.replace(END,'')].some(x=>known([x])||NOTE.test(x))));
-function waysOf(sold,rows,canon){
-  const wares=sold.filter(row=>!by(row.item)),heads=new Set(rows.filter(row=>!row.item).map(row=>same(headOf(row.line)))),fits=row=>{const way=!backs(row.item)&&wayFor(row.item);return way&&(!way.of.length||heads.has(same(way.of.join('')))||way.of.some(w=>wares.some(x=>same(x.item).includes(same(w)))));};
-  const names=String(canon?.products||'').split(/[,、/;·\n]/).map(name=>bareOf(name).trim()).filter(Boolean),read=rows.every(row=>row.item),money=row=>backs(row.item)||/수수료$/.test(row.item),own=row=>fits(row)||money(row)||hauling(row.item.split(/\s+/))||isPlus(row.item)&&(!!names.length||read&&known(row.item.split(/\s+/)));
+const usual=words=>words.every(w=>!/[가-힣a-z]/i.test(w)||w.length<20&&[w,w.replace(END,'')].some(x=>known([x])||NOTE.test(x)));
+// 상품으로 읽지 못한 줄이 파는 물건 이야기가 아닌가. 값을 적은 줄은 나르는 값(「퀵 5,000원부터」)일 때만, 나머지는 모르는 이름이 하나도 없을 때만(「부가세 별도」, 「장거리는 전화 주세요」) 그렇다. 전화번호와 연도는 값이 아니다
+const idle=line=>RULE.test(line)||hauling(headOf(line).split(/\s+/))||!/\d,\d{3}|(?<![\d-])\d{4,8}(?![\d-]|\s?(?:년|[./]\d))|\d\s*[원만천]/.test(line)&&usual(line.split(/[\s,/·:()[\]~∼-]+/));
+// 무엇에 더하거나 돌려주는 돈인가. 모르는 이름이 남으면(「돌상 보증금」, 「토퍼 추가」) 파는 물건의 이야기다
+const forWhat=item=>bareOf(item).replace(/(?:추가|할증|할인|쿠폰|적립|예약금|계약금|선금|보증금|환불|위약|한도|수수료)\s?(?:금액?|비용?|요금|료|액|가)?(?![가-힣])/g,' ').split(/\s+/).filter(Boolean);
+// 다른 물건을 시킨 문장이 따로 있는가(「케이크 하나 주문할게요. 배달 부탁드려요」). 나르는 일과 함께 말한 문장(「냉장고 1대 용달 예약할게요」)과 이미 산 것(「블라인드 구매했어요. 설치 부탁드려요」)은 그렇지 않다
+const buys=text=>text.split(/[.!?~\n]|(?<=[가-힣](?:요|다|까|죠|데|고))\s+/).some(part=>/(?:주문|예약|구매|구입|제작)(?!한|하신)|필요/.test(part)&&!PAST.test(part)&&!MOVE.test(part)&&!/출장|설치|포장/.test(part)&&unknown(part.split(/\s+/).filter(w=>!PLACE.test(w)&&!HAUL.test(w)).join(' ')));
+const COSTS=/(?:비용?|료|요금|값)$/,namesOf=canon=>String(canon?.products||'').split(/[,、/;·\n]/).map(name=>bareOf(name).trim()).filter(Boolean);
+function waysOf(sold,rows,canon,bought=false){
+  // 상품 칸에 적은 것이 모두 이름 붙은 배달이면(「꽃배달」, 「도시락 배달」) 그렇게 적은 줄(「근조화환 배달」)은 파는 물건이다(sells). 「배달비」와 「지방 배달」은 그런 가게에서도 받는 방법의 값이다
+  const names=namesOf(canon),wares=rows.filter(row=>row.item&&!by(row.item)),heads=new Set(rows.filter(row=>!row.item).map(row=>same(headOf(row.line)))),sells=row=>names.length&&[...names,row.item].every(name=>wayFor(name)?.front.length)&&!COSTS.test(bareOf(row.item).trim()),fits=row=>{const way=!backs(row.item)&&wayFor(row.item);return way&&!sells(row)&&(!way.of.length||heads.has(same(way.of.join('')))||(bought||!names.some(by))&&names.some(name=>same(name)===same(way.of.join('')))||way.of.some(w=>wares.some(x=>same(x.item).includes(same(w)))));};
+  const own=row=>fits(row)||hauling(row.item.split(/\s+/))||(isPlus(row.item)||backs(row.item)||/수수료$/.test(row.item))&&(!!names.length||usual(forWhat(row.item)));
   // 때만 적은 값(「퀵 10,000원;주말 12,000원」)은 나르는 일의 그날 값이다. 평일과 주말을 다 적었거나 그 일의 곱절이 넘거나(「주말 60,000원;배달 5,000원」) 출장비나 설치비가 있는 가게면 파는 물건의 값이다
   const jobs=sold.filter(own),top=jobs.some(row=>/출장|설치|포장/.test(by(row.item)))?0:Math.max(0,...jobs.map(row=>row.price)),on=rows.map(row=>row.item&&apart(row.item)).filter(day=>day?.rest==='').map(day=>day.on).join('');
   const hauls=row=>own(row)||row.price<top*2&&!(/[1-5]/.test(on)&&/[06]/.test(on))&&(apart(row.item)?.rest===''||/^(?:심야|야간|새벽)$/.test(row.item));
-  if(sold.every(hauls)&&(names.length?hauling(names.flatMap(name=>name.split(/\s+/))):rows.every(row=>row.item?hauls(row):idle(row.line))))return [];
+  // 상품 칸도 비고 받는 방법만 적은 가게에 물건을 시킨 글(bought)이 왔으면 그 값은 시킨 물건이 아니다
+  if(!(bought&&!names.length)&&sold.every(hauls)&&(names.length?names.every(name=>known(name.split(/\s+/)))&&moves(names):rows.every(row=>row.item?hauls(row):idle(row.line))))return [];
   const lost=new Map();
   for(const {item,price} of rows){
     if(!item||!clean(item,48)||/추가금|\d\s*원\s*[,~]/.test(item)||!fits({item})||sold.some(row=>isOffer(row,item)))continue;
@@ -191,7 +201,7 @@ function parse(ctx,raw,previous,cycleDate){
   const whole=raw.normalize('NFKC').replace(/다름(?:이|도)?[ \t]*아니(?:라|고|오라)(?:요|,)?/g,' '),said=spoken(whole,ctx.today,ctx.nowHHmm).trim()||whole,text=previous?said:unstamped(said),note=cakeNote(text);
   // 날짜와 시각은 파는 물건과 상관없이 읽는다. 바꿔 달라는 답에는 물건 이름이 없을 때가 많다
   const info=shopNote(note||cakeNote(text,'케이크 주문'),text,ctx);
-  const sold=offers(ctx),carry=waysOf(sold,priceRows(ctx.canon),ctx.canon).filter(row=>row.price);
+  const names=namesOf(ctx.canon),bought=!previous&&buys(text),sold=offers(ctx),carry=waysOf(sold,priceRows(ctx.canon),ctx.canon,bought).filter(row=>row.price);
   // 상품이 하나도 읽히지 않은 가게라도 고치는 주문이 「오토바이 퀵」이면 퀵을 파는 가게다. 「다마스 퀵으로 바꿔 주세요」를 물건으로 찾는다
   const ways=previous&&sold.every(row=>carry.includes(row))&&carry.some(row=>isOffer(row,previous.item))?[]:carry,things=sold.filter(row=>!ways.includes(row));
   // 「택배로 2개 보내 주세요」와 「배달 30개 부탁드려요」의 수는 보낼 물건의 수다. 이름에 바로 붙은 수만, 나르는 일이면 그 일을 센 수(건, 번, 곳)만 그것을 시킨 수로 센다
@@ -199,12 +209,14 @@ function parse(ctx,raw,previous,cycleDate){
   // 물건을 세어 시킨 글(「가족사진 1건이요. 출장비도 알려 주세요」)에서는 함께 물은 값이라 짐작하지 않는다. 「얼마나 하나요」, 「포장 하나요」, 「궁금한 게 하나 있는데요」, 「하나만 사도 되나요」의 하나는 시킨 수가 아니다
   const tally=askedCount(text.replace(/(?:얼마나|어떻게|질문|문의|(?:궁금한|[볼릴할]) ?[게거]) ?하나|(?:배달|배송|택배|퀵|출장|설치|포장) ?하나(?=요)|하나만 ?[가-힣]{1,3}도(?![가-힣])/g,' '),text),tallied=tally.counts.length>0||tally.maybe>0;
   // 다른 물건 이야기 없이 그 일만 말한 글인가(「퀵 하나 불러 주세요」, 「2대 설치 얼마예요?」). 상품 칸이 비고 나르는 일 말고는 읽힌 상품이 없는 가게는 퀵 회사일 수도 있으니, 그런 글이면 퀵이나 택배로 채우고 확인을 받는다
-  const sole=!unknown(text.replace(/퀵|택배|출장|설치|포장|불러|접수|신청/g,' ').split(/\s+/).filter(w=>!PLACE.test(w.replace(/(?:에서|까지|으?로)$/,''))).join(' ')),courier=sole&&things.every(row=>hauling(row.item.split(/\s+/)))&&!String(ctx.canon.products||'').trim();
+  const solely=said=>!unknown(said.replace(/퀵|택배|출장|설치|포장|불러|접수|신청/g,' ').split(/\s+/).filter(w=>!PLACE.test(w.replace(/(?:에서|까지|으?로)$/,''))&&!HAUL.test(w)).join(' ')),sole=solely(text),courier=sole&&!names.length&&Math.max(0,...tally.counts)<2&&things.every(row=>isPlus(row.item)||hauling(row.item.split(/\s+/)));
+  // 설치나 출장, 포장만 하는 가게에 그 값을 물었으면(「에어컨 2대 샀는데 설치비 얼마예요?」) 그 일을 맡기려는 것이다. 그 일의 줄이 따로 있으면(「가족사진 출장 200,000원부터;출장비 50,000원」) 출장비는 비용이다
+  const onlyWork=names.length&&names.every(name=>/(?:출장|설치|포장)$/.test(name)&&!spot(name).test(String(ctx.canon.pricing||'')));
   const alone=row=>{
     const word=by(row.item),haul=courier&&/퀵|택배/.test(word),fee=new RegExp(word+'(?:서비스)? ?(?:비|료|요금|값)').test(text),near=new RegExp('(?:\\d|하나|[한두세네]) ?[가-힣]{0,3} ?'+word+'|'+word+' ?(?:\\d|[한두세네] ?[가-힣])').test(text);
     // 앞에 붙은 이름까지 부르면 그것을 시킨 것일 수 있다(「꽃배달 하나 해 주세요」). 세어 말한 글이라도 상품 칸에 그 일을 적은 가게(「에어컨 설치」)거나 그 물건에 할 일이면(「조명 2개 설치해 주세요」) 그렇다
-    const full=!work(word)&&wayFor(row.item).front.length&&row.item.endsWith(word)?spot(row.item).source+'(?!\\s*으?로)'+NO_WAY:'';
-    if(tallied&&!haul&&!(full&&new RegExp(full,'i').test(text))&&!(String(ctx.canon.products||'').includes(word)?near||!fee:work(word)&&!fee&&(sole||near&&things.length)))return false;
+    const full=!work(word)&&wayFor(row.item).front.length&&row.item.replace(/\s*서비스$/,'').endsWith(word)?spot(row.item).source+'(?!\\s*으?로)'+NO_WAY:'';
+    if((tallied||bought)&&!haul&&!(full&&new RegExp(full,'i').test(text))&&!(names.some(name=>name.includes(word))?!fee||onlyWork||near&&!names.some(name=>!by(name)&&spot(name).test(text)):work(word)&&!fee&&(sole||near&&things.length)))return false;
     return new RegExp(work(word)||haul?word+'(?!으?로)'+NO_WAY:(full&&full+'|')+'(?:'+spot(row.item).source+'|'+wayCall(word)+')'+COST,'i').test(text);
   };
   // 이름을 줄이거나 늘려 부른 상품까지 함께 본다
@@ -222,9 +234,13 @@ function parse(ctx,raw,previous,cycleDate){
   // 바꿔 달라는 글에는 주문한 물건이 따로 있으니 받는 방법을 물건으로 찾지 않는다
   if(!previous)for(const pick of [numbered,alone]){
     // 같은 방법의 다른 줄(「주말 배달」)도 함께 놓고 고른다. 가격표에 없는 물건을 시킨 글(「머그컵 주문할게요. 택배 2건이요」)이면 수를 붙여 말했어도 확인을 받는다
-    const rows=hit(found)?[]:ways.filter(pick),other=rows.length?find([...things,...ways.filter(row=>rows.some(x=>by(x.item)===by(row.item)))]):null;
+    // 「도시락 배달」을 시키며 물은 「배달비」는 함께 놓지 않는다
+    const rows=hit(found)?[]:ways.filter(pick),costs=row=>COSTS.test(bareOf(row.item).trim()),dish=rows.some(row=>!work(by(row.item))&&wayFor(row.item).front.length&&!costs(row));
+    const other=rows.length?find([...things,...ways.filter(row=>rows.some(x=>by(x.item)===by(row.item))&&!(dish&&costs(row)))]):null;
     if(other&&hit(other))found={...other,guess:pick===alone||unknown(rows.reduce((t,row)=>t.replace(spot(row.item,'gi'),' '),text))};
   }
+  // 상품 칸이 빈 가게는 나르는 값만 적혀 있어도 그 일을 파는 가게인지 모른다. 다른 것도 말한 글이면(「도시락 30개 배달 부탁드려요」) 확인을 받는다
+  if(!previous&&!names.length&&!carry.length&&!found.guess&&found.items.length&&found.items.every(row=>by(row.item))&&!solely(found.items.reduce((t,row)=>t.replace(spot(row.item,'gi'),' '),text)))found={...found,guess:true};
   const {menu,items,rest,goods}=found;
   // 고치는 주문에 이미 들어 있는 값(「비용 더하기」로 적은 택배)은 넣지 않았다고 말하지 않는다
   const had=previous?[previous.item,...(previous.lines||[]).map(x=>x.item)].map(by):[];

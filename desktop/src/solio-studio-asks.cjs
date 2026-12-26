@@ -157,13 +157,22 @@ function asks(text,before,{items=[],today,lines=null,plus=false}){
   function other(p,i){
     for(let j=i-1;j>=0&&parts[j].turn===p.turn;j--){
       const q=parts[j];
-      if(q.kind==='item')return p.kind==='count'&&q.how!=='to';
-      if(q.kind==='strange')return p.kind==='count'?!CLAUSE.test(text.slice(0,q.end).match(/[^\s,]*$/)[0]+text.slice(q.end).match(/^[^\s,]*/)[0]):!/(?:배달|배송|택배|퀵|출장|설치|포장)$/.test(word(q))&&/^[은는]/.test(text.slice(q.end));
+      if(q.kind==='item')return p.kind==='count'&&q.how!=='to'&&q;
+      if(q.kind==='strange')return (p.kind==='count'?!CLAUSE.test(text.slice(0,q.end).match(/[^\s,]*$/)[0]+text.slice(q.end).match(/^[^\s,]*/)[0]):/^[은는]/.test(text.slice(q.end)))&&q;
       if(!['known','gap','mark'].includes(q.kind)||p.kind==='count'&&q.kind==='known'&&CLAUSE.test(word(q)))return false;
       if(p.kind!=='count'&&q.kind==='known'&&!/^[은는]$/.test(word(q)))return false;
     }
     return false;
   }
+  // 「배달은 1월 9일로」의 배달은 이 주문을 받는 날이다. 앞에 모르는 이름이 붙었으면(「꽃다발 배송은」, 「다른 주문의 배송은」) 그렇지 않다
+  const ours=q=>{
+    if(!/^(?:배달|배송|택배|퀵|출장|설치|포장)$/.test(word(q)))return false;
+    for(let j=parts.indexOf(q)-1;j>=0&&parts[j].turn===q.turn&&['gap','known','strange','item'].includes(parts[j].kind);j--){
+      if(parts[j].kind==='item')return false;
+      if(parts[j].kind==='strange')return CLAUSE.test(word(parts[j])+text.slice(parts[j].end).match(/^[^\s,]*/)[0]);
+    }
+    return true;
+  };
   for(const [i,p] of parts.entries()){
     if(!VALUES.includes(p.kind))continue;
     // 「12월 27일 오후 5시로」는 날짜와 시각을, 「쿠키 3개로」는 품목과 수량을 함께 옮기자는 말이다. 「쿠키 3개 부탁드려요」는 따로 더 시키는 말일 수 있다
@@ -192,7 +201,9 @@ function asks(text,before,{items=[],today,lines=null,plus=false}){
       if(p.kind==='date'&&month&&p.day){p.value=dayOf('',+month.slice(5,7),p.day,'',today);p.guess=true;}
     }
     // 앞 값이 다른 물건의 것이면(쿠키 2개에서 3개로) 뒤 값도 그렇다
-    if(either||other(p,i)||from&&other(from,parts.indexOf(from))||stamped(p)||ASKS.test(sentence(p.turn))&&!asking(sentence(p.turn)))p.how=p.how==='old'?'old':'no';
+    const lead=other(p,i);
+    p.way=!!lead&&['date','time'].includes(p.kind)&&ours(lead);
+    if(either||lead&&!p.way||from&&other(from,parts.indexOf(from))||stamped(p)||ASKS.test(sentence(p.turn))&&!asking(sentence(p.turn)))p.how=p.how==='old'?'old':'no';
   }
   const said=parts.filter(p=>VALUES.includes(p.kind)),fields={},unread=[],part=['first','pack'].find(k=>said.some(p=>p.part===k))||'';
   let sure=!either&&!part;
@@ -202,7 +213,8 @@ function asks(text,before,{items=[],today,lines=null,plus=false}){
     const live=all.filter(p=>p.how!=='old'&&(p.how==='to'||!already(p)));
     if(!live.length)continue;
     const pick=how=>[...new Set(live.filter(p=>p.how===how).map(p=>p.value))],to=pick('to'),may=pick('may');
-    const value=to.length===1?to[0]:!to.length&&may.length===1&&live.every(p=>p.how==='may')?may[0]:null;
+    // 「소파는 9일로, 배송은 12일로」처럼 받는 날과 다른 날을 함께 말했으면 어느 날인지 여쭌다
+    const value=live.some(p=>p.way)&&new Set(live.map(p=>p.value)).size>1?null:to.length===1?to[0]:!to.length&&may.length===1&&live.every(p=>p.how==='may')?may[0]:null;
     // 묶음 견적은 어느 줄의 수량과 단가인지 모른다
     if(value===null||lines&&!['date','time'].includes(kind)){unread.push(kind);sure=false;continue;}
     fields[kind]=value;

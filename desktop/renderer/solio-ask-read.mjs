@@ -291,9 +291,9 @@ export function askRead(raw, note, today, sample = null, shot = false, own = '')
   let asks = ASK_FIELDS.filter(k => !v[k]);
   // 본체가 가격표에서 짐작한 상품이 먼저고, 여럿으로 읽혔으면(unread) 하나를 고르지 않고 비워 둔다
   if (!v.item) v.item = sample ? sample.item : str(maybe.item) || (list(note?.unread).includes('item') ? '' : itemGuess(text, shot));
-  // 견적에 넣지 않았다고 알릴 값의 이름은 시킨 물건이 아니다. 걷고 다시 본다(「출장비 얼마예요? 가족사진 1건 예약할게요」)
-  const fees = sample ? [] : list(note?.way).map(x => x.item);
-  if (fees.some(x => bare(x) === bare(v.item))) v.item = itemGuess(fees.reduce((t, x) => t.split(x).join(' '), text), shot);
+  // 견적에 넣지 않았다고 알릴 값의 이름은 시킨 물건이 아니다. 가격표의 「출장」을 「출장비」나 「출장 비용」이라고 불러도 그렇다. 걷고 다시 본다(「출장비 얼마예요? 가족사진 1건 예약할게요」)
+  const kind = s => str(s).replace(/\s*(?:비용?|료|요금|값)$/, ''), fees = sample ? [] : list(note?.way).map(x => kind(x.item));
+  if (fees.some(x => bare(x) === bare(kind(v.item)))) v.item = itemGuess(fees.reduce((t, x) => t.split(x).join(' '), text).replace(/(?<=\s)(?:비용?|료|요금|값)(?=[은는이가을를도]?(?![가-힣]))/g, ' '), shot);
   if (!v.price) v.price = sample ? sample.price : maybe.item && maybe.price ? String(maybe.price) : '';
   if (!v.count && maybe.count) v.count = String(maybe.count);
   if (!v.time) v.time = timeGuess(text);
