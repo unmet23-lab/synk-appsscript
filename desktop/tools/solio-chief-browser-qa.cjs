@@ -294,7 +294,7 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
         scene = s;
         await openFresh(win, 'fake');
         const expect = { plan: ['실행 계획', '이대로 실행'], approval: ['실행 전 확인', '지금 메일 보내기', '이번엔 건너뛰기'], unknown: ['보냈는지 확인하지 못했습니다', '결과 확인 완료'],
-          brief: ['결과 한 장', '핵심 결론', '다음 할 일', '성능 측정 초안 저장'] }[s];
+          brief: ['결과 한 장', '핵심 결론', '다음 할 일'] }[s];
         const m = await readMetrics(win);
         await shot(win, `chief-${name}-${s}.png`);
         closeAt[s] = await js(win, `(() => { const d = document.querySelector('dialog.sc').getBoundingClientRect(), b = document.querySelector('dialog.sc [data-fx-act="close"]').getBoundingClientRect(); return [Math.round(d.right - b.right), Math.round(b.top - d.top + document.querySelector('dialog.sc .sc-shell').scrollTop)].join(','); })()`);

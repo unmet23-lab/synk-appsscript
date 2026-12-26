@@ -91,7 +91,6 @@ section.sc.sc-room{display:flex;width:100%;min-height:100%;border:0}
 .sc .sc-links li,.sc .sc-check li{padding:9px 0;border-bottom:1px solid var(--hair);font-size:13.5px}
 .sc .sc-link{padding:0;border:0;background:none;color:var(--paper);text-align:left;white-space:normal}
 .sc .sc-link:hover:not(:disabled){color:var(--soft)}
-.sc .sc-adv{justify-content:flex-start}
 
 /* 푸터가 없는 화면(로그인 바뀜 안내)도 아래 여백을 둔다 */
 .sc .sc-shell:not(:has(.sc-foot)){padding-bottom:22px}
