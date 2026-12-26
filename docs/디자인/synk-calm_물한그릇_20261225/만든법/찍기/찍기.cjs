@@ -1,5 +1,6 @@
 // 시안을 진짜 크롬에서 열어 정한 손짓을 넣고 찍는다. 시간을 직접 넘기므로 언제 돌려도 같은 그림이 나온다.
 //   node 찍기.cjs <나갈 폴더> <휴대폰|PC|긴폰|눕힘|접힘|태블릿|펼침> <띠|한장> [열쇠=값 …]
+//   숨: 달이 온전해진 뒤 숨을 따라가는 손을 흉내 내어 때=초,초… 에서 멈춰 찍는다(0초가 숨을 권하는 때). 손=따라옴|먼저|듣기만, 소리=켬|끔
 //   띠: 들기 → 옆으로 → 위아래로 → 글 → 잔잔 → 온전. 한장: 초=3 x=0.1 y=0 (기울기는 라디안). 장면: 영상과 같은 손짓으로 때=0.8,4,8.7 에서 멈춰 찍는다
 const http = require('http'), fs = require('fs'), path = require('path');
 const HERE = path.resolve(__dirname, '../../시안');
@@ -43,6 +44,17 @@ const SIZE = { 휴대폰: [390, 844, 2.6, true], 긴폰: [360, 800, 2.6, true], 
       for (const to of (opt.때 || '0.8,1.2,4,5,6.4,7.1,8.1,8.7,9.1,10.5,13.8,14.6').split(',').map(Number)) {
         await page.evaluate(([sec, from, hand]) => { const f = new Function('T', hand); window.__물.run(sec, (t) => f(from + t)); }, [to - from, from, require('./손.cjs')]);
         from = to; await page.screenshot({ path: `${out}/${kind}_${String(to).padStart(4, '0')}.png` });
+      }
+    } else if (what === '숨') {
+      await page.evaluate(([ears, hand, src]) => {
+        const w = window.__물; if (ears) { document.querySelector('.calm').dataset.sound = 'on'; w.sound.ready = w.sound.tideTake = true; w.sound.tide = w.sound.sea = w.sound.follow = w.sound.press = w.sound.bell = () => {}; }
+        w.run(20, () => [0, 0]); w.s.step = 'whole'; w.s.at = 4.79; w.s.whole = 1;
+        window.__숨손 = new Function('return ' + src)()(w, hand);
+      }, [opt.소리 !== '끔', opt.손 || '따라옴', require('./숨손.cjs')]);
+      let from = 0;
+      for (const to of (opt.때 || '1.5,2.6,4.2,6,9,11,14,18,24,60,64').split(',').map(Number)) {
+        const r = await page.evaluate((sec) => { const w = window.__물; w.run(sec, window.__숨손); const b = w.breath; return { step: w.s.step, 숨: b && `${b.step} ${b.n} ${b.rising ? '들숨' : '날숨'} ${b.u.toFixed(1)}/${b.len.toFixed(1)}`, amount: b && +b.amount.toFixed(2), light: +w.s.light.toFixed(2), dawn: +w.s.dawn.toFixed(2), say: document.getElementById('say').textContent }; }, to - from);
+        from = to; console.log(to, JSON.stringify(r)); await page.screenshot({ path: `${out}/${kind}_숨${to.toFixed(1).padStart(5, '0')}.png` });
       }
     } else if (what === '달') {
       // 달 둘레만 0.1초마다 잘라 찍는다. 물결이 물처럼 보이는지는 이어진 장면으로만 알 수 있다
