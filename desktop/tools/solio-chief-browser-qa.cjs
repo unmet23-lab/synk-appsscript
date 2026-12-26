@@ -413,7 +413,7 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
         await win.loadURL('synk-desktop://platform/chief-qa.html?mode=real');
         await until(win, `window.__chiefReady === true`);
         const keys = await js(win, `window.__chiefReal ? Object.keys(window.__chiefReal).sort() : []`);
-        return JSON.stringify(keys) === JSON.stringify([...NAMES, 'onProgress'].sort());
+        return JSON.stringify(keys) === JSON.stringify([...NAMES, 'agenda', 'onProgress'].sort());
       })();
       await openFresh(win, 'real');
       steps.enter = await until(win, `document.querySelector('dialog.sc')?.innerText.includes('아침 점검') === true`);
