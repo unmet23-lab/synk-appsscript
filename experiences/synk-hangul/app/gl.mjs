@@ -137,10 +137,9 @@ export function createGl(canvas) {
     par2(gl.TEXTURE_MIN_FILTER, gl.LINEAR); par2(gl.TEXTURE_MAG_FILTER, gl.LINEAR); par2(gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); par2(gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f, w, h };
   };
-  let hdr = null, shade = null, glow = [], W = 0, H = 0;
+  let hdr = null, shade = null, glow = [], W = 0, H = 0; const shed = () => { for (const x of [hdr, shade, ...glow]) if (x) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); } hdr = shade = null; glow = []; };
   function size(w, h) {
-    if (w === W && h === H) return; W = w; H = h; canvas.width = w; canvas.height = h;
-    for (const x of [hdr, shade, ...glow]) if (x) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); }
+    if (w === W && h === H) return; W = w; H = h; canvas.width = w; canvas.height = h; shed();
     hdr = target(w, h); shade = target(Math.max(2, w >> 2), Math.max(2, h >> 2), gl.RGBA8, gl.UNSIGNED_BYTE); glow = [];
     for (let k = 1; k <= 5; k += 1) glow.push(target(Math.max(2, w >> k), Math.max(2, h >> k)));
   }
@@ -169,6 +168,8 @@ export function createGl(canvas) {
     /** 지금이 몇 초인지. 그림마다 마지막으로 그린 때를 적어, 오래 안 쓴 것부터 내려놓는다 */
     tick: (t) => { now = t; }, get now() { return now; },
     lost: () => gl.isContextLost(),
+    /** 쉬는 동안에는 그리던 판까지 놓는다. 다음 size()가 다시 짓는다 */
+    rest() { shed(); W = H = 0; canvas.width = canvas.height = 1; gl.flush(); },
     /** 그늘 판을 비운다(1이면 그늘 없음) */
     shadeBegin() { to(shade); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.DST_COLOR, gl.ZERO); },
     shade(view, t, q, mask, a = 1) { const at = use(pr.shade, view), { box } = t, cell = [0, 0, 0.5, 1]; tex(0, at.uS, t.t); gl.uniform4f(at.uMask, ...mask); gl.uniform1f(at.uA, a); place(at, q, box, cell); draw(quad); },

@@ -108,11 +108,11 @@ export function createLetters({ view, on, known }) {
     slots[slot] = l; l.slot = slot; l.state = 'seat'; l.land = 0; l.s.to = 1; l.r.hz = 5.5;
     if (S.refill && !list.some((o) => o !== l && o.ch === l.ch && (o.state === 'line' || o.state === 'home'))) { const n = add(l.home ?? l.ch, { line: l.want, order: l.order }); n.t.jump(l.t.x); n.s.jump(0.01); n.s.to = v.scale; n.born = 0.28; }
   }
-  /** 자리에 다 내려앉은 순간 */
-  function landed(l) {
+  /** 자리에 다 내려앉은 순간. tell이 거짓이면 말이 바뀐 것은 아직 알리지 않는다 */
+  function landed(l, tell = true) {
     l.land = 1; l.q.kick(-9); const [sx, sy] = seatAt(l.slot, l.ch, vowel());
     hoop.dip.kick(-0.62); hoop.wave = { x: sx, y: sy, t: 0, k: 1 };
-    on.seat?.(l, l.slot, parts(), word()); on.change?.(word(), parts(), 'seat');
+    on.seat?.(l, l.slot, parts(), word()); if (tell) on.change?.(word(), parts(), 'seat');
   }
 
   /** 톡 친 자리에서 천이 울린다 */
@@ -251,6 +251,8 @@ export function createLetters({ view, on, known }) {
     send(ch) { const l = list.find((o) => o.ch === ch && o.state === 'line') ?? list.find((o) => o.ch === ch && o.state === 'home'); if (!l || S.locked) return false; l.shy = 0; const q = lines[l.line]; q?.pluck(l.t.x, 0.03, 2.4); l.x.jump(l.at[0]); l.y.jump(l.at[1]); l.r.jump(l.turn); on.pick?.(l, 'line'); seat(l, slotFor(l)); spread(); return true; },
     /** 처음부터 앉아 있던 글자로 둔다 */
     put(ch, slot, o = {}) { const l = add(ch, o); l.state = 'seat'; l.slot = slot; l.land = 1; l.s.jump(1); slots[slot] = l; const w = seatAt(slot, ch, vowel()); l.sx.jump(w[2]); l.sy.jump(w[3]); const p = global(w[0], w[1]); l.x.jump(p[0]); l.y.jump(p[1]); l.at = p; spread(true); return l; },
+    /** 앉으러 가던 글자들을 바로 앉히고, 말이 바뀐 것은 한 번만 알린다 */
+    land() { const all = list.filter((l) => l.state === 'seat' && !l.land); all.forEach((l, i) => landed(l, i === all.length - 1)); },
     remove(l) { leave(l); const i = list.indexOf(l); if (i >= 0) list.splice(i, 1); spread(); },
     clear() { for (const s of ['a', 'v', 'b']) if (slots[s]) goHome(slots[s], 'back'); },
     /** 말이 되었다: 앉은 글자들이 환해지며 들썩인다 */
