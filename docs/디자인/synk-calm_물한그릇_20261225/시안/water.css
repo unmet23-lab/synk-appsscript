@@ -1,5 +1,5 @@
 /* 물 한 그릇. 글과 단추의 값은 SYNK Calm의 방(experiences/synk-calm/styles)에서 그대로 가져왔다 */
-@font-face { font-family: 'SUIT Variable'; src: url('./art/suit.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+@font-face { font-family: 'SUIT Variable'; src: url('./art/suit.woff2?v=2') format('woff2'); font-weight: 100 900; font-display: block; }
 :root { color-scheme: dark; }
 html, body { margin: 0; height: 100%; background: #000; overscroll-behavior: none; }
 .calm {
@@ -14,7 +14,8 @@ html, body { margin: 0; height: 100%; background: #000; overscroll-behavior: non
 .calm p { margin: 0; }
 .calm [hidden] { display: none !important; }
 #bowl { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
-header { position: absolute; z-index: 2; left: calc(var(--l) + 24px); right: calc(var(--r) + 24px); top: calc(var(--t) + 9px); height: 48px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+header { position: absolute; z-index: 2; left: calc(var(--l) + 24px); right: calc(var(--r) + 24px); top: calc(var(--t) + 9px); height: 48px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; transition: opacity 0.6s; }
+[data-dim="on"] header { opacity: 0.16; transition-duration: 5s; }   /* 눈을 감고 있는 동안 화면과 함께 어두워진다. 톡 건드리면 돌아온다 */
 .mark { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 300; letter-spacing: -0.02em; }
 .mark img { display: block; height: 13px; width: auto; }
 .key { appearance: none; margin: 0; border: 0; height: 38px; padding: 0 12px; border-radius: 8px; background: var(--plate); box-shadow: inset 0 0 0 1px var(--hair); color: var(--fg); font: inherit; font-size: 15px; letter-spacing: -0.02em; cursor: pointer; pointer-events: auto; touch-action: manipulation; transition: background 0.25s, transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1), opacity 0.6s; }
@@ -44,10 +45,10 @@ header { position: absolute; z-index: 2; left: calc(var(--l) + 24px); right: cal
   header { left: calc(var(--l) + 48px); right: calc(var(--r) + 48px); top: calc(var(--t) + 31px); }
   .mark { font-size: 17px; } .mark img { height: 14px; }
   .key { height: 42px; padding: 0 14px; font-size: 16.5px; }
-  #hint, #again { left: 15vh; bottom: 30vh; }
+  #hint, #again { left: calc(var(--vh, 1vh) * 15); bottom: calc(var(--vh, 1vh) * 30); }   /* --vh는 지금 보이는 높이의 100분의 1이다. 주소창이 떠 있는 아이폰에서는 1vh가 그보다 커서 단추가 글을 덮는다 */
   #hint { font-size: clamp(15px, 2.1vh, 19px); }
 }
 @media (min-aspect-ratio: 11/10) and (max-height: 560px) {
   header { left: calc(var(--l) + 28px); right: calc(var(--r) + 16px); top: 4px; }
-  #hint, #again { left: 25vh; bottom: 22vh; }
+  #hint, #again { left: calc(var(--vh, 1vh) * 25); bottom: calc(var(--vh, 1vh) * 22); }
 }
