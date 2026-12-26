@@ -1,0 +1,2060 @@
+{
+ "id": "level-u13",
+ "app": "level",
+ "grade": 4,
+ "title": {
+  "ko": "운영진 첫 회의",
+  "en": "The first staff meeting",
+  "mn": "Удирдлагын багийн анхны хурал"
+ },
+ "items": [
+  {
+   "id": "u13.w01",
+   "kind": "word",
+   "day": 1,
+   "ko": "회의",
+   "mean": {
+    "mn": "хурал",
+    "en": "meeting"
+   },
+   "line": {
+    "ko": "수업이 끝나면 바로 동아리 [[회의]]에 가야 해요.",
+    "en": "I have to go straight to a club meeting after class.",
+    "mn": "Хичээл тармагц шууд дугуйлангийн хуралд очих ёстой."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w01.mp3",
+    "cues": [
+     [
+      0.06,
+      0.73
+     ],
+     [
+      1.05,
+      5.12
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w02",
+   "kind": "word",
+   "day": 1,
+   "ko": "참석",
+   "mean": {
+    "mn": "хурал, арга хэмжээнд очиж оролцох",
+    "en": "attending; being present at a meeting or an event"
+   },
+   "line": {
+    "ko": "첫 회의에는 부원들이 거의 다 [[참석]]했어요.",
+    "en": "Almost all the club members attended the first meeting.",
+    "mn": "Анхны хуралд дугуйлангийн гишүүд бараг бүгд оролцсон."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w02.mp3",
+    "cues": [
+     [
+      0.06,
+      0.77
+     ],
+     [
+      1.09,
+      5.2
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w03",
+   "kind": "word",
+   "day": 1,
+   "ko": "의견",
+   "mean": {
+    "mn": "санал бодол",
+    "en": "opinion"
+   },
+   "line": {
+    "ko": "샌드위치 종류는 손님들의 [[의견]]을 듣고 정해요.",
+    "en": "We decide which sandwiches to sell after hearing our customers' opinions.",
+    "mn": "Сэндвичийн төрлийг үйлчлүүлэгчдийн саналыг сонсоод сонгодог."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w03.mp3",
+    "cues": [
+     [
+      0.06,
+      0.88
+     ],
+     [
+      1.2,
+      5.37
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w04",
+   "kind": "word",
+   "day": 1,
+   "ko": "논의",
+   "mean": {
+    "mn": "хэлэлцэх; хэлэлцүүлэг",
+    "en": "discussion"
+   },
+   "line": {
+    "ko": "오늘은 아침에 샌드위치를 몇 개 준비할지 [[논의]]하겠습니다.",
+    "en": "Today we will discuss how many sandwiches to make for the morning.",
+    "mn": "Өнөөдөр бид өглөө хэдэн сэндвич бэлтгэхээ хэлэлцэнэ."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w04.mp3",
+    "cues": [
+     [
+      0.06,
+      0.75
+     ],
+     [
+      1.07,
+      6.28
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w05",
+   "kind": "word",
+   "day": 2,
+   "ko": "제안",
+   "mean": {
+    "mn": "санал болгох; санал",
+    "en": "suggestion, proposal"
+   },
+   "line": {
+    "ko": "부원 한 명이 주문표를 새로 만들자고 [[제안]]했어요.",
+    "en": "One of the members suggested making a new order sheet.",
+    "mn": "Нэг гишүүн захиалгын хуудсыг шинээр хийе гэж санал болгосон."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w05.mp3",
+    "cues": [
+     [
+      0.06,
+      0.78
+     ],
+     [
+      1.1,
+      5.83
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w06",
+   "kind": "word",
+   "day": 2,
+   "ko": "결정",
+   "mean": {
+    "mn": "шийдвэр; шийдэх",
+    "en": "decision"
+   },
+   "line": {
+    "ko": "우리는 두 주 동안 먼저 팔아 보기로 [[결정]]했어요.",
+    "en": "We decided to try selling them for two weeks first.",
+    "mn": "Бид эхлээд хоёр долоо хоног зарж үзэхээр шийдсэн."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w06.mp3",
+    "cues": [
+     [
+      0.06,
+      0.94
+     ],
+     [
+      1.26,
+      5.81
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w07",
+   "kind": "word",
+   "day": 2,
+   "ko": "일정",
+   "mean": {
+    "mn": "хуваарь",
+    "en": "schedule"
+   },
+   "line": {
+    "ko": "시험 기간에는 동아리 [[일정]]이 조금 바뀌어요.",
+    "en": "The club's schedule changes a little during exams.",
+    "mn": "Шалгалтын үеэр дугуйлангийн хуваарь бага зэрэг өөрчлөгддөг."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w07.mp3",
+    "cues": [
+     [
+      0.06,
+      0.89
+     ],
+     [
+      1.21,
+      4.84
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w08",
+   "kind": "word",
+   "day": 2,
+   "ko": "진행",
+   "mean": {
+    "mn": "явуулах, явагдах; явц",
+    "en": "carrying something out; progress"
+   },
+   "line": {
+    "ko": "축제 준비는 잘 [[진행]]되고 있습니다.",
+    "en": "Preparations for the festival are going well.",
+    "mn": "Фестивалийн бэлтгэл сайн явагдаж байна."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w08.mp3",
+    "cues": [
+     [
+      0.06,
+      0.76
+     ],
+     [
+      1.08,
+      3.99
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w09",
+   "kind": "word",
+   "day": 3,
+   "ko": "공지",
+   "mean": {
+    "mn": "зар, мэдэгдэл",
+    "en": "notice, announcement"
+   },
+   "line": {
+    "ko": "바뀐 영업시간은 단체방에 [[공지]]할게요.",
+    "en": "I'll post the new business hours in the group chat.",
+    "mn": "Өөрчлөгдсөн ажиллах цагийг бүлгийн чатад мэдэгдье."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w09.mp3",
+    "cues": [
+     [
+      0.06,
+      1.01
+     ],
+     [
+      1.33,
+      4.8
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w10",
+   "kind": "word",
+   "day": 3,
+   "ko": "담당",
+   "mean": {
+    "mn": "хариуцах; хариуцсан хүн",
+    "en": "being in charge; the person in charge"
+   },
+   "line": {
+    "ko": "저는 이번 학기에 홍보를 [[담당]]하고 있어요.",
+    "en": "I'm in charge of publicity this semester.",
+    "mn": "Би энэ улиралд сурталчилгааг хариуцаж байгаа."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w10.mp3",
+    "cues": [
+     [
+      0.06,
+      0.89
+     ],
+     [
+      1.21,
+      5.08
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w11",
+   "kind": "word",
+   "day": 3,
+   "ko": "확인",
+   "mean": {
+    "mn": "шалгах, нягтлах",
+    "en": "checking, confirming"
+   },
+   "line": {
+    "ko": "주문하신 샌드위치가 맞는지 [[확인]]해 주세요.",
+    "en": "Please check that this is the sandwich you ordered.",
+    "mn": "Таны захиалсан сэндвич мөн эсэхийг шалгана уу."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w11.mp3",
+    "cues": [
+     [
+      0.06,
+      0.87
+     ],
+     [
+      1.19,
+      4.92
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w12",
+   "kind": "word",
+   "day": 3,
+   "ko": "운영",
+   "mean": {
+    "mn": "(дэлгүүр, бүлэг) ажиллуулах, удирдан явуулах",
+    "en": "running, operating (a shop or a group)"
+   },
+   "line": {
+    "ko": "방학에는 카페를 오후에만 [[운영]]해요.",
+    "en": "During the break we run the cafe only in the afternoon.",
+    "mn": "Амралтаар кафег зөвхөн үдээс хойш ажиллуулдаг."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w12.mp3",
+    "cues": [
+     [
+      0.06,
+      0.77
+     ],
+     [
+      1.09,
+      4.36
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w13",
+   "kind": "word",
+   "day": 4,
+   "ko": "회의실",
+   "mean": {
+    "mn": "хурлын өрөө",
+    "en": "meeting room"
+   },
+   "line": {
+    "ko": "학생회관 [[회의실]]은 미리 예약해야 해요.",
+    "en": "You have to book the meeting room in the student center in advance.",
+    "mn": "Оюутны төвийн хурлын өрөөг урьдчилж захиалах ёстой."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w13.mp3",
+    "cues": [
+     [
+      0.06,
+      0.97
+     ],
+     [
+      1.29,
+      4.68
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w14",
+   "kind": "word",
+   "day": 4,
+   "ko": "보고",
+   "mean": {
+    "mn": "тайлагнах; тайлан",
+    "en": "report"
+   },
+   "line": {
+    "ko": "다음으로 제가 지난주 판매 결과를 [[보고]]하겠습니다.",
+    "en": "Next, I will report on last week's sales.",
+    "mn": "Дараа нь би өнгөрсөн долоо хоногийн борлуулалтын дүнг тайлагнана."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w14.mp3",
+    "cues": [
+     [
+      0.06,
+      0.81
+     ],
+     [
+      1.13,
+      5.5
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.w15",
+   "kind": "word",
+   "day": 4,
+   "ko": "업무",
+   "mean": {
+    "mn": "ажил үүрэг",
+    "en": "work, duties"
+   },
+   "line": {
+    "ko": "새 부원에게 카운터 [[업무]]를 가르쳐 주었어요.",
+    "en": "I showed the new member how to work the counter.",
+    "mn": "Шинэ гишүүнд кассын ажлыг зааж өгсөн."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/w15.mp3",
+    "cues": [
+     [
+      0.06,
+      0.87
+     ],
+     [
+      1.19,
+      5.03
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.g01",
+   "kind": "form",
+   "day": 1,
+   "ko": "-고자",
+   "mean": {
+    "mn": "-хын тулд, -хаар (албан ёсны хэлбэр)",
+    "en": "in order to; intend to (formal)"
+   },
+   "line": {
+    "ko": "오늘은 새 메뉴의 가격을 정하[[고자]] 합니다.",
+    "en": "Today we would like to set the price of the new menu item.",
+    "mn": "Өнөөдөр бид шинэ хоолны үнийг тогтоох гэж байна."
+   },
+   "how": {
+    "ko": "동사에 「-고자」를 붙여요. 회의나 안내문처럼 격식 있는 자리에서 하려는 일을 「-고자 합니다」로 말해요. 앞뒤의 일을 하는 사람이 같아야 하고, 뒤에 「-세요」처럼 시키는 말은 쓰지 않아요.",
+    "en": "Attach 「-고자」 to a verb. In formal contexts such as meetings and notices, use 「-고자 합니다」 to say what you intend to do. The same person must do the actions before and after 「-고자」, and what follows cannot be a request or command such as 「-세요」.",
+    "mn": "Үйл үгэнд 「-고자」 залгана. Хурал, зарлал зэрэг албан ёсны орчинд хийх гэж байгаа зүйлээ 「-고자 합니다」 гэж хэлнэ. Өмнөх, хойдох үйлийг нэг хүн хийх ёстой бөгөөд ард нь 「-세요」 мэт хүсэх, тушаах үг орохгүй."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/g01.mp3",
+    "cues": [
+     [
+      0.06,
+      3.72
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.g02",
+   "kind": "form",
+   "day": 2,
+   "ko": "-는 대로",
+   "mean": {
+    "mn": "-магц, -нгуут",
+    "en": "as soon as"
+   },
+   "line": {
+    "ko": "빵이 도착하[[는 대로]] 알려 드릴게요.",
+    "en": "I'll let you know as soon as the bread arrives.",
+    "mn": "Талх ирмэгц танд мэдэгдье."
+   },
+   "how": {
+    "ko": "동사에 「-는 대로」를 붙이고, 「열다」처럼 「ㄹ」 받침이면 「여는 대로」가 돼요. 앞의 일이 되면 바로 할 일이나 부탁을 말할 때 써요. 벌써 끝난 일에는 「-자마자」를 써요.",
+    "en": "Attach 「-는 대로」 to a verb. Verbs ending in 「ㄹ」 drop it, so 「열다」 becomes 「여는 대로」. Use it for what you will do, or ask someone to do, right after another thing happens. For something already finished, use 「-자마자」.",
+    "mn": "Үйл үгэнд 「-는 대로」 залгана. 「열다」 мэт 「ㄹ」 дэвсгэртэй бол 「여는 대로」 болно. Өмнөх зүйл болмогц шууд хийх зүйл эсвэл хүсэлтээ хэлэхэд хэрэглэнэ. Аль хэдийн болоод өнгөрсөн зүйлд 「-자마자」-г хэрэглэнэ."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/g02.mp3",
+    "cues": [
+     [
+      0.06,
+      2.87
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.g03",
+   "kind": "form",
+   "day": 3,
+   "ko": "-으며",
+   "mean": {
+    "mn": "бөгөөд, ба (голдуу бичгийн хэлэнд)",
+    "en": "and (joining facts, mostly in writing)"
+   },
+   "line": {
+    "ko": "이 카페는 학생들이 운영하[[며]] 누구나 이용할 수 있습니다.",
+    "en": "This cafe is run by students, and anyone can use it.",
+    "mn": "Энэ кафег оюутнууд ажиллуулдаг бөгөөд хэн ч үйлчлүүлж болно."
+   },
+   "how": {
+    "ko": "받침이 있으면 「-으며」, 받침이 없거나 「ㄹ」 받침이면 「-며」, 명사 뒤에는 「이며」를 붙여요. 안내문이나 회의록 같은 글에서 사실을 나란히 적을 때 「-고」 대신 써요. 「먹고 나갔다」처럼 차례로 한 일에는 쓰지 않아요.",
+    "en": "Use 「-으며」 after a final consonant, 「-며」 after a vowel or 「ㄹ」, and 「이며」 after a noun. In written texts such as notices and minutes, this pattern takes the place of 「-고」 when you list facts side by side. It does not work for actions done one after another, as in 「먹고 나갔다」.",
+    "mn": "Дэвсгэр үсэгтэй бол 「-으며」, дэвсгэр үсэггүй эсвэл дэвсгэр үсэг нь 「ㄹ」 бол 「-며」, нэр үгийн ард 「이며」 залгана. Зарлал, хурлын тэмдэглэл мэт бичвэрт баримтуудыг зэрэгцүүлэн бичихдээ 「-고」-гийн оронд хэрэглэнэ. 「먹고 나갔다」 мэт дараалан хийсэн үйлд хэрэглэхгүй."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/g03.mp3",
+    "cues": [
+     [
+      0.06,
+      5.2
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.g04",
+   "kind": "form",
+   "day": 4,
+   "ko": "-는다",
+   "mean": {
+    "mn": "бичвэрт өгүүлбэр төгсгөх энгийн хэлбэр",
+    "en": "plain sentence ending used in writing"
+   },
+   "line": {
+    "ko": "홍보 담당은 금요일까지 안내문을 [[붙인다]].",
+    "en": "The publicity lead will put up the notice by Friday.",
+    "mn": "Сурталчилгаа хариуцсан хүн баасан гараг гэхэд зарлалыг наана."
+   },
+   "how": {
+    "ko": "지금의 일을 적는 동사는 받침이 있으면 「먹는다」처럼 「-는다」로, 없으면 「-ㄴ다」로 끝나고, 「만들다」는 「만든다」가 돼요. 형용사와 「있다」, 「없다」는 그대로 「-다」로, 「팔았다」처럼 지난 일도 「-다」로, 명사는 「이다」로 끝내요. 회의록, 기사, 토픽 53번 글처럼 읽는 사람을 높이지 않는 글에 써요.",
+    "en": "For verbs in the present, use 「-는다」 after a final consonant, as in 「먹는다」, and 「-ㄴ다」 after a vowel; 「만들다」 becomes 「만든다」. Adjectives, 「있다」, 「없다」, and past forms such as 「팔았다」 end in 「-다」, and nouns take 「이다」. Use these endings in writing that does not address the reader politely, such as minutes, articles, and TOPIK writing question 53.",
+    "mn": "Одоо цагийн үйл үг дэвсгэр үсэгтэй бол 「먹는다」 шиг 「-는다」 гэж, дэвсгэр үсэггүй бол 「-ㄴ다」 гэж төгсөх ба 「만들다」 нь 「만든다」 болно. Тэмдэг нэр, 「있다」, 「없다」, мөн 「팔았다」 мэт өнгөрсөн цаг 「-다」 гэж, нэр үг 「이다」 гэж төгсөнө. Хурлын тэмдэглэл, мэдээ, TOPIK-ийн 53-р даалгавар мэт хүндэтгэлийн төгсгөл хэрэглэдэггүй бичвэрт хэрэглэнэ."
+   },
+   "sound": {
+    "url": "../synk-level/content/u13/audio/g04.mp3",
+    "cues": [
+     [
+      0.06,
+      3.98
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s11.1",
+   "kind": "line",
+   "day": 1,
+   "ko": "안녕하세요. 이번 주 목요일 네 시에 가을 학기 첫 회의를 열고자 합니다. 참석할 수 있는지 알려 주세요.",
+   "mean": {
+    "mn": "Сайн байцгаана уу? Энэ долоо хоногийн пүрэв гарагийн дөрвөн цагт намрын улирлын анхны хурлаа хийх гэж байна. Оролцож чадах эсэхээ мэдэгдээрэй.",
+    "en": "Hello, everyone. We plan to hold the first meeting of the fall semester this Thursday at four. Please let me know if you can come."
+   },
+   "who": "taeo",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s11.mp3",
+    "cues": [
+     [
+      0.06,
+      6.89
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s11.2",
+   "kind": "line",
+   "day": 1,
+   "ko": "저는 세 시에 수업이 끝나요. 참석할게요.",
+   "mean": {
+    "mn": "Миний хичээл гурван цагт дуусна. Би оролцоно.",
+    "en": "My class ends at three, so I'll be there."
+   },
+   "who": "subin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s11.mp3",
+    "cues": [
+     [
+      7.21,
+      10.57
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s11.3",
+   "kind": "line",
+   "day": 1,
+   "ko": "저도 갈게요. 그런데 이번에는 뭘 논의해요?",
+   "mean": {
+    "mn": "Би ч бас очно. Энэ удаа юу хэлэлцэх вэ?",
+    "en": "I'll come too. What are we going to discuss this time?"
+   },
+   "who": "minjae",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s11.mp3",
+    "cues": [
+     [
+      10.89,
+      14.01
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s11.4",
+   "kind": "line",
+   "day": 1,
+   "ko": "지난 학기에 못 정한 아침 샌드위치 문제부터 이야기하려고 해요. 봄 학기 회의록을 한번 읽고 와 주세요.",
+   "mean": {
+    "mn": "Өнгөрсөн улиралд шийдэж амжаагүй өглөөний сэндвичийн асуудлаас эхэлнэ. Ирэхээсээ өмнө хаврын улирлын хурлын тэмдэглэлийг нэг уншаарай.",
+    "en": "I'd like to start with the morning sandwiches, since we couldn't settle that last semester. Please read over the spring minutes before you come."
+   },
+   "who": "taeo",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s11.mp3",
+    "cues": [
+     [
+      14.33,
+      20.57
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s11.5",
+   "kind": "line",
+   "day": 1,
+   "ko": "저는 그 시간에 전공 수업이 있어서 못 가요. 결과는 나중에 알려 주세요.",
+   "mean": {
+    "mn": "Би тэр цагт мэргэжлийн хичээлтэй болохоор очиж чадахгүй нь. Үр дүнг нь дараа хэлж өгөөрэй.",
+    "en": "I have a class in my major at that time, so I can't make it. Please tell me later how it went."
+   },
+   "who": "harin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s11.mp3",
+    "cues": [
+     [
+      20.89,
+      25.23
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s11.6",
+   "kind": "line",
+   "day": 1,
+   "ko": "네, 선배. 회의가 끝나면 제가 연락드릴게요.",
+   "mean": {
+    "mn": "За, эгч ээ. Хурал дуусахаар би холбогдоно.",
+    "en": "Sure, Harin. I'll get in touch with you after the meeting."
+   },
+   "who": "me",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s11.mp3",
+    "cues": [
+     [
+      25.55,
+      29.2
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s12.1",
+   "kind": "line",
+   "day": 1,
+   "ko": "교수님, 안녕하세요. 저는 이번 학기부터 동아리 카페 홍보를 맡은 학생입니다. 목요일 회의 전에 교수님 의견을 듣고자 찾아왔습니다.",
+   "mean": {
+    "mn": "Багш аа, сайн байна уу? Би энэ улирлаас дугуйлангийн кафены сурталчилгааг хариуцаж байгаа оюутан. Пүрэв гарагийн хурлын өмнө таны санал бодлыг сонсохоор ирлээ.",
+    "en": "Hello, Professor. I'm the student who took over publicity for the club cafe this semester. I've come because I'd like to hear your opinion before Thursday's meeting."
+   },
+   "who": "me",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s12.mp3",
+    "cues": [
+     [
+      0.06,
+      10.9
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s12.2",
+   "kind": "line",
+   "day": 1,
+   "ko": "어서 와요. 회의에서 무엇을 논의할 거예요?",
+   "mean": {
+    "mn": "Орж ирээрэй. Хурал дээр юу хэлэлцэх гэж байна?",
+    "en": "Come on in. What are you going to discuss at the meeting?"
+   },
+   "who": "prof",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s12.mp3",
+    "cues": [
+     [
+      11.22,
+      14.14
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s12.3",
+   "kind": "line",
+   "day": 1,
+   "ko": "아침 샌드위치를 더 만드는 문제입니다. 지난 학기에는 월요일과 금요일 모두 첫 수업 전에 다 팔렸습니다.",
+   "mean": {
+    "mn": "Өглөөний сэндвичээ илүү олноор хийх эсэх асуудал. Өнгөрсөн улиралд даваа, баасан гарагт хоёуланд нь эхний хичээлээс өмнө бүгд зарагдчихдаг байсан.",
+    "en": "Whether to make more morning sandwiches. Last semester they sold out before the first class on both Mondays and Fridays."
+   },
+   "who": "me",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s12.mp3",
+    "cues": [
+     [
+      14.46,
+      23.02
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s12.4",
+   "kind": "line",
+   "day": 1,
+   "ko": "처음부터 많이 만들면 남을 수도 있어요. 두 주 정도 팔아 보고 정하는 게 어때요?",
+   "mean": {
+    "mn": "Эхнээсээ олныг хийвэл үлдэж ч магадгүй. Хоёр долоо хоног орчим зарж үзээд шийдвэл ямар вэ?",
+    "en": "If you make a lot from the start, some may go unsold. Why not try selling them for about two weeks and then decide?"
+   },
+   "who": "prof",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s12.mp3",
+    "cues": [
+     [
+      23.34,
+      28.8
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s12.5",
+   "kind": "line",
+   "day": 1,
+   "ko": "네, 회의에서 교수님 의견을 꼭 전하겠습니다. 혹시 그날 참석하실 수 있으세요?",
+   "mean": {
+    "mn": "За, таны саналыг хурал дээр заавал дамжуулна. Та тэр өдөр оролцож чадах болов уу?",
+    "en": "I'll be sure to share your opinion at the meeting. Would you be able to attend that day?"
+   },
+   "who": "me",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s12.mp3",
+    "cues": [
+     [
+      29.12,
+      35.74
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s12.6",
+   "kind": "line",
+   "day": 1,
+   "ko": "목요일 오후에는 수업이 있어서 어렵겠네요. 끝나고 결과를 알려 줘요.",
+   "mean": {
+    "mn": "Пүрэв гарагийн үдээс хойш хичээлтэй болохоор амжихгүй нь ээ. Дууссаных нь дараа үр дүнг нь хэлээрэй.",
+    "en": "I teach on Thursday afternoons, so I'm afraid I can't. Let me know the result afterward."
+   },
+   "who": "prof",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s12.mp3",
+    "cues": [
+     [
+      36.06,
+      40.89
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s13.1",
+   "kind": "line",
+   "day": 1,
+   "ko": "선배, 새 부원을 모집하는 글을 써 봤어요. ‘같이 일할 사람을 찾으려고 해요.’ 이렇게 시작하면 어때요?",
+   "mean": {
+    "mn": "Эгч ээ, шинэ гишүүн элсүүлэх зараа бичиж үзлээ. 「같이 일할 사람을 찾으려고 해요.」 (Хамт ажиллах хүн хайж байна) гэж эхэлбэл ямар вэ?",
+    "en": "Harin, I wrote a draft of the post to recruit new members. What if it starts with 「같이 일할 사람을 찾으려고 해요.」 (We're looking for people to work with us)?"
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s13.mp3",
+    "cues": [
+     [
+      0.06,
+      7.72
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s13.2",
+   "kind": "line",
+   "day": 1,
+   "ko": "친구에게 하는 말이면 괜찮아요. 그런데 카페 앞에 붙일 글이니까 ‘찾고자 합니다’가 더 어울려요.",
+   "mean": {
+    "mn": "Найзуудтайгаа ярихад бол болно. Гэхдээ кафены үүдэнд наах зар болохоор 「찾고자 합니다」 гэвэл илүү зохино.",
+    "en": "That's fine for talking to friends. But this will go up in front of the cafe, so 「찾고자 합니다」 suits it better."
+   },
+   "who": "harin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s13.mp3",
+    "cues": [
+     [
+      8.04,
+      13.85
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s13.3",
+   "kind": "line",
+   "day": 1,
+   "ko": "아, 그럼 이렇게 고칠게요. ‘아침에 함께 일할 새 부원을 찾고자 합니다.’",
+   "mean": {
+    "mn": "Аа, тэгвэл ингэж засъя. 「아침에 함께 일할 새 부원을 찾고자 합니다.」 (Өглөө хамт ажиллах шинэ гишүүн элсүүлэх гэж байна)",
+    "en": "Oh, then I'll change it to 「아침에 함께 일할 새 부원을 찾고자 합니다.」 (We are seeking new members to work with us in the mornings)."
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s13.mp3",
+    "cues": [
+     [
+      14.17,
+      21.29
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s13.4",
+   "kind": "line",
+   "day": 1,
+   "ko": "훨씬 좋네요. 커피를 만들어 본 적이 없어도 된다고 꼭 써 주세요.",
+   "mean": {
+    "mn": "Хамаагүй дээр боллоо. Кофе хийж үзээгүй байсан ч болно гэдгийг заавал бичээрэй.",
+    "en": "Much better. Be sure to say that it's fine if they've never made coffee before."
+   },
+   "who": "harin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s13.mp3",
+    "cues": [
+     [
+      21.61,
+      25.86
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s13.5",
+   "kind": "line",
+   "day": 1,
+   "ko": "네, 그걸 묻는 친구들이 많았어요.",
+   "mean": {
+    "mn": "Тийм ээ, надаас тэрийг асуусан найзууд олон байсан.",
+    "en": "Right, a lot of friends have asked me about that."
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s13.mp3",
+    "cues": [
+     [
+      26.18,
+      29.52
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s13.6",
+   "kind": "line",
+   "day": 1,
+   "ko": "다 쓰면 단체방에도 올려 주세요. 다른 부원들 의견도 들어 봐요.",
+   "mean": {
+    "mn": "Бичиж дуусаад бүлгийн чатад бас тавиарай. Бусад гишүүдийн саналыг ч сонсъё.",
+    "en": "When you're done, post it in the group chat too. Let's hear what the other members think."
+   },
+   "who": "harin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s13.mp3",
+    "cues": [
+     [
+      29.84,
+      33.48
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s21.1",
+   "kind": "line",
+   "day": 2,
+   "ko": "네 시가 됐는데 민재 씨가 아직 안 왔네요. 민재 씨가 오는 대로 시작하겠습니다.",
+   "mean": {
+    "mn": "Дөрвөн цаг болчихлоо, гэтэл Минжэ хараахан ирээгүй байна. Түүнийг ирмэгц эхэлье.",
+    "en": "It's four o'clock, but Minjae isn't here yet. We'll start as soon as he gets here."
+   },
+   "who": "taeo",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s21.mp3",
+    "cues": [
+     [
+      0.06,
+      5.23
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s21.2",
+   "kind": "line",
+   "day": 2,
+   "ko": "방금 전화했는데 버스에서 내렸다고 했어요. 곧 올 거예요.",
+   "mean": {
+    "mn": "Сая залгахад автобуснаас буусан гэсэн. Удахгүй ирнэ.",
+    "en": "I just called him, and he said he'd gotten off the bus. He'll be here soon."
+   },
+   "who": "subin",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s21.mp3",
+    "cues": [
+     [
+      5.55,
+      10.01
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s21.3",
+   "kind": "line",
+   "day": 2,
+   "ko": "그럼 그동안 제가 봄 학기 회의록을 나눠 드릴게요.",
+   "mean": {
+    "mn": "Тэгвэл энэ хооронд би хаврын улирлын хурлын тэмдэглэлийг тарааж өгье.",
+    "en": "Then I'll hand out the spring minutes in the meantime."
+   },
+   "who": "me",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s21.mp3",
+    "cues": [
+     [
+      10.33,
+      14.57
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s21.4",
+   "kind": "line",
+   "day": 2,
+   "ko": "고마워요. 제가 다섯 시에 다른 일정이 있어서 오늘은 짧게 진행할게요.",
+   "mean": {
+    "mn": "Баярлалаа. Би таван цагт өөр ажилтай тул өнөөдөр хурлаа богинохон явуулъя.",
+    "en": "Thanks. I have something else on my schedule at five, so I'll keep the meeting short today."
+   },
+   "who": "taeo",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s21.mp3",
+    "cues": [
+     [
+      14.89,
+      19.58
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s21.5",
+   "kind": "line",
+   "day": 2,
+   "ko": "늦어서 죄송합니다. 버스를 잘못 탔어요.",
+   "mean": {
+    "mn": "Хоцорсонд уучлаарай. Автобусаа андуурч суучихлаа.",
+    "en": "Sorry I'm late. I got on the wrong bus."
+   },
+   "who": "minjae",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s21.mp3",
+    "cues": [
+     [
+      19.9,
+      22.82
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s21.6",
+   "kind": "line",
+   "day": 2,
+   "ko": "괜찮아요. 제안할 것이 있으면 언제든지 편하게 말해 주세요.",
+   "mean": {
+    "mn": "Зүгээр ээ. Санал болгох зүйл байвал хэзээ ч хамаагүй чөлөөтэй хэлээрэй.",
+    "en": "That's all right. If you have anything to suggest, feel free to speak up at any time."
+   },
+   "who": "taeo",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s21.mp3",
+    "cues": [
+     [
+      23.14,
+      27.22
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s22.1",
+   "kind": "line",
+   "day": 2,
+   "ko": "수빈 씨, 월요일 아침에 쓸 빵은 언제 와요?",
+   "mean": {
+    "mn": "Субин, даваа гарагийн өглөө хэрэглэх талх хэзээ ирэх вэ?",
+    "en": "Subin, when is the bread for Monday morning coming?"
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s22.mp3",
+    "cues": [
+     [
+      0.06,
+      3.83
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s22.2",
+   "kind": "line",
+   "day": 2,
+   "ko": "그날 아침 일곱 시에 와요. 도착하는 대로 만들기 시작하면 돼요.",
+   "mean": {
+    "mn": "Тэр өдрийн өглөө долоон цагт ирнэ. Ирмэгц нь хийж эхлэхэд болно.",
+    "en": "At seven that morning. We can start making the sandwiches as soon as it arrives."
+   },
+   "who": "subin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s22.mp3",
+    "cues": [
+     [
+      4.15,
+      8.43
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s22.3",
+   "kind": "line",
+   "day": 2,
+   "ko": "샌드위치는 달걀로 결정했어요? 안내문에 이름을 써야 해서요.",
+   "mean": {
+    "mn": "Өндөгтэй сэндвич хийхээр шийдсэн үү? Зарлал дээрээ нэрийг нь бичих хэрэгтэй байна.",
+    "en": "Have you decided on egg for the sandwiches? I need to put the name on the notice."
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s22.mp3",
+    "cues": [
+     [
+      8.75,
+      14.24
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s22.4",
+   "kind": "line",
+   "day": 2,
+   "ko": "아직이요. 가게에서 달걀값을 알려 주는 대로 결정하려고 해요.",
+   "mean": {
+    "mn": "Арай үгүй. Дэлгүүрээс өндөгний үнийг хэлмэгц шийдэх гэж байгаа.",
+    "en": "Not yet. I'm going to decide as soon as the store tells me the price of eggs."
+   },
+   "who": "subin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s22.mp3",
+    "cues": [
+     [
+      14.56,
+      19.02
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s22.5",
+   "kind": "line",
+   "day": 2,
+   "ko": "그럼 제가 이따가 다시 물어볼까요?",
+   "mean": {
+    "mn": "Тэгвэл би дараа дахиад асуух уу?",
+    "en": "Then should I ask you again later?"
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s22.mp3",
+    "cues": [
+     [
+      19.34,
+      22.12
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s22.6",
+   "kind": "line",
+   "day": 2,
+   "ko": "아니에요. 점심때까지는 결정될 거예요. 바로 문자 보낼게요.",
+   "mean": {
+    "mn": "Хэрэггүй ээ. Үдийн цаг гэхэд шийдчихнэ. Тэр даруй мессеж бичье.",
+    "en": "No need. It should be decided by lunchtime. I'll text you right away."
+   },
+   "who": "subin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s22.mp3",
+    "cues": [
+     [
+      22.44,
+      27
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s23.1",
+   "kind": "line",
+   "day": 2,
+   "ko": "교수님, 안녕하세요. 어제 회의 결과를 말씀드리려고 전화드렸습니다.",
+   "mean": {
+    "mn": "Багш аа, сайн байна уу? Өчигдрийн хурлын үр дүнг хэлэх гэж залгалаа.",
+    "en": "Hello, Professor. I'm calling to tell you how yesterday's meeting went."
+   },
+   "who": "me",
+   "place": "call",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s23.mp3",
+    "cues": [
+     [
+      0.06,
+      5.66
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s23.2",
+   "kind": "line",
+   "day": 2,
+   "ko": "고마워요. 그런데 지금 수업에 들어가야 해요. 수업이 끝나는 대로 내가 전화할게요.",
+   "mean": {
+    "mn": "Баярлалаа. Гэхдээ би одоо хичээлдээ орох хэрэгтэй байна. Хичээл дуусмагц залгая.",
+    "en": "Thank you. But I have to go into class now. I'll call you as soon as it's over."
+   },
+   "who": "prof",
+   "place": "call",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s23.mp3",
+    "cues": [
+     [
+      5.98,
+      11.21
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s23.3",
+   "kind": "line",
+   "day": 2,
+   "ko": "네, 기다리겠습니다. 회의 내용은 먼저 메일로 보내 드릴까요?",
+   "mean": {
+    "mn": "За, хүлээж байя. Хурлаар ярьсан зүйлээ эхлээд имэйлээр явуулах уу?",
+    "en": "Yes, I'll wait for your call. Shall I email you what we discussed in the meantime?"
+   },
+   "who": "me",
+   "place": "call",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s23.mp3",
+    "cues": [
+     [
+      11.53,
+      16.3
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s23.4",
+   "kind": "line",
+   "day": 2,
+   "ko": "그러면 더 좋지요. 메일을 받는 대로 읽어 볼게요.",
+   "mean": {
+    "mn": "Тэгвэл бүр сайн. Имэйлийг чинь авмагцаа уншъя.",
+    "en": "That would be even better. I'll read it as soon as I get it."
+   },
+   "who": "prof",
+   "place": "call",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s23.mp3",
+    "cues": [
+     [
+      16.62,
+      19.8
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s23.5",
+   "kind": "line",
+   "day": 2,
+   "ko": "네, 어제 결정한 일정도 같이 보내 드리겠습니다.",
+   "mean": {
+    "mn": "За, өчигдөр тогтсон хуваарийг бас хамт явуулна.",
+    "en": "Great. I'll include the schedule we decided on yesterday too."
+   },
+   "who": "me",
+   "place": "call",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s23.mp3",
+    "cues": [
+     [
+      20.12,
+      24.59
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s23.6",
+   "kind": "line",
+   "day": 2,
+   "ko": "그래요. 그럼 이따가 통화해요.",
+   "mean": {
+    "mn": "Тэгье. За, дараа яръя.",
+    "en": "All right. Talk to you later, then."
+   },
+   "who": "prof",
+   "place": "call",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s23.mp3",
+    "cues": [
+     [
+      24.91,
+      26.95
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s31.1",
+   "kind": "line",
+   "day": 3,
+   "ko": "공지합니다. 시범 판매는 다음 주 월요일에 시작하며, 두 주 동안 진행합니다. 카운터는 하린 씨가, 창가는 민재 씨가 담당합니다.",
+   "mean": {
+    "mn": "Мэдэгдэл хүргэе. Туршилтын худалдаа ирэх долоо хоногийн даваа гарагт эхэлж, хоёр долоо хоног үргэлжилнэ. Кассыг Харин, цонхны дэргэдэх хэсгийг Минжэ хариуцна.",
+    "en": "Here's an announcement. Our trial sale starts next Monday and will run for two weeks. Harin is in charge of the counter, and Minjae is in charge of the window."
+   },
+   "who": "taeo",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s31.mp3",
+    "cues": [
+     [
+      0.06,
+      8.91
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s31.2",
+   "kind": "line",
+   "day": 3,
+   "ko": "확인했어요. 월요일에는 몇 시까지 가면 돼요?",
+   "mean": {
+    "mn": "Ойлголоо. Даваа гарагт хэдэн цаг гэхэд очих вэ?",
+    "en": "Got it. What time should I be there on Monday?"
+   },
+   "who": "harin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s31.mp3",
+    "cues": [
+     [
+      9.23,
+      12.04
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s31.3",
+   "kind": "line",
+   "day": 3,
+   "ko": "일곱 시 반까지 와 주세요. 문은 여덟 시에 엽니다.",
+   "mean": {
+    "mn": "Долоо хагас гэхэд ирээрэй. Найман цагт нээнэ.",
+    "en": "Please be there by seven thirty. We open at eight."
+   },
+   "who": "taeo",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s31.mp3",
+    "cues": [
+     [
+      12.36,
+      16.75
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s31.4",
+   "kind": "line",
+   "day": 3,
+   "ko": "저도 그때까지 갈게요. 앞치마는 카페에 있어요?",
+   "mean": {
+    "mn": "Би ч бас тэр цаг гэхэд очно. Хормогч кафед байгаа юу?",
+    "en": "I'll be there by then too. Are the aprons at the cafe?"
+   },
+   "who": "minjae",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s31.mp3",
+    "cues": [
+     [
+      17.07,
+      21.65
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s31.5",
+   "kind": "line",
+   "day": 3,
+   "ko": "네, 카운터 뒤에 있어요.",
+   "mean": {
+    "mn": "Тийм, кассын ард бий.",
+    "en": "Yes, they're behind the counter."
+   },
+   "who": "taeo",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s31.mp3",
+    "cues": [
+     [
+      21.97,
+      24.12
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s31.6",
+   "kind": "line",
+   "day": 3,
+   "ko": "게시판 안내문은 재료 주문이 끝나는 대로 제가 붙이겠습니다.",
+   "mean": {
+    "mn": "Самбарын зарлалыг орцоо захиалж дуусмагц би наана.",
+    "en": "I'll put the notice up on the board as soon as the ingredients have been ordered."
+   },
+   "who": "me",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s31.mp3",
+    "cues": [
+     [
+      24.44,
+      29.46
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s32.1",
+   "kind": "line",
+   "day": 3,
+   "ko": "안내문을 이렇게 써 봤어요. ‘주문은 카운터에서 받으며, 샌드위치는 창가에서 드립니다.’",
+   "mean": {
+    "mn": "Зарлалаа ингэж бичиж үзлээ. 「주문은 카운터에서 받으며, 샌드위치는 창가에서 드립니다.」 (Захиалгыг касс дээр авч, сэндвичийг цонхны дэргэд өгнө).",
+    "en": "Here's what I wrote for the notice: 「주문은 카운터에서 받으며, 샌드위치는 창가에서 드립니다.」 (We take orders at the counter and hand out sandwiches by the window)."
+   },
+   "who": "me",
+   "place": "board",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s32.mp3",
+    "cues": [
+     [
+      0.06,
+      7.1
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s32.2",
+   "kind": "line",
+   "day": 3,
+   "ko": "읽기 쉽네요. 그런데 값이 안 보여요.",
+   "mean": {
+    "mn": "Уншихад амархан байна. Гэхдээ үнэ нь харагдахгүй байна.",
+    "en": "That's easy to read. But I don't see the price."
+   },
+   "who": "subin",
+   "place": "board",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s32.mp3",
+    "cues": [
+     [
+      7.42,
+      10.58
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s32.3",
+   "kind": "line",
+   "day": 3,
+   "ko": "아, 이 문장도 넣을게요. ‘달걀 샌드위치는 한 개에 삼천 원이며, 한 사람이 두 개까지 살 수 있습니다.’",
+   "mean": {
+    "mn": "Аа, энэ өгүүлбэрийг бас нэмье. 「달걀 샌드위치는 한 개에 삼천 원이며, 한 사람이 두 개까지 살 수 있습니다.」 (Өндөгтэй сэндвич нэг нь 3,000 вон бөгөөд нэг хүн дээд тал нь хоёр ширхэг авч болно).",
+    "en": "Oh, I'll add this sentence too: 「달걀 샌드위치는 한 개에 삼천 원이며, 한 사람이 두 개까지 살 수 있습니다.」 (Egg sandwiches are 3,000 won each, and one person can buy up to two)."
+   },
+   "who": "me",
+   "place": "board",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s32.mp3",
+    "cues": [
+     [
+      10.9,
+      18.69
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s32.4",
+   "kind": "line",
+   "day": 3,
+   "ko": "좋아요. 언제까지 파는지도 써 주세요.",
+   "mean": {
+    "mn": "Сайн байна. Хэзээ хүртэл зарахыг ч бас бичээрэй.",
+    "en": "Good. Please also write how long the sale will last."
+   },
+   "who": "subin",
+   "place": "board",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s32.mp3",
+    "cues": [
+     [
+      19.01,
+      21.85
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s32.5",
+   "kind": "line",
+   "day": 3,
+   "ko": "그건 맨 위에 썼어요. 틀린 글자가 없는지 한번 확인해 주세요.",
+   "mean": {
+    "mn": "Түүнийг хамгийн дээр нь бичсэн. Үсгийн алдаа байгаа эсэхийг нэг шалгаад өгөөч.",
+    "en": "That's at the very top. Could you check that there aren't any typos?"
+   },
+   "who": "me",
+   "place": "board",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s32.mp3",
+    "cues": [
+     [
+      22.17,
+      27.91
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s32.6",
+   "kind": "line",
+   "day": 3,
+   "ko": "네, 다 맞아요. 이제 붙여도 되겠어요.",
+   "mean": {
+    "mn": "За, бүгд зөв байна. Одоо нааж болно.",
+    "en": "Yes, everything is right. You can put it up now."
+   },
+   "who": "subin",
+   "place": "board",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s32.mp3",
+    "cues": [
+     [
+      28.23,
+      32.1
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s33.1",
+   "kind": "line",
+   "day": 3,
+   "ko": "다음 주에 신입생들 앞에서 뭐라고 소개할 거예요? 한번 해 보세요.",
+   "mean": {
+    "mn": "Ирэх долоо хоногт шинэ оюутнуудын өмнө юу гэж танилцуулах вэ? Нэг хэлээд үз дээ.",
+    "en": "How will you introduce us to the new students next week? Give it a try."
+   },
+   "who": "harin",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s33.mp3",
+    "cues": [
+     [
+      0.06,
+      4.13
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s33.2",
+   "kind": "line",
+   "day": 3,
+   "ko": "안녕하세요. 저희 카페는 부원 아홉 명이 함께 운영하며, 평일 아침 여덟 시에 문을 엽니다.",
+   "mean": {
+    "mn": "Сайн байцгаана уу? Манай кафег есөн гишүүн хамтран ажиллуулдаг бөгөөд ажлын өдрүүдэд өглөөний найман цагт нээдэг.",
+    "en": "Hello. Our cafe is run by nine club members, and we open at eight on weekday mornings."
+   },
+   "who": "me",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s33.mp3",
+    "cues": [
+     [
+      4.45,
+      11.51
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s33.3",
+   "kind": "line",
+   "day": 3,
+   "ko": "좋아요. 새 부원이 무슨 일을 하는지도 말해 주세요.",
+   "mean": {
+    "mn": "Сайн байна. Шинэ гишүүд юу хийдгийг ч бас хэлээрэй.",
+    "en": "Good. Tell them what new members do, too."
+   },
+   "who": "harin",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s33.mp3",
+    "cues": [
+     [
+      11.83,
+      15.08
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s33.4",
+   "kind": "line",
+   "day": 3,
+   "ko": "새 부원은 하루에 두 시간씩 일하며, 처음 두 주 동안은 선배에게 배웁니다.",
+   "mean": {
+    "mn": "Шинэ гишүүн өдөрт хоёр цаг ажиллах бөгөөд эхний хоёр долоо хоногт туршлагатай гишүүдээс суралцана.",
+    "en": "New members work two hours a day, and for the first two weeks they learn from older members."
+   },
+   "who": "me",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s33.mp3",
+    "cues": [
+     [
+      15.4,
+      21.26
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s33.5",
+   "kind": "line",
+   "day": 3,
+   "ko": "내용은 좋은데 말이 조금 빨라요. 천천히 해 보세요.",
+   "mean": {
+    "mn": "Агуулга нь сайн байна, гэхдээ жаахан хурдан ярьж байна. Удаан яриад үзээрэй.",
+    "en": "The content is good, but you're speaking a little fast. Try it more slowly."
+   },
+   "who": "harin",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s33.mp3",
+    "cues": [
+     [
+      21.58,
+      24.74
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s33.6",
+   "kind": "line",
+   "day": 3,
+   "ko": "네, 처음부터 한 번 더 할게요.",
+   "mean": {
+    "mn": "За, эхнээс нь дахиад нэг хэлье.",
+    "en": "Okay, I'll do it once more from the beginning."
+   },
+   "who": "me",
+   "place": "club",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s33.mp3",
+    "cues": [
+     [
+      25.06,
+      27.84
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s41.1",
+   "kind": "line",
+   "day": 4,
+   "ko": "회의록은 다 썼어요?",
+   "mean": {
+    "mn": "Хурлын тэмдэглэлээ бичиж дууссан уу?",
+    "en": "Have you finished the minutes?"
+   },
+   "who": "taeo",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s41.mp3",
+    "cues": [
+     [
+      0.06,
+      1.56
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s41.2",
+   "kind": "line",
+   "day": 4,
+   "ko": "거의 다 썼어요. 그런데 ‘창가는 제가 맡을게요.’ 같은 말은 어떻게 적어요?",
+   "mean": {
+    "mn": "Бараг дуусаж байна. Гэхдээ 「창가는 제가 맡을게요.」 (Цонхны дэргэдэх хэсгийг би хариуцъя) гэх мэт үгийг яаж тэмдэглэх вэ?",
+    "en": "Almost. But how do I write down something like 「창가는 제가 맡을게요.」 (I'll take the window)?"
+   },
+   "who": "me",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s41.mp3",
+    "cues": [
+     [
+      1.88,
+      7.76
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s41.3",
+   "kind": "line",
+   "day": 4,
+   "ko": "‘제가’ 대신 이름을 쓰고, 문장은 ‘-는다’로 끝내요. ‘창가는 민재가 맡는다.’처럼요.",
+   "mean": {
+    "mn": "「제가」-гийн оронд нэрийг нь бичээд, өгүүлбэрээ 「-는다」-гаар төгсгөнө. 「창가는 민재가 맡는다.」 (Цонхны дэргэдэх хэсгийг Минжэ хариуцна) гэдэг шиг.",
+    "en": "Write the person's name in place of 「제가」, and end the sentence with 「-는다」, like 「창가는 민재가 맡는다.」 (Minjae takes the window)."
+   },
+   "who": "taeo",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s41.mp3",
+    "cues": [
+     [
+      8.08,
+      13.82
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s41.4",
+   "kind": "line",
+   "day": 4,
+   "ko": "그럼 ‘재료는 제가 주문할게요.’는 ‘재료는 수빈이 주문한다.’가 되네요.",
+   "mean": {
+    "mn": "Тэгэхээр 「재료는 제가 주문할게요.」 (Орцыг би захиалъя) гэдэг нь 「재료는 수빈이 주문한다.」 (Орцыг Субин захиална) болох юм байна.",
+    "en": "So 「재료는 제가 주문할게요.」 (I'll order the ingredients) becomes 「재료는 수빈이 주문한다.」 (Subin orders the ingredients)."
+   },
+   "who": "me",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s41.mp3",
+    "cues": [
+     [
+      14.14,
+      20.21
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s41.5",
+   "kind": "line",
+   "day": 4,
+   "ko": "맞아요. 다 같이 정한 일은 ‘두 주 동안 팔기로 했다.’처럼 쓰면 돼요.",
+   "mean": {
+    "mn": "Тийм. Бүгдээрээ тогтсон зүйлийг 「두 주 동안 팔기로 했다.」 (Хоёр долоо хоног зарахаар тогтов) гэж бичвэл болно.",
+    "en": "Right. For something we decided together, write it like 「두 주 동안 팔기로 했다.」 (It was decided to sell them for two weeks)."
+   },
+   "who": "taeo",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s41.mp3",
+    "cues": [
+     [
+      20.53,
+      25.18
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s41.6",
+   "kind": "line",
+   "day": 4,
+   "ko": "알겠어요. 다 쓰는 대로 보여 드릴게요.",
+   "mean": {
+    "mn": "Ойлголоо. Бичиж дуусмагцаа үзүүлье.",
+    "en": "Got it. I'll show you as soon as it's done."
+   },
+   "who": "me",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s41.mp3",
+    "cues": [
+     [
+      25.5,
+      28.39
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s42.1",
+   "kind": "line",
+   "day": 4,
+   "ko": "회의록 잘 읽었어요. 그런데 이상한 데가 하나 있어요.",
+   "mean": {
+    "mn": "Хурлын тэмдэглэлийг уншлаа. Гэхдээ нэг газар нь жаахан хачин байна.",
+    "en": "I read the minutes. There's one thing that looks odd, though."
+   },
+   "who": "harin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s42.mp3",
+    "cues": [
+     [
+      0.06,
+      3.9
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s42.2",
+   "kind": "line",
+   "day": 4,
+   "ko": "어디요?",
+   "mean": {
+    "mn": "Хаана нь?",
+    "en": "Where?"
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s42.mp3",
+    "cues": [
+     [
+      4.22,
+      4.98
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s42.3",
+   "kind": "line",
+   "day": 4,
+   "ko": "여기요. ‘금요일에는 서른 개를 만든다.’라고 쓰여 있어요. 전화로는 스무 개라고 했지요?",
+   "mean": {
+    "mn": "Энд. 「금요일에는 서른 개를 만든다.」 (Баасан гарагт гучийг хийнэ) гэж бичсэн байна. Утсаар хорь гэж хэлсэн биз дээ?",
+    "en": "Here. It says 「금요일에는 서른 개를 만든다.」 (Thirty are made on Friday). On the phone you told me twenty, didn't you?"
+   },
+   "who": "harin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s42.mp3",
+    "cues": [
+     [
+      5.3,
+      11.4
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s42.4",
+   "kind": "line",
+   "day": 4,
+   "ko": "아, 제가 잘못 썼네요. ‘금요일에는 스무 개를 만든다.’가 맞아요.",
+   "mean": {
+    "mn": "Аа, би буруу бичсэн байна. 「금요일에는 스무 개를 만든다.」 (Баасан гарагт хорийг хийнэ) гэдэг нь зөв.",
+    "en": "Oh, I wrote it wrong. It should be 「금요일에는 스무 개를 만든다.」 (Twenty are made on Friday)."
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s42.mp3",
+    "cues": [
+     [
+      11.72,
+      17.81
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s42.5",
+   "kind": "line",
+   "day": 4,
+   "ko": "주문표를 만들기 전에 확인해서 다행이에요.",
+   "mean": {
+    "mn": "Захиалгын хуудсаа хийхээс өмнө шалгасан нь яамай даа.",
+    "en": "I'm glad I checked before making the order sheet."
+   },
+   "who": "harin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s42.mp3",
+    "cues": [
+     [
+      18.13,
+      20.85
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s42.6",
+   "kind": "line",
+   "day": 4,
+   "ko": "고마워요, 선배. 지금 바로 고쳐서 다시 올릴게요.",
+   "mean": {
+    "mn": "Баярлалаа, Харин эгч ээ. Одоо шууд засаад дахин тавья.",
+    "en": "Thanks, Harin. I'll fix it right now and post it again."
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s42.mp3",
+    "cues": [
+     [
+      21.17,
+      25.81
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s43.1",
+   "kind": "line",
+   "day": 4,
+   "ko": "교수님, 지난주 회의록을 가져왔습니다. 한번 봐 주시겠습니까?",
+   "mean": {
+    "mn": "Багш аа, өнгөрсөн долоо хоногийн хурлын тэмдэглэлийг авчирлаа. Нэг хараад өгнө үү?",
+    "en": "Professor, I've brought the minutes from last week's meeting. Would you take a look?"
+   },
+   "who": "me",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s43.mp3",
+    "cues": [
+     [
+      0.06,
+      5.91
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s43.2",
+   "kind": "line",
+   "day": 4,
+   "ko": "잘 정리했네요. 그런데 ‘안내문은 제가 붙인다.’에서 ‘제가’는 누구예요?",
+   "mean": {
+    "mn": "Сайн эмхэлсэн байна. Гэхдээ 「안내문은 제가 붙인다.」 (Зарлалыг би наана) гэсэн өгүүлбэрийн 「제가」 гэдэг нь хэн бэ?",
+    "en": "You've organized it well. But in 「안내문은 제가 붙인다.」 (I put up the notice), who is 「제가」?"
+   },
+   "who": "prof",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s43.mp3",
+    "cues": [
+     [
+      6.23,
+      11.33
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s43.3",
+   "kind": "line",
+   "day": 4,
+   "ko": "접니다. 제가 홍보 업무를 담당합니다.",
+   "mean": {
+    "mn": "Би байна. Би сурталчилгааны ажлыг хариуцдаг.",
+    "en": "That's me. I'm in charge of publicity."
+   },
+   "who": "me",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s43.mp3",
+    "cues": [
+     [
+      11.65,
+      14.85
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s43.4",
+   "kind": "line",
+   "day": 4,
+   "ko": "그럼 ‘안내문은 홍보 담당이 붙인다.’라고 쓰는 게 좋아요. 나중에 읽는 사람은 누구인지 모르니까요.",
+   "mean": {
+    "mn": "Тэгвэл 「안내문은 홍보 담당이 붙인다.」 (Зарлалыг сурталчилгаа хариуцсан хүн наана) гэж бичсэн нь дээр. Дараа нь унших хүн хэн болохыг мэдэхгүй шүү дээ.",
+    "en": "Then it's better to write 「안내문은 홍보 담당이 붙인다.」 (The publicity lead puts up the notice), since someone reading it later won't know who that is."
+   },
+   "who": "prof",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s43.mp3",
+    "cues": [
+     [
+      15.17,
+      21.52
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s43.5",
+   "kind": "line",
+   "day": 4,
+   "ko": "네, 바로 고치겠습니다. 두 주 판매가 끝나면 결과를 보고드리겠습니다.",
+   "mean": {
+    "mn": "За, шууд засъя. Хоёр долоо хоногийн худалдаа дуусахаар үр дүнг нь танд тайлагнана.",
+    "en": "I'll fix it right away. When the two-week sale is over, I'll report the results to you."
+   },
+   "who": "me",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s43.mp3",
+    "cues": [
+     [
+      21.84,
+      27.89
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u13.u13-s43.6",
+   "kind": "line",
+   "day": 4,
+   "ko": "그래요. 다음 회의에는 나도 갈게요. 목요일만 아니면 되니까 날이 정해지는 대로 알려 줘요.",
+   "mean": {
+    "mn": "За, тэгээрэй. Дараагийн хуралд би ч бас очно. Пүрэв гараг л биш бол болно, өдөр нь тогтмогц хэлээрэй.",
+    "en": "Good. I'll come to the next meeting too. Any day but Thursday works, so let me know as soon as the date is set."
+   },
+   "who": "prof",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u13/audio/s43.mp3",
+    "cues": [
+     [
+      28.21,
+      35.05
+     ]
+    ]
+   }
+  }
+ ]
+}

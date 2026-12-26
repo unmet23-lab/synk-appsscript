@@ -1,0 +1,123 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		CA10000000000000000000A3 /* Fingers.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA10000000000000000000A1 /* Fingers.swift */; };
+		CA10000000000000000000A1 /* Fingers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fingers.swift; sourceTree = "<group>"; };
+		CA10000000000000000000A2 /* Fingers.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Fingers.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CA10000000000000000000B1 = {
+			isa = PBXGroup;
+			children = (
+				CA10000000000000000000A1 /* Fingers.swift */,
+				CA10000000000000000000B2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		CA10000000000000000000B2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				CA10000000000000000000A2 /* Fingers.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		CA10000000000000000000C1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA10000000000000000000A3 /* Fingers.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA10000000000000000000C2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA10000000000000000000D1 /* Fingers */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA10000000000000000000E1 /* Build configuration list for PBXNativeTarget "Fingers" */;
+			buildPhases = (
+				CA10000000000000000000C1 /* Sources */,
+				CA10000000000000000000C2 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Fingers;
+			productName = Fingers;
+			productReference = CA10000000000000000000A2 /* Fingers.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		CA10000000000000000000F0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 1640;
+			};
+			buildConfigurationList = CA10000000000000000000E2 /* Build configuration list for PBXProject "Fingers" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = CA10000000000000000000B1;
+			productRefGroup = CA10000000000000000000B2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CA10000000000000000000D1 /* Fingers */,
+			);
+		};
+		CA10000000000000000000F1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = check.fingers;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				USES_XCTRUNNER = YES;
+			};
+			name = Debug;
+		};
+		CA10000000000000000000F2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
+		CA10000000000000000000E1 /* Build configuration list for PBXNativeTarget "Fingers" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA10000000000000000000F1 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CA10000000000000000000E2 /* Build configuration list for PBXProject "Fingers" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA10000000000000000000F2 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+	};
+	rootObject = CA10000000000000000000F0 /* Project object */;
+}
