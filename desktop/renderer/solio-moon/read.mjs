@@ -68,7 +68,9 @@ function times(t) {
 
 /* ── 말투 ── */
 const JOBS = '미팅|회의|상담|배달|배송|납품|발주|촬영|면접|면담|전화|통화|방문|수업|강의|교육|입금|주문|예약|검진|검사|점검|계약|모임|행사|결혼식|잔치|시험|픽업|마감|공사|수리|출장|약속', NOUN = new RegExp(`${JOBS}|병원|치과|은행`);
-const ACT = new RegExp(`${NOUN.source}|보재|보자|만나|뵙|오신|오기로|오겠|온대|온다|올 수|가기로|간다|찾으러|찾아가|미루|미뤄|옮기|옮겨|바꾸|바꿔|야 ?(?:해|한|돼|된|하|겠)|기로 ?(?:했|하|함)|까지|잡았|잡아|잡혔`);
+/* 만나는 말. 「어제 만난 손님」은 지난 일이라 들지 않는다 */
+const MEETS = '만나|만난[다대]|만납|뵙|뵌다';
+const ACT = new RegExp(`${NOUN.source}|보재|보자|${MEETS}|오신|오기로|오겠|온대|온다|올 수|가기로|간다|찾으러|찾아가|미루|미뤄|옮기|옮겨|바꾸|바꿔|야 ?(?:해|한|돼|된|하|겠)|기로 ?(?:했|하|함)|까지|잡았|잡아|잡혔`);
 const HAPPENS = /(?<!(?:시간|여유|자신|걱정|고민|생각|수|재미)(?:이|가|은|는|도)? ?)있(?:다|어|어요|음|대|대요|습니다|고|는데|네)[\s.!]*$/;
 const NOTE = /단가|가격|금액|할인|깎|알레르기|알러지|수량|추가|빼 ?달|넣어 ?달|달라|달래|원하|원한|좋아하|싫어하|부탁|못 ?드|안 ?드|선물|생일/;
 /* 사장님 본인이나 식구, 직원이 가진 알레르기. 앞에서 부른 손님의 것이 아니다. 「이지은 님이 우리 직원한테 알레르기가 있다고」처럼 말을 들은 사람은 아니다 */
@@ -94,7 +96,7 @@ function off(t, slots = []) {
 const past = w => [...w].some(c => tail(c) === 20 && !'있겠밌'.includes(c)), lastWord = t => t.replace(/[\s.!?…,~]+$/, '').split(/\s+/).at(-1) ?? '';
 const PLAN = /(?:기로|잡아|잡혀|[다라자냐]고|달라|달라고|예약(?:을|이|도)?|약속(?:을|도)?|신청(?:을)?|접수(?:를)?) ?(?:(?:연락|전화|말씀|얘기|톡|문자)(?:이|가|을|를)? ?)?[가-힣]*(?:했|하셨|됐|되었|뒀|두었|놨|놓았|왔|주셨|받았|그랬|들었|걸었)[가-힣]*$|(?:잡았|잡혔|미뤘|미뤄졌|미루셨|옮겼|옮기셨|바꿨|바꾸셨|바뀌었|당겼|당겨졌|정했|정해졌)[가-힣]*$/;
 const ended = t => past(lastWord(t)) && !PLAN.test(t.replace(/[\s.!?…,~]+$/, ''));
-const WHAT = [[/미팅|보재|보자|만나|뵙/, '미팅'], [/회의/, '회의'], [/상담/, '상담'], [/찾으러|픽업|찾아가/, '찾아가기'], [/배달|배송/, '배달'], [/납품/, '납품'], [/발주/, '발주'], [/촬영/, '촬영'], [/면접/, '면접'], [/전화|통화/, '전화'], [/방문|오신|오기로|온대|오겠|온다|올 수/, '방문']], whatOf = t => WHAT.find(([r]) => r.test(t))?.[1] ?? '';
+const WHAT = [[new RegExp(`미팅|보재|보자|${MEETS}`), '미팅'], [/회의/, '회의'], [/상담/, '상담'], [/찾으러|픽업|찾아가/, '찾아가기'], [/배달|배송/, '배달'], [/납품/, '납품'], [/발주/, '발주'], [/촬영/, '촬영'], [/면접/, '면접'], [/전화|통화/, '전화'], [/방문|오신|오기로|온대|오겠|온다|올 수/, '방문']], whatOf = t => WHAT.find(([r]) => r.test(t))?.[1] ?? '';
 
 /* ── 누구 ── */
 const NOT = /^(?:우리|저희|손|선생|사장|대표|원장|실장|팀장|과장|고객|단골|부모|어머|아버|할머|할아버|시어머|시아버|아주머|장모|형|누|하느|하나|기사|택배|그|이|저|또|새|아까|방금|처음|마지막|다른|모든|여러|어떤|무슨|옆집|앞집|윗집|아랫집|뒷집|건물|거래처|빵집|꽃집|밥집|동네|시장|본사|지점|업체|공장|그쪽|거기|저쪽|여기|남자|여자|젊은|예약|단체)$|^(?:오늘|내일|모레|어제|오전|오후|아침|점심|저녁|주말|평일|이번|다음|지난|요즘|나중)|(?:요일|에|에는|엔|에서|부터|까지|하고|해서|와서|가서|한테|께서|\d시|\d일)$/;
@@ -168,9 +170,15 @@ const OFFICE = /(?:대표|사장|실장|팀장|부장|과장|차장|대리|이�
 /* 이름 뒤의 토씨만 뗀다. 받침에 맞지 않으면 이름의 일부다(「사진작가」의 가, 「예비신랑」의 랑). 「해돋이」와 「불꽃놀이」의 이도 토씨가 아니다 */
 const TAIL = /(?:(?<=[가-힣])(?:하고|한테|에게|께서?|이랑)|(?<=[가-힣]{2})(?:(?<![놀맞돋들볶])이|과|을|랑|가|와|를))$/;
 const noTail = t => t.replace(TAIL, (m, i) => (/^[이과을]/.test(m) && !tail(t[i - 1])) || (/^[랑가와를]/.test(m) && tail(t[i - 1])) ? m : '');
+/* 만나는 분은 만난다는 말의 앞에서 찾고, 없으면 「만나기로 했어 김대표랑」처럼 뒤에서 찾는다. 앞에 끼는 말(ASIDE)은 그 말만 덜어 낸다. 뒤에 다른 일이 이어지면 이름을 새로 짓지 않는다 */
+const MET = new RegExp(`${MEETS}|만날|뵐`), ASIDE = /(?<!\S)(?:한 ?번|다시|같이|함께|잠깐|잠시|서로)(?!\S)/g, clear = t => t.replace(ASIDE, ' ').replace(/\s+/g, ' ').trim();
+function lateWho(t) {
+  const w = t.split(/\s+/), i = w.findIndex((x, k) => /(?:랑|하고|[과와])$/.test(x) && (OFFICE.test(noTail(x)) || k === w.length - 1)); if (i < 0) return '';
+  const who = noTail(w[i]), by = w[i - 1] ?? ''; return by.length > 1 && !past(by) && OFFICE.test(who) ? `${by} ${who}` : who;
+}
 function meetOf(t) {
-  if (JOBLIKE.test(t)) return '';
-  const met = /(?:^|\s)(?:만나|만날|뵙|뵐)\S*(?:\s.*)?$/, who = noTail(t.replace(met, '')).replace(/^(?:한 ?번|다시|같이|잠깐|잠시|서로)(?:\s.*)?$/, '').trim();
+  const m = new RegExp(`(?:^|\\s)(?:${MET.source}|보[재자])\\S*`).exec(t), late = m ? t.slice(m.index + m[0].length).trim() : '', who = noTail(clear(m ? t.slice(0, m.index) : t)) || lateWho(late);
+  if (JOBLIKE.test(late) || (JOBLIKE.test(who) && !OFFICE.test(who))) return '';
   return who ? `${who} ${OFFICE.test(who) ? '미팅' : '만나기'}` : '';
 }
 function titleOf(say, what) {
@@ -178,8 +186,8 @@ function titleOf(say, what) {
   const by = comer(say); if (by && !JOBLIKE.test(by)) return `${by} ${THING.test(by) ? '도착' : '방문'}`;
   let t = [DAY, TIME, LOOSE, FILL, FILL].reduce((s, x) => s.replace(x, ' '), say.replace(TOLD, '').replace(/[.!?…,~]/g, ' ')).replace(/\s+/g, ' ').trim(); if (!NOUN.test(t)) t = t.replace(/\s(?:바꾸|바꿔|바꿨)\S*(?:\s\S+)?$/, ' 바꾸기').replace(/\s(?:옮기|옮겨|옮겼)\S*(?:\s\S+)?$/, ' 옮기기'); for (let k = 0; k < 3; k++) for (const x of TAILS) t = t.replace(x, '').trim(); t = t.replace(/찾으러$/, '찾아가기');
   // 보자는 말은 「김대표가 보재」처럼 누가 한 말일 때만 만나는 일로 적는다. 「영화 보자고」와 「영화를 보재」는 그대로 둔다
-  const near = t.replace(/\s*보[재자]\S*$/, '');
-  if ((what === '미팅' || (!what && /보기로|만날|뵐/.test(say))) && (/만나|만날|뵙|뵐/.test(say) || (!/[을를]$/.test(near) && noTail(near) !== near) || /^한 ?번 보[재자]/.test(t))) t = meetOf(near) || (JOBLIKE.test(t) ? t : '');
+  const near = clear(t.replace(/\s*보[재자]\S*$/, ''));
+  if ((what === '미팅' || (!what && /보기로|만날|뵐/.test(say))) && (MET.test(say) || (!/[을를]$/.test(near) && noTail(near) !== near) || /^한 ?번 보[재자]/.test(t))) t = meetOf(near) || (JOBLIKE.test(t) ? t : '');
   return (t.length >= 2 ? t : what || '약속').slice(0, 40);
 }
 /* 「1일에 촬영한 거 입금해야 해」의 1일은 지난 일을 꾸미는 말이다 */

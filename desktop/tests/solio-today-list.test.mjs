@@ -1058,6 +1058,8 @@ test('일정: 준비와 결과, 보낼 글은 따로 서고 카드에서 바로 
   // 오늘은 넘긴 줄은 자리를 차지하지 않는다. 하나를 넘기면 뒤에 있던 일이 선다
   const passed = fromQueue({ agenda: all }, NOW).find(i => i.id === 'queue:agenda-e3-result');
   assert.deepEqual(agendaDay(all, { ledger: ledgerMark(null, passed.id, passed.fp, 'today', NOW) }).scene.bands.now.rows.map(r => r.id), ['queue:agenda-e1', 'queue:agenda-e2-prep', 'queue:agenda-e4-reply']);
+  // 급한 보낼 글이 셋 쌓여도 오늘 약속은 밀려나지 않는다
+  assert.deepEqual(agendaDay([GO, ...[1, 2, 3].map(n => ({ ...more[2], id: 'r' + n, urgent: true }))]).scene.bands.now.rows.map(r => r.id), ['queue:agenda-r1-reply', 'queue:agenda-r2-reply', 'queue:agenda-e1']);
   const see = sel => { const { head, acts, draft } = agendaDay(all.filter(x => sel.includes(x.id)), { ui: { sel } }).scene.detail; return [head, acts.filter(a => a.go).map(a => a.label), acts.filter(a => !a.go).map(a => a.label), draft?.text ?? '']; };
   assert.deepEqual([...rows, 'queue:agenda-e4-reply'].map(see), [
     ['한빛 유치원 배달', ['확인했어요'], ['일정 보기'], ''],

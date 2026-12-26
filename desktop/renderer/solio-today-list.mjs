@@ -388,9 +388,9 @@ function agendaClockWords(at, now = Date.now()) {
 const AGENDA_TODO = Object.freeze({ prep: ' 준비하기', result: ' 결과 적기', reply: ' 자료 보내기' });
 /* 준비는 셋까지 잇달아 선다. 이름이 같으면 방금 끝낸 카드가 되돌아온 것으로 보인다 */
 const AGENDA_STEP = Object.freeze({ quote: ' 견적 준비하기', review: ' 자료 확인하기' });
-/* 일정 줄은 셋까지만 세운다. 본체는 넉넉히 보내고 넘긴 줄을 거른 뒤에 자르므로, 하나를 넘기면 뒤에 있던 일이 선다 */
+/* 일정 줄은 셋까지만 세운다. 본체는 넉넉히 보내고 넘긴 줄을 거른 뒤에 자르므로, 하나를 넘기면 뒤에 있던 일이 선다. 오늘 약속(go)은 급한 일이 쌓여도 잘리지 않는다 */
 const AGENDA_SHOWN = 3, isAgenda = i => i.id.startsWith('queue:agenda-');
-const agendaCut = items => { const top = new Set(items.filter(isAgenda).sort((x, y) => x.rank - y.rank).slice(0, AGENDA_SHOWN)); return items.filter(i => !isAgenda(i) || top.has(i)); };
+const agendaCut = items => { const top = new Set(items.filter(isAgenda).sort((x, y) => !!y.go - !!x.go || x.rank - y.rank).slice(0, AGENDA_SHOWN)); return items.filter(i => !isAgenda(i) || top.has(i)); };
 function agendaActs(raw, id) {
   const end = (name, label, said, input, back, more) => act(name, label, 'mark', { ends: true, undo: true, run: { agenda: { ...input, id, say: said, back: { ...back, id }, ...more } } });
   const result = (name, label, said, to, from = { action: 'result', result: 'pending' }, more) => end(name, label, said, { action: 'result', result: to }, from, more);
@@ -415,7 +415,7 @@ function fromAgendaRow(raw, now, i) {
     title, line: firstSay(lead), meta: !go || !urgent || at <= now ? '' : at - now <= 18e5 ? '곧 시작' : raw.leave > now ? '곧 출발' : '',
     // 확인한 약속은 시작이 가까워지면 한 번 다시 선다. 뒤의 약속이 늘거나 준비를 마친 것으로는 다시 서지 않는다
     fp: go ? fpOf('agenda', rawId, title, at, urgent ? '1' : '0') : fpOf('agenda', rawId, kind, title, lead),
-    group: null, row: null, bot: queueBot('agenda-'),
+    group: null, row: null, bot: queueBot('agenda-'), ...(go ? { go } : {}),
     detail: { kind: 'card', head: title, lead, draft: str(raw.draft) ? { label: '보낼 글', text: raw.draft } : null, facts: [], note: '',
       table: then.length ? [['그다음', `${agendaClockWords(then[0].start, now)} ${flat(then[0].title)}${then.length > 1 ? ` 외 ${then.length - 1}건` : ''}`]] : [],
       acts: agendaActs({ ...raw, kind }, str(raw.id)) },
