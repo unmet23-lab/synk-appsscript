@@ -17,6 +17,8 @@ const 때꼴 = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 /** 쉬게 한 일의 회차인가: 선택 칸 pausedFrom부터 pausedUntil 앞까지(pausedUntil이 없으면 끝없이). 없는 회차로 세므로 되살려도 밀린 회차가 한꺼번에 돌지 않는다. */
 export const 쉬는회차 = (job, slot) => job.pausedFrom !== undefined && slot >= Date.parse(job.pausedFrom) && !(slot >= Date.parse(job.pausedUntil ?? ''));
+/** 쉬게 한 일의 구글 문서는 늦은 답을 받는 사흘 뒤부터 열지 않고, 되살리면 곧바로 다시 연다. */
+export const 문서닫음 = (job, now) => 쉬는회차(job, now) && 쉬는회차(job, now - 3 * 하루);
 const 시각인가 = (v) => /T\d\d:\d\d:\d\d\+09:00$/.test(v) && Number.isFinite(Date.parse(v));
 
 /** 목록.json을 읽고 꼴을 본다. 틀리면 던진다(잘못된 예약표로 돌지 않게). */

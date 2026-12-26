@@ -27,7 +27,7 @@ import {
   코드자리, 기본뿌리, 설정읽기, 줄들, 원자쓰기, 읽기JSON, 너그럽게읽기, 표시하기, 무작위, sha256, 폴더, 살아있나,
   iso, 서울날, 서울때, 회차표, 서울에서, 분, 시간, 하루,
 } from './바탕.mjs';
-import { 목록읽기, 최근회차, 회차들, 뮤즈만료, 회차담당, 쉬는회차 } from './목록.mjs';
+import { 목록읽기, 최근회차, 회차들, 뮤즈만료, 회차담당, 문서닫음 } from './목록.mjs';
 import { 가리기, 모두가리기 } from './가리기.mjs';
 import { 답검사 } from './카드검사.mjs';
 import * as gpt from './부르기gpt.mjs';
@@ -981,7 +981,7 @@ async function docs줄(ctx, s) {
   // 쉬는 때 · gws 멈춤은 문서 읽기에만 건다 — agy 일은 구글 문서를 쓰지 않아 그대로 돈다(B1)
   const 읽기막힘 = 쉬는때인가(now, windows) ? { 한일: 'paused' } : s.state === 'stopped' ? { 한일: 'stopped', code: s.stopReason } : null;
   const agy일들 = ctx.목록.filter((j) => j.runner === 'agy');
-  const 문서일들 = ctx.목록.filter((j) => j.runner !== 'agy' && !쉬는회차(j, now - 3 * 하루)); // 쉬게 한 일의 문서는 늦은 답을 받는 사흘 뒤부터 열지 않는다
+  const 문서일들 = ctx.목록.filter((j) => j.runner !== 'agy' && !문서닫음(j, now));
   if (!agy일들.length) return 읽기막힘 || 문서읽기차례(ctx, s, 문서일들);
   // 문서를 읽을 때가 되었으면 agy보다 먼저 읽는다 — agy가 35분 돌아도 문서 주기를 놓치지 않게(GB1)
   let 먼저 = null;
