@@ -176,7 +176,7 @@ export function installRoomScene(core) {
     const live = core.todoSeen.live || null, loads = Object.values(live?.load || {}).filter(v => v !== 'none'), lost = loads.filter(v => v === 'failed').length;
     const opsOn = opsUsable();
     const agendaOn = !!core.getAgendaApi() && core.agendaAllowed() && core.agendaStatus !== 'off';
-    const curAgenda = agendaOn && core.agendaKey === acct ? core.agendaRow : null;
+    const curAgenda = agendaOn && core.agendaKey === acct && core.agendaRows.length ? core.agendaRows : null;
     const off = readApi.office && core.reads.office.account === acct ? core.reads.office.result : null;
     // 세금 장부가 같은 일을 알면 한 줄만 세운다(solio-tax-once.mjs)
     const { money, data, rows: taxRows } = core.taxCtl.today({ money: core.extraOf('money', state), data: opsOn ? core.opsData : null });
