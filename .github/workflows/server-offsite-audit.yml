@@ -1,0 +1,38 @@
+name: server-offsite-audit
+
+# 회사 서버가 저녁마다 구글 밖으로 보내는 손님 자료 사본이 어젯밤에도 올라갔는지 서버 밖에서 본다
+# (tools/server-backup/README.md 「구글 밖 사본」). 서버가 통째로 멈추면 서버는 실패를 알리지 못한다. 파일 이름만 보는
+# 열쇠로 어젯밤에 올라온 사본을 세고, 모자라면 이 실행이 실패해 GitHub가 저장소 주인에게 메일을 보낸다.
+# 로그는 공개라 칸 이름과 파일 이름을 찍지 않는다. 저장소 변수 SERVER_OFFSITE_ENABLED가 1이 되기 전에는 건너뛴다.
+on:
+  schedule:
+    - cron: '32 23 * * *' # 매일 08:32 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-offsite-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: ${{ vars.SERVER_OFFSITE_ENABLED == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/server-backup/offsite-audit.mjs
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: outside look
+        env:
+          OFFSITE_WATCHER: ${{ secrets.SERVER_OFFSITE_WATCHER }}
+        run: node tools/server-backup/offsite-audit.mjs
