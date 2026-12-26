@@ -71,8 +71,12 @@ const JOBS = '미팅|회의|상담|배달|배송|납품|발주|촬영|면접|면
 const ACT = new RegExp(`${NOUN.source}|보재|보자|만나|뵙|오신|오기로|오겠|온대|온다|올 수|가기로|간다|찾으러|찾아가|미루|미뤄|옮기|옮겨|바꾸|바꿔|야 ?(?:해|한|돼|된|하|겠)|기로 ?(?:했|하|함)|까지|잡았|잡아|잡혔`);
 const HAPPENS = /(?<!(?:시간|여유|자신|걱정|고민|생각|수|재미)(?:이|가|은|는|도)? ?)있(?:다|어|어요|음|대|대요|습니다|고|는데|네)[\s.!]*$/;
 const NOTE = /단가|가격|금액|할인|깎|알레르기|알러지|수량|추가|빼 ?달|넣어 ?달|달라|달래|원하|원한|좋아하|싫어하|부탁|못 ?드|안 ?드|선물|생일/;
-/* 사장님 본인이나 식구의 알레르기. 앞에서 부른 손님의 것이 아니다 */
-const OWN = /(?<![가-힣])(?:나는|난|나도|내가|저는|저도|제가|우리 ?(?:애|아이|아들|딸|가족|식구|남편|아내|직원|알바)\S*) [^.]*(?:알레르기|알러지)/;
+/* 사장님 본인이나 식구, 직원이 가진 알레르기. 앞에서 부른 손님의 것이 아니다. 「이지은 님이 우리 직원한테 알레르기가 있다고」처럼 말을 들은 사람은 아니다 */
+const OWN = /(?<![가-힣])(?:나(?:는|도)?|난|내가|저(?:는|도)?|제가|우리 ?(?:애|아이|아들|딸|가족|식구|남편|아내|엄마|아빠|직원|알바)(?:들)?(?:이|가|은|는|도|한테는|에게는)?) (?:(?!\S*(?:님|는데|에|길) )\S+ ){0,2}\S*(?:알레르기|알러지)\S* ?(?:\S+ )?(?:있|심)/;
+/* 앞에서 부른 손님이 아닌 다른 손님 */
+const OTHER = /(?<![가-힣])(?:(?:다른|다음|앞|뒤|옆|옆집|또 다른) ?분|(?:다른|다음|앞|뒤|뒷|옆|옆집|또|새|새로 온|처음 온|첫|마지막|어떤|어느|한|단골|아까|어제|방금|오전|오후|아침|점심|저녁) ?(?:온 |오신 |왔던 )?(?:테이블 |자리 )?(?:손님|고객))/;
+/* 알레르기가 없다는 말 */
+const NONE = /(?:알레르기|알러지)(?:가|는|도|은|이)? ?(?:(?:전혀|하나도|따로|딱히|아예|특별히|아무것도) ?)*(?:없|아니|있는 ?(?:건|거|것)(?:은|는|이)? ?아니|있(?:냐|는지|나)[^.]*없)/g;
 const MOVE = /미루|미뤄|미뤘|옮기|옮겨|옮겼|바꾸|바꿔|바꿨|바뀌|당기|당겨|당겼/;
 /* 남의 말을 옮기는 말투. 앞 문장에서 부른 손님이 이어서 하는 말로 본다 */
 const SAID = /(?:[보하루꾸기]재|온대|오신대|오겠대|간대|가신대|한대|하신대|된대|싶대|있대|없대|준대|주신대|달래|달라|볼래)/;
@@ -175,14 +179,14 @@ export function read(text, { today, names = [] }) {
     const t = c.say, n = named(t, names), sky = t.replace(SKY, ' '), act = ACT.test(sky) || HAPPENS.test(sky), move = MOVE.test(t), more = cut[i + 1]; let what = whatOf(sky.replace(TOLD, '')), { now, old } = c;
     if (now?.day?.past || (now?.day?.roll && DONE.test(c.rest)) || (now?.day?.now && !(now.time && act))) now = null; if (old?.day?.past) old = { ...old, day: null };
     let to = now ? now.day?.d ?? old?.day?.d ?? null : null; const time = now?.time ?? null, at = time && !time.loose ? time.m : null, wild = off(t, slotsOf(t, today)), over = ended(t) && !(now?.day?.sure && at !== null && NOUN.test(t));
-    if (n) who = n; const other = !n && !/대신/.test(t) && (!!comer(t) || KIN.test(t)), mine = n ?? (who && !other && (SAID.test(t) || move) && !/손님|고객/.test(t) ? who : null);
+    if (n) who = n; const other = !n && !/대신/.test(t) && (!!comer(t) || KIN.test(t)), apart = !n && OTHER.test(t), mine = n ?? (who && !other && !apart && (SAID.test(t) || move) && !/손님|고객/.test(t) ? who : null);
     /* 날짜 없이 이어 말한 시각은 바로 앞 약속의 날이다. 옮기자는 말이면 그 약속의 날을 그대로 쓴다(to가 null) */
     if (!to && time && act && !move && prev?.to && (prev.row === c.row || prev.cal)) to = prev.to;
     const keep = !to && time && move && !!(mine || what), lend = !!to && !!n && !act && more?.row === c.row && ACT.test(more.say); if (lend) what = whatOf(more.say);
     const bare = !t.replace(DAY, '').replace(TIME, '').replace(LOOSE, '').replace(n?.n ?? '\0', '').replace(/사장|대표|원장|고객|손|님|은|는|이|가|에|도|[,.\s]/g, '');
-    const cal = !!(to || keep) && !over && !wild && !(MAYBE.test(t) && !FIXED.test(t)) && !(CROWD.test(t) && at === null) && (act || lend || (bare && (!!n || at !== null)) || (at !== null && sky === t)), key = OWN.test(t) ? null : mine ?? (who && !other && NOTE.test(t) && !over ? who : null);
+    const cal = !!(to || keep) && !over && !wild && !(MAYBE.test(t) && !FIXED.test(t)) && !(CROWD.test(t) && at === null) && (act || lend || (bare && (!!n || at !== null)) || (at !== null && sky === t)), key = !cal && OWN.test(t) ? null : mine ?? (who && !other && !apart && NOTE.test(t) && !over ? who : null);
     const kind = cal ? 'cal' : key && (NOTE.test(t) || (n && !over)) ? 'note' : 'day', last = out.at(-1), missed = prev?.wild && prev.to && !n && mine ? prev.to : null, gone = wild && !!(n || what);    // 「정신이 없었다」는 없어진 약속이 아니라 하루 이야기다
-    prev = { to, cal, wild, row: c.row }; if (other && cal) who = null;
+    prev = { to, cal, wild, row: c.row }; if ((other && cal) || (apart && (NOTE.test(t) || SAID.test(t)))) who = null;
     if (last && !gone && !last.off && last.kind === kind && !cal && (kind === 'day' || last.key === key.n)) { last.say += ` ${t}`; return; }
     const p = { id: `p${out.length}`, say: t, kind, who: kind !== 'day' && key?.person ? key.n : '', key: kind === 'day' && !gone ? '' : (key ?? n)?.n ?? '', from: old?.day?.d ?? missed, fromAt: old?.time?.m ?? null, to, at, about: time?.loose ? time.m : null, what, off: gone };
     if (cal) Object.assign(p, { title: key?.person ? `${key.n} ${what || '약속'}` : ended(t) ? what || titleOf(t, what) : titleOf(t, what), move: move || !!old || !!missed, dest: TO.test(c.rest) && !!now?.day && (!now.time || now.tight), set: TO.test(c.rest) && !!time && !now.tight });
@@ -224,7 +228,7 @@ export function freeOn(events, d, want, minutes, skip) {
 }
 /* 아침에 보낼 답장 한 통. 정해진 날과 시각, 들은 말만 적는다. 바라던 시각을 못 드렸거나 시각을 앱이 골랐으면(guess) 여쭙는다 */
 export function letter({ who, title, start, moved, asked = null, note = '', guess = false }) {
-  const d = new Date(start), when = `${day(d)} ${clock(minuteOf(d))}`, what = /단가|가격|금액|할인|깎/.test(note) ? ' 말씀하신 금액은 그날 자료로 함께 말씀드리겠습니다.' : /알레르기|알러지/.test(note) ? ' 알레르기도 꼭 챙기겠습니다.' : '';
+  const d = new Date(start), when = `${day(d)} ${clock(minuteOf(d))}`, what = /단가|가격|금액|할인|깎/.test(note) ? ' 말씀하신 금액은 그날 자료로 함께 말씀드리겠습니다.' : /알레르기|알러지/.test(note.replace(NONE, '')) ? ' 알레르기도 꼭 챙기겠습니다.' : '';
   const main = asked !== null && asked !== minuteOf(d) ? `말씀하신 ${clock(asked)}에는 먼저 잡힌 약속이 있어 ${josa(when, '으로', '로')} 비워 두었습니다. 괜찮으실까요?`
     : guess ? `${josa(when, '은', '는')} 어떠실까요? 편하신 시각을 알려 주시면 맞춰 두겠습니다.`
     : /찾아가기/.test(title) ? `${when}에 맞춰 준비해 두겠습니다.` : moved ? `약속은 ${josa(when, '으로', '로')} 옮겨 두었습니다. 그때 뵙겠습니다.` : /전화/.test(title) ? `${when}에 전화드리겠습니다.` : `${when}에 뵙겠습니다.`;
