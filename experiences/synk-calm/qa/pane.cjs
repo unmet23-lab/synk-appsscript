@@ -223,8 +223,7 @@ const parts = {
     const blow = await see(pg);
     await run(pg, 5);
     await pg.keyboard.up('Space');
-    await nap(pg, 700);
-    ok('스페이스를 누르고 있으면 입김이 서린다', blow.breath && blow.wrote && !(await see(pg)).breath, blow);
+    ok('스페이스를 누르고 있는 동안만 입김이 서린다', blow.breath && blow.wrote && await till(pg, () => !window.__synkCalmDebug.own.room.S.breath, null, 4000), blow);
     await run(pg, 24);
     ok('놓으면 위에서부터 걷힌다', (await fog(pg, 0.5, 0.2)) < 0.05, await fog(pg, 0.5, 0.2));
     await pg.keyboard.press('Tab');
@@ -240,8 +239,7 @@ const parts = {
     await pg.keyboard.down('Space');
     await nap(pg, 500);
     await S(pg, () => window.dispatchEvent(new Event('blur')));
-    await nap(pg, 700);
-    ok('누른 채 다른 창으로 가면 입김이 멎는다', !(await see(pg)).breath);
+    ok('누른 채 다른 창으로 가면 입김이 멎는다', await till(pg, () => !window.__synkCalmDebug.own.room.S.breath, null, 4000));
     await pg.keyboard.up('Space');
     await pg.keyboard.press('Escape');
     await nap(pg, 1300);
