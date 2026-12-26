@@ -438,6 +438,8 @@ export function 심기() {
   const 달라진줄수 = () => { const 지금 = 글줄들(document.body), 없는 = (a, b) => a.filter((x) => !b.includes(x)).length; return 없는(앞.줄, 지금) + 없는(지금, 앞.줄); };
   /** 누른 점에 아직 그 단추가 있나. 그대로 있으면 두 번째 누름도 그 단추가 받는다. */
   const 아직그자리 = (자리, { x, y }) => Boolean(document.querySelector(자리)?.contains(document.elementFromPoint(x, y)));
+  /** 한 화면보다 먼 자리로 미끄러져 내려가는 쪽 안 링크인가. 두 번째 누름이 그때그때 지나가던 것에 닿으므로 되돌아갔는지를 잴 수 없다. */
+  const 먼자리로 = (자리) => { const a = document.querySelector(자리)?.closest('a[href^="#"]'), 곳 = a && document.getElementById(decodeURIComponent(a.hash.slice(1))); return Boolean(곳 && Math.abs(곳.getBoundingClientRect().top - a.getBoundingClientRect().top) > innerHeight); };
   /** 두 번째 누름도 그 단추가 받았나. 누를 때마다 다시 그리는 목록이 있어 자리로 견준다. */
   const 같은것이받음 = (자리) => `${둘째누름} > `.startsWith(`${자리} > `);
 
@@ -524,7 +526,7 @@ export function 심기() {
   /** 이 쪽에서 갈 수 있는 곳 */
   const 링크들 = () => [...[...document.querySelectorAll('a[href]')].map((a) => ({ 주소: a.href, 글: 이름(a) })), ...[...document.querySelectorAll('iframe[src]')].map((f) => ({ 주소: f.src, 글: f.title || '끼운 화면' }))];
 
-  window.__손님눈 = { 둘러보기, 남아있나, 모습, 옮기기전, 멎기, 요소글줄, 눌릴것보기, 가린것들, 누를것들, 누르기전, 누를수있나, 스침재기, 스친겹침, 재기시작, 새문서, 바뀐것, 뒤탈, 글지문, 달라진줄수, 새글몫, 아직그자리, 같은것이받음, 안나타난것들, 안나오는영상들, 넘침, 여는중, 비었나, 자리, 굴리기, 옮겨보기, 링크들 };
+  window.__손님눈 = { 둘러보기, 남아있나, 모습, 옮기기전, 멎기, 요소글줄, 눌릴것보기, 가린것들, 누를것들, 누르기전, 누를수있나, 스침재기, 스친겹침, 재기시작, 새문서, 바뀐것, 뒤탈, 글지문, 달라진줄수, 새글몫, 아직그자리, 먼자리로, 같은것이받음, 안나타난것들, 안나오는영상들, 넘침, 여는중, 비었나, 자리, 굴리기, 옮겨보기, 링크들 };
 }
 
 /** 두 그림에서 눈에 띄게 달라진 점의 수. 브라우저는 같은 화면을 다시 그리면서 점 하나의 밝기를 한 눈금 다르게 낼 때가 있다. 도우미 쪽에서 돈다. */

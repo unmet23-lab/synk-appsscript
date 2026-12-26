@@ -392,7 +392,7 @@ class 걸음 {
       if (언어것(것)) break;
       for (const x of await this.눈('뒤탈', 것.자리)) await this.흠(x);
       for (const x of await this.눈('스친겹침')) await this.흠({ 종류: '순간 겹침', 글: `「${것.글}」 누른 직후 ${x.글}`, 칸: x.칸, 꼴: x.꼴 });
-      if ((await this.눈('글지문')) !== 앞글 && !(await this.눈('아직그자리', 것.자리, this.점))) 바꾼것.push(것);
+      if ((await this.눈('글지문')) !== 앞글 && !(await this.눈('아직그자리', 것.자리, this.점)) && !(await this.눈('먼자리로', 것.자리))) 바꾼것.push(것);
       await this.창보기(true);
     }
     // 첫 장의 「이전」이나 늦게 열린 창에 먹힌 누름일 수 있다. 지금 화면에서 한 번, 새로 연 화면에서 한 번 더 눌러 보아 끝내 그대로인 것만 흠이다
@@ -618,8 +618,8 @@ async function 나눠서(들, 몇, 할일) {
 }
 
 /**
- * 링크를 여덟씩 나눠 한 번씩 보고, 본 것마다 적기(주소, 답)를 부른다. 접속조차 안 되는 곳은 한 번만 두드리고, 그 서버의 나머지 링크는 같은 답으로 친다.
- * 그런 링크는 하나에 40초씩 걸린다. 해외 접속을 막은 표준국어대사전에 여덟이 모두 붙들리면 그 밤에는 다른 링크를 하나도 못 본다(12-26). 그래서 서버마다 하나씩 먼저 본다.
+ * 링크를 여덟씩 나눠 한 번씩 보고, 본 것마다 적기(주소, 답)를 부른다. 세 번 다 아무 답도 못 받은 곳은 그 서버의 나머지 링크를 두드리지 않고 같은 답으로 친다.
+ * 그런 링크는 하나에 40초에서 70초가 걸린다. 해외 접속을 막은 표준국어대사전에 여덟이 모두 붙들리면 그 밤에는 다른 링크를 하나도 못 본다(12-26). 그래서 서버마다 하나씩 먼저 본다.
  */
 export async function 링크보기(주소들, 적기, { 끝 = Infinity, 보기 = 살아있나 } = {}) {
   const 집 = (주소) => new URL(주소).host, 첫 = new Map(), 막힌집 = new Map();
@@ -627,7 +627,7 @@ export async function 링크보기(주소들, 적기, { 끝 = Infinity, 보기 =
   const 하나 = async (x) => {
     if (Date.now() > 끝) return;
     const v = 막힌집.get(집(x)) || await 보기(x);
-    if (/^(UND_ERR_CONNECT_TIMEOUT|E(CONNREFUSED|TIMEDOUT|HOSTUNREACH|NETUNREACH))$/.test(v.까닭)) 막힌집.set(집(x), v);
+    if (v.상태 === '서버' && !/^HTTP/.test(v.까닭)) 막힌집.set(집(x), v); // 접속이 안 된 까닭은 그때그때 다르게 적힌다(UND_ERR_CONNECT_TIMEOUT, TimeoutError)
     적기(x, v);
   };
   await 나눠서([...첫.values()], 8, 하나);
