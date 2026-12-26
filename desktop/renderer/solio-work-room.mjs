@@ -212,6 +212,14 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
       s.toast ? h('div', { key: 'toast', cls: 'toast', role: 'status' }, h('span', null, T(s.toast.text)), s.toast.undo && s.toast.undo === w.undo?.token ? h('button', { type: 'button', key: 'undo', act: { do: 'undo', token: s.toast.undo } }, '되돌리기') : null) : null,
       h('input', { type: 'file', key: 'file', cls: 'file', 'data-file': s.file, accept: ACCEPT[s.file], tabindex: '-1', 'aria-hidden': 'true' }),
     ]);
+    toItem();
+  }
+  /* 새 견적의 긴 가격표는 지금 품목이 적힌 줄부터 보인다. 손으로 굴린 자리는 품목이 바뀔 때까지 그대로 둔다 */
+  let paperAt = '';
+  function toItem() {
+    const box = root.querySelector('.wk-paper .wk-txt'), at = box?.querySelector('b'), k = box ? `${c.sel}|${at?.textContent || ''}|${box.textContent.length}` : '';
+    if (k !== paperAt && box) box.scrollTop = at ? at.offsetTop - box.offsetTop - 25 : 0;
+    paperAt = k;
   }
   /* 단추가 다른 단추로 바뀌어 초점이 빠졌으면 자세히의 제목으로 옮겨, 무엇이 달라졌는지부터 읽게 한다 */
   function keepFocus() { const on = doc.activeElement; if (shown && (!on || on === doc.body || !on.isConnected)) focusHead(); }
