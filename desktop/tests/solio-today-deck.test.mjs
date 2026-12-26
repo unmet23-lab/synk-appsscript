@@ -960,6 +960,14 @@ test('끝낸 순간에 계정이 바뀌면 앞 계정의 쪽지와 금액이 새
   assert.deepEqual([s.q('.td-slip').textContent, s.q('.td-slip').classList.contains('on')], ['', false]);
 });
 
+test('인사를 들은 뒤 계정이 바뀌면 새 가게의 일을 모으는 동안 앞 가게의 말이 남지 않는다', t => {
+  const r = rig({ now: [HAND, MONEY], reduced: true }), s = stand(t, 390, 844), draw = () => s.view.render(r.deck, { ...r.today, narrow: true });
+  draw();
+  assert.match(s.q('.td-lines').textContent, /건넬 주문 챙겨 뒀어!/);
+  r.account = 'b2'; r.extra.reading = true; r.draw(); draw();
+  assert.deepEqual([r.deck.phase, s.q('.td-lines').textContent], ['loading', '']);
+});
+
 test('저장된 기록이 깨졌어도 새로 시작한다', () => {
   for (const bad of ['{', '[]', '{"v":2}', '{"v":1,"d":"2026-12-21","hi":true}', null]) assert.deepEqual(dayRead(bad, NOW), { v: 1, d: '2026-12-22', hi: false, done: [] });
   assert.deepEqual(dayRead({ v: 1, d: '2026-12-22', hi: true, done: [{ k: 'a', b: 'guest', t: ' 두\n줄 ', at: 1 }, { k: 'b', b: '없는 봇', t: 'x', at: 1 }, 3] }, NOW).done, [{ k: 'a', b: 'guest', t: '두 줄', at: 1 }]);
