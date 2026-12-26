@@ -9,8 +9,9 @@ if [ "$1" = 한벌 ]; then
   [ "$S" = oak ] || WHAT=(--set "$S")                         # 참나무 사무실은 갈아입지 않은 방과 모습이다
   [ "$K" = 저녁 ] && WHAT+=(--eve) && ROOM="${ROOM}_eve" && ROOMS=256 && EACH=96        # 어두우면 잡티가 도드라져 더 오래 굽는다
   if [ "$C" = 방 ]; then
-    [ -s "$ROOM.png" ] && echo "$S 방 이미 있다" && exit 0
-    bash "$HERE/굽기.sh" plate "$ROOM.png" --low --res 3840x2160 --samples $ROOMS "${WHAT[@]}" > "$L/$S.방.$K.log" 2>&1
+    [ -s "$ROOM.png" ] && [ -s "$ROOM.npz" ] && echo "$S 방 이미 있다" && exit 0
+    { [ -s "$ROOM.png" ] || bash "$HERE/굽기.sh" plate "$ROOM.png" --low --res 3840x2160 --samples $ROOMS "${WHAT[@]}"; } > "$L/$S.방.$K.log" 2>&1 &&
+      bash "$HERE/굽기.sh" shade "$ROOM.npz" --low "${WHAT[@]}" >> "$L/$S.방.$K.log" 2>&1          # 묶을 때 그림자의 진하기를 셈할 표
   else
     [ "$S" = oak ] || WHAT+=(--wear "$S")
     bash "$HERE/굽기.sh" loop "$R/$S" --low --res 3840x2160 --samples $EACH "${WHAT[@]}" --char "$C" --list "$LIST" "${BOX[@]}" > "$L/$S.$C.$K.log" 2>&1
