@@ -857,6 +857,26 @@ test('두 대학을 견주면 두 대학의 줄을 함께 보이고, 대학 이�
   assert.deepEqual(wrongOf(rows), []);
 });
 
+test('토픽에 apply한다고 물어도 접수 날짜를, 서류를 언제 뗀 것이어야 하는지 물으면 그 대학에 내는 서류의 기한을 답하고, 영어로 적은 다른 대학 이름을 놓치지 않는다', () => {
+  const rows = [], reg = (h) => /^post-topik/.test(h?.item || '') && /regist/i.test(h.line) && DAY.test(h.line);
+  for (const target of targets) {
+    for (const q of ['When can I apply for TOPIK?', 'Can I still apply for TOPIK?', 'Is it too late to apply for TOPIK?', 'When does the TOPIK application start?', "I want to study in Korea next year but I don't know when TOPIK registration is"]) rows.push([q, 'en', target, reg]);
+    for (const q of ['Can I apply online? (Sun Moon University)', 'When is the application deadline of Sun Moon University?', 'How much is the tuition at Dong Seoul University?']) rows.push([q, 'en', target, (h) => !h?.program]);
+  }
+  for (const p of programs) {
+    const mine = (h) => h?.program === p.id, name = nameOf(p.id);
+    for (const it of items.filter((x) => x.id.startsWith('doc-') && x.program === p.id)) {
+      const by = it.lines.ko.find((s) => /^날짜 조건: .*\d+(일|개월) 안에 발급된/.test(s)), paper = it.lines.ko[0].match(/[가-힣]*(잔고증명서|아포스티유)/)?.[0];
+      if (by && paper) for (const q of [`${name} ${paper} 언제 뗀 거여야 돼요?`, `${name} ${paper} 발급한 지 며칠 이내꺼여야 돼요?`]) rows.push([q, 'ko', null, (h) => h?.item === it.id && h.line.startsWith('날짜 조건: ')]);
+    }
+    if (rowsOf(`prog-${p.id}-apply`).some((s) => /등록금:? \d/.test(s))) for (const q of ['등록금 내는 날', '등록금 내는 시기 알려 주세요']) rows.push([`${name} ${q}`, 'ko', null, (h) => mine(h) && /등록금:? \d/.test(h.line)]);
+    rows.push([`토픽 점수가 아예 없는데 ${name} 갈 수 있어요?`, 'ko', null, (h) => mine(h) && h.key === first(`토픽 점수가 없는데 ${name} 갈 수 있어요?`)?.key]);
+    rows.push([`${name} 기숙사 신청했어요. 배정 결과 언제 나와요?`, 'ko', null, (h, hits) => !hits.some((x) => /합격 발표/.test(x.line))]);
+  }
+  assert.ok(rows.length > 60, `${rows.length}`);
+  assert.deepEqual(wrongOf(rows), []);
+});
+
 test('아주 긴 글이나 기호뿐인 글을 넣어도 멈추지 않고 답한다', () => {
   for (const lang of ['ko', 'en']) for (const q of ['a'.repeat(80000), '가'.repeat(80000), '1'.repeat(5000), '[.*+?^$(){}|\\]', '( ( ( (', `${'토픽 '.repeat(400)}접수 언제예요?`]) {
     const from = performance.now();
