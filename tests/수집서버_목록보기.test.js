@@ -190,6 +190,7 @@ test('다룬 글: 보고의 [번호]와 카드의 주소로 알고, 붙인 글�
   const 글들 = [{ id: 'a-1', site: '가', title: '하나', url: 'https://a.example/1', body: '원문 하나' }, { id: 'a-2', site: '가', title: '둘', url: 'https://a.example/2', official: 'https://b.example/2' }, { id: 'a-3', site: '가', title: '셋', url: 'https://a.example/3' }];
   assert.deepEqual(다룬글(글들, { text: '[1] 초등학생만 받는다', cards: [{ url: 'https://b.example/2/', officialUrl: null }] }), { read: ['a-1', 'a-2'], missed: ['a-3'] });
   assert.deepEqual(다룬글(글들, { text: '[1] 학생만 받는다(요강 [2] 참조)\n\n열지 못한 곳:\n- [3] 첨부', cards: [] }).missed, ['a-2', 'a-3'], '줄 머리에 적은 번호만 센다');
+  assert.deepEqual(다룬글(글들, { text: '1. [1] 학생만 받는다\n- **[2]** 카드\n앞의 [3]과 같은 공고다', cards: [] }).missed, ['a-3'], '번호 앞에 차례나 굵은 표가 붙어도 센다');
   assert.deepEqual(다룬글([{ id: 'b-1', url: 'https://www.wevity.com/?c=find&s=1&gbn=view&ix=7' }], { text: '', cards: [{ url: 'https://www.wevity.com/?c=find&gbn=view&ix=7&s=1' }] }).read, ['b-1'], '카드가 적는 주소는 질의 차례가 바뀌어 온다');
   const 한기관 = 글들.map((x) => ({ ...x, official: 'https://b.example/' }));
   assert.deepEqual(다룬글(한기관, { text: '[1] 카드', cards: [{ url: 'https://a.example/1', officialUrl: 'https://b.example/' }] }).missed, ['a-2', 'a-3'], '여러 글이 함께 적은 공식 주소로는 읽은 글을 알 수 없다');
@@ -235,6 +236,13 @@ test('GPT 줄: 읽을 새 글이 없으면 부르지 않고 빈 회차로 적고
   p.now = p.b.서울에서('2026-12-29', '06:21');
   assert.equal((await 돌리기()).result, 'empty');
   assert.equal(부른글.length, 3, '밤에 대신 본 곳을 아침에 또 보지 않는다');
+  p.now = p.b.서울에서('2026-12-29', '22:46');
+  적기(Array.from({ length: 12 }, (_, i) => 글(20 + i)));
+  답 = { report: '오늘은 낼 만한 것이 없다', unavailable: [], cards: [] };
+  assert.equal((await 돌리기()).code, 'BAD_OUTPUT', '번호도 카드도 없는 답은 읽지 않은 답이라 글을 남긴다');
+  p.now += 31 * p.b.분;
+  await 돌리기();
+  assert.deepEqual(부른글.slice(-2).map((x) => x.match(/^### \[/gm).length), [12, 10], '답을 못 냈으면 다음에는 적게 묻는다');
   // 제미나이 공모 조사는 밤에 읽히지 않은 글이 있을 때만 대신 읽는다
   const 제미나이 = 목록읽기().find((j) => j.id === 'contest-gemini');
   적기([{ ...글(7), at: p.b.iso(p.now - 11 * p.b.시간) }, 글(8)]);

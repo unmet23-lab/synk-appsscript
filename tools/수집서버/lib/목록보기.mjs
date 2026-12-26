@@ -53,8 +53,8 @@ function 이름부터(줄, 이름) {
   const 곳 = k ? 줄.flatMap((x, i) => (붙임(x).includes(k) ? [i] : [])) : [], 뒤 = 줄.slice(곳[1] ?? 곳[0] ?? 0);
   return 뒤.join('').length >= 300 ? 뒤 : 줄;
 }
-/** 담아 둘 글: 연락처 꼴을 가리고 길이를 자른다. */
-const 담을글 = (줄, 한도) => 자르기(가리기(줄.join('\n')).글, 한도);
+/** 담아 둘 글: 연락처 꼴을 가리고 길이를 자른다. 요청문에서 글을 감싸는 표(<글>)와 같은 말은 뺀다. */
+const 담을글 = (줄, 한도) => 자르기(가리기(줄.join('\n').replace(/<\/?글>/g, '')).글, 한도);
 /** 목록 쪽에도 나오는 줄이 여섯 줄 넘게 이어지는 덩어리(메뉴)를 뺀다. 「응모대상」처럼 짧게 섞인 줄은 글이라 남긴다. */
 function 메뉴빼기(줄, 메뉴) {
   if (!메뉴?.size) return 줄;
@@ -336,7 +336,7 @@ export function 붙일글({ 글들, 못본곳 }) {
 
 /** 답이 다룬 글과 빠뜨린 글. 보고의 줄 머리에 적은 [번호]나 카드의 주소로 안다(여러 글이 함께 적은 공식 주소로는 어느 글인지 알 수 없다). 빠뜨린 글은 다음 회차가 한 번 더 읽는다. */
 export function 다룬글(글들, { text, cards }) {
-  const 줄머리 = [...String(text || '').split(/^열지 못한 곳:/m)[0].matchAll(/^\s*(?:[-*]\s*)?((?:\[\d{1,3}\][\s,]*)+)/gm)];
+  const 줄머리 = [...String(text || '').split(/^열지 못한 곳:/m)[0].matchAll(/^[\s>*_#-]*(?:\d{1,3}[.)]\s*)?[*_]*((?:\[\d{1,3}\][*_\s,]*)+)/gm)];
   const 번호 = new Set(줄머리.flatMap((m) => m[1].match(/\d+/g)).map(Number)), 주소 = new Set((cards || []).flatMap((c) => [주소꼴(c.url), 주소꼴(c.officialUrl)]));
   const 혼자 = (u) => 글들.filter((x) => 주소꼴(x.official) === u).length === 1;
   const 됨 = (x, i) => 번호.has(i + 1) || 주소.has(주소꼴(x.url)) || Boolean(x.official && 주소.has(주소꼴(x.official)) && 혼자(주소꼴(x.official)));

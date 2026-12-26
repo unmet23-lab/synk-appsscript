@@ -177,6 +177,11 @@ export function 요청문만들기(job, slot, { 뿌리 = null, 새글 = null } =
 }
 /** 새 글이 붙은 회차의 기록에 더할 칸: 답이 다룬 번호(read)와 빠뜨린 번호(missed). 답을 쓰지 못한 회차는 아무 글도 읽지 않은 것이다. */
 const 읽은칸 = (새글, 풀린) => (새글 && 풀린.status !== 'failed' ? 다룬글(새글.글들, 풀린) : {});
+/** 이번에 붙일 새 글. 앞에서 답을 못 냈으면 셋 가운데 하나만 묻는다(읽은 표시가 없어 같은 묶음이 그대로 돌아온다). */
+function 새글고르기(ctx, s, job, now) {
+  const 앞 = s.runs[job.id], 못냄 = 앞?.result === 'failed' && !멈춤코드.has(앞.code);
+  return job.list ? 읽을글(ctx.뿌리, 못냄 ? { ...job.list, max: Math.ceil(job.list.max / 3) } : job.list, now) : null;
+}
 /** 설정 gpt.protectedAccounts가 정의되어 있는데 형식이 어긋나면 true(오타를 말없이 버리지 않고 CONFIG_INVALID로 멈춘다). */
 export const gpt보호설정오류 = (설정) => {
   const raw = 설정?.gpt?.protectedAccounts;
@@ -238,10 +243,12 @@ function 원문쓰기(ctx, { job, slot, who, model, startedAt, finishedAt, promp
 }
 
 /** 답(카드스키마 꼴)을 검사해 원문 글 · 카드 · 결과로 */
-function 답풀기(답, job) {
+function 답풀기(답, job, 새글 = null) {
   const r = 답검사(답, job.section, { 라디오: job.export === 'radio-md' });
   // 카드가 왔는데 하나도 쓸 수 없으면(제목이 없거나 칸이 다르다) 빈 답이 아니라 틀린 답이다 — 다시 부르고, 문서 블록은 2시간 정리에서 남긴다.
   if (!r.됨 || (!r.cards.length && r.버린수)) return { status: 'failed', code: 'BAD_OUTPUT', text: null, cards: [] };
+  // 읽으라고 붙인 글이 있는데 카드도 번호도 없으면 읽지 않은 답이다. 빈 답으로 적으면 두 번 만에 글이 버려진다.
+  if (job.list?.main && 새글?.글들.length && !r.cards.length && !다룬글(새글.글들, { text: r.report, cards: [] }).read.length) return { status: 'failed', code: 'BAD_OUTPUT', text: r.report || null, cards: [] };
   const 열지못함 = r.unavailable.length ? '\n\n열지 못한 곳:\n' + r.unavailable.map((x) => '- ' + x).join('\n') : '';
   return { status: r.cards.length ? 'ok' : 'empty', code: null, text: (r.report || '') + 열지못함 || null, cards: r.cards };
 }
@@ -341,7 +348,7 @@ async function gpt수집(ctx, s, { job, slot }) {
     상태쓰기(ctx.뿌리, ctx.줄, s);
     return { 한일: 'stopped', code: 'CONFIG_INVALID' };
   }
-  const 새글 = job.list ? 읽을글(ctx.뿌리, job.list, ctx.지금()) : null;
+  const 새글 = 새글고르기(ctx, s, job, ctx.지금());
   if (job.list?.main && !새글.글들.length && !새글.못본곳.length) {
     const at = iso(ctx.지금());
     기록(s, { job: job.id, slot: iso(slot), startedAt: at, finishedAt: at, result: 'empty', code: null, cards: 0 });
@@ -390,7 +397,7 @@ async function gpt수집(ctx, s, { job, slot }) {
   const 뒤몫원 = 결과.됨 ? await 몫묻기(ctx, { bin: ctx.옵션.codexBin, 홈: ctx.홈, codexHome: gpt.계정자리(ctx.홈, 계정) }) : null;
   const 뒤몫 = 뒤몫원 && !뒤몫원.시간부족 ? 뒤몫원 : null;
   if (뒤몫) { s.quota.weeklyUsedPct = 뒤몫.weeklyUsedPct; s.quota.at = iso(now); s.quota.accounts[계정] = { ...s.quota.accounts[계정], weeklyUsedPct: 뒤몫.weeklyUsedPct, sessionUsedPct: 뒤몫.sessionUsedPct, at: iso(now) }; }
-  const 풀린 = 결과.됨 ? 답풀기(결과.답, job) : { status: 'failed', code: 결과.code, text: null, cards: [] };
+  const 풀린 = 결과.됨 ? 답풀기(결과.답, job, 새글) : { status: 'failed', code: 결과.code, text: null, cards: [] };
   const usage = { tokens: 결과.usage ?? null, account: 계정, quotaBefore: 앞몫?.weeklyUsedPct ?? null, quotaAfter: 뒤몫?.weeklyUsedPct ?? null, ms: 결과.걸린ms ?? null, limitMs: 결과.한도ms ?? null };
   원문쓰기(ctx, { job, slot, who: 'gpt', model: gpt.GPT모델, startedAt: iso(시작), finishedAt: iso(now), prompt, status: 풀린.status, code: 풀린.code, text: 풀린.text, cards: 풀린.cards, usage });
   기록(s, { job: job.id, slot: iso(slot), startedAt: iso(시작), finishedAt: iso(now), result: 풀린.status, code: 풀린.code, cards: 풀린.cards.length, account: 계정, quotaBefore: usage.quotaBefore, quotaAfter: usage.quotaAfter, ...읽은칸(새글, 풀린) });
@@ -1208,7 +1215,7 @@ async function agy수집(ctx, s, { job, slot }, 값) {
     if (원래멈춤) { s.state = 'stopped'; s.stopReason = 원래멈춤.stopReason; s.resumeAt = 원래멈춤.resumeAt; s.since = 원래멈춤.since; s.job = null; s.slot = null; s.pid = null; s.paused = null; }
     else 쉬기(s, t);
   };
-  const 새글 = job.list ? 읽을글(ctx.뿌리, job.list, 시작) : null;
+  const 새글 = 새글고르기(ctx, s, job, 시작);
   const prompt = 요청문만들기(job, slot, { 뿌리: ctx.뿌리, 새글 });
   const { 결과, 계정, 모델막힘 } = await 곁읽으며(ctx, s, () => agy돌리기(ctx, s, { 고름, 프롬프트: prompt, 값, 시간ms: ctx.옵션.시간ms ?? job.timeoutMin * 분 }));
   now = ctx.지금();
