@@ -188,15 +188,20 @@ const 공개자산 = {
     원본: 'https://raw.githubusercontent.com/unmet23-lab/synk-policy/main/world/town/assets/district' }],
 };
 
-/** 원본 서버가 잠깐 못 줄 때(끊김, 429, 5xx)만 쉬었다 다시 묻는다. 없는 파일(404)과 다른 바이트는 다시 물어도 같으니 바로 알린다. */
-async function 받아오기(url, 받기, 쉬기) {
+/** 원본 서버가 잠깐 못 줄 때(끊김, 429, 5xx)만 쉬었다 다시 묻는다. 없는 파일(404)과 다른 바이트는 다시 물어도 같으니 바로 알린다.
+ *  원본이 네 번 내리 503이기도 해서(12-26, 80초 동안. 마을 시험이 조용히 건너뛰었다) 같은 파일이 실린 synk.im에 번갈아 묻는다.
+ *  synk.im은 공개가 늦어 없거나 옛것일 수 있으니, 출시 목록과 맞는 바이트일 때만 쓰고 아니면 원본에 마저 묻는다. */
+async function 받아오기(url, 기대, 받기, 쉬기) {
   for (let 번 = 1; ; 번++) {
+    const 원본인가 = 번 % 2 === 1;
     let 잠깐 = true;
     try {
-      const 답 = await 받기(url);
-      if (답.ok) return Buffer.from(await 답.arrayBuffer());
-      잠깐 = 답.status === 429 || 답.status >= 500;
-      throw new Error(`HTTP ${답.status}`);
+      const 답 = await 받기(원본인가 ? url : url.replace('https://raw.githubusercontent.com/unmet23-lab/synk-policy/main/', 'https://synk.im/'));
+      if (!답.ok) { 잠깐 = !원본인가 || 답.status === 429 || 답.status >= 500; throw new Error(`HTTP ${답.status}`); }
+      const 바이트 = Buffer.from(await 답.arrayBuffer()), 해시 = crypto.createHash('sha256').update(바이트).digest('hex');
+      if (바이트.length === 기대.bytes && 해시 === 기대.sha256) return 바이트;
+      잠깐 = !원본인가;
+      throw new Error(`출시 목록과 다르다(${바이트.length}바이트 ${해시.slice(0, 12)})`);
     } catch (e) { if (!잠깐 || 번 === 4) throw e; }
     await 쉬기(번 * 5000);
   }
@@ -219,9 +224,7 @@ async function 공개자산받기(묶음, { root = ROOT, 받기 = (url) => fetch
       if (fs.existsSync(자리)) { 줄들.push(`있음 — ${판.자리}/${rel}`); continue; }
       if (!기대) { 줄들.push(`✗ 출시 목록에 없다 — ${판.목록}의 ${rel}`); continue; }
       try {
-        const 바이트 = await 받아오기(`${판.원본}/${rel}`, 받기, 쉬기);
-        const 해시 = crypto.createHash('sha256').update(바이트).digest('hex');
-        if (바이트.length !== 기대.bytes || 해시 !== 기대.sha256) throw new Error(`출시 목록과 다르다(${바이트.length}바이트 ${해시.slice(0, 12)})`);
+        const 바이트 = await 받아오기(`${판.원본}/${rel}`, 기대, 받기, 쉬기);
         if (판.전부) 놓을.push({ 자리, rel, 바이트 }); else 놓기({ 자리, rel, 바이트 });
       } catch (e) { 줄들.push(`✗ 못 받음 — ${판.자리}/${rel}: ${e.message}`); if (판.전부) break; }
     }
