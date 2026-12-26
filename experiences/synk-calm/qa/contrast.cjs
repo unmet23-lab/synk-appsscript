@@ -36,7 +36,7 @@ async function inks(list) {
 
 async function measure(pg, tag, list, { flaw }) {
   const rows = await pg.evaluate(inks, list);
-  await pg.addStyleTag({ content: '.calm :is(.top, .say, .pick, .run, .end, .bar, h1, .way) * { color: transparent !important; -webkit-text-fill-color: transparent !important; } .calm :is(.top, .back, .bar, .mark) img, .way svg { opacity: 0 !important; }' }).then((t) => t.evaluate((n) => { n.id = 'nocolor'; }));
+  await pg.addStyleTag({ content: '.calm :is(.top, .say, .pick, .run, .end, .own, .bar, h1, .way) * { color: transparent !important; -webkit-text-fill-color: transparent !important; } .calm :is(.top, .back, .bar, .mark) img, .way svg { opacity: 0 !important; }' }).then((t) => t.evaluate((n) => { n.id = 'nocolor'; }));
   await pg.waitForTimeout(120);
   const shot = PNG.sync.read(await pg.screenshot());
   await pg.evaluate(() => document.querySelector('#nocolor').remove());
@@ -80,11 +80,31 @@ async function room(id, size, ctx) {
   await pg.waitForTimeout(300);
   await seen('끝', ['#backBtn', '#say strong', '#say > span', '#chart > span', '#ask label', '#answerSay', '#ask i', '#go button', '.go button']);
 }
+/** 유리창: 하얗게 서렸을 때, 위에서부터 걷히는 중, 다 걷힌 밤에서 잰다 */
+async function pane(size, ctx) {
+  const [w, h, more] = SIZES[size];
+  const pg = await ctx.open('?room=window', w, h, more);
+  await pg.waitForTimeout(2800);
+  for (const [tag, sec, text] of [['서린 창', 0, '적은 말은 어디에도 남지 않아요'], ['걷히는 중', 12, '창을 톡 건드리면 소리가 켜져요'], ['걷힌 밤', 30, '창을 꾹 누르면 김이 다시 서려요']]) {
+    await pg.evaluate(([n, t]) => {
+      const { room } = window.__synkCalmDebug.own;
+      const { S } = room;
+      if (n && !S.wrote) room.begin();
+      for (let at = 0; at < n; at += 1 / 60) { S.went = 99; room.step(1 / 60); }
+      room.say = () => {};
+      clearTimeout(room.saying);
+      room.hint.textContent = t;
+      room.hint.classList.add('on');
+    }, [sec, text]);
+    await pg.waitForTimeout(900);
+    await measure(pg, `${size} window ${tag}`, ['#backBtn', '#moreBtn', '#mute', '.own .hint', '.own .help'], ctx);
+  }
+}
 async function home(size, ctx) {
   const [w, h, more] = SIZES[size];
   const pg = await ctx.open('?from=platform', w, h, more);
   await pg.waitForTimeout(3200);
   await measure(pg, `${size} 첫 화면`, ['.home .mark', '#recordsBtn', '.home h1', '.way strong', '.way em'], ctx);
 }
-const parts = Object.fromEntries(Object.keys(SIZES).flatMap((s) => [[`${s}-home`, (c) => home(s, c)], ...Object.keys(WAY).map((id) => [`${s}-${id}`, (c) => room(id, s, c)])]));
+const parts = Object.fromEntries(Object.keys(SIZES).flatMap((s) => [[`${s}-home`, (c) => home(s, c)], [`${s}-window`, (c) => pane(s, c)], ...Object.keys(WAY).map((id) => [`${s}-${id}`, (c) => room(id, s, c)])]));
 module.exports = { parts: Object.keys(parts), run: (part, ctx) => parts[part](ctx) };

@@ -106,6 +106,8 @@
     {"path": "experiences/synk-calm/assets/home/room-noya-w.mp4", "sha256": "64bb89a694a77459c8d5b1713f0dcda7e0b1c9c55f315811950801d78b226515", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
     {"path": "experiences/synk-calm/assets/home/room-noya.mp4", "sha256": "e5f3ca6433a2493184b2f275ae839ca91d2fccd81bee0ca3fac4fa5665fc33f3", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
     {"path": "experiences/synk-calm/assets/home/room-strings-w.mp4", "sha256": "c8ec42b1b46f399ca60a33f4e932923a346c7f66d72fe17e8ad41b7fb31283df", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
-    {"path": "experiences/synk-calm/assets/home/room-strings.mp4", "sha256": "41d3536a821453f212037fe2427825eee969a5f2a27d13d16725f8c90474b7e8", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"}
+    {"path": "experiences/synk-calm/assets/home/room-strings.mp4", "sha256": "41d3536a821453f212037fe2427825eee969a5f2a27d13d16725f8c90474b7e8", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
+    {"path": "experiences/synk-calm/assets/home/room-window-w.mp4", "sha256": "1f7aa28c64f5a783a62a1b425a5e26753915a4d5658f7bcac1f92049aa32acbd", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
+    {"path": "experiences/synk-calm/assets/home/room-window.mp4", "sha256": "dfc518e9285b08d4aef36b5b67650eb4e60b07bec97d3d525268f40b9ac719d0", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"}
   ]
 }
