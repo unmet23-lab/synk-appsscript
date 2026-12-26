@@ -69,7 +69,7 @@ test('restore retains refusal across changes, explicit fresh consent unlocks dra
   const id=s.id;
   const doIt=async(a,p={})=>{s=await f.run(a,{id,...p},s);assert.ok(s.ok,JSON.stringify(s));return s.events[0];};
   assert.equal((await doIt('step',{key:'brief',done:true})).steps[0].done,true);
-  assert.ok((await doIt('result',{result:'requested'})).draft);
+  assert.match((await doIt('result',{result:'requested'})).draft,/^안녕하세요\. 1월 22일 미팅에서 요청하신 자료를/);
   assert.equal((await doIt('result',{result:'declined'})).draft,'');
   await doIt('cancel');await doIt('restore');
   await doIt('save',{...event,start:start+3600000});
@@ -233,7 +233,7 @@ const said={minutes:60,before:0,after:0,notes:''},on=(d,h)=>wallTime(d,h,zone);
 const rowsAt=async(f,d,h)=>{f.setTime(on(d,h));return (await f.run('today')).rows;};
 test('만나서 이야기하는 약속에만 상담 준비를 붙이고 끝난 뒤를 묻는다',async t=>{
   for(const [title,talk] of [['치과',false],['치과 상담',false],['크림 발주',false],['한빛 유치원 배달',false],['월세 입금',false],['이지은 전화',false],['회의실 청소',false],
-    ['다온상점 미팅',true],['국내과제 회의',true]]){
+    ['다온상점 미팅','미팅'],['가온 상담','상담'],['국내과제 회의','회의']]){
     const f=fixture(t),s=await f.run('save',{...said,title,start:on('2027-01-15','14:00')},await f.run('list'));
     assert.equal(s.ok,true,title);assert.equal(s.events[0].steps.length,talk?3:0,title);
     const [go,...more]=await rowsAt(f,'2027-01-15','08:10');
@@ -241,6 +241,9 @@ test('만나서 이야기하는 약속에만 상담 준비를 붙이고 끝난 �
     assert.match(go.detail,talk?/^오늘 오후 2시입니다\. 그 전에 .+ 됩니다\.$/:/^오늘 오후 2시입니다\.$/,title);
     assert.deepEqual((await rowsAt(f,'2027-01-15','16:30')).map(r=>[r.kind,r.detail]),talk?[['result','오늘 오후 2시 약속이었습니다. 어떻게 끝났나요?']]:[],title);
     assert.deepEqual(await rowsAt(f,'2027-01-19','09:00'),[],title+': 사흘이 지나면 더 묻지 않는다');
+    if(!talk)continue;
+    const l=await f.run('list'),r=await f.run('result',{id:l.events[0].id,result:'requested'},l);
+    assert.ok(r.events[0].draft.startsWith('안녕하세요. 1월 15일 '+talk+'에서 요청하신 자료를 전달드립니다.'),r.events[0].draft);
   }
 });
 test('메모를 적은 약속은 이름과 상관없이 준비를 챙기고, 앞서 치과에 붙어 저장된 준비는 읽을 때 뗀다',async t=>{

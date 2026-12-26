@@ -104,7 +104,7 @@ function tasks(event,slots,previous=[],context=''){
 function draft(e){
   if(e.cancelled||e.declined||e.result!=='requested'||e.sync==='conflict')return '';
   const day=new Intl.DateTimeFormat('ko-KR',{timeZone:e.zone,month:'long',day:'numeric'}).format(e.start);
-  return '안녕하세요. '+day+' 미팅에서 요청하신 자료를 전달드립니다. 살펴보시고 추가로 필요한 내용이 있으면 알려 주세요. 감사합니다.';
+  return '안녕하세요. '+day+' '+(TALK.exec(e.title)?.[0]??'미팅')+'에서 요청하신 자료를 전달드립니다. 살펴보시고 추가로 필요한 내용이 있으면 알려 주세요. 감사합니다.';
 }
 function view(e,company){
   const {copy,history,...dto}=e;
