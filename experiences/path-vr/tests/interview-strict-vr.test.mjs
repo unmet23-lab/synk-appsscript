@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStrictVR, getStrictVRGate, getStrictVRControls, pickStrictVRControl, PREVIEW_COMFORT, previewLookAfter, seatedAnchorFromPose } from '../interview/film/strict-vr.mjs';
+import { createStrictVR, getStrictVRGate, getStrictVRControls, pickStrictVRControl, holdSwipe, PREVIEW_COMFORT, previewLookAfter, seatedAnchorFromPose } from '../interview/film/strict-vr.mjs';
 
 test('explicit interview preparation warms one room without entering XR or starting preview', async () => {
   let builds = 0, previews = 0, xrRequests = 0, disposals = 0;
@@ -292,4 +292,17 @@ test('closing an inset preview restores its previous mount styling before XR ent
   assert.equal(await h.vr.enter(), true);
   assert.equal(h.vr.previewing, false); assert.equal(h.counts.starts, 1);
   await h.vr.dispose();
+});
+
+test('a swipe on the canvas is held so Chrome keeps the next tap, touchstart stays free, and an iPhone is left alone', () => {
+  const held = (css) => {
+    const real = globalThis.CSS, canvas = new EventTarget(), add = canvas.addEventListener.bind(canvas), passive = [];
+    canvas.addEventListener = (type, fn, options) => { passive.push(options?.passive); add(type, fn, options); };
+    globalThis.CSS = css;
+    try { holdSwipe(canvas); } finally { if (real) globalThis.CSS = real; else delete globalThis.CSS; }
+    const stopped = ['touchstart', 'touchmove', 'touchend'].filter((type) => !canvas.dispatchEvent(new Event(type, { cancelable: true })));
+    return { stopped, passive };
+  };
+  assert.deepEqual(held({ supports: () => false }), { stopped: ['touchmove'], passive: [false] });
+  assert.deepEqual(held({ supports: (name, value) => name === '-webkit-touch-callout' && value === 'none' }), { stopped: [], passive: [] });
 });

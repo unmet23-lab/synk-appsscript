@@ -144,7 +144,7 @@ PC에서는 「무엇으로 숨을 고를까요」가 커튼의 끝을 넘어가
 - 고르릉: "Loud happy cat purring recorded very close with a sensitive microphone, rich raspy rattling purr with clearly audible breathing in and breathing out, natural organic animal sound, full body, no meow"
 - 바람: "Wind moving through a tall leafy tree, soft lush rustling of thousands of green summer leaves swelling and settling in slow waves, peaceful, high quality field recording, no birds, no insects, no traffic, no rain"
 
-**가야금 소리.** 국립국악원의 산조가야금 녹음이다(12월 26일에 바꿈). 처음에는 브라우저가 배음을 하나씩 셈해 지었는데(`시안/hyeon/pluck.mjs`) 진짜 악기의 깊이에는 못 미쳤다. 셈한 소리는 앱에 남아 있다가, 녹음이 오기 전에 손이 먼저 닿거나 녹음을 받지 못한 기기에서 대신 울린다.
+**가야금 소리.** 국립국악원의 산조가야금 녹음이다(12월 26일에 바꾸고 27일에 synk.im에 공개함, 공개 `66687d8`). 처음에는 브라우저가 배음을 하나씩 셈해 지었는데(`시안/hyeon/pluck.mjs`) 진짜 악기의 깊이에는 못 미쳤다. 셈한 소리는 앱에 남아 있다가, 녹음이 오기 전에 손이 먼저 닿거나 녹음을 받지 못한 기기에서 대신 울린다.
 
 녹음은 국립국악원의 [국악기 디지털 음원](https://www.gugak.go.kr/digitaleum/front/monotone/list.do)에서 받았다. 열두 줄을 낮은 줄부터 한 줄씩 뜯은 것이고, 음은 솔2 도3 레3 솔3 라3 도4 레4 미4 솔4 라4 도5 레5로 앱의 「과열 식히기」 조율과 똑같다. 조용한 자리의 잡음은 영하 77데시벨이다.
 
@@ -177,5 +177,5 @@ PC에서는 「무엇으로 숨을 고를까요」가 커튼의 끝을 넘어가
 ## 남은 일
 
 1. 진짜 아이폰과 안드로이드 휴대폰에서 소리와 빠르기를 확인한다. 무음 스위치, 이어폰, 떨림은 가상 기기로 볼 수 없다.
-2. 가야금의 새 소리는 저장소까지만 올라갔고 synk.im/calm은 아직 앞 소리다. 유호님이 두 소리를 나란히 들어 보시고 좋다고 하시면 공개한다. 그때 점검의 기준 그림도 함께 바꾼다(`node tools/공개.js 기준 --점검 <실행> /calm/`).
+2. 가야금의 새 소리를 진짜 휴대폰에서 들어 본다.
 3. 소개서와 홈페이지, 솔리오의 Calm 그림과 글은 아직 앞 판이다. 바꿀지는 유호님께 여쭙는다.

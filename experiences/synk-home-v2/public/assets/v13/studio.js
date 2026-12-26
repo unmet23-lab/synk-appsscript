@@ -10,7 +10,7 @@
   new MutationObserver(tell).observe(root, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', tell);
   // 화면 가운데를 지나는 구역만 움직인다
-  const onStage = (el, fn, margin = '-38% 0px -38% 0px') => new IntersectionObserver(([e]) => fn(e.isIntersecting), { rootMargin: margin }).observe(el);
+  const onStage = (el, fn, margin = '-38% 0px -38% 0px') => new IntersectionObserver((es) => fn(es.pop().isIntersecting), { rootMargin: margin }).observe(el);
   // 차례 띠에 가려 다 사라지면 나간 것으로 친다. 띠의 높이는 화면을 따라 달라 그때그때 잰다
   const onSight = (el, fn) => {
     const nav = $('.pnav');
@@ -20,7 +20,7 @@
       if (h === high) return;
       high = h;
       if (io) io.disconnect();
-      io = new IntersectionObserver(([e]) => fn(e.isIntersecting), { rootMargin: `-${h + 2}px 0px 0px 0px` });
+      io = new IntersectionObserver((es) => fn(es.pop().isIntersecting), { rootMargin: `-${h + 2}px 0px 0px 0px` });
       io.observe(el);
     };
     set(); addEventListener('resize', set);
@@ -96,12 +96,12 @@
       later(base + cells.length * 620 + 900, () => { finish(); pick(1); });
     };
     cells.forEach((c, i) => {
-      const go = () => { if (timers.length) finish(); pick(i); };
+      const go = () => { finish(); pick(i); };                 // 시연이 시작되기 전에 골라도, 뒤늦게 시작해 고른 것을 지우지 않는다
       c.addEventListener('click', go);
       c.addEventListener('focus', () => { if (c.matches(':focus-visible')) go(); });
-      c.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !timers.length && !loud) go(); });
+      c.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !timers.length && !loud) pick(i); });
     });
-    sound.addEventListener('click', () => { const on = !loud; if (timers.length) finish(); if (on) { pick(5); load(film); } voice(on); run(); });
+    sound.addEventListener('click', () => { const on = !loud; finish(); if (on) { pick(5); load(film); } voice(on); run(); });
     film.addEventListener('error', () => { if (loud) { voice(false); delete film.dataset.now; run(); } });
     pick(1);
     onStage(draft, (on) => { here = on; if (on && !done && !halted()) start(); run(); });

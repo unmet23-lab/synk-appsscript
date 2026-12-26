@@ -19,6 +19,8 @@ export function createAsks({ clock, stage, letters, sound, captions, art, P, K, 
    *  첫 손님만은 국밥집이 열린 다음에 온다. 밥, 발, 북까지 와서 국 하나를 남겨 두었을 때 끼어들면 첫 목표가 흐지부지된다. 다른 길로 새는 사람에게는 말 다섯에서 온다 */
   Q.made = () => { since += 1; if (Q.free && !Q.on && ASKS[Q.k]) art.want(ASKS[Q.k].who); };
   Q.due = (late = 0) => Q.free && !Q.on && Q.k < ASKS.length && since >= (Q.k || P.shop.open ? 3 : 5) + late;
+  /** 새 가게가 막 열렸으면 말 둘을 더 만들 동안 손님이 늦게 온다. 방금 열린 문을 눌러 볼 틈을 준다 */
+  Q.later = () => { since = Math.min(since, 1); };
   Q.wants = () => (Q.on ? [Q.on.hint, ...Q.on.want] : []);
   Q.place = (v) => { left = v.left; right = v.left + v.w; if (Q.on && Q.on.who !== 'mongle') G.stand(P.guestX); };
   Q.enter = async (k = Q.k) => {
@@ -37,7 +39,7 @@ export function createAsks({ clock, stage, letters, sound, captions, art, P, K, 
     line(ask.yes); thanked = true; await live(clock.wait({ mongle: 2.6, bito: 1.3 }[ask.who] ?? 2.4)); leaveHappy(ask); judged = null;
   };
   /** 들어준 부탁은 없던 일이 되지 않는다. 인사를 다 듣기 전에 다음 글자를 놓으면 얼른 인사하고 떠난다 */
-  const hurry = () => { const ask = won; if (!thanked) says(ask.yes, { late: 0.05, gain: 1 }); leaveHappy(ask, true); };
+  const hurry = () => { const ask = won; if (!thanked) says(ask.yes, { late: 0.05, gain: 1 }); leaveHappy(ask, true); }; Q.rush = () => { if (won) hurry(); };
   /** 엉뚱한 것을 받으면: 그 물건이 제 뜻대로 친구에게 장난을 친다. 돌은 누르고, 물은 끼얹고, 발은 찬다. 당하고 나서야 이게 아니라고 한다 */
   async function wrong(ask, T, A, live) { A.lean = 0; await live(clock.wait(loll ? 0.22 : 0)); await live(P.prank(T, A)); A.feel('front'); A.q.kick(-5); sound.play('stretch', { gain: 0.6, rate: 0.8 }); line(ask.no); await live(clock.wait(0.3)); }
   /** 셋째를 먹으면 배가 공처럼 부르고 트림이 나온다 */
@@ -54,7 +56,7 @@ export function createAsks({ clock, stage, letters, sound, captions, art, P, K, 
     }).then(() => { if (taken(Q) || P.off) return; G.hidden = true; plain(); if (over && !Q.on) { if (!P.gags.busy) M.feel('joy'); says('m-haha', { late: 0.1 }); } });
   }
   async function leaveHappy(ask, rushed = false) {
-    won = null; Q.done.push(ask.who); Q.k += 1; Q.on = null; since = 0; here = false; I.hill2.to = 0.9 + 0.12 * Q.done.length; stage.dark.to = 0; stage.stars.to = 0; P.on.asked?.(ask, Q.done.length); release(P.thing); clock.wait(0.7).then(() => { const T = P.thing; if (T.word && !Q.on && !P.off && !P.busy && !P.gags.busy) P.settle(T); });      // 앞에 놓아 주었던 것은 제자리로 돌아온다
+    won = null; Q.done.push(ask.who); Q.k += 1; Q.on = null; since = 0; here = false; I.hill2.to = 0.9 + 0.12 * Q.done.length; stage.dark.to = 0; stage.stars.to = 0; P.on.asked?.(ask, Q.done.length); release(P.thing); clock.wait(0.7).then(() => { const T = P.thing; if (T.word && !Q.on && !P.off && !P.busy && !P.gags.busy && !P.shops.now) P.settle(T); });      // 앞에 놓아 주었던 것은 제자리로 돌아온다
     if (ask.who === 'mongle') { M.size = 1; M.z = null; M.y0 = 0.012; M.stand(-0.615); M.lean = 0; M.feel('joy'); M.jump(0.12, 2); if (rushed) says('m-morning', { late: 0.05 }); else line('m-morning'); return; }
     if (ask.who === 'bito') { rollAway(); return; } G.deco = G.deco.filter((d) => d.keep); G.z = null; G.size = 1; G.lean = 0; G.y0 = G.y = -0.10; G.feel('joy'); G.jump(0.10, 1); await clock.wait(0.5); if (taken(Q) || P.off) return; G.feel('idle'); const s = G.walk(right + 0.4, 0.06); await clock.wait(s); if (!taken(Q) && !P.off) { G.hidden = true; plain(); }
   }

@@ -61,7 +61,7 @@
       }, still.matches ? 0 : 190);
     };
     const turn = () => { clearTimeout(wait); if (shown && !held && !stopped && !document.hidden) wait = setTimeout(() => put((at + 1) % doors.length), 2700); };
-    new IntersectionObserver(([e]) => { shown = e.isIntersecting; if (shown && at < 0) put(0); else turn(); }, { threshold: 0.35 }).observe($('.set', team));
+    new IntersectionObserver((es) => { const e = es.pop(); shown = e.isIntersecting; if (shown && at < 0) put(0); else turn(); }, { threshold: 0.35 }).observe($('.set', team));
     doors.forEach((d, i) => {
       const on = () => { held = true; if (at !== i || !chat.classList.contains('say-it')) put(i); else clearTimeout(wait); }, off = () => { held = false; turn(); };
       d.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') on(); }); d.addEventListener('pointerleave', off);
@@ -141,7 +141,7 @@
         return { cancel: () => { go.cancel(); tidy(); } };
       });
     }, () => clip.pause());
-    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); $$('img', drafts).forEach((i) => { i.loading = 'eager'; }); } }, { rootMargin: '30% 0px' }).observe($('#noya'));
+    new IntersectionObserver((es, io) => { const e = es.pop(); if (e.isIntersecting) { io.disconnect(); $$('img', drafts).forEach((i) => { i.loading = 'eager'; }); } }, { rootMargin: '30% 0px' }).observe($('#noya'));
   }
 
   /* ── 유주: 받았다고 누르면 숫자가 오르고, 동전 한 닢이 떨어져 더미에 얹힌다 ── */
@@ -175,7 +175,7 @@
     });
     onHold.push((on) => { if (on) settle(); });
     // 유주의 장면이 화면을 벗어나면 떨어지던 동전도 멈추고, 받은 수만큼 얹힌 그림이 남는다
-    new IntersectionObserver(([e]) => { seat = e.isIntersecting; if (!seat) settle(); }, { threshold: 0.2 }).observe($('.set', purse));
+    new IntersectionObserver((es) => { const e = es.pop(); seat = e.isIntersecting; if (!seat) settle(); }, { threshold: 0.2 }).observe($('.set', purse));
     gets.forEach((b) => {
       b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => {
@@ -188,7 +188,7 @@
         if (on) cheer(count()); else settle();
       });
     });
-    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); $$('.coin', purse).forEach((i) => { i.loading = 'eager'; }); if (!still.matches && !save) joys.forEach(src); } }, { rootMargin: '40% 0px' }).observe(purse);
+    new IntersectionObserver((es, io) => { const e = es.pop(); if (e.isIntersecting) { io.disconnect(); $$('.coin', purse).forEach((i) => { i.loading = 'eager'; }); if (!still.matches && !save) joys.forEach(src); } }, { rootMargin: '40% 0px' }).observe(purse);
   }
 
   /* ── 한 해 세금: 처음 보일 때 1월, 4월, 5월을 차례로 짚으며 동전이 쌓인다. 달을 고르면 벽의 날짜와 금액이 그달 것으로 바뀌고 동전이 다시 쌓인다 ── */
@@ -236,11 +236,11 @@
       if (year.classList.contains('wait')) may(); else put(at, true);
       $$('.bare', year).forEach((p) => p.getAnimations().forEach((a) => a.finish()));
     });
-    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); year.classList.add('near'); $$('.bare img', year).forEach((i) => { i.loading = 'eager'; }); const ink = new Image(); ink.onerror = () => year.classList.add('noink'); ink.src = getComputedStyle($('i', mons[0])).backgroundImage.replace(/^url\(["']?|["']?\)$/g, ''); } }, { rootMargin: '160% 0px' }).observe(year);
+    new IntersectionObserver((es, io) => { const e = es.pop(); if (e.isIntersecting) { io.disconnect(); year.classList.add('near'); $$('.bare img', year).forEach((i) => { i.loading = 'eager'; }); const ink = new Image(); ink.onerror = () => year.classList.add('noink'); ink.src = getComputedStyle($('i', mons[0])).backgroundImage.replace(/^url\(["']?|["']?\)$/g, ''); } }, { rootMargin: '160% 0px' }).observe(year);
     if (!stopped) {
       year.classList.add('wait');
-      new IntersectionObserver(([e], io) => {
-        if (!e.isIntersecting) return;
+      new IntersectionObserver((es, io) => {
+        if (!es.pop().isIntersecting) return;
         io.disconnect();
         if (!year.classList.contains('wait')) return;          // 여기 오기 전에 이미 움직임을 멈췄다
         // 그림이 1.5초 안에 다 오면 쌓기 시작하고, 못 오면 다 쌓인 채로 보인다
@@ -277,7 +277,7 @@
     };
     $$('button[data-c]', moru).forEach((b) => b.addEventListener('click', () => pick({ c: b.dataset.c })));
     $$('button[data-f]', moru).forEach((b) => b.addEventListener('click', () => pick({ f: b.dataset.f })));
-    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); ready(); } }, { rootMargin: '30% 0px' }).observe(moru);
+    new IntersectionObserver((es, io) => { const e = es.pop(); if (e.isIntersecting) { io.disconnect(); ready(); } }, { rootMargin: '30% 0px' }).observe(moru);
   }
 
   /* ── 밤 점검: 솔리오가 등을 켜는 차례대로 아래의 네 갈래가 굵어진다 ── */
@@ -313,6 +313,6 @@
       // 새 방의 그림을 받지 못하면 보이던 방과 단추로 되돌린다
       i.decode().then(turn, () => { if (i.naturalWidth) turn(); else if (next.dataset.r === b.dataset.r) press(pics.find((x) => x.classList.contains('on')).dataset.r); });
     }));
-    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); $$('img', next).forEach((i) => { i.loading = 'eager'; }); } }, { rootMargin: '30% 0px' }).observe(next);
+    new IntersectionObserver((es, io) => { const e = es.pop(); if (e.isIntersecting) { io.disconnect(); $$('img', next).forEach((i) => { i.loading = 'eager'; }); } }, { rootMargin: '30% 0px' }).observe(next);
   }
 })();

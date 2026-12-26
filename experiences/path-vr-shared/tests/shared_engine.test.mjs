@@ -10,6 +10,7 @@ import { SHARED_FILE, defineJobSite } from '../node/static_server.mjs';
 import { moduleCalls, moduleTokens, readCode, sharedFilesOf } from '../node/read_code.mjs';
 import { createVoiceMic } from '../voice_mic.mjs';
 import { defineDeskShift } from '../desk_state.mjs';
+import { holdSwipe } from '../cinema_stage.mjs';
 
 const SHARED = path.resolve(import.meta.dirname, '..');
 const EXPERIENCES = path.resolve(SHARED, '..');
@@ -272,3 +273,16 @@ for (const slug of Object.keys(JOB_SITES)) {
     assert.deepEqual(missing.filter((f) => !f.endsWith('.mp4')), [], 'only the films (not kept in git) may be missing');
   });
 }
+
+test('a swipe on the canvas is held so Chrome keeps the next tap, touchstart stays free, and an iPhone is left alone', () => {
+  const held = (css) => {
+    const real = globalThis.CSS, canvas = new EventTarget(), add = canvas.addEventListener.bind(canvas), passive = [];
+    canvas.addEventListener = (type, fn, options) => { passive.push(options?.passive); add(type, fn, options); };
+    globalThis.CSS = css;
+    try { holdSwipe(canvas); } finally { if (real) globalThis.CSS = real; else delete globalThis.CSS; }
+    const stopped = ['touchstart', 'touchmove', 'touchend'].filter((type) => !canvas.dispatchEvent(new Event(type, { cancelable: true })));
+    return { stopped, passive };
+  };
+  assert.deepEqual(held({ supports: () => false }), { stopped: ['touchmove'], passive: [false] });
+  assert.deepEqual(held({ supports: (name, value) => name === '-webkit-touch-callout' && value === 'none' }), { stopped: [], passive: [] });
+});

@@ -13,6 +13,9 @@ import { onlyOnce, matchNotes } from '../renderer/solio-tax-once.mjs';
 const require = createRequire(import.meta.url);
 const F = require('./helpers/solio-tax-files.cjs'), { place, later } = require('./helpers/solio-tax-place.cjs');
 const { runLedger } = require('../src/revenue-ledger.cjs'), { readToday } = require('../src/revenue-today.cjs');
+import { createTaxBookView } from '../renderer/solio-tax-book-view.mjs';
+import { createTaxCtl } from '../renderer/solio-tax-ctl.mjs';
+import { createMiniWindow } from './fixtures/mini-dom.mjs';
 
 const pad = n => String(n).padStart(2, '0'), day = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 10); }, ok = r => { assert.equal(r?.ok, true, r?.message); return r; };
 const seat = () => ({ fields: {}, mem: {}, given: {}, failed: {}, map: {}, order: [], result: null, cells: {}, opened: '', way: '' });
@@ -252,6 +255,30 @@ test('어느 날이든 오늘의 줄과 장부의 판이 계약을 지키고, �
   }
   for (const k of ['wage', 'staff', 'bill', 'owed', 'income', 'pre']) assert.ok(seen.has(k), `${k} 줄이 한 번은 선다`);
 });
+test('어느 갈래의 적는 칸이든 고르신 것과 적으신 글은, 그 뒤에 다른 칸을 고르셔도 그대로다', async t => {
+  const x = await busy(t); x.at = day('2026-12-19'); ok(await x.act('wage.daily', { name: '박하루', pay: 150000, n: 1, last: '2026-12-12', mins: '8시간', age: '' })); ok(await x.act('year.add', { name: '새 의자 잔금', g: 300000, date: '2027-01-15', every: false }));
+  ok(await x.act('drop', { paths: [x.put('회사 입금.csv', F.csv(F.bank([['2026-11-20 10:00', '주식회사 달빛상사', 0, 330000, 9330000]])))] })); const paid = (await x.tax.ledger({ year: '2026' })).rows.find(r => /달빛/.test(r.name)); ok(await x.act('pick', { id: paid.id, group: paid.group, ans: 'biz' }));
+  const { window, document } = createMiniWindow({ width: 1440, height: 940 }), host = document.createElement('section'); document.body.append(host); let ctl, view; const draw = () => { const v = ctl?.bookScene(); if (v && view) view.render(v); };
+  ctl = createTaxCtl({ account: () => 'member-a', now: () => 1e12, render: draw, copy() {}, openBook: () => true, setTimer: () => 0, clearTimer() {}, api: { snapshot: () => x.tax.snapshot(), ledger: v => x.tax.ledger(v), act: v => x.tax.act(v), drop: async () => ({ ok: true }), onChanged: () => () => {} } }); t.after(() => ctl.dispose()); view = createTaxBookView(host, m => ctl.book(m), document, { reduced: () => true }); ctl.start();
+  for (let i = 0; i < 800 && !(ctl.bookScene()?.state === 'ready' && ctl.bookScene().rows); i++) await new Promise(r => setTimeout(r, 4)); draw();
+  const s = await x.tax.snapshot(), { wage, bill, year } = s.parts, IDS = { 'wage.staff': ['', ...wage.staff.filter(p => p.kind !== 'day').map(p => p.id), wage.pays.find(p => p.kind === 'day').id], 'bill.bill': ['', bill.wait[0].id, 'from:' + bill.firms[0].id], 'bill.who': [bill.whos[0].id], 'year.add': ['', year.adds[0].id], 'year.bill': ['vat-2026H2'], 'income.filed': ['2025'] };
+  const boxes = () => [...host.querySelectorAll('.tb-d [data-k]')], at = k => boxes().find(n => n.dataset.k === k), set = (n, v, ev) => { n.value = v; n.dispatchEvent(new window.Event(ev, { bubbles: true })); }, ways = n => [...n.children].map(c => c.value), others = n => (n.tagName === 'SELECT' ? ways(n).filter(v => v !== n.value) : n.type === 'date' ? ['2026-12-15', '2026-12-14'].filter(v => v !== n.value) : []);
+  const lost = []; let seen = 0;
+  for (const p of PARTS) for (const name of Object.keys(p.forms || {}).filter(k => p.forms[k].form)) for (const id of IDS[`${p.key}.${name}`] || ['']) {
+    const open = async () => { ctl.book({ act: 'close' }); await ctl.act({ ui: 'book', form: `${p.key}.${name}`, id }); draw(); assert.ok(boxes().length, `${p.key}.${name} ${id} 칸이 열린다`); }; await open();
+    for (const [k, v] of boxes().flatMap(n => { const l = others(n); return [...new Set([l[0], l.at(-1)])].filter(q => q !== undefined).map(q => [n.dataset.k, q]); })) {
+      await open(); set(at(k), v, 'change'); const kept = new Map([[k, v]]); for (const n of boxes()) if (n.tagName !== 'SELECT' && n.type !== 'date') { set(n, '12', 'input'); kept.set(n.dataset.k, '12'); }
+      for (const b of boxes().filter(n => n.dataset.k !== k && others(n).length).map(n => n.dataset.k)) {
+        const n = at(b); if (!n) continue; const to = others(n).at(-1); set(n, to, 'change'); kept.set(b, to); seen++;
+        // 고르실 것에서 빠진 값과 그 칸이 없어진 것은 지킬 수 없다
+        const off = (q, now) => lost.push(`${p.key}.${name}: ${k}=${v || '(빈칸)'} 뒤에 ${b}=${to || '(빈칸)'} → ${q}=${now || '(빈칸)'}`); for (const [q, w] of kept) { const y = at(q); if (y && y.value !== w && (y.tagName !== 'SELECT' || ways(y).includes(w))) off(q, y.value); }
+        // 손대지 않으신 칸은 고르신 것에 맞는 값을 따른다
+        for (const f of x.front.form(x.front.of(`${p.key}.${name}`), s, { id, v: Object.fromEntries(kept) }).fields) if (f && !kept.has(f.key) && at(f.key)?.value !== (f.value || '')) off(f.key, at(f.key)?.value);
+      }
+    }
+  }
+  assert.ok(seen > 300, '칸을 넉넉히 바꿔 보았다: ' + seen); assert.equal([...new Set(lost)].slice(0, 12).join('\n'), ''); assert.deepEqual([...ctl.faults()], []);
+});
 test('뗀 세금은 직원의 급여와 프리랜서의 보수를 더해 한 줄로만 서고, 급여를 보내신 날을 적으시면 그달의 것으로 옮겨 간다', async t => {
   const x = await busy(t), hold = v => v.rows.filter(r => /hold/.test(r.id)).map(r => r.id.slice(-7)), taxOf = h => h.hold.rows.reduce((n, r) => n + r.a + r.b, 0); let v = await x.see('2027-01-06'); const h = v.due('hold-2026-12');
   assert.deepEqual([hold(v), h.hold.crew.n, h.hold.free.n, [...new Set(h.hold.rows.map(r => r.code))], h.g], [['2026-12'], 2, 1, ['A01', 'A25'], taxOf(h)]);
@@ -264,5 +291,5 @@ test('직원 넷과 프리랜서 둘을 두고 몇 달을 적지 않으셔도, �
   for (const [i, name] of ['김만든', '박만든', '최만든'].entries()) ok(await x.act('wage.staff', { name, kind: 'month', pay: 2350000 + i * 50000, meal: 200000, days: '월화수목금', mins: '8시간', payday: 10, lag: true, start: '2026-08-03', age: '', family: 1, kids: 0 }));
   ok(await x.act('wage.staff', { name: '이가짜', kind: 'hour', pay: 11000, days: '토일', mins: '6시간', payday: 10, lag: true, start: '2026-09-05', age: '', family: 1, kids: 0 }));
   x.at = day('2026-12-03'); for (const name of ['정가상', '유가상']) { const id = ok(await x.act('payNew', { name, work: '보정', pay: 500000 })).snap.pays.find(p => p.name === name).id; ok(await x.act('paySent', { id, pay: 500000, date: '2026-12-03' })); }
-  for (const d of DAYS) { const { rows } = await x.see(d), of = w => rows.filter(r => r.id.startsWith('ops:tax-' + w)).length; assert.ok(rows.length <= 11 && of('wage-pay') <= 4 && of('wage-ins') <= 2 && of('wage-doc') <= 2 && of('year-hold') <= 2, `${d}에 ${rows.length}줄: ${rows.map(r => r.id).join(' ')}`); }
+  for (const d of DAYS) { const { rows } = await x.see(d), of = w => rows.filter(r => r.id.startsWith('ops:tax-' + w)).length; assert.ok(rows.length <= 11 + of('wage-total') && of('wage-total') <= 1 && of('wage-pay') <= 4 && of('wage-ins') <= 2 && of('wage-doc') <= 2 && of('year-hold') <= 2, `${d}에 ${rows.length}줄: ${rows.map(r => r.id).join(' ')}`); }
 });

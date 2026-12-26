@@ -27,6 +27,14 @@ const BUTTONS = [
   { x: 1080, y: 304, w: 424, h: 68 },
 ];
 
+/** Chrome takes a fast swipe on the canvas for a page still gliding, even with touch-action: none, and swallows the taps of
+ *  the next second (no click ever comes). Stopping the move ends the glide. touchstart is never stopped, and an iPhone gets
+ *  nothing at all: there a stopped touch would kill the swipe back from the left edge of the screen. */
+export function holdSwipe(canvas) {
+  if (globalThis.CSS?.supports?.('-webkit-touch-callout', 'none')) return;
+  canvas.addEventListener('touchmove', (event) => { if (event.cancelable) event.preventDefault(); }, { passive: false });
+}
+
 export function getStrictVRGate(state = {}) {
   if (state.mode !== 'voice') return 'VR에서는 음성으로 답해요. 먼저 「마이크로 답변」을 골라 주세요.';
   if (!state.voiceReady) return 'VR에 들어가기 전에 화면에서 「한국어 음성 준비」와 「마이크 확인」을 마쳐 주세요.';
@@ -225,6 +233,7 @@ async function buildStage({ mount, getFrameState, getState, onAction, onClosePre
     if (event.key === 'Home') resetLook(); else turn(event.key === 'ArrowLeft' ? 1 : -1);
   };
   renderer.domElement.style.touchAction = 'none';
+  holdSwipe(renderer.domElement);
   renderer.domElement.addEventListener('pointerdown', down); renderer.domElement.addEventListener('pointermove', move); renderer.domElement.addEventListener('pointerup', up); renderer.domElement.addEventListener('pointercancel', cancelDrag);
   window.addEventListener('resize', resizePreview); window.addEventListener('keydown', keydown);
   const controllerRecords = [0, 1].map((index) => {

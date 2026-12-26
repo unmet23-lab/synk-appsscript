@@ -2020,6 +2020,12 @@ test('물음 2의 둘째 표: 사람 표식이 선 줄은 말씀 · 걸러냄 ·
     return { parentUuid: 'p', isSidechain: false, attachment: a, type: 'attachment', uuid: 'q1', timestamp: ts };
   };
   const 결과줄 = (글) => ({ parentUuid: 'p', isSidechain: false, type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 글 }] }, uuid: 'r1', timestamp: ts, toolUseResult: { stdout: 글 } });
+  // 앱이 스스로 넣는 글(12-26). 허락 글은 명령과 도구, 한 번과 이 대화 동안의 네 갈래다.
+  const 앱글 = (kind, 글, 덧 = {}, 빼기 = []) => 사용자({ isMeta: true, promptSource: 'system', origin: { kind }, turnOrigin: 'host_synthetic', message: { role: 'user', content: 글 }, ...덧 }, 빼기);
+  const 허락글 = (것 = 'command', 끝 = 'This covers one run.', 담긴 = 'cd "C:/fake" && echo \'a\\b\' 2>&1\nls') => `Permission granted for this exact ${것} only, as one whole string: ${JSON.stringify(담긴)}. This does not approve any other ${것}, any part of this one, or running it with added options such as turning off the sandbox, extra network access, or running in the background. You may now retry this exact ${것} if you would like. ${끝}`;
+  const 대화동안 = `It covers the rest of this session, in this folder (${JSON.stringify('C:\\fake\\SYNK')}), but never another person's pull request or code from one.`;
+  const 이음글 = '[MESSAGE FROM NON-USER SOURCE - NOT USER INPUT]\n<system-reminder>\n앱 안내 하나\n</system-reminder>\n<system-reminder>\n앱 안내 둘\n</system-reminder>\n\nThe app was quit while you were working. Please continue from where you left off.';
+  const 이음 = { hostSaysNotTyped: true };
   // [차림, 푼 값, 기대]. 기대: ['사람말', 글] · ['걸러냄', 까닭] · ['모름', 까닭, 이름] · ['건넘'].
   const 표 = [
     ['사람 표식 + isMeta true', 사용자({ isMeta: true }), ['모름', '꼴', 'isMeta']],
@@ -2050,6 +2056,18 @@ test('물음 2의 둘째 표: 사람 표식이 선 줄은 말씀 · 걸러냄 ·
     ['사용자 줄의 attachment.origin이 human', { ...사용자({}, ['origin', 'turnOrigin']), attachment: { origin: { kind: 'human' } } }, ['모름', '표식', 'attachment.origin']],
     ['대기열 첨부의 맨 위 origin이 human', { ...대기열({ origin: { kind: 'task-notification' } }, ['humanTurn']), origin: { kind: 'human' } }, ['모름', '표식', 'origin']],
     ['평범한 사람 줄(견줌)', 사용자(), ['사람말', '표의 말']],
+    ['앱의 허락 글: 명령 한 번', 앱글('auto-continuation', 허락글()), ['건넘']],
+    ['앱의 허락 글: 도구 한 번', 앱글('auto-continuation', 허락글('call')), ['건넘']],
+    ['앱의 허락 글: 명령을 이 대화 동안', 앱글('auto-continuation', 허락글('command', 대화동안)), ['건넘']],
+    ['허락 글 뒤에 덧붙인 말', 앱글('auto-continuation', `${허락글()}\n다음부터는 먼저 물어봐`), ['모름', '원', 'auto-continuation']],
+    ['허락 글 앞에 붙은 말', 앱글('auto-continuation', `이건 해도 돼. ${허락글()}`), ['모름', '원', 'auto-continuation']],
+    ['허락 글의 따옴표 밖에 낀 말', 앱글('auto-continuation', 허락글().replace('. This does', ' 그런데 "이건" 빼고. This does')), ['모름', '원', 'auto-continuation']],
+    ['허락 글이지만 앱이 넣었다는 표시가 없음', 앱글('auto-continuation', 허락글(), {}, ['isMeta']), ['모름', '원', 'auto-continuation']],
+    ['허락 글 + turnOrigin human', 앱글('auto-continuation', 허락글(), { turnOrigin: 'human' }), ['모름', '원', 'auto-continuation']],
+    ['같은 글이지만 처음 보는 kind', 앱글('voice', 허락글()), ['모름', '원', 'voice']],
+    ['앱이 다시 켜진 뒤의 이음 글', 앱글('unclassified', 이음글, 이음), ['건넘']],
+    ['이음 글 뒤에 덧붙인 말', 앱글('unclassified', `${이음글}\n버튼부터 고쳐줘`, 이음), ['모름', '원', 'unclassified']],
+    ['이음 글이지만 치지 않았다는 표시가 없음', 앱글('unclassified', 이음글), ['모름', '원', 'unclassified']],
   ];
   const 판꼴 = (판) => (판.종류 === '사람말' ? ['사람말', 판.말.글] : 판.종류 === '걸러냄' ? ['걸러냄', 판.까닭] : 판.종류 === '모름' ? ['모름', 판.까닭, 판.이름] : [판.종류]);
   for (const [차림, 값, 기대] of 표) {
@@ -2452,7 +2470,7 @@ test('캐시는 판 · 도구 지문 · 알던 목록의 지문 · 줄 상한이
   const 캐시p = 회고.캐시경로(진행경로);
   const 캐시 = JSON.parse(fs.readFileSync(캐시p, 'utf8'));
   // 캐시 머리에는 그 캐시를 쓴 도구의 지문(도구와 판독 모듈의 sha256)도 있다.
-  assert.deepEqual([캐시.판, /^[0-9a-f]{64}$/.test(캐시.도구지문), /^[0-9a-f]{16}$/.test(캐시.알던지문), 캐시.줄최대], [16, true, true, 64 * 1024 * 1024]);
+  assert.deepEqual([캐시.판, /^[0-9a-f]{64}$/.test(캐시.도구지문), /^[0-9a-f]{16}$/.test(캐시.알던지문), 캐시.줄최대], [17, true, true, 64 * 1024 * 1024]);
   assert.deepEqual(꼴(회고.대기(옵션)), [1, true, 0], '같은 알던 목록이면 캐시를 쓴다');
   assert.deepEqual(꼴(회고.대기({ ...옵션, 알던: 넓은 })), [1, false, 크기], '알던 목록이 바뀌면 캐시를 버린다');
   assert.deepEqual(꼴(회고.대기(옵션)), [1, true, 크기], '알던 목록이 돌아와도 캐시를 버린다');
@@ -2475,7 +2493,7 @@ test('캐시는 판 · 도구 지문 · 알던 목록의 지문 · 줄 상한이
 
   // 셈이 거짓(사람 말 0)인 캐시를 머리만 바꿔 넣어 본다. 머리가 모두 맞을 때만 그 셈을 쓴다.
   const 거짓요약 = { 사람: [], 걸러냄: [], 덧칸: [], 모드: [], 물음답: [], 모름: [], 표식끝: null, 경로점: [0, 0, 0, 0, 0], 처음: null, 끝: null, cwd: '' };
-  const 머리 = { 판: 16, 도구지문: 캐시.도구지문, 알던지문: 캐시.알던지문, 줄최대: 캐시.줄최대 };
+  const 머리 = { 판: 17, 도구지문: 캐시.도구지문, 알던지문: 캐시.알던지문, 줄최대: 캐시.줄최대 };
   const 넣기 = (덧) => fs.writeFileSync(캐시p, JSON.stringify({ ...머리, ...덧, 파일: { [경로]: { 시작: 0, 끝바이트: 크기, 요약: 거짓요약 } } }));
   // 판 15는 요약에 물음답 칸과 칸마다의 줄 시작 자리가 없는 캐시다(물음 도구의 답과 늦은 기록을 반영하기 전).
   // 판 14는 요약에 모르는 줄의 꼴 묶음(모름꼴 · 모름꼴넘침)과 줄마다의 가장 긴 글 길이가 든 캐시다(옛 셈을 이어 쓰지 않게 버린다).
@@ -6972,7 +6990,7 @@ test('기존 Claude 진행 파일에서 이어 읽어 같은 대기열 말씀 �
   const 옛진행 = JSON.stringify({ 판: 1, 파일: { [파일]: { bytes: 시작, mtimeMs: Date.now(), 마침시각: 마지막.timestamp } } });
   fs.writeFileSync(옵션.진행경로, 옛진행);
   const 캐시 = 회고.캐시경로(옵션.진행경로);
-  fs.writeFileSync(캐시, JSON.stringify({ 판: 16, 도구지문: '0'.repeat(64), 파일: { [파일]: {} } }));
+  fs.writeFileSync(캐시, JSON.stringify({ 판: 17, 도구지문: '0'.repeat(64), 파일: { [파일]: {} } }));
   const 대기 = 회고.대기(옵션);
   assert.equal(대기.세션[0].시작바이트, 시작);
   assert.equal(대기.세션[0].사람말수, 1);

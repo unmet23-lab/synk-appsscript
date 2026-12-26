@@ -1,11 +1,11 @@
 // The cinema room of the Incheon Airport Terminal 2 check-in desk (monitor, passport tray, baggage tag printer, gate intercom phone).
 // Room, film and headset code: path-vr-shared/cinema_stage.mjs. Only the colours and switches of this workplace are here.
 import * as THREE from '../vendor/three.module.js';
-import { defineCinemaStage } from '../../path-vr-shared/cinema_stage.mjs?v=1';
+import { defineCinemaStage } from '../../path-vr-shared/cinema_stage.mjs?v=2';
 
 export {
   FRONT_Z, HALO_Z, propSpanHalfWidth, fitVerticalFov, horizontalFov, lookStepDeg, fitFontSize, planPosterSwap
-} from '../../path-vr-shared/cinema_stage.mjs?v=1';
+} from '../../path-vr-shared/cinema_stage.mjs?v=2';
 
 const stage = defineCinemaStage(THREE, {
   halo: ['#85C8FF', '#F2CB7A', 0.14],

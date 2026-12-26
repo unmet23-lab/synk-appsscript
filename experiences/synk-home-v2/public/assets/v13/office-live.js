@@ -331,7 +331,7 @@
   day.addEventListener('playing', rise);
   new MutationObserver(() => { hits.inert = !morning(); if (morning()) { start(); fetchAll(); wake(); } run(); }).observe(dawn, { attributes: true, attributeFilter: ['class'] });
   hits.inert = !morning();
-  new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (!seen) back(true); run(); }, { threshold: .15 }).observe(dawn);
+  new IntersectionObserver((es) => { const e = es.pop(); seen = e.isIntersecting; if (!seen) back(true); run(); }, { threshold: .15 }).observe(dawn);
   document.addEventListener('visibilitychange', run);
   let size = `${phone.matches}`;
   new ResizeObserver(() => {      // 태블릿을 돌리면 휴대폰과 PC 사이를 오간다. 움직일 친구도 그때 다시 고른다

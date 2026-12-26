@@ -133,6 +133,10 @@ test('loading, failed, not Windows, and a change since the last look', () => {
   assert.equal(pcRoom(null, {}, NOW).say, '이 PC의 사양을 읽고 있습니다.');
   assert.equal(pcRoom({ ok: false }, {}, NOW).say, '이 PC의 사양을 읽지 못했습니다.');
   assert.deepEqual([pcRoom({ ok: true, available: false }, {}, NOW).say, pcRoom({ ok: true, available: false }, {}, NOW).act], ['이 PC는 아직 진단하지 않습니다.', null]);
+  // 로그인하지 않으면 본체가 재지 않는다. 읽는 중이라고 하지 않고, 눌러도 재지 않을 단추도 두지 않는다
+  const guest = { ok: true, available: true, reading: false, profile: null, signIn: true };
+  assert.deepEqual([pcRoom(guest, {}, NOW).say, pcRoom(guest, {}, NOW).act, pcSettingsRow(guest, {}).mid], ['로그인하면 이 PC의 사양을 잽니다.', null, '로그인하면 잽니다']);
+  assert.deepEqual([pcRoom(snap(SAMPLES.twoDrive, { signIn: true }), {}, NOW).say, pcRoom(snap(SAMPLES.twoDrive, { signIn: true }), {}, NOW).act], [pcRoom(snap(SAMPLES.twoDrive), {}, NOW).say, null], '전에 잰 값은 그대로 보인다');
   const changed = pcRoom(snap(SAMPLES.twoDrive), { changedShown: [{ what: 'memory', from: 8, to: 16 }] }, NOW);
   assert.equal(pcRoom(snap(SAMPLES.twoDrive), { changedShown: [{ what: 'gpu', from: 2048, to: 512 }] }, NOW).then.split('. ')[0], '이 PC의 그래픽 메모리가 2GB에서 512MB로 바뀌었습니다');
   assert.equal(changed.then, '이 PC의 메모리가 8GB에서 16GB로 바뀌었습니다. 드라이브 둘(C: 512GB, D: 2.0TB)을 씁니다.');

@@ -3,7 +3,7 @@
    AI에는 가게가 적은 차례 그대로 번호를 매긴 값표와 연락처를 가린 손님 글만 보낸다. AI는 줄 번호와 개수, 규칙 번호와 횟수, 날짜, 사장님께 넘길지만 답하고 돈은 답하지 않는다.
    총액은 언제나 여기서 셈한다. 고른 줄의 근거가 손님 글에 없거나 값의 뜻이 하나로 서지 않으면 셈하지 않고 사장님께 넘긴다.
    켜고 끄는 자리는 회사 서버의 solio-plans.mjs(SOLIO_READ) 하나다. 꺼져 있으면 readAsk는 받은 것을 그대로 돌려준다. */
-const { daysFor, restDays, weekOf } = require('./solio-shop-days.cjs'), { daysIn } = require('./solio-day-words.cjs');
+const { daysFor, restDays, weekOf } = require('./solio-shop-days.cjs'), { daysIn, narrow } = require('./solio-day-words.cjs');
 const { maskSensitive } = require('./bizplan-profile-schema.cjs');
 const { eachOf, stepped: bulkIn } = require('./solio-order-shop.cjs');
 
@@ -1507,11 +1507,11 @@ function unsure(line, count, all) {
   // 「도시락 스무 명 먹을 거요」는 도시락 하나가 아니다. 케이크처럼 여럿이 나누는 것은 하나가 맞다
   const eaters = /도시락|정식|백반|식판|뷔페/.test(line.text) && !/\d\s*인/.test(line.text) && /(?<!\d)(\d+)\s?(?:명|분|사람)(?:이서?|[은는의도])?\s?(?:정도|쯤)?\s?(?:이\s)?(?:먹|드실|드시|식사|점심|저녁)/.exec(inDigits(text));
   if (eaters && Number(eaters[1]) > all.units) return '손님이 말한 사람 수와 고른 개수가 다릅니다.';
-  const capOf = t => Number(/(?:최대|정원|맥스)\s*(\d+)\s*(?:인|명)/.exec(inDigits(t))?.[1] || 0), cap = capOf(line.text);
-  if (cap && crowd(said) > rows.reduce((a, x) => a + capOf(x.text) * x.count, 0)) return `「${short(line.text)}」 값은 손님이 말한 크기에 맞지 않습니다.`;
+  const capOf = t => Number(/(?:최대|정원|맥스)\s*(\d+)\s*(?:인|명)/.exec(inDigits(t))?.[1] || 0), cap = capOf(line.text), rooms = x => (PER_HEAD.test(x.text) || perHead(x.text) ? 1 : x.count);
+  if (cap && crowd(said) > rows.reduce((a, x) => a + capOf(x.text) * rooms(x), 0)) return `「${short(line.text)}」 값은 손님이 말한 크기에 맞지 않습니다.`;
   // 「기준 4인, 최대 6인」 가게의 열 식구는 더 내고도 못 묵는다
   const caps = cap ? [] : table.rules.map(r => capOf(r.words)).filter(Boolean);
-  if (caps.length && crowd(said) > Math.max(...caps) * Math.max(1, count)) return '손님이 말한 사람 수가 적어 두신 최대 인원보다 많습니다.';
+  if (caps.length && crowd(said) > Math.max(...caps) * Math.max(1, rooms({ text: line.text, count }))) return '손님이 말한 사람 수가 적어 두신 최대 인원보다 많습니다.';
   if (scant(line.text, count)) return `「${short(line.text)}」 값은 손님이 말한 수량에 맞지 않습니다.`;
   // 「반 말」, 「한 말 반」이라고 했는데 「1말」이다
   const half = /(?<![가-힣\d])반\s?(말|되|근|판|단|포기|마리|통|박스|상자|봉지|세트)(?=\s|이?[요에]|이랑|[은는을를도만로씩하]|정도|짜리|[,.!?~]|$)|\d\s?(말|되|근|판|단|포기|마리|통|박스|상자|봉지|세트)\s?반(?=\s(?!으로|씩|나눠|잘라)|이?[요에]|이랑|[은을도만]|정도|짜리|[,.!?~]|$)/.exec(inDigits(text)), halved = half && (half[1] || half[2]);
@@ -2261,6 +2261,19 @@ function offDate({ table, line, days, picked, text }, cal) {
   }
   return '';
 }
+/* 이 총액이 맞는 날(on)과 다시 여쭐 날(not). 요일마다 값이 다른 가게에서 받는 날을 옮기시면 화면이 값을 비우고 여쭙게 한다. 어느 날이든 같은 값이면 null이다 */
+function whenGood({ line, days, picked }, cal, today) {
+  const extra = picked.map(r => onDays(r.words)).filter(Boolean), dated = [...days].filter(([, rows]) => rows.length), marks = [...extra, ...dated.flatMap(([, rows]) => rows.map(r => r.on))].join('');
+  if (!marks) return null;
+  const fits = d => extra.every(on => on.includes(d)) && dated.every(([n, rows]) => {
+    const x = line(n), hit = narrow(rows.filter(r => r.on.includes(d)));
+    return hit.length ? hit.every(r => r.item === x.text || r.price === x.won || (r.price == null && extra.length > 0)) : !rows.some(r => r.item === x.text);
+  });
+  // 손님이 말한 날은 위에서 이미 맞는 값인지 보았다. 공휴일과 그 전날은 그 요일의 여느 날과 값이 다를 수 있어 요일로 넓히지 않는다
+  const off = restDays(today), eve = cal.date && new Date(Date.parse(cal.date) + 864e5).toISOString().slice(0, 10), asked = !cal.date || off.includes(cal.date) || (marks.includes('e') && off.includes(eve)) ? '' : `${new Date(`${cal.date}T00:00:00Z`).getUTCDay()}`;
+  const all = [...'0123456he'].filter(d => /\d/.test(d) || marks.includes(d)), on = all.filter(d => d === asked || fits(d)), not = all.filter(d => !on.includes(d));
+  return on.length && not.length ? { on: on.join('') + (marks.includes('x') ? 'x' : ''), not: not.join(''), off } : null;
+}
 /* 「금요일부터 2박」의 둘째 밤은 주말이다. 여러 밤을 묵거나 여러 날을 빌리면 밤마다, 날마다 그 값이 맞는지 본다 */
 function laterNights(all, today) {
   const { lines, days, said, heard, line, date, text, picked } = all;
@@ -2544,18 +2557,29 @@ function total(table, answer, raw, { today = '', date: known0 = '' } = {}) {
   // 받는 날을 말하지 않은 손님에게는 「주말 추가금」도 그렇게 알린다
   const dayAdds = cal.said ? [] : table.rules.filter(r => ADDS.includes(r.effect) && r.effect !== MINUS && !rules.has(r.n) && !besides.includes(r) && [...days.values()].some(xs => xs.some(d => d.price == null && [...d.on].some(k => onDays(r.words).includes(k)))));
   const later = [...dayAdds.map(r => ({ text: r.words, won: r.effect === PLUS ? Math.round(goods * r.amount / 100) : r.amount })), ...(sent || gift || self ? [] : ships.filter(r => !rules.has(r.n) && r.amount != null && !/착불/.test(r.words)).map(r => ({ text: r.words, won: r.amount }))), ...besides.map(r => ({ text: r.words, won: r.amount })), ...trips.filter(r => !besides.includes(r)).map(r => ({ text: r.words, won: r.amount })), ...(pay && !vat ? [{ text: pay.words, won: Math.round(won * pay.amount / 100) }] : [])];
-  return whole(won, LIMITS.won) ? { human: false, why: '', won, rows, later, ...called(), count: even ? counts[0] : 1, date } : pass('셈한 값이 맞지 않습니다.');
+  const when = whenGood(all, cal, today || date);
+  return whole(won, LIMITS.won) ? { human: false, why: '', won, rows, later, ...called(), count: even ? counts[0] : 1, date, ...(gift || freed ? { free: true } : {}), ...(when ? { when } : {}) } : pass('셈한 값이 맞지 않습니다.');
 }
 
 /* ── 지금 화면이 받는 꼴 ── note는 문의 읽기(solio-studio-orders의 parse)가 낸 것이다. 단가에 수량을 곱하면 늘 총액이 된다.
    날짜는 지금 규칙이 읽은 것이 먼저고 AI는 빈칸만 채운다. 시각은 규칙이 읽은 그대로 둔다. 무엇을 더했는지는 read.rows에, 받는 방법이나 내는 방법을 말하지 않아 넣지 않은 돈은 read.later에 한 줄씩 있다 */
+const BY_WAY = /택배|퀵|배송|배달|출장|설치|포장/, plain1 = t => t.normalize('NFKC').replace(/[^가-힣a-z\d]/gi, '');
+/* 규칙 읽기가 「넣지 않았습니다」라고 알리는 받는 방법의 값(item)이 이 총액에 이미 들었거나, 많이 사서 받지 않는 택배비인가 */
+const inTotal = ({ rows, free }, item) => (free && /택배|배송|배달/.test(item) && !/퀵/.test(item)) || rows.some(r => (r.fee || /^(?:택배|퀵|배송|배달)/.test(r.text) ? BY_WAY.test(item) && BY_WAY.exec(r.text)?.[0] === BY_WAY.exec(item)[0] : plain1(r.text) === plain1(item)));
 function noteWith(note, read) {
   const f = isObj(note.fields) ? note.fields : {}, more = read.rows.filter(r => !r.fee).length - 1, name = baseOf(read.item) || read.item, tail = more > 0 ? ` 외 ${more}가지` : '';
   const item = name ? name.slice(0, 48 - tail.length).trim() + tail : '', date = f.date || read.date;
   const fields = read.human ? { ...f, item: f.item || item, price: null, date } : { ...f, item, count: read.count, price: read.won / read.count, date };
   // 세는 말은 화면에 세운 상품의 것이어야 한다. 「한 벌 가격」이 다른 상품에 붙지 않게 한다
   const { per: was, ...rest } = note, per = read.human && f.item ? was : read.per;
-  return { ...rest, ...(per ? { per } : {}), fields, unread: list(note.unread).filter(k => (k !== 'count' || read.human) && (k !== 'date' || !date)), read: { human: read.human, why: read.why, won: read.won, rows: read.rows, later: read.later } };
+  // 총액이 서면 「택배비는 넣지 않았습니다」, 「가격표의 이 줄 값을 넣었습니다」, 「품목이 여럿이라 비워 두었습니다」처럼 규칙 읽기가 제 값을 두고 한 말은 걷는다. 그대로 두면 사장님이 이미 더한 돈을 또 더하신다.
+  // 요일마다의 값도 이 총액이 맞는 날만 남긴다. 안 그러면 추가금까지 더한 총액이 그날의 한 줄 값으로 바뀐다
+  if (!read.human) {
+    const way = list(note.way).filter(w => !inTotal(read, w.item));
+    for (const k of ['loose', 'days', 'way']) delete rest[k];
+    Object.assign(rest, way.length ? { way } : {}, read.when ? { days: [{ on: read.when.on, item, price: fields.price }, { on: read.when.not, item: '', price: null }], off: read.when.off } : {});
+  }
+  return { ...rest, ...(per ? { per } : {}), fields, unread: list(note.unread).filter(k => (k !== 'date' || !date) && (read.human || !['item', 'count', 'price'].includes(k))), read: { human: read.human, why: read.why, won: read.won, rows: read.rows, later: read.later } };
 }
 /* 「어제 주문한 쿠키 3개로 바꿀게요」, 「아까 시킨 것 날짜만 옮길게요」, 「쿠키 예약했는데 내일로 미뤄 주세요」는 새 문의가 아니라 받아 둔 주문을 고쳐 달라는 말이다.
    「인터넷에서 주문한 커튼 길이 줄여 주세요」처럼 언제 주문했는지 없이 물건을 고쳐 달라는 말은 새 문의다 */

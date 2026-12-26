@@ -1147,7 +1147,7 @@ test('board: Gemini stands third with its Antigravity limit as the title, the ot
 });
 
 test('board: a Gemini account read before another signed in keeps its last weekly share dim with the day it was read, and Gemini alone raises a board (설계 11.10)', () => {
-  const a = gemRow('gma@example.com', 10), b = gemRow('gmb@example.com', 20, { state: 'elsewhere', live: { readAt: NOW - 2 * D, weekly: { usedPercent: 20, resetsAt: NOW + 3 * D } } });
+  const a = gemRow('gma@example.com', 10), b = gemRow('gmb@example.com', 20, { state: 'elsewhere', live: { email: 'gmb@example.com', readAt: NOW - 2 * D, weekly: { usedPercent: 20, resetsAt: NOW + 3 * D } } });
   const s = snap([a, b], {}, { prices: GEM_PRICES }), bd = briefBoard(s, briefGroups(s, NOW), NOW);
   assert.deepEqual(bd.cols.map(x => x.key), ['gemini']);
   const g = bd.cols[0];
@@ -1156,6 +1156,11 @@ test('board: a Gemini account read before another signed in keeps its last weekl
     ['gmb', 'away', 20, '20%', '다른 계정 로그인 중, 11월 18일 값']]);
   // 다른 계정 로그인 중인 계정의 값은 이틀 전 것이라 지금 자리 눈금을 두지 않는다
   assert.deepEqual(g.rows.map(r => Boolean(r.pace)), [true, false]);
+  // 다른 계정에서 읽혔거나 어느 계정에서 읽혔는지 모르는 값은 이 계정의 사용량으로 보이지 않는다
+  for (const email of ['gma@example.com', undefined]) {
+    const s1 = snap([a, { ...b, live: { ...b.live, email } }], {}, { prices: GEM_PRICES }), r = briefBoard(s1, briefGroups(s1, NOW), NOW).cols[0].rows[1];
+    assert.deepEqual([r.name, r.tone, r.bar, r.pct, r.note], ['gmb', 'idle', null, '', '다른 계정 로그인 중, 아직 읽지 않음']);
+  }
   // 받는 요금제인데 기입한 Flow 크레딧이 없으면 「기입 전」이다
   assert.equal(g.credit, 'Flow 크레딧 기입 전');
   // 마지막으로 읽은 뒤 주간 초기화 때가 지났으면 그때의 %를 쓰지 않는다

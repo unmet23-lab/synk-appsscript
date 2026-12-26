@@ -32,7 +32,7 @@
   hold.hidden = false;
   const mark = () => { box.classList.toggle('held', held); hold.setAttribute('aria-label', held ? hold.dataset.play : hold.dataset.stop); };
   hold.addEventListener('click', () => { held = !held; mark(); if (!held) { at = (at + 1) % order.length; show(order[at]); } next(); });
-  new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.4 }).observe(box);
+  new IntersectionObserver((es) => { const e = es.pop(); seen = e.isIntersecting; }, { threshold: 0.4 }).observe(box);
   mark(); next();
 
   // Shift: 누른 자리에서 원이 번지며 쪽 전체의 검은색과 흰색이 바뀐다
@@ -120,7 +120,7 @@
   first.addEventListener('click', () => { touched = true; swap(false); });
   second.addEventListener('click', () => { touched = true; swap(true); });
   // 처음 보일 때 한 번 저절로 바뀌어 무엇이 달라지는지 보인다
-  new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); setTimeout(() => { if (!touched) swap(true); }, still.matches ? 0 : 1300); } }, { threshold: 0.6 }).observe(two);
+  new IntersectionObserver((es, io) => { const e = es.pop(); if (e.isIntersecting) { io.disconnect(); setTimeout(() => { if (!touched) swap(true); }, still.matches ? 0 : 1300); } }, { threshold: 0.6 }).observe(two);
 
   // 아카데미: 이름을 가리키면 무대가 바뀐다. 손가락으로는 한 번 누르면 바뀌고, 한 번 더 누르면 그 쪽으로 간다
   const stage = document.querySelector('.stage'), rows = [...document.querySelectorAll('.rows a')], info = stage.querySelector('.fact'), touch = matchMedia('(hover:none)');
