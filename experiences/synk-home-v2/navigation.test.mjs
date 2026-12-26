@@ -197,5 +197,52 @@ test('홈페이지 이동 준비', async t => {
       await put(400, true);
     }
   });
-});
 
+  await t.test('강의 쪽 「회사의 하루」는 재생을 불러야 영상을 받는 아이폰에서도 시작해 하루를 한 바퀴 돈다', async t => {
+    for (const start of ['/ai/', '/en/ai/']) {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      page.setDefaultTimeout(20000);
+      t.after(() => page.close());
+      // 가짜 영상: 재생을 부르기 전에는 아무것도 받지 않고, 자리를 옮기는 사이에 앞 장(0.04초)이 한 번 스치고, 끝에 닿으면 되풀이하지 않고 멎는다
+      await page.addInitScript(() => {
+        const V = HTMLVideoElement.prototype, S = new WeakMap(), of = v => S.get(v) || (S.set(v, { t: 0, paused: true, ready: 0, seeking: false, rate: 1, calls: [] }), S.get(v));
+        const put = (name, get, set) => Object.defineProperty(V, name, { configurable: true, get() { return get(of(this)); }, set(x) { set && set(of(this), x, this); } });
+        const frame = (v, t) => { const s = of(v), c = s.calls; s.calls = []; c.forEach(f => f(0, { mediaTime: t })); };
+        put('src', s => s.src || '', (s, x) => { s.src = x; s.ready = 0; });
+        put('paused', s => s.paused); put('readyState', s => s.ready); put('seeking', s => s.seeking); put('error', () => null);
+        put('playbackRate', s => s.rate, (s, x) => { s.rate = x; });
+        put('currentTime', s => s.t, (s, x, v) => { s.seeking = true; frame(v, 0.04); setTimeout(() => { s.t = x; s.seeking = false; v.dispatchEvent(new Event('seeked')); }, 40); });
+        V.requestVideoFrameCallback = function (f) { of(this).calls.push(f); return 1; };
+        V.pause = function () { const s = of(this); clearInterval(s.run); if (!s.paused) { s.paused = true; setTimeout(() => this.dispatchEvent(new Event('pause')), 0); } };
+        V.play = function () {
+          const s = of(this);
+          if (s.paused) {
+            s.paused = false; clearInterval(s.run);
+            s.run = setInterval(() => { if (s.seeking) return; s.t += 0.12; if (s.t >= 5.99) { s.t = 0; this.pause(); return; } frame(this, s.t); }, 30);
+          }
+          return new Promise(ok => setTimeout(() => { s.ready = 4; ok(); }, 60));
+        };
+        window.seenTimes = [];
+      });
+      await page.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });
+        const css = url.pathname.endsWith('.css');
+        if (/\/a[-\d]*day\/|\.webp$/.test(url.pathname) && url.origin !== origin) return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>' });
+        if (url.origin !== origin || !(css || url.pathname === '/assets/v13/ai.js')) return route.abort();
+        return route.fulfill({ contentType: css ? 'text/css' : 'text/javascript', body: source(url.pathname.slice(1)) });
+      });
+      await page.goto(origin + start, { waitUntil: 'domcontentloaded' });
+      await page.evaluate(() => {
+        const clock = document.querySelector('.wall .cap time'), film = document.querySelector('.wall .sky video');
+        new MutationObserver(() => { if (film.classList.contains('on')) window.seenTimes.push(clock.textContent); }).observe(clock, { childList: true, characterData: true, subtree: true });
+        document.querySelector('.wall').scrollIntoView({ block: 'center', behavior: 'instant' });
+      });
+      // 영상이 드러났다가, 하루를 다 돌고 지금 시각의 그림으로 돌아온다
+      await page.waitForFunction(() => document.querySelector('.wall .sky video').classList.contains('on'));
+      await page.waitForFunction(() => !document.querySelector('.wall .sky video').classList.contains('on') && document.querySelector('.wall .sky video').paused);
+      const hours = new Set((await page.evaluate(() => window.seenTimes)).map(x => +x.slice(0, 2)));
+      assert.ok(hours.size >= 20, `${start}: 하루의 스물네 시간 가운데 ${hours.size}시간만 지나갔다`);
+    }
+  });
+});

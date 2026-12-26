@@ -42,7 +42,7 @@
     const stage = $('.stage', wall), sky = $('.sky', wall), still = $('img.now', sky), film = $('video', sky), bar = $('input', wall), day = $('.day', wall), clock = $('.cap time', wall), name = $('.cap b', wall), back = $('.back', wall), zone = $('.cap .vh', wall);
     const six = all('.six button', wall), near = all('.near', wall);
     const DAY = 1440, SEC = 6, FRAMES = 144;
-    let here = false, toured = false, touring = false, held = null, from = 0, last = 0, wrapped = false, shown = -1, wait = 0, want = '';
+    let here = false, toured = false, touring = false, held = null, aim = -1, from = 0, last = 0, wrapped = false, dawn = false, shown = -1, wait = 0, want = '';
     const kind = () => (phone.matches ? 't' : 'w');
     // 그림마다 폴더가 다르다: data-h에 가로 144장, 세로 144장의 폴더 이름이 열여섯 글자씩 이어져 있다
     const file = (i) => { const k = kind(), h = sky.dataset.h; return sky.dataset.day + (h ? h.substr(((k === 't' ? 144 : 0) + i) * 16, 16) + '/' : '') + k + '-' + String(i).padStart(3, '0') + '.webp'; };
@@ -65,10 +65,12 @@
       im.src = u;
     };
     const load = () => { const u = film.dataset[kind() === 't' ? 'dayT' : 'dayW']; if (film.dataset.now !== u || film.error) { film.dataset.now = u; film.classList.remove('on'); film.muted = true; film.preload = 'auto'; film.src = u; } };
-    const rest = () => { film.pause(); film.classList.remove('on'); };
+    const rest = () => { aim = -1; film.pause(); film.classList.remove('on'); };
     const lit = (m) => six.forEach((b) => b.classList.toggle('lit', m !== null && Math.abs(+b.dataset.t - m) < 45));
     // 지금 시각에서 출발해 하루를 한 바퀴 돌고 지금으로 돌아와 멈춘다
     const step = (t) => {
+      // 출발할 자리(aim)의 장이 그려진 때부터 하루를 센다. 그 앞에 스치는 장은 보이지도 세지도 않는다
+      if (aim >= 0 && !film.seeking && Math.abs(t - aim) < 0.3 && Math.abs(film.currentTime - t) < 0.5) { from = last = aim; aim = -1; wrapped = dawn = false; toured = touring = true; film.classList.add('on'); }
       if (!touring) return;
       // 자리를 옮기는 사이의 장과, 지금 재생하는 자리에서 반 초 넘게 떨어진 앞 장은 버린다
       if (film.seeking || Math.abs(film.currentTime - t) > 0.5) return;
@@ -78,26 +80,34 @@
       const m = Math.min(DAY - 1, t / SEC * DAY);
       paint(m); lit(m);
     };
-    const end = () => { if (touring && !wrapped) toured = false; touring = false; lit(null); const m = seoul(); picture(Math.floor(m / 10), rest); paint(m); };
+    const end = () => { if (touring && !wrapped) toured = false; touring = false; aim = -1; lit(null); const m = seoul(); picture(Math.floor(m / 10), () => { if (!touring && aim < 0 && held === null) rest(); }); paint(m); };
     const tour = () => {
-      if (toured || held !== null || !here || halted()) return;
+      const no = () => toured || held !== null || !here || halted();
+      if (no()) return;
       load();
-      const go = () => {
-        if (toured || held !== null || !here || halted()) return;
-        toured = touring = true; wrapped = false;
-        from = last = Math.min(SEC - 0.1, Math.max(0.05, (Math.floor(seoul() / 10) + 0.5) / FRAMES * SEC));
-        film.currentTime = from; film.playbackRate = 0.6;
-        film.play().then(() => film.classList.add('on')).catch(() => { touring = false; });
-      };
-      if (film.readyState > 3) go(); else film.addEventListener('canplaythrough', go, { once: true });
+      // 아이폰은 재생을 부르기 전에는 영상을 받지 않는다. 그래서 가려 둔 채 먼저 틀고, 받아지면 지금 시각의 자리로 옮긴다
+      film.play().then(() => {
+        if (aim >= 0 || touring) return;
+        if (no()) { if (held === null) film.pause(); return; }
+        aim = Math.min(SEC - 0.1, Math.max(0.05, (Math.floor(seoul() / 10) + 0.5) / FRAMES * SEC));
+        film.playbackRate = 0.6; film.currentTime = aim;
+      }).catch(() => {});
     };
-    if (film.requestVideoFrameCallback) { const tick = (_, f) => { step(f.mediaTime); film.requestVideoFrameCallback(tick); }; film.requestVideoFrameCallback(tick); } else film.addEventListener('timeupdate', () => step(film.currentTime));
+    // 영상이 스스로 멎으면 지금 시각의 그림으로 돌아온다. 자정에서 되풀이하지 않고 멎는 브라우저에서는 새벽으로 한 번 잇는다
+    film.addEventListener('pause', () => {
+      if (!touring) return;
+      if (!dawn && !halted() && (last > SEC - 0.6 || (wrapped && last < 0.3))) { dawn = wrapped = true; last = 0; film.play().catch(end); } else end();
+    });
+    const frames = !!film.requestVideoFrameCallback, tick = (_, f) => { step(f.mediaTime); film.requestVideoFrameCallback(tick); };
+    if (frames) film.requestVideoFrameCallback(tick);
+    film.addEventListener('timeupdate', () => { if (!frames || aim >= 0) step(film.currentTime); });      // 가려 둔 영상의 장은 알려 주지 않는 브라우저도 있다
+    const stop = () => { if (touring) end(); else if (aim >= 0) rest(); };
     // 눈금을 밀면 그 시각으로 간다. 놓으면 큰 그림으로 바꾼다
-    const hold = (i) => { touring = false; toured = true; lit(null); held = i; back.hidden = false; film.pause(); };
+    const hold = (i) => { touring = false; toured = true; aim = -1; lit(null); held = i; back.hidden = false; film.pause(); };
     const seek = () => {
       hold(+bar.value); closer(0); load(); paint(held * 10);
       const at = () => { film.currentTime = (held + 0.5) / FRAMES * SEC; };
-      if (film.readyState) at(); else film.addEventListener('loadedmetadata', at, { once: true });
+      if (film.readyState) at(); else { film.addEventListener('loadedmetadata', at, { once: true }); film.play().then(() => { if (held !== null) film.pause(); }).catch(() => {}); }
     };
     // 그 시각의 큰 그림이 먼저 섰으면, 늦게 도착한 영상 장으로 덮지 않는다
     film.addEventListener('seeked', () => { if (held !== null && stage.dataset.k === '0' && still.getAttribute('src') !== file(held)) film.classList.add('on'); });
@@ -115,8 +125,8 @@
     back.addEventListener('click', () => { bar.focus({ preventScroll: true }); leave(); });
     setInterval(() => { if (held !== null || touring || document.hidden) return; const m = seoul(); paint(m); picture(Math.floor(m / 10)); }, 5000);
     phone.addEventListener('change', () => { rest(); touring = false; lit(null); if (held === null) { const m = seoul(); picture(Math.floor(m / 10)); paint(m); } else picture(held); });
-    follow.push(() => { if (halted()) { if (touring) end(); } else tour(); });
-    onStage(wall, (on) => { here = on; clearTimeout(wait); if (on) wait = setTimeout(tour, 450); else if (touring) end(); });
+    follow.push(() => { if (halted()) stop(); else tour(); });
+    onStage(wall, (on) => { here = on; clearTimeout(wait); if (on) wait = setTimeout(tour, 450); else stop(); });
     paint(seoul());
   }
 
