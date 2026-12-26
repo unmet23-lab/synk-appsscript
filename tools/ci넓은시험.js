@@ -188,7 +188,21 @@ const 공개자산 = {
     원본: 'https://raw.githubusercontent.com/unmet23-lab/synk-policy/main/world/town/assets/district' }],
 };
 
-async function 공개자산받기(묶음, { root = ROOT, 받기 = (url) => fetch(url) } = {}) {
+/** 원본 서버가 잠깐 못 줄 때(끊김, 429, 5xx)만 쉬었다 다시 묻는다. 없는 파일(404)과 다른 바이트는 다시 물어도 같으니 바로 알린다. */
+async function 받아오기(url, 받기, 쉬기) {
+  for (let 번 = 1; ; 번++) {
+    let 잠깐 = true;
+    try {
+      const 답 = await 받기(url);
+      if (답.ok) return Buffer.from(await 답.arrayBuffer());
+      잠깐 = 답.status === 429 || 답.status >= 500;
+      throw new Error(`HTTP ${답.status}`);
+    } catch (e) { if (!잠깐 || 번 === 4) throw e; }
+    await 쉬기(번 * 5000);
+  }
+}
+
+async function 공개자산받기(묶음, { root = ROOT, 받기 = (url) => fetch(url), 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const 줄들 = [];
   for (const 판 of 공개자산[묶음] || []) {
     let 목록;
@@ -205,9 +219,7 @@ async function 공개자산받기(묶음, { root = ROOT, 받기 = (url) => fetch
       if (fs.existsSync(자리)) { 줄들.push(`있음 — ${판.자리}/${rel}`); continue; }
       if (!기대) { 줄들.push(`✗ 출시 목록에 없다 — ${판.목록}의 ${rel}`); continue; }
       try {
-        const 답 = await 받기(`${판.원본}/${rel}`);
-        if (!답.ok) throw new Error(`HTTP ${답.status}`);
-        const 바이트 = Buffer.from(await 답.arrayBuffer());
+        const 바이트 = await 받아오기(`${판.원본}/${rel}`, 받기, 쉬기);
         const 해시 = crypto.createHash('sha256').update(바이트).digest('hex');
         if (바이트.length !== 기대.bytes || 해시 !== 기대.sha256) throw new Error(`출시 목록과 다르다(${바이트.length}바이트 ${해시.slice(0, 12)})`);
         if (판.전부) 놓을.push({ 자리, rel, 바이트 }); else 놓기({ 자리, rel, 바이트 });

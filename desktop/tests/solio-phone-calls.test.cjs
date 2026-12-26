@@ -688,6 +688,7 @@ test('켜 둔 장부가 상하면 끈 것으로 보지 않고 저장소 문제�
   const b = service(p, acctB, sttB, {gapMs: 0});
   await run(b);
   assert.equal((await b.view()).state, 'other-account');
+  await b.settle(); // 보기는 새 점검도 부른다. 그 점검이 도는 사이에 앞 계정이 끄면 이 계정이 빈자리를 잡아, 아래에서 남의 주인 파일을 보게 된다
   assert.equal(sttB.calls.length, 0);
   // 그 계정 사람이 끄면 상한 장부와 주인 파일이 함께 지워진다
   assert.equal((await a.act({type: 'off', key: v.key})).ok, true);
