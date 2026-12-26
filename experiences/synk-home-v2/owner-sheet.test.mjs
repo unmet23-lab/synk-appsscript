@@ -439,9 +439,12 @@ test('화면', { timeout: 600000 }, async t => {
       const { p } = await visit(t, { width, height }), read = p.locator('#paste-read');
       await p.click('.top [data-go=paste]');
       await p.fill('#pasted', printed.flatMap(rows => [...rows, '']).join('\n')); assert.match(await read.innerText(), /채울 내용을 찾지 못했습니다/, '아무것도 적지 않은 활동지');
-      // 휴대폰의 글자 인식은 인쇄된 글을 먼저 적고 답을 뒤에 몰아 준다. 묻는 말 가운데서도 줄이 바뀐다
-      await p.fill('#pasted', [...printed.flat().map(row => row.replace(' 가게 ', ' 가게\n')), ...Object.values(mine)].join('\n'));
-      assert.match(await read.innerText(), /번호대로 옮겨 줘/); assert.equal(await p.locator('[data-take]').isDisabled(), true); await clear(p, `${width} 모르는 활동지 글`);
+      // 휴대폰의 글자 인식은 인쇄된 글을 먼저 적고 답을 뒤에 몰아 준다. 묻는 말 가운데서도 줄이 바뀌고 물음표는 빠지기도 한다
+      for (const mark of ['?', '']) {
+        await p.fill('#pasted', [...printed.flat().map(row => row.replace(' 가게 ', ' 가게\n').replace('?', mark)), ...Object.values(mine)].join('\n'));
+        assert.match(await read.innerText(), /번호대로 옮겨 줘/);
+      }
+      assert.equal(await p.locator('[data-take]').isDisabled(), true); await clear(p, `${width} 모르는 활동지 글`);
       await p.fill('#pasted', printed.flatMap((rows, i) => [...rows, mine[LINES[i].id] ?? '(빈칸)', '']).join('\n'));
       assert.deepEqual(await p.locator('#paste-read>span').allInnerTexts(), ['두 줄을 읽었습니다. 이름, 값']); await clear(p, `${width} 활동지 글`);
       await p.click('[data-take]'); await p.waitForSelector('.v-sheet:not([hidden])'); assert.equal(await p.isVisible('.left'), false);

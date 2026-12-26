@@ -66,7 +66,7 @@ const SHORT = new Set(['name', 'type', 'line']), BRIEF = new Set([...SHORT, 'goo
 // 「네이버」, 「전화: 010」이 그 칸의 대답인 곳
 const VIA = new Set(['way', 'act']);
 // 책을 따라 적은 메모의 제목과, 답장을 받으려고 맨 밑에 두는 줄
-const MEMO = /(^|\n)\s*우리 가게 정보\s*(\n|$)/, MEMO_END = '가게정보에없는것';
+const MEMO = /(?:^|\n)[^\S\n]*우리 가게 정보[^\S\n]*(?:\n|$)/, MEMO_END = '가게정보에없는것';
 // 「이름: 값」, 「- **말투** : 값」, 「8. 한 줄 소개: 값」. 「10:00」과 「https://」의 쌍점은 이름표가 아니다.
 // 앞 글자를 되돌아보는 정규식(뒤보기)은 쓰지 않는다: iOS 16.4 전 아이폰에서는 그런 식이 든 파일을 부르는 화면이 통째로 열리지 않는다
 const PAIR = /^[\s>*•\-#]*(?:\d{1,2}[.)]\s*|[①-⑳]\s*)?([^:：]{0,23}[^:：\d](?=[:：])|[^:：]{1,24}(?=[:：](?!\d)))[:：](?!\/\/)(.*)$/u;
@@ -104,19 +104,35 @@ const ASIDE = plainLabel('16번까지 채운 뒤에 적습니다.'); // 한 줄 
 // 낱말만 홀로 인쇄된 자리와, 표로 옮기며 붙인 머리줄(「번호 항목 적은 내용」)
 const only = words => new RegExp(`^[\\s(（]*(?:(?:${words})[\\s/·|:：*()（）-]*)+$`, 'u');
 const LOGO = only('SYNK|상단|하단'), SMALL = only('SYNK|상단|하단|손님 ?문자|내 ?답장|첫째|둘째|셋째|번호|순서|구분|항목|질문|물음|보기|예시|안내|답변?|내용|작성|적은|적힌|손글씨|글|비어 ?있음|빈 ?칸|미 ?기재|미 ?작성');
-const TOP = /^(?:\d{1,2}[.)]\s*)?(?:우리 ?가게 ?한 ?장|적은 ?날)(?!\p{L})/u, REPLIES = /^(?:손님 ?문자|내 ?답장|(?:보낼 ?)?답장 ?(?:셋|3개|세 ?개))(?!\p{L})/u;
-// 옮겨 적은 쪽에서 붙인 말. 사진마다의 제목(「뒷면」, 「사진 2」), 빈칸이라는 말(「(비어 있음)」), 무엇을 옮겼는지(「보기: …」, 「손글씨: 봄날」)
-const FACE = /^(?:\d{1,2}[.)]\s*)?[[(<「]*(?:앞|뒤|[앞뒷][쪽면]|뒤쪽|(?:첫|두) ?번째 ?(?:사진|장|이미지|페이지)|(?:사진|그림|이미지|페이지) ?\d|\d ?(?:쪽|페이지|번 ?사진)|IMG_?\w+|image ?\d+)(?:\.\w{3,4})?[\])>」]*(?:\(\S*\))?\s*[:：]?$/iu;
-const NIL = /^(?:빈 ?칸|비어 ?있음|미 ?(?:기재|작성)|공란|공백)$|^[(（<「]\s*(?:(?:손글씨|필기|답변?|내용|작성|기재|적힌|적은|쓴)\S{0,3}\s?(?:(?:것|글|내용)\S?\s?)?)?(?:빈 ?칸|비어 ?있\S{0,3}|없\S{0,3}|안 ?[됨함]|\S{0,4}지 ?않\S{0,3}|미 ?(?:기재|작성)|공란|공백)\s*[)）>」]$/u;
+const TOP = /^(?:\d{1,2}[.)]\s*)?(?:우리 ?가게 ?한 ?장(?!\p{L})|적은 ?날(?=[\s*:：_./()~\[\]-]*(?:$|\d|[월년빈미「]|비어)))/u, REPLIES = /^(?:손님 ?문자|내 ?답장|(?:보낼 ?)?답장 ?(?:셋|3개|세 ?개))(?!\p{L})/u;
+// 옮겨 적은 쪽에서 붙인 말. 사진마다의 제목(「뒷면 (10~16번)」, 「사진 2」), 빈칸이라는 말(「(비어 있음)」), 무엇을 옮겼는지(「보기: …」, 「손글씨: 봄날」)
+const FACE = /^(?:\d{1,2}[.)]\s*)?[\s[(<「=~–—-]*(?:앞|뒤|[앞뒤뒷][쪽면장]|(?:첫|두) ?번째 ?(?:사진|장|이미지|페이지)|(?:사진|그림|이미지|페이지) ?\d|\d ?(?:쪽|페이지|번 ?사진)|IMG_?\w+|image ?\d+)(?:\.\w{3,4})?[\])>」]*\s*(?:[(（][^)）]*[)）])?[\s:：=~–—-]*$/iu;
+const NIL = /^(?:빈 ?칸|비어 ?있음|미 ?(?:기재|작성|기입)|공란|공백)$|^[(（<「]\s*(?:(?:손글씨|필기|답변?|내용|작성|기재|적힌|적은|쓴)\S{0,3}\s?(?:(?:것|글|내용)\S?\s?)?)?(?:빈 ?칸|비어 ?있\S{0,3}|없\S{0,3}|안 ?(?:적|쓰|됨|함)\S{0,3}|(?:적|쓰|채우|적혀 ?있|보이|(?:기재|작성|기입|답)[하되])지 ?않\S{0,3}|미 ?(?:기재|작성|기입)|공란|공백)\s*[)）>」]$/u;
 /** 적지 않은 칸이다: 「(빈칸)」, 「확인 필요」, 밑줄만 그은 자리 */
 const blank = row => NIL.test(row) || EMPTY.test(row.replace(/[「」『』"'“”‘’]/gu, ''));
-// 앞의 것은 줄째 버리고(「보기: …」, 「(보기 생략)」), 뒤의 것은 그 말만 떼고 남은 글을 읽는다(「손글씨: 봄날」)
+// 앞의 것은 인쇄된 글의 이름표라 줄째 빼고(「보기: …」, 「(보기 생략)」), 뒤의 것은 그 말만 떼고 남은 글을 읽는다(「손글씨: 봄날」)
 const CUE = /^(?:[(（[<「]\s*(?:(보기|예시|예문|질문|물음|묻는 ?말|예(?=\s*[:：)）\]>」]))(?!\p{L})[^)）\]>」]*|답변?|대답|작성(?: ?내용)?|적은 ?(?:글|내용|답)|손글씨|필기|내용|설명|안내)[)）\]>」]\s*[:：]?|(?:(보기|예시?|예문|질문|물음|묻는 ?말)|답변?|대답|작성(?: ?내용)?|적은 ?(?:글|내용|답)|손글씨|필기|내용|설명|안내)\s*(?:[:：]|$))\s*/u;
 const ASKING = /(^|[^\p{L}\p{N}])(?:보기|예시?|예문|질문|물음|묻는 ?말|설명|안내)[)）\]>」]*$/u;
+const MINE = /^[^\p{L}\n]*(?:답변?|손글씨|필기|작성 ?내용|적은 ?(?:글|내용|답)|A(?=[\s*]*[.):：]))[\s)\]」*]*[:：.)]/mu; // 답마다 붙인 이름표
 /** 줄 끝의 꾸밈을 뗀다. 긴 글에서도 느려지지 않게 정규식을 쓰지 않는다 */
 const trimTail = (s, marks) => { let n = s.length; while (n && marks.includes(s[n - 1])) n--; return s.slice(0, n); };
 const OPENERS = ' \t(（[{「『“‘|*_:：→=>#/-';
-const LETTER = /[\p{L}\p{N}]/u, HOLE = '\u0000';
+const LETTER = /[\p{L}\p{N}]/u, HOLE = '\u0000', PRINT = '\u0001';
+/** 한 줄에서 인쇄된 글(HOLE로 메운 자리)과 꾸밈을 뺀 글. 남은 것이 없으면 ''. 「보기: …」처럼 인쇄된 글의 이름표를 단 줄은 앞에 PRINT를 붙여 준다.
+ *  idle: 어느 줄에도 속하지 않는다, torn: 줄 가운데서 인쇄된 글을 만나 끝났다, qa: 물음과 답에 Q와 A를 붙인 글이다 */
+function clean(line, idle, torn, qa) {
+  let row = line.split(/\u0000+/).map((bit, k, bits) => {
+    if (k) bit = bit.replace(/^[\s?？!.,:：;|)）\]}」』”’*_/→=>\-]+/u, '');
+    return torn || k < bits.length - 1 ? trimTail(trimTail(bit, OPENERS).replace(ASKING, '$1'), OPENERS) : bit;
+  }).filter(bit => LETTER.test(bit)).join(' ').replace(/\*\*+/g, '').replace(/(^|[^\p{L}\p{N}])\*|\*(?=[^\p{L}\p{N}]|$)/gu, '$1').replace(/^[\s|#]+/, '');
+  row = bare(trimTail(row, ' \t|').replace(/\s+/g, ' '));
+  if (qa) row = row.replace(/^[QA]\s*(?:[.:：)]+\s*|$)/i, '');
+  const m = CUE.exec(row), more = m ? bare(row.slice(m[0].length)) : row, told = m && (m[1] || m[2]);
+  if (!LETTER.test(more) || LOGO.test(more) || FACE.test(more) || TOP.test(more)) return '';
+  // 어느 줄에도 들지 않는 자리의 번호, 날짜, 표의 머리줄
+  if (idle && (SMALL.test(more) || /^[^\p{L}\p{N}]?(?:[1-9]|1[0-6])(?:번|[^\p{L}\p{N}%])?$/u.test(more) || /^[\d년월일\s./-]*[년월일/][\d년월일\s./-]*$/u.test(more))) return '';
+  return told ? idle ? row : PRINT + row : more;
+}
 
 /** text의 from부터 to까지에서 want와 가장 비슷한 자리 [처음, 끝). 글자 most개까지 틀리거나 빠지거나 끼어도 같은 글로 본다(사진에서 뽑은 글은 「뒤에」를 「위에」로 읽는다) */
 function closest(text, want, most, from, to) {
@@ -139,66 +155,104 @@ function closest(text, want, most, from, to) {
   return hit;
 }
 
-/** 활동지를 옮긴 글에서 번호, 이름, 묻는 말, 보기를 걷어 내고 남은 글을 그 줄의 답으로 읽는다. 활동지로 볼 근거가 없으면 null.
- *  그대로 옮긴 글, 표, 「4. 파는 것: 바지 기장」처럼 정리한 글, 이름 없이 「4. 바지 기장」처럼 번호만 붙인 글을 모두 읽는다.
- *  sure: 묻는 말이 함께 있어 활동지가 틀림없다, guess: 번호만으로 짐작했다, named: 번호와 이름이 맞은 줄, extra: 어느 줄에도 넣지 않은 글 */
+/** 활동지를 옮긴 글을 읽는다. 활동지로 볼 근거가 없으면 null.
+ *  묻는 말이 함께 있으면 번호, 이름, 묻는 말, 보기를 걷어 내고 남은 글을 그 줄의 답으로 읽어 { out, extra }로 준다(extra: 어느 줄에도 넣지 않은 글).
+ *  묻는 말 없이 「4 파는 것(하는 일) 바지 기장」, 「4. 바지 기장」처럼 정리한 글은 번호를 이름표로 바꿔(「파는 것: 바지 기장」) { text }로 준다. 메모장 글과 같은 길로 읽는다 */
 function readPaper(all) {
-  // flat: 글자와 숫자만 이은 글, at: 그 글자가 있던 자리, heads: 줄마다 첫 글자의 차례
-  const at = [], heads = []; let flat = '', fresh = true;
+  // flat: 글자와 숫자만 이은 글, at: 그 글자가 있던 자리, heads: 줄마다 첫 글자의 차례, line: 글자가 있는 줄(heads의 몇째)
+  const at = [], heads = [], line = []; let flat = '', fresh = true;
   for (let i = 0; i < all.length; i++) {
     if (all[i] === '\n') fresh = true;
-    else if (LETTER.test(all[i])) { if (fresh) heads.push(at.length); fresh = false; at.push(i); flat += all[i]; }
+    else if (LETTER.test(all[i])) { if (fresh) heads.push(at.length); fresh = false; at.push(i); line.push(heads.length - 1); flat += all[i]; }
   }
-  const rowAt = p => { const end = all.indexOf('\n', at[p]); return all.slice(at[p], end < 0 ? all.length : end); };
+  const lineEnd = from => { const end = all.indexOf('\n', from); return end < 0 ? all.length : end; }, rowAt = p => all.slice(at[p], lineEnd(at[p]));
+  const tail = to => all.slice(at[to - 1] + 1, lineEnd(at[to - 1] + 1)); // 그 글자 뒤로 같은 줄에 남은 글
   const edge = q => !LETTER.test(all[at[q - 1] + 1] ?? ' '); // 낱말이 거기서 끝난다
   let rest = flat; // 찾은 인쇄 글을 구멍으로 메워 간다. 자리는 그대로다
   const cut = hit => { if (hit) rest = rest.slice(0, hit[0]) + HOLE.repeat(hit[1] - hit[0]) + rest.slice(hit[1]); return hit; };
-  const find = (want, from = 0, to = rest.length) => { const p = rest.indexOf(want, from); return p < 0 || p + want.length > to ? null : [p, p + want.length]; };
-  let tags = [], sure = false, guess = false; // tags: 번호와 이름이 맞는 줄머리 [처음, 끝, 몇째 줄]
+  const find = (want, from = 0, to = rest.length) => { const p = rest.slice(from, to).indexOf(want) + from; return p < from ? null : [p, p + want.length]; };
+  let tags = [], sure = false; // tags: 번호와 이름이 맞는 줄머리 [처음, 끝, 몇째 줄], sure: 묻는 말이 함께 있다
   // 정리해 준 쪽이 제 말을 하다가 인쇄된 글을 입에 올린 줄이다: 「회색 글씨는 연두지붕 케이크 공방의 보기라서 뺐습니다」
   const passing = ([from, to]) => {
-    if (sure) return false;
-    const head = all.lastIndexOf('\n', at[from]) + 1, end = all.indexOf('\n', at[from]), stop = end < 0 ? all.length : end;
-    let own = 0; for (let i = head; i < stop; i++) if (LETTER.test(all[i])) own++;
-    return own > (to - from) * 2 && !tags.some(([p]) => at[p] >= head && at[p] < stop);
+    const n = line[from];
+    return !sure && (heads[n + 1] ?? at.length) - heads[n] > (to - from) * 2 && !tags.some(([p]) => line[p] === n);
   };
   const every = want => { const hits = []; for (let from = 0, hit; (hit = find(want, from)); from = hit[1]) if (!passing(hit)) hits.push(cut(hit)); return hits; };
   const blur = (want, each, from = 0, to = rest.length) => to - from > 9000 ? null : closest(rest, want, Math.floor(want.length / each), from, to);
 
-  const asks = LINES.map(l => every(plainLabel(l.ask)));
-  sure = asks.some(hits => hits.length);
-  const printed = PRINTED.map(every);
-  // 「5 값」, 「4. 파는 것(하는 일): 바지」, 「12. 평소 말투: 네」
+  // 손님의 걱정에 우리가 묻는 말과 같은 물음을 적은 가게도 있다. 묻는 말이 하나뿐이면 바로 앞에 제 이름이나 번호가 있어야 활동지로 본다
+  let asks = LINES.map(l => every(plainLabel(l.ask)));
+  sure = asks.filter(hits => hits.length).length > 1 || asks.some((hits, i) => hits.some(([p]) => {
+    const name = plainLabel(LINES[i].label), before = flat.slice(Math.max(0, p - 40), p);
+    return [name, name + ASIDE, String(i + 1)].some(end => before.endsWith(end));
+  }));
+  if (!sure) { rest = flat; asks = LINES.map(() => []); }
+
+  // 「5 값」, 「4. 파는 것(하는 일): 바지」, 「12. 평소 말투: 네」. 이름 뒤에 바로 다른 말이 이어지면(「1. 이름 자수」) 파는 것에 적은 목록일 수 있어 따로 둔다
+  const loosely = [];
   for (const p of heads) {
-    const row = rowAt(p), m = /^(\d{1,2})번?(?![\p{L}\d])/u.exec(row), l = m && rest[p] !== HOLE && LINES[m[1] - 1];
+    const row = rowAt(p), m = /^(?:Q\s*)?(\d{1,2})번?(?![\p{L}\d])/iu.exec(row), l = m && rest[p] !== HOLE && LINES[m[1] - 1];
     if (!l) continue;
-    const name = plainLabel(l.label), from = p + m[0].length, to = from + name.length, body = row.slice(m[0].length).replace(/^[^\p{L}\p{N}]+/u, '');
+    const name = plainLabel(l.label), from = p + plainLabel(m[0]).length, to = from + name.length, body = row.slice(m[0].length).replace(/^[^\p{L}\p{N}]+/u, '');
     const head = /^[^:：\t]{1,24}(?=[:：\t])/.exec(body)?.[0] ?? '', key = plainLabel(head);
     if (flat.startsWith(name, from) && edge(to)) {
-      const more = /^[^\p{L}\p{N}]*[(（/][^:：\t]*$/u.test(head.slice(head.indexOf(l.label.at(-1)) + 1)); // 「파는 것(하는 일):」의 괄호까지 이름이다
-      tags.push([p, more ? from + key.length : to, m[1] - 1]);
+      const more = /^[^\p{L}\p{N}]*[(（/][^:：\t]*$/u.test(head.slice(head.indexOf(l.label.at(-1)) + 1)), end = more ? from + key.length : to; // 「파는 것(하는 일):」의 괄호까지 이름이다
+      (rest[end] === HOLE || /^[\s*_)\]」』]*(?:$|[:：|\t(（–—=-])/u.test(tail(end)) ? tags : loosely).push([p, end, m[1] - 1]);
     } else if (key.includes(name) && key.length < name.length + 7) tags.push([p, from + key.length, m[1] - 1]);
   }
+  for (const tag of loosely) if (!asks[tag[2]].length && !tags.some(t => t[2] === tag[2])) tags.push(tag);
+  tags.sort((a, b) => a[0] - b[0]);
+  const printed = PRINTED.map(every);
+
   if (!sure && tags.length < 3) {
-    // 1번부터(뒤쪽만 옮겼으면 10번부터) 커지는 번호만 있다. 번호를 붙인 상품 목록일 수도 있어, 활동지의 다른 말이 함께 있거나
-    // 비운 칸이 보이거나 다섯째 값에만 금액이 있을 때 활동지로 본다
-    tags = [];
+    // 1번부터(뒤쪽만 옮겼으면 10번부터) 커지는 번호만 있다. 번호를 붙인 상품 목록이나 이용 안내일 수도 있어, 빠진 번호나 비운 칸이나 활동지의 다른 말이 보이거나
+    // 앞쪽 아홉 줄이 다 있고 다섯째에 금액이 있을 때만 활동지로 본다
+    tags = []; let titled = false;
     for (const p of heads) {
-      const m = rest[p] !== HOLE && /^(\d{1,2}) *(번(?!\p{L})|[.):\t*]|$)/u.exec(rowAt(p)), i = m ? m[1] - 1 : -1;
-      if (i >= 0 && i < LINES.length && (tags.length ? i > tags.at(-1)[2] : !i || i === 9)) tags.push([p, p + m[1].length + (m[2] === '번' ? 1 : 0), i]);
+      if (rest[p] === HOLE) continue;
+      const row = rowAt(p), m = /^(\d{1,2})(?: *(번)(?!\p{L})| *[.:–—-](?!\d)| *[)*|]|(?=\s)|$)/u.exec(row), i = m ? m[1] - 1 : -1;
+      if (i >= 0 && i < LINES.length && (tags.length ? i > tags.at(-1)[2] : !i || i === 9)) tags.push([p, p + m[1].length + (m[2] ? 1 : 0), i]);
+      else if (!tags.length) { const name = plainLabel((PAIR.exec(row) ?? (row.length < 60 && HEAD.exec(row)))?.[1] ?? ''); titled ||= NAMES.has(name) || TERMS.has(name); } // 「이용 안내」 아래의 번호 목록이다
     }
-    const said = tags.map(([, end]) => end < at.length ? rowAt(end) : ''), priced = AMOUNT.test(said[4]) && !said.slice(0, 3).some(row => AMOUNT.test(row));
-    if (tags.length < 5 || tags.at(-1)[2] < tags.length && !priced && !said.some(blank) && !/우리 ?가게 ?한 ?장|보낼 ?답장|내 ?답장/.test(all)) return null;
-    if (heads.some(p => LINES.some(l => rowAt(p).startsWith(`${l.label}:`)))) return null; // 「운영 조건:」 아래에 번호를 붙여 적은 우리 양식이다
-    guess = true;
+    const said = tags.map(([, to]) => tail(to).replace(/^[\s.):：*|–—-]+/, '')), sums = said.map(row => AMOUNT.test(row));
+    if (titled || tags.length < 5 || sums.filter(Boolean).length * 2 > tags.length || tags.some(([, , i], k) => i < 3 && sums[k])) return null;
+    if (tags.at(-1)[2] < tags.length && !(tags.length > 8 && sums[4]) && !said.some(row => NIL.test(row) || /^[「"'\[]?확인 필요/.test(row)) && !/우리 ?가게 ?한 ?장|보낼 ?답장|내 ?답장/.test(all)) return null;
   }
-  LINES.forEach((l, i) => { if (!asks[i].length) { const hit = cut(blur(plainLabel(l.ask), 5)); if (hit) asks[i].push(hit); } });
+
+  if (sure) LINES.forEach((l, i) => { if (!asks[i].length) { const hit = cut(blur(plainLabel(l.ask), 5)); if (hit) asks[i].push(hit); } });
   // 줄 밖에 인쇄된 글이 나오면 앞줄은 거기서 끝난다
   const stops = heads.filter(p => TOP.test(rowAt(p)) || REPLIES.test(rowAt(p)));
   printed.forEach((hits, k) => { for (const hit of hits.length ? hits : [blur(PRINTED[k], 5)]) if (hit && (hits.length || !passing(hit))) stops.push(cut(hit)[0]); });
   if (!every(ASIDE).length) cut(blur(ASIDE, 5));
+  const qa = /^[^\p{L}\p{N}\n]*Q\s*(?:\d{1,2}\s*)?[*\s]*[.:：)]/imu.test(all);
+  const holed = () => { const raw = all.split(''); at.forEach((i, p) => { if (rest[p] === HOLE) raw[i] = HOLE; }); return raw.join(''); };
 
-  const spots = asks.flatMap((hits, i) => hits.map(hit => [...hit, i])).sort((a, b) => a[0] - b[0]), egs = LINES.map(l => plainLabel(l.eg));
+  const egs = LINES.map(l => plainLabel(l.eg)), aside = [];
+  if (!sure) {
+    const shown = egs.map(eg => find(eg)).filter(Boolean); // 보기가 줄줄이 있으면 인쇄된 것이고, 한두 줄이면 보기와 같은 말을 답으로 적은 가게다
+    if (shown.length > 2 && shown.length * 2 > tags.length) shown.forEach(cut);
+    const raw = holed(), print = /\u0000/;
+    // 인쇄된 글과 「보기: …」는 빼고 「손글씨: 봄날」은 이름표만 뗀다. 답장 칸의 제목처럼 줄째 인쇄된 자리는 빈 줄로 남아 앞 칸을 닫는다
+    const body = (from, to) => raw.slice(from, to).split('\n').flatMap(row => {
+      const cue = CUE.test(bare(row.replace(/\*\*+/g, ''))), said = cue || print.test(row) ? clean(row, !cue) : row;
+      if (said[0] === PRINT) aside.push(said.slice(1));
+      return cue && (!said || said[0] === PRINT) ? [] : [said];
+    }).join('\n');
+    const beside = tags.filter(([, to]) => LETTER.test(tail(to))).length * 2 > tags.length; // 답을 이름 옆에 적은 글이다
+    let text = '', done = 0;
+    for (const [p, to, i] of [...tags, ...stops.map(p => [p, p, -1])].sort((a, b) => a[0] - b[0])) {
+      const top = all.lastIndexOf('\n', at[p]) + 1;
+      if (top < done) continue;
+      text += body(done, top); done = top;
+      if (i < 0) { text += '#\n'; continue; } // 제목 줄은 앞 칸을 닫는다
+      const from = at[to - 1] + 1; done = lineEnd(from);
+      const row = raw.slice(from, done), value = print.test(row) ? clean(row) : row.replace(/^[\s*_)\]」』]*(?:[:：|.]+|[–—=-]+(?=\s))?[\s*_]*/u, '');
+      text += `${LINES[i].label}: ${LETTER.test(value) || !beside || /^\n[^\S\n]*[^\s|]/.test(all.slice(done, done + 40)) ? value : '(빈칸)'}`; // 옆에도 바로 아래에도 적은 것이 없다
+    }
+    return { text: text + body(done, all.length), aside };
+  }
+
+  const spots = asks.flatMap((hits, i) => hits.map(hit => [...hit, i])).sort((a, b) => a[0] - b[0]);
   const before = k => spots[k - 1]?.[1] ?? 0, after = k => spots[k + 1]?.[0] ?? rest.length;
   /** 인쇄된 두 줄 사이에 답이 끼어 나뉜 글. 조각을 모두 찾았을 때만 걷어 낸다 */
   const split = (want, from, to) => {
@@ -211,64 +265,83 @@ function readPaper(all) {
     }
     return hits.map(cut);
   };
+  /** 묻는 말 바로 다음 줄에 보기의 일부만 있다(사진에 덜 잡혔다). 짧은 조각은 아래에 다른 줄이 있을 때만 걷어 낸다. 손님이 「동네 손님」이라고 적었을 수도 있다 */
+  const scrap = (eg, from, to) => {
+    for (let p = from; p < to;) {
+      while (p < to && rest[p] === HOLE) p++;
+      let end = p; while (end < to && rest[end] !== HOLE && line[end] === line[p]) end++;
+      let n = 0; for (const c of eg) if (n < end - p && c === rest[p + n]) n++;
+      if (end - p < 6 || n < end - p || n * 2 < eg.length && !/[^\u0000]/.test(rest.slice(end, to))) return;
+      cut([p, end]); p = end;
+    }
+  };
   // 보기는 묻는 말마다 하나씩만 걷어 낸다. 보기와 같은 말을 답으로 적은 가게도 있다
   const lost = spots.filter(([from, to, i], k) => !(cut(find(egs[i], to, after(k))) ?? split(egs[i], to, after(k)) ?? cut(find(egs[i], before(k), from))));
-  // 보기가 거의 다 함께 온 글에서만 조금 틀린 보기까지 찾는다. 보기를 빼고 옮긴 글에서 보기와 비슷한 답을 지우지 않으려는 것이다
-  if (lost.length * 2 <= spots.length) for (const s of lost) cut(blur(egs[s[2]], 6, s[1], after(spots.indexOf(s))));
+  // 보기가 거의 다 함께 온 글에서만 조금 틀리거나 덜 잡힌 보기까지 찾는다. 보기를 빼고 옮긴 글에서 보기와 비슷한 답을 지우지 않으려는 것이다
+  if (lost.length * 2 <= spots.length) for (const s of lost) { const to = after(spots.indexOf(s)); cut(blur(egs[s[2]], 6, s[1], to)) ?? scrap(egs[s[2]], s[1], tags.find(([p]) => p >= s[1] && p < to)?.[0] ?? to); }
   egs.forEach((eg, i) => { if (!asks[i].length) every(eg); });
 
   const starts = new Map(); // 줄이 시작되는 자리 → 몇째 줄
   for (const [from, to, i] of tags) { cut([from, to]); starts.set(from, i); }
   spots.forEach(([ask, , i], k) => {
     const from = before(k), name = plainLabel(LINES[i].label), no = String(i + 1);
-    if (tags.some(t => t[2] === i && t[0] >= from && t[1] <= ask)) return;
+    const here = t => t[2] === i && t[0] >= from && t[1] <= ask, beside = loosely.filter(here).pop();
+    if (tags.some(here)) return;
+    if (beside) { cut(beside); starts.set(beside[0], i); return; } // 이름 옆의 빈자리에 답을 적었다: 「4 파는 것 바지 기장」 아래에 묻는 말이 온다
     let end = ask; while (end > from && rest[end - 1] === HOLE) end--;
-    let p = rest.slice(from, end).endsWith(name) ? end - name.length : heads.filter(h => h >= from && h < end && rest.startsWith(name, h) && edge(h + name.length)).pop() ?? -1;
-    if (p < 0) { starts.set(ask, i); return; }
+    const near = heads.filter(h => h >= from && h < end);
+    let p = rest.slice(from, end).endsWith(name) ? end - name.length : near.filter(h => rest.startsWith(name, h) && edge(h + name.length)).pop() ?? -1;
+    if (p < 0) {
+      // 이름을 다르게 읽거나 바꿔 적었다: 「5 갑」, 「5. 가격」. 묻는 말 바로 위에 제 번호로 시작하는 짧은 줄이면 이름이다
+      p = near.slice(-2).find(h => rest.startsWith(no, h) && !/^\d+[\p{L}\d]/u.test(rowAt(h)) && end - h < no.length + name.length + 7) ?? ask;
+      if (p < ask) cut([p, end]);
+      starts.set(p, i); return;
+    }
     cut([p, p + name.length]);
-    if (!heads.includes(p) && rest.slice(from, p).endsWith(no)) p = cut([p - no.length, p])[0]; // 모두 한 줄에 붙은 글
+    const q = p - no.length;
+    if (rest.slice(from, p).endsWith(no) && (!heads.includes(p) || heads.includes(q))) p = cut([q, p])[0]; // 모두 한 줄에 붙었거나, 번호만 윗줄에 있다
     starts.set(p, i);
   });
 
-  const raw = all.split(''); at.forEach((i, p) => { if (rest[p] === HOLE) raw[i] = HOLE; });
-  const text = raw.join('');
-  // 휴대폰의 글자 인식은 줄마다 한 칸씩 띄거나(airy) 한 번도 띄지 않는다(dense). 사람이나 AI가 옮긴 글은 번호가 바뀔 때만 띄거나,
-  // 굵은 글씨와 「답:」 같은 이름표를 붙인다(retold)
-  const lines = all.split('\n').map(line => line.trim()), full = lines.filter(Boolean).length, pairs = lines.filter((line, i) => line && lines[i + 1]).length;
-  const airy = pairs * 8 < full, dense = (full - 1 - pairs) * 8 < full;
-  const retold = /\*\*|^#+ /m.test(all) || /^[^\p{L}\n]*(?:답변?|손글씨|필기|작성 ?내용|적은 ?(?:글|내용|답))\s*[)\]]?\s*[:：]/mu.test(all);
-  /** 한 줄에서 인쇄된 글과 꾸밈을 뺀 글. 남은 것이 없으면 ''. idle: 어느 줄에도 속하지 않는다, torn: 줄 가운데서 인쇄된 글을 만나 끝났다 */
-  const clean = (line, idle, torn) => {
-    const row = bare(trimTail(line.split(/\u0000+/).map((bit, k, bits) => {
-      if (k) bit = bit.replace(/^[\s?？!.,:：;|)）\]}」』”’*_/→=>\-]+/u, '');
-      return torn || k < bits.length - 1 ? trimTail(trimTail(bit, OPENERS).replace(ASKING, '$1'), OPENERS) : bit;
-    }).filter(bit => LETTER.test(bit)).join(' ').replace(/\*\*+/g, '').replace(/(^|[^\p{L}\p{N}])\*|\*(?=[^\p{L}\p{N}]|$)/gu, '$1').replace(/^[\s|#]+/, ''), ' \t|').replace(/\s+/g, ' '));
-    const m = CUE.exec(row), said = m ? (m[1] || m[2] ? '' : bare(row.slice(m[0].length))) : row;
-    return !LETTER.test(said) || (idle ? SMALL : LOGO).test(said) || FACE.test(said) || TOP.test(said) || !/\p{L}/u.test(said) && /^\D?(?:[1-9]|1[0-6])\D?$/.test(said) || idle && /^[\d\s년월일./-]+$/u.test(said) ? '' : said;
-  };
+  const text = holed(), lines = all.split('\n').map(row => row.trim()), airy = lines.filter((row, i) => row && lines[i + 1]).length * 8 < lines.filter(Boolean).length; // 줄마다 한 칸씩 띄어 적었다
   const marks = [...new Set([0, ...starts.keys(), ...stops])].sort((a, b) => a - b);
   const parts = marks.map((from, k) => {
-    const i = starts.get(from) ?? -1, rows = [], extra = []; let said = 0, shut = i < 0; // said: 답이 이름과 한 줄에 있으면 1, 아랫줄에 있으면 2
-    text.slice(from ? at[from] : 0, at[marks[k + 1]] ?? text.length).split('\n').forEach((line, n, lines) => {
-      if (!line.includes(HOLE) && !LETTER.test(line)) { shut ||= said === 1 || said && !airy; return; } // 답을 적은 뒤의 빈 줄은 그 줄을 닫는다
-      const row = clean(line, shut, n === lines.length - 1 && k + 1 < marks.length);
+    const start = from ? at[from] : 0, stop = at[marks[k + 1]] ?? text.length, i = starts.get(from) ?? -1, rows = [], extra = [], cells = text.slice(start, stop).split('\n');
+    const last = cells.map(cell => cell.includes(HOLE)).lastIndexOf(true); let said = 0, gap = false, shut = i < 0;
+    cells.forEach((cell, n) => {
+      if (!cell.includes(HOLE) && !LETTER.test(cell)) { if (n > last) { gap = true; shut ||= said === 1 || said && !airy; } return; } // 답을 적은 뒤의 빈 줄은 그 줄을 닫는다
+      const row = clean(cell, shut, n === cells.length - 1 && k + 1 < marks.length, qa);
       if (!row) return;
+      if (row[0] === PRINT) { aside.push(row.slice(1)); return; }
       if (shut) { extra.push(row); return; }
-      said ||= n ? 2 : 1;
-      if (!blank(row)) rows.push(row);
+      const near = cell.includes(HOLE) || said === 1 ? 1 : gap ? 3 : 2; // 답이 시작된 자리. 1: 인쇄된 글의 옆, 2: 바로 아래, 3: 빈 줄을 두고 떨어진 아래
+      said ||= near; shut ||= NIL.test(row);
+      if (!blank(row)) rows.push([row, near]);
     });
-    return { i, rows, extra, said };
+    const lead = all.slice(all.lastIndexOf('\n', start) + 1, start + 8).split('\n')[0];
+    // fresh: 이 번호의 윗줄이 비어 있다, told: 제목이나 답에 꾸밈과 이름표를 달아 사람이나 AI가 갈라 적었다
+    return { i, rows, extra, said, fresh: /(?:^|\n)[^\S\n]*\n[^\n]*$/.test(all.slice(Math.max(0, start - 200), start)), told: /#|\*\*/.test(lead) || MINE.test(all.slice(start, stop)) };
   });
-  // 글자 인식은 왼쪽 인쇄 글과 오른쪽 손글씨를 따로 읽어, 답이 다음 줄의 이름 앞에 오거나 뒤에 몰린다. 빈 줄이나 줄 밖의 글이 하나라도 있으면
-  // 어느 줄의 답인지 알 수 없으니 아무 데도 넣지 않는다. 틀린 줄에 넣은 답은 사장님이 알아차리기 어렵다
-  const told = parts.filter(part => part.said), last = parts.findLastIndex(part => part.i >= 0);
-  const mixed = sure && (airy || dense) && !retold && told.filter(part => part.said === 1).length * 2 < told.length && parts.some((part, k) => k <= last && (part.i < 0 ? part.extra.length : !part.said));
+  // 글자 인식은 왼쪽 인쇄 글과 오른쪽 손글씨를 따로 읽어, 답이 다음 줄의 이름 앞에 오거나 한쪽 끝에 몰린다. 답이 없는 줄이나 줄 밖의 글이 있으면
+  // 차례가 어긋났을 수 있어, 자리가 분명한 답만 넣는다. 틀린 줄에 넣은 답은 사장님이 알아차리기 어렵다
+  const most = (list, test) => list.filter(test).length * 2 > list.length, numbered = parts.filter(part => part.i >= 0), answered = numbered.filter(part => part.said);
+  const loose = most(answered, part => part.said === 3), spaced = most(numbered.slice(1), part => part.fresh), told = most(answered, part => part.told);
+  parts.forEach((part, k) => {
+    part.end = part.i === 8 || !(parts[k + 1]?.i > part.i); // 한쪽의 마지막 번호다. 답이 여기에만 있으면 몰아 적은 것이고, 떨어져 있는 글은 쪽 제목이나 옮긴 쪽의 끝인사다
+    part.off = part.said === 3 && part.end && !loose;
+  });
+  const isNumbered = parts.map(part => part.i >= 0), first = isNumbered.indexOf(true), until = isNumbered.lastIndexOf(true), placed = answered.some(part => !part.end);
+  const doubt = parts.some((part, k) => k <= until && (part.i >= 0 ? !part.said || part.off : part.extra.length && (k > first || k === first - 1 && (airy || !parts[first].fresh))));
   const got = {}, extra = [];
-  for (const { i, rows, extra: more } of parts) {
-    if (mixed) extra.push(...rows); else if (rows.length) { const id = LINES[i].id; got[id] = [...new Set([...got[id] ?? [], ...rows])]; }
-    extra.push(...more);
+  for (const part of parts) {
+    for (const [row, near] of part.rows) {
+      const id = LINES[part.i].id;
+      if (near > 1 && (part.off || doubt && !(placed && (near === 2 ? spaced || told : loose && told)))) extra.push(row);
+      else if (!got[id]?.includes(row)) (got[id] ??= []).push(row);
+    }
+    extra.push(...part.extra);
   }
-  return { out: Object.fromEntries(Object.entries(got).map(([id, rows]) => [id, rows.join(SHORT.has(id) ? ' ' : '\n')])), extra, sure, guess, named: tags.map(([, , i]) => LINES[i].id) };
+  return { out: Object.fromEntries(Object.entries(got).map(([id, rows]) => [id, rows.join(SHORT.has(id) ? ' ' : '\n')])), extra: [...extra, ...aside] };
 }
 
 /** 표로 그려 준 글(「| 1 | 이름 | 봄날 |」)은 칸마다 탭으로 떼어 놓고, 칸 안에서 바꾼 줄은 줄로 되돌린다 */
@@ -287,7 +360,7 @@ function readRows(all) {
   // under: 지금 칸이 제목이나 값 없는 이름으로 열렸다, gap: 빈 줄을 지났다, last: 지금 칸에 마지막으로 넣은 줄, open: 칸을 연 줄의 줄머리 꼴, wait: 아랫줄의 값을 기다리는 약속이나 연락처 이름
   let at = '', under = false, gap = false, last = '', open = '', wait = null, over = false; // over: 메모가 끝나 AI에게 시키는 말이 이어진다
   const add = (id, row) => { out[id] = out[id] ? `${out[id]}\n${row}` : row; last = row; };
-  const put = (id, v) => { const row = trimTail(v.replace(/^[\s*]+/, ''), ' \t*'); if (!blank(row)) id ? add(id, row) : pass(v); };
+  const put = (id, v) => { const row = trimTail(v.replace(/^[\s*]+/, ''), ' \t*'); if (!blank(row)) id ? add(id, row) : pass(v); else if (/확인 필요/.test(row)) last = row; };
   const below = i => { while (++i < rows.length) if (rows[i].trim()) return rows[i]; return ''; };
   const settle = () => { if (wait?.row) add('terms', wait.row); wait = null; };
   const shut = () => { settle(); at = ''; under = false; };
@@ -298,6 +371,7 @@ function readRows(all) {
     const row = rows[i].trim().replace(/[^\S\t]+/g, ' ').replace(/ ?\t[\t ]*/g, '\t');
     if (gap && last && !((at === 'price' || at === 'goods') && AMOUNT.test(row)) && !(BULLET.test(row) && BULLET.test(last))) shut();
     gap = false;
+    if (NIL.test(bare(row))) { shut(); continue; }
     if (!at && /^[#*[ ]*우리 가게 (?:한 장|정보)(?: ?\([^)]*\))?[\]*:： ]*$/u.test(row)) continue;
 
     // 이름과 값이 한 줄에 있다: 쌍점, 줄표, 표의 탭. 칸 밖과 짧게 적는 칸에서는 띄어 적은 꼴까지 본다(운영 조건 칸에서는 연락처만)
@@ -310,7 +384,7 @@ function readRows(all) {
       const value = row.includes('\t') && known(plainLabel(pair[2].split('\t')[0])) ? '' : pair[2]; // 「메뉴(탭)가격」은 표의 머리줄이다
       if (named === 'name' && out.name) { if (value.trim() !== out.name) pass(row); shut(); continue; } // 가게 이름은 하나다
       begin(named, row); under = EMPTY.test(value); put(at, value);
-      if (!under && !last) shut(); // 「(빈칸)」이라고 적었다. 아랫줄은 이 칸의 글이 아니다
+      if (NIL.test(value.trim())) shut(); // 「(빈칸)」이라고 적었다. 아랫줄은 이 칸의 글이 아니다
       continue;
     }
     if (key === MEMO_END) { shut(); over = true; continue; }
@@ -358,9 +432,9 @@ function readRows(all) {
  *  left에 배열을 주면 어느 칸에도 넣지 않은 글을 적힌 차례로 담는다. 붙인 사람에게 빠진 것을 보여 주려는 것이다 */
 export function readSheetText(text, left) {
   const all = untable(String(text ?? '').slice(0, 40000).normalize('NFC').replace(/\r\n?/g, '\n'));
-  const paper = readPaper(all), rows = paper?.sure ? null : readRows(all), ids = Object.keys(rows?.out ?? {});
-  // 묻는 말이 없으면 이름표로도 읽어 본다. 번호와 이름이 맞지 않는 줄까지 이름표로 더 읽힌 글은 이름표 쪽을, 번호만으로 짐작한 것은 이름표로 읽힌 줄이 없을 때만 쓴다
-  const { out, extra } = !rows || paper && (paper.guess ? ids.every(id => id === 'terms') : ids.every(id => paper.named.includes(id)) || Object.keys(paper.out).length >= ids.length) ? paper : rows;
+  const paper = readPaper(all.replace(/[①-⑯]/g, c => `${c.charCodeAt() - 0x245F} `)), { out, extra: rest } = paper?.out ? paper : readRows(paper?.text ?? all);
+  const extra = paper?.text ? [...rest.map(row => clean(row, true)).filter(Boolean), ...paper.aside] : rest;
+  if (paper?.text) for (const id of Object.keys(out)) out[id] = out[id].replace(/^(?:[-*•·]\s+)+/gm, ''); // 옮긴 쪽이 답마다 붙인 글머리표
   // 칸의 한도를 넘어 잘리는 글도 빠진 글이다
   if (left) left.push(...extra, ...LINES.map(({ id, max }) => [...tidy(out[id], Infinity)].slice(max).join('').replace(/\s+/g, ' ').trim()).filter(row => LETTER.test(row)));
   return cleanSheet(out);

@@ -287,7 +287,7 @@ const listed = ids => LINES.filter(l => ids.includes(l.id)).map(l => l.label).jo
 /** 남은 글을 앞에서부터 몇 줄만, 긴 줄은 줄여서 */
 const some = (left, most, long, gap = ', ') => left.slice(0, most).map(t => ([...t].length > long ? `${[...t].slice(0, long).join('').trim()}…` : t)).join(gap) + (left.length > most ? `${gap === '\n' ? gap : ' '}외 ${left.length - most}줄` : '');
 /** 수업 활동지를 옮긴 글이다: 활동지에 인쇄된 묻는 말이 들어 있다. 사진에서 뽑은 글은 묻는 말 가운데서도 줄이 바뀐다 */
-const fromPaper = text => { const tight = s => s.replace(/\s/g, ''), all = tight(text); return LINES.some(l => all.includes(tight(l.ask))); };
+const fromPaper = text => { const tight = s => s.replace(/[^\p{L}\p{N}]/gu, ''), all = tight(text); return LINES.some(l => all.includes(tight(l.ask))); };
 function look(left = []) {
   const got = readSheetText(pasted.value, left), ids = Object.keys(got), row = (head, text) => { const r = make('span'); r.append(`${head} `, make('span', '', text)); return r; };
   take.disabled = !ids.length;
