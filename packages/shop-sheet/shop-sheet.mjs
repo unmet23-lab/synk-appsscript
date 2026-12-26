@@ -68,6 +68,8 @@ const labelOf = name => { const key = plainLabel(name), core = plainLabel(name.r
 // 번호 뒤의 이름을 제 말로 다듬어 적었을 때(「4. 판매 메뉴」) 그 줄의 이름으로 볼 낱말. 하나도 없으면 활동지에 없는 이름이다(「6. 매장 규모」)
 const KIN = ['이름 상호', '하는일 업종 업태', '소개 문구 한마디', '파는 판매 메뉴 상품 제품 품목 서비스 시술', '값 가격 금액 요금 비용 단가', '손님 고객 타깃 타겟 대상', '걱정 고민 질문 묻는 망설', '까닭 이유 강점 장점 특징 차별 매력 칭찬 고르는', '근거 실적 성과 기록 후기',
   '행동 바라는 원하는', '경로 유입 알게 채널', '말투 어투 톤 응대', '분위기 색감 느낌 무드 톤', '피할 피하 금지', '견주는 경쟁 비교 대안 대신', '운영 조건 영업 안내 규칙'].map(words => words.split(' '));
+// 이름에 쓰는 낱말만으로 된 줄: 「주요 고객」, 「확인된 근거」. 값 없이 홀로 있으면 비워 둔 칸의 이름이다. 「동네 손님」, 「친절한 말투」는 답이다
+const ONLY = KIN.map(words => new RegExp(`^(?:${words.join('|')}|주요|주된|주|핵심|대표|우리|가게|매장|확인된|확인한|확인|평소|기본|유입|운영|영업|이용|판매|취급|한줄|자주|추가|가는|손님에게|손님께|손님이|손님의|고객에게|고객이|고객의|정보|내용|사항|방법|목록|종류|문구|포인트|표현|것|점|곳|말|안내|규칙|대상|업체|상대)+$`, 'u'));
 // 한 줄로 끝나는 칸. 모르는 이름표가 붙은 줄을 잇지 않는다
 const SHORT = new Set(['name', 'type', 'line']), BRIEF = new Set([...SHORT, 'goods', 'price']);
 // 「네이버」, 「전화: 010」이 그 칸의 대답인 곳
@@ -81,7 +83,7 @@ const PAIR = /^[\s>*•\-#]*(?:\d{1,2}[.)]\s*|[①-⑳]\s*)?([^:：]{0,23}[^:：
 const LOOSE = /^[\s>*•#]*(?:\d{1,2}[.)]\s*|[①-⑳]\s*)?([^:：\t]{1,16}?)(?:\s+[-–—=]\s+|\t+|\*\*\s+(?:[-–—=]\s+)?)(\S.*)$/u;
 // 값이 다음 줄에 오는 제목: 「### 말투」, 「[말투]」, 「<말투>」, 「■ 말투」, 「**말투**」, 「말투」
 const HEAD = /^(?:[\s<>*•\-#[「【〈《\u25a0-\u25ff]|\p{Extended_Pictographic}\ufe0f?)*(?:\d{1,2}[.)]\s*|[①-⑳]\s*)?([\p{L}\p{N} ,()]{1,24}?)[\]」】〉》>*\s]*$/u;
-const EMPTY = /^[\s_()[\]\\*.·-]*$|^[[(（]?\s*확인 필요\s*[\])）]?$|^\[[^\]]*\]$/u;
+const EMPTY = /^[\s_()[\]\\*.·…~\/ㅡ–—―□☐-]*$|^[[(（]?\s*(?:추가 ?)?확인(?:이)? ?필요(?:함|합니다|해요)?\s*[\])）]?$|^\[[^\]]*\]$/u;
 const BULLET = /^\s*(?:[-*•·>]|\d{1,2}[.)])\s*\S/u;
 const AMOUNT = /\d[\d,.]*\s*(?:원|[만천백]|달러|%)|[₩$]\s*\d|\d,\d{3}/u;
 const MONEY = /\d[\d,.]*\s*(?:원|[만천백]|달러)|[₩$]\s*\d|\d,\d{3}/u, COUNT = /[₩$]?\s*\d[\d,.]*\s*(?:[만천백]\s*원?|원|달러)?|부터|까지|이상|이하|~/gu, OVER = /이상|이하|미만|넘/u;
@@ -94,7 +96,7 @@ const bare = row => row.replace(/^(?:[\s>*•·]|\p{Extended_Pictographic}\ufe0f
 /** 「## 2. 손님」에 붙은 #의 수 */
 const level = row => /^[\s>]*(#{1,6})\s/.exec(row)?.[1].length ?? 0;
 /** 줄머리의 도형이나 이모지. 앞줄과 같으면 제목이 아니라 목록이다: 「💐 꽃다발」 아래의 「💐 포장」 */
-const badge = row => /^[\s>*]*([\u25a0-\u25ff]|\p{Extended_Pictographic})/u.exec(row)?.[1];
+const badge = row => /^[\s>*•·-]*([\u25a0-\u25ff]|\p{Extended_Pictographic})/u.exec(row)?.[1];
 /** 줄머리의 꼴: 글머리표면 '-', 번호면 '1'. 칸을 연 줄과 꼴이 다르면 제목이 아니라 그 칸의 목록이다 */
 const mark = row => /^\s*(?!\*\*)[-*•·>]\s*\S/u.test(row) ? '-' : /^\s*(?:\d{1,2}[.)]|[①-⑳])/u.test(row) ? '1' : '';
 /** 「영업시간 10시~20시」, 「쉬는 날 월요일」, 「인스타 @bom」, 「가격 3만원」처럼 이름과 값을 띄어 적은 줄 → [이름, 값]. 「전화 상담」과 「보관 1일 5,000원」은 파는 것이다 */
@@ -108,9 +110,18 @@ function spaced(row) {
   return null;
 }
 
+// 연락처만 적은 줄: 「010-0000-0000 (예약 전용)」, 「예약 문의 02-000-0000」, 「국민 000000-01-000000」, 메일 주소. 「예약은 010-0000-0000으로 문자」는 문장이라 둔다
+const CALL = /^(?:[^\p{L}\d]|전화|문의|예약|상담|주문|매장|가게|대표|번호|휴대폰|핸드폰|연락처|계좌|입금|팩스|이?메일|TEL|HP|[TMF](?=[ .:])|은행|뱅크|국민|신한|우리|하나|농협|기업|카카오|토스|새마을(?:금고)?|신협|우체국|수협|부산|대구|광주|전북|경남|제일)*(\+?\d[\d\s().-]{6,}\d|[\w.+-]{1,64}@[\w-]+\.[\w.-]+)\s*(?:[(（].*|[/|][\d\s().+-]*)?$/iu;
+/** 전화번호나 메일 주소만 적은 줄이면 1, 계좌나 사업자 번호면 2 */
+const call = row => {
+  const pair = PAIR.exec(row), hit = CALL.exec(pair && !pair[1].includes(',') ? pair[2] : row)?.[1] ?? '', digits = hit.replace(/\D/g, '');
+  if (hit.includes('@') || /^(?:(?:82|0)\d{8,11}|1(?:5(?:22|44|66|77|88|99)|6(?:44|61|66|68|70|88)|8(?:11|33|55|66|77|99))\d{4})$/.test(digits) && !/^\d+\.\d+$/.test(hit)) return 1;
+  return /^\d{2,6}(?:-\d{2,8}){1,4}$|^\d+$/.test(hit) && digits.length > 9 && !/^20\d\d-[01]\d-/.test(hit) ? 2 : 0;
+};
 /** 열여섯 줄에 들지 않는 연락처와 장부의 줄이면 1, 이름만 홀로 적어 아랫줄이 그 값이면 2: 「전화: 010」, 「계좌번호」. 「블로그: 월 30만원」은 파는 것이고, 바라는 행동의 첫 줄에 적은 「전화: 010」은 대답이다 */
 function contact(row, id, first) {
-  const [, name = row, value = ''] = PAIR.exec(row) ?? LOOSE.exec(row) ?? [row, ...spaced(row) ?? []], key = plainLabel(name), said = REPLY.test(value) || DIALS.test(value);
+  const [, name = row, value = ''] = PAIR.exec(row) ?? LOOSE.exec(row) ?? [row, ...spaced(row) ?? []], key = plainLabel(name), said = REPLY.test(value) || DIALS.test(value), dial = call(row);
+  if (dial) return VIA.has(id) && first && dial < 2 && !LEDGER.test(key) ? 0 : 1;
   const boss = id !== 'goods' && BOSS.test(key) && /^\s*[가-힣]{2,4}\s*$/u.test(value); // 「대표: 김아무개」. 「대표: 떡볶이」는 파는 것이다
   if (!OTHER.has(key) || VIA.has(id) && (first ? !LEDGER.test(key) : !DIRECT.has(key)) || !said && (!ALONE.has(key) && !boss || BRIEF.has(id) && MONEY.test(value))) return 0;
   return LETTER.test(value) ? 1 : 2;
@@ -122,8 +133,9 @@ const REMARK = /(?:[?？]|(?:세요|게요|습니다|입니다|어요|아요|해
 function elsewhere(line, id) {
   const row = line.trim().replace(/^\d{1,2}\t+/, ''), [, name = '', value = ''] = PAIR.exec(row) ?? LOOSE.exec(row) ?? [row, ...spaced(row) ?? []], key = labelOf(name), text = value.replace(/\s+/g, ' ').replace(/^[\s*]+|[\s*]+$/g, '');
   const to = NAMES.get(key) ?? (TERMS.has(key) && id !== 'terms' && !VIA.has(id) && (ALONE.has(key) || REPLY.test(text)) && !(BRIEF.has(id) && MONEY.test(text)) ? 'terms' : '');
-  if (!to || to === id || id === 'way' && to === 'line' || (id === 'worry' || id === 'why') && ['price', 'goods', 'mood', 'terms'].includes(to) || !LETTER.test(text)) return null; // 「8. 고르는 까닭」 아래의 「가격: 저렴하다」
-  return [REMARK.test(text) && to !== 'tone' && to !== 'worry' ? '' : to, NAMES.has(key) ? text : `${name.replace(/[*]/g, '').trim()}: ${text}`];
+  if (!to || to === id || id === 'way' && to === 'line' || (id === 'worry' || id === 'why') && ['price', 'goods', 'mood', 'terms'].includes(to) && !(/^(?:운영조건|파는것)$/.test(key) || to === 'terms' && /\d ?시|\d:\d\d|휴무/.test(text))) return null; // 「8. 고르는 까닭」 아래의 「가격: 저렴하다」
+  if (!LETTER.test(text)) return NAMES.has(key) && /[:：][\s*]*$/.test(row) ? [to, ''] : null; // 「주 손님:」. 값은 아랫줄에 있거나 비워 두었다
+  return [REMARK.test(text) && to !== 'tone' && to !== 'worry' || /[(（]\s*(?:제안|추천|예시|추정|초안|가안|예상)/.test(name) ? '' : to, NAMES.has(key) ? text : `${name.replace(/[*]/g, '').trim()}: ${text}`];
 }
 
 /* 수업 활동지를 사진으로 찍어 글로 옮긴 것. 열여섯 줄 말고 인쇄된 문장은 아래가 전부다(줄마다의 이름, 묻는 말, 보기는 ROWS에 있다).
@@ -135,16 +147,26 @@ const ASIDE = plainLabel('16번까지 채운 뒤에 적습니다.'); // 한 줄 
 // 낱말만 홀로 인쇄된 자리와, 표로 옮기며 붙인 머리줄(「번호 항목 적은 내용」)
 const only = words => new RegExp(`^[\\s(（]*(?:(?:${words})[\\s/·|:：*()（）-]*)+$`, 'u');
 const LOGO = only('SYNK|상단|하단'), SMALL = only('SYNK|상단|하단|손님 ?문자|내 ?답장|첫째|둘째|셋째|번호|순서|구분|항목|질문|물음|보기|예시|안내|답변?|내용|작성|적은|적힌|손글씨|글|비어 ?있음|빈 ?칸|미 ?기재|미 ?작성');
-const TOP = /^(?:\d{1,2}[.)]\s*)?(?:우리 ?가게 ?한 ?장(?!\p{L})|적은 ?날(?=[\s*:：_./()~\[\]-]*(?:$|\d|[월년빈미「]|비어)))/u, REPLIES = /^(?:손님 ?문자|내 ?답장|(?:보낼 ?)?답장 ?(?:셋|3개|세 ?개))(?!\p{L})/u;
+const TOP = /^(?:\d{1,2}[.)]\s*)?(?:우리 ?가게 ?한 ?장(?!\p{L})|적은 ?날(?=[\s*:：_./()~\[\]-]*(?:$|\d|[월년빈미「]|비어)))/u, REPLIES = /^(?:손님 ?문자|내 ?답장|(?:(?:손님(?:에게|께)? ?)?(?:바로 ?)?보낼 ?)?답장 ?(?:셋|3개|세 ?개))(?!\p{L})/u;
 // 옮겨 적은 쪽에서 붙인 말. 사진마다의 제목(「뒷면 (10~16번)」, 「사진 2」), 빈칸이라는 말(「(비어 있음)」), 무엇을 옮겼는지(「보기: …」, 「손글씨: 봄날」)
 const FACE = /^(?:\d{1,2}[.)]\s*)?[\s[(<「=~–—-]*(?:앞|뒤|[앞뒤뒷][쪽면장]|(?:첫|두) ?번째 ?(?:사진|장|이미지|페이지)|(?:사진|그림|이미지|페이지) ?\d(?:[\s:：·–—-]+[앞뒤뒷][쪽면장])?|\d ?(?:쪽|페이지|번 ?사진)|IMG_?\w+|image ?\d+)(?:\.\w{3,4})?[\])>」]*\s*(?:[(（][^)）]*[)）])?[\s:：=~–—-]*$/iu;
-const NIL = /^(?:빈 ?칸|비어 ?있음|미 ?(?:기재|작성|기입)|공란|공백)$|^[(（<「[]\s*(?:(?:아무것|이 ?칸|손?글씨|흐려|필기|답변?|내용|작성|기재|적힌|적은|쓴)\S{0,3}\s?(?:(?:것|글|내용)\S?\s?)?){0,2}(?:(?:빈 ?[칸줄]|비어 ?있\S{0,3})(?:\s*[,.:;–—-][^()（）\n]*)?|비워 ?\S{0,3}|없\S{0,3}|안 ?(?:적|쓰|됨|함|보)\S{0,3}|못 ?(?:읽|알아|적|쓰)\S{0,4}|(?:적|쓰|채우|적혀 ?있|보이|(?:기재|작성|기입|답)[하되])지 ?않\S{0,3}|미 ?(?:기재|작성|기입)|공란|공백|생략\S{0,2}|(?:판독|읽기|알아보기) ?(?:불가|어려|힘들)\S{0,3}|(?:읽을|알아볼) ?수 ?없\S{0,3})\s*[)）>」\]]$/u;
+const NIL = /^(?:빈 ?칸|비어 ?있음|미 ?(?:기재|작성|기입)|공란|공백)$|^[(（<「[]\s*(?:(?:아무것|아직|현재|이 ?칸|손?글씨|흐려|필기|답변?|내용|작성|기재|적힌|적은|쓴)\S{0,3}\s?(?:(?:것|글|내용)\S?\s?)?){0,2}(?:(?:빈 ?[칸줄]|비어 ?있\S{0,3})(?:\s*[,.:;–—-][^()（）\n]*)?|비워 ?\S{0,3}|없\S{0,3}|안 ?(?:적|쓰|됨|함|보)\S{0,3}|못 ?(?:읽|알아|적|쓰)\S{0,4}|(?:적|쓰|채우|적혀 ?있|보이|(?:기재|작성|기입|답)[하되])지 ?않\S{0,3}|미 ?(?:기재|작성|기입)|공란|공백|생략\S{0,2}|(?:판독|읽기|알아보기) ?(?:불가|어려|힘들)\S{0,3}|(?:읽을|알아볼) ?수 ?없\S{0,3})\s*[)）>」\]]$/u;
 // 답을 다 옮긴 뒤 덧붙인 말의 제목: 「## 추가 확인이 필요한 사항」, 「**더 채우면 좋은 곳**」, 「**확인해 주세요**」. 「**예약 전에 확인해 주세요**」는 손님에게 하는 말이라 둔다. 그 아래는 답이 아니라 빈칸과 할 일을 알린 말이다
-const AFTER = /^[ \t>]*(?=#{1,6} |[\u25a0-\u25ff]|\*\*[^*\n]*\*\*[ \t:：]*$).*(?:(?:추가(?:로|적으로)?|더|함께|나중에) ?(?:확인|작성|정리|보완|채[우워울]|적[어으]|알려)|보완|(?:확인|작성|입력)이 ?필요한|(?:아직|현재) ?(?:빈 ?칸|비어)|(?:비어 ?있는|비워 ?둔|남은|빠진|미 ?(?:작성|기재)|(?:적|채우|작성하)지 ?않은) ?(?:칸|항목|부분|내용|곳|번호))|^[ \t>]*(?:#{1,6} |\*\*(?=[^*\n]*\*\*[ \t:：]*$))(?!.*(?:방문|예약|주문|구매|이용|신청|결제|시술|입실|수령)\S{0,4} ?전).*확인(?:해 ?[주보](?:세요|실|시면)|할 ?(?:것|점|내용|사항|부분))/mu;
+const AFTER = /^[ \t>]*(?=#{1,6} |[\u25a0-\u25ff]|\*\*[^*\n]*\*\*[ \t:：]*$).*(?:(?:추가(?:로|적으로)?|더|함께|나중에) ?(?:확인|작성|정리|보완|채[우워울]|적[어으]|알려)|보완|(?:확인|작성|입력)이 ?필요한|(?:아직|현재) ?(?:빈 ?칸|비어)|(?:비어 ?있는|비워 ?둔|남은|빠진|미 ?(?:작성|기재)|(?:적|채우|채워지|작성[하되])지 ?않은) ?(?:칸|항목|부분|내용|곳|번호)|빈 ?칸(?: ?(?:안내|목록|정리|항목|채우기)|으로|\**[ \t:：]*$)|제안(?:$|[ \t:：(（*]|드|합|해))|^[ \t>]*(?:#{1,6} |\*\*(?=[^*\n]*\*\*[ \t:：]*$))(?!.*(?:방문|예약|주문|구매|이용|신청|결제|시술|입실|수령)\S{0,4} ?전).*확인(?:해 ?[주보](?:세요|실|시면)|할 ?(?:것|점|내용|사항|부분)|하면 ?좋)/gmu;
 // 까닭을 붙인 「확인 필요 (16번까지 채운 뒤 작성)」. 사장님이 적은 말일 수도 있어 활동지에서는 남은 글로 보여 준다
-const UNSURE = /^[[(（「]?\s*확인 필요\s*[(（][^()（）]*[)）]\s*[\])）」]?$/u;
+const UNSURE = /^[[(（「]?\s*확인 필요(?:\s*[(（][^()（）]*[)）]|\s*[,.:;–—-]\s*\S.*)\s*[\])）」]?$/u;
+// 괄호 없이 적은 말: 「비어 있습니다」, 「작성되지 않음」, 「빈칸 — 나중에 채워 주세요」, 「미작성 (…)」. 「없음」과 「미정」은 답일 수 있어 둔다
+const VOID = new RegExp(`^[^\\p{L}\\p{N}]*(?:(?:현재|지금|아직|종이에\\S?|사진에\\S?|이 ?칸[은이]?)\\s*)*(?:공백|(?:${[
+  '빈 ?칸(?:입니다|이에요|이네요|임|이다|으로 ?\\S{1,6})?', '비어 ?있\\S{0,4}', '미 ?(?:작성|기재|기입|입력)(?:입니다|이에요|임|됨)?', '공란(?:입니다|임)?',
+  '(?:손?글씨|필기|답변?|(?:작성된? ?|적은 ?|적힌 ?|기재된? ?)?내용|작성|기재|기입|입력)[이은가는도]? ?(?:없\\S{0,4}|안 ?(?:됨|되\\S{0,4}|적\\S{0,4}|함)|[하되]지 ?않\\S{0,4})',
+  '(?:적|쓰|적혀 ?있|쓰여 ?있|채우|채워지)지 ?않\\S{0,4}', '안 ?(?:적\\S{1,4}|썼\\S{0,3}|채\\S{1,4})', '(?:판독|식별|읽기|알아보기) ?(?:불가|어려|힘들)\\S{0,4}',
+  '(?:(?:추가|직접|나중에|추후)로? ?)*(?:작성|기재|기입|입력|보완|보충)[이가]? ?(?:필요\\S{0,3}|전|예정|요망|해야 ?\\S{1,4})', '채워야 ?\\S{1,4}', '채워 ?(?:주세요|넣\\S{1,4})',
+].join('|')})(?:\\s*(?:[(（].*[)）]|[,.:;–—-].*))?)[^\\p{L}\\p{N}]*$`, 'u');
+const nil = row => NIL.test(row) || VOID.test(row);
 /** 적지 않은 칸이다: 「(빈칸)」, 「확인 필요」, 밑줄만 그은 자리 */
-const blank = row => NIL.test(row) || EMPTY.test(row.replace(/[「」『』"'“”‘’]/gu, ''));
+const blank = row => nil(row) || nil(row.replace(/^\s*확인 필요\s*/, '')) || EMPTY.test(row.replace(/[「」『』"'“”‘’]/gu, ''));
+/** 옮긴 쪽이 자신 없다고 대괄호로 감싼 글이다: 「[3만원?]」. 「[가게 이름]」, 「[메뉴를 적어 주세요]」는 채울 자리의 이름이다 */
+const framed = row => /^\[[^\]]*\]$/.test(row) && !blank(row.slice(1, -1)) && !nil(row) && !known(plainLabel(row)) && !/(?:세요|입력|작성|기재|적기)\s*\]$/.test(row);
 // 앞의 것은 인쇄된 글의 이름표라 줄째 빼고(「보기: …」, 「(보기 생략)」), 뒤의 것은 그 말만 떼고 남은 글을 읽는다(「손글씨: 봄날」)
 const CUE = /^(?:[(（[<「]\s*(?:(보기|예시|예문|질문|물음|묻는 ?말|예(?=\s*[:：)）\]>」]))(?!\p{L})[^)）\]>」]*|답변?|대답|작성(?: ?내용)?|적은 ?(?:글|내용|답)|손글씨|필기|내용|설명|안내)[)）\]>」]\s*[:：]?|(?:(보기|예시?|예문|질문|물음|묻는 ?말)|답변?|대답|작성(?: ?내용)?|적은 ?(?:글|내용|답)|손글씨|필기|내용|설명|안내)\s*(?:[:：]|$))\s*/u;
 const ASKING = /(^|[^\p{L}\p{N}])(?:인쇄된?(?: ?(?:글|글씨|내용|문구))?|보기|예시?|예문|질문|물음|묻는 ?말|설명|안내)[)）\]>」]*$/u;
@@ -190,6 +212,9 @@ function closest(text, want, most, from, to) {
   return hit;
 }
 
+/** 묻는 말을 조금 바꿔 적은 글이다: 「6. 주 손님: 주로 어떤 손님이 무슨 일로 찾는지」. 빈칸마다 무엇을 적는지 알려 준 말이지 답이 아니다 */
+const asked = (row, ask) => { const want = plainLabel(ask), text = plainLabel(row); return Boolean(closest(text, want, Math.floor(want.length * .45), 0, text.length)); };
+
 /** 활동지를 옮긴 글을 읽는다. 활동지로 볼 근거가 없으면 null.
  *  번호, 이름, 묻는 말, 보기를 걷어 내고 남은 글을 그 줄의 답으로 읽어 { out, extra }로 준다(extra: 어느 줄에도 넣지 않은 글) */
 function readPaper(all) {
@@ -223,14 +248,18 @@ function readPaper(all) {
   if (!sure) { rest = flat; asks = LINES.map(() => []); }
 
   const NUMBER = /^(\d{1,2})(?: *(번)(?!\p{L})| *[.:–—-](?!\d)| *[)*|]|(?=\s)|$)/u;
+  /** 그 줄의 아랫줄이 다음 번호이거나 없다 */
+  const alone = (p, i) => { const below = heads[line[p] + 1]; return below === undefined || NUMBER.exec(rowAt(below))?.[1] > i + 1; };
   /** 번호 i+1 바로 뒤(from)의 글을 가려, 답이 시작되는 자리를 준다. 제목이면 그 뒤(「4. 판매 메뉴: 장미」), 답만 적었으면 번호 뒤(「5. 25,000원」).
    *  활동지에 없는 이름이나 다른 칸의 이름을 달았으면 -1(「6. 매장 규모: 열 평」). inline: 제목과 답을 한 줄에 적는 글이다 */
   const place = (from, i, inline) => {
     const { id } = LINES[i], row = tail(from).replace(/^[^\p{L}\p{N}]+/u, ''), pair = /^([^:：\t]{1,40}?)\s*(?:[:：](?!\d)|\t|\s[-–—=]\s|\*\*\s)\s*\S/u.exec(row), name = pair?.[1] ?? row, key = labelOf(name);
+    const last = alone(from - 1, i), akin = KIN[i].some(word => key.includes(word)), whole = plainLabel(row);
+    // 값 없이 이름만 적은 줄은 비워 둔 칸이다: 「6. 주요 고객:」, 「9. 확인된 근거 —」, 표의 「3 소개」
+    if (!pair && (NAMES.get(key) === id || akin && ONLY[i].test(whole) || /(?:[:：=–—-]|\t)[\s*]*$/u.test(row) && (i === 15 ? last && TERMS.has(key) : akin))) return from + whole.length;
     if (i === 15 && TERMS.has(key)) return from; // 「16. 영업시간: 10시」의 이름은 약속이라 답에 둔다
-    const below = heads[line[from - 1] + 1], next = below === undefined ? null : NUMBER.exec(rowAt(below));
-    if (!pair && (inline || below === undefined || next?.[1] > i + 1)) return from;
-    const akin = KIN[i].some(word => key.includes(word)), money = MONEY.test(row) && (id === 'price' || id === 'goods' && NAMES.get(key) !== 'price');
+    if (!pair && (inline || last && !/^[ \t>]*#/.test(all.slice(all.lastIndexOf('\n', at[from - 1]) + 1)))) return from;
+    const money = MONEY.test(row) && (id === 'price' || id === 'goods' && NAMES.get(key) !== 'price');
     if (NAMES.get(key) === id) return from + plainLabel(name).length;
     if (money && !(pair && id === 'goods' && akin && LETTER.test(row.slice(pair[0].length - 1).replace(COUNT, '')))) return from; // 「5. 기본 가격 3만원」, 「4. 세트 상품: 3만원」
     if (akin && !known(key) && name.length < 40) return from + plainLabel(name).length;
@@ -247,7 +276,7 @@ function readPaper(all) {
       const more = /^[^\p{L}\p{N}(（]*(?:[(（][^)）]*[)）][^\p{L}\p{N}]*|\/[^:：\t(（]*)$/u.test(head.slice(head.indexOf(l.label.at(-1)) + 1)), end = more ? from + key.length : to; // 「파는 것(하는 일):」의 괄호까지 이름이다. 「값 (부가세 포함) 장미:」의 장미는 답이다
       (rest[end] === HOLE || /^[\s*_)\]」』]*(?:$|[:：|\t(（–—=-])/u.test(tail(end)) ? tags : loosely).push([p, end, m[1] - 1]);
     } else if (key.includes(name) && key.length < name.length + 7 && !known(key)) tags.push([p, from + key.length, m[1] - 1]);
-    else if (!sure && !head && body.length < 40 && plainLabel(body).endsWith(name)) tags.push([p, from + plainLabel(body).length, m[1] - 1]); // 「10. 손님에게 바라는 행동」
+    else if (!sure && !head && body.length < 40 && plainLabel(body).endsWith(name) && (ONLY[m[1] - 1].test(plainLabel(body)) || !alone(p, m[1] - 1))) tags.push([p, from + plainLabel(body).length, m[1] - 1]); // 「10. 손님에게 바라는 행동」
   }
   for (const tag of loosely) if (!asks[tag[2]].length && !tags.some(t => t[2] === tag[2])) tags.push(tag);
   tags.sort((a, b) => a[0] - b[0]);
@@ -288,7 +317,7 @@ function readPaper(all) {
     });
     if (others > 1 || off > 1 || off && own > 1 || (off + vague) * 2 > said.length) return null;
     if (titled || tags.length < 5 || sums.filter(Boolean).length * 2 > tags.length || tags.some(([, , i], k) => i < 3 && sums[k])) return null;
-    if (tags.at(-1)[2] < tags.length && !(tags.length > 8 && sums[4]) && !said.some(row => NIL.test(row) || /^[「"'[(（]?확인 필요/.test(row)) && !/우리 ?가게 ?한 ?장|보낼 ?답장|내 ?답장/.test(all)) return null;
+    if (own < 3 && tags.at(-1)[2] < tags.length && !(tags.length > 8 && sums[4]) && !said.some(row => nil(row) || /^[「"'[(（]?확인 필요/.test(row)) && !/우리 ?가게 ?한 ?장|보낼 ?답장|내 ?답장/.test(all)) return null;
     const inline = said.filter(row => PAIR.test(row) || LOOSE.test(row)).length * 2 > said.length;
     tags = tags.map(([p, to, i], k) => [p, own > 2 || NAMES.get(plainLabel(PAIR.exec(said[k])?.[1] ?? '')) === LINES[i].id ? place(to, i, inline) : to, i]); // 「4. 메뉴: 장미」의 제 이름표
     odd.push(...tags.filter(t => t[1] < 0).map(t => t[0])); tags = tags.filter(t => t[1] >= 0);
@@ -296,8 +325,8 @@ function readPaper(all) {
 
   if (sure) LINES.forEach((l, i) => { if (!asks[i].length) { const hit = cut(blur(plainLabel(l.ask), 5)); if (hit) asks[i].push(hit); } });
   // 줄 밖에 인쇄된 글이 나오면 앞줄은 거기서 끝난다
-  const stops = [...odd, ...heads.filter(p => TOP.test(rowAt(p)) || REPLIES.test(rowAt(p)))];
-  printed.forEach((hits, k) => { for (const hit of hits.length ? hits : [blur(PRINTED[k], 5)]) if (hit && (hits.length || !passing(hit))) stops.push(cut(hit)[0]); });
+  const stops = [...odd, ...heads.filter(p => TOP.test(rowAt(p)) || REPLIES.test(rowAt(p)))], replies = new Set(heads.filter(p => REPLIES.test(rowAt(p)))); // replies: 답장 칸이다. 「손님: …」은 손님이 보낸 말이다
+  printed.forEach((hits, k) => { for (const hit of hits.length ? hits : [blur(PRINTED[k], 5)]) if (hit && (hits.length || !passing(hit))) { stops.push(cut(hit)[0]); if (k > 5) replies.add(hit[0]); } });
   if (!every(ASIDE).length) cut(blur(ASIDE, 5));
   const qa = /^[^\p{L}\p{N}\n]*Q\s*(?:\d{1,2}\s*)?[*\s]*[.:：)]/imu.test(all);
   const holed = () => { const raw = all.split(''); at.forEach((i, p) => { if (rest[p] === HOLE) raw[i] = HOLE; }); return raw.join(''); };
@@ -359,17 +388,18 @@ function readPaper(all) {
   });
 
   // 답마다 대괄호로 감싸 옮겼으면 벗긴다(「손글씨: [꽃마루]」). 한두 칸만 그러면 옮긴 쪽이 빈칸이나 못 읽은 글자를 알린 말이다
-  const boxed = /\[([^[\]\n]+)\](?=[ |*]*(?:$|\t))/gmu, held = holed(), boxes = [...held.matchAll(boxed)].filter(m => !blank(m[1]) && !NIL.test(m[0])).length;
-  const text = boxes > 2 && boxes * 2 > starts.size ? held.replace(boxed, (box, row) => NIL.test(box) || blank(row) ? box : ` ${row} `) : held;
+  const boxed = /\[([^[\]\n]+)\](?=[ |*]*(?:$|\t))/gmu, held = holed(), boxes = [...held.matchAll(boxed)].filter(m => !blank(m[1]) && !nil(m[0])).length;
+  const text = boxes > 2 && boxes * 2 > starts.size ? held.replace(boxed, (box, row) => nil(box) || blank(row) ? box : ` ${row} `) : held;
   const lines = all.split('\n').map(row => row.trim()), airy = lines.filter((row, i) => row && lines[i + 1]).length * 8 < lines.filter(Boolean).length; // 줄마다 한 칸씩 띄어 적었다
   const marks = [...new Set([0, ...starts.keys(), ...stops])].sort((a, b) => a - b);
   const take = (k, i) => {
     const from = marks[k], start = from ? at[from] : 0, stop = at[marks[k + 1]] ?? text.length, rows = [], extra = [], away = [], cells = text.slice(start, stop).split('\n');
     const lead = all.slice(all.lastIndexOf('\n', start) + 1, start + 8).split('\n')[0], titled = !sure && /^\s*#/.test(lead), sums = !sure && (i === 3 || i === 4); // titled: 제목 아래에는 으레 한 줄을 비운다
     const last = cells.map(cell => cell.includes(HOLE)).lastIndexOf(true); let said = 0, gap = false, pause = false, prev = '', shut = i < 0;
+    let far = null; // 다른 칸의 이름표를 단 마지막 줄. 바로 아랫줄은 그 칸의 글이다
     cells.forEach((cell, n) => {
       const hole = cell.includes(HOLE);
-      if (!hole && !LETTER.test(cell)) { if (n > last) gap = pause = true; return; }
+      if (!hole && !LETTER.test(cell)) { if (n > last) gap = pause = true; far = null; return; }
       if (pause && (said === 1 || said && !airy) && !(BULLET.test(cell) && BULLET.test(prev)) && !(sums && AMOUNT.test(cell))) shut = true; // 답을 적은 뒤의 빈 줄은 그 줄을 닫는다. 같은 꼴의 목록과 금액은 이어진다
       pause = false;
       const rank = hole ? 0 : level(cell);
@@ -377,12 +407,13 @@ function readPaper(all) {
       const neat = clean(cell, shut, n === cells.length - 1 && k + 1 < marks.length, qa, !sure && hole);
       if (!neat) return;
       if (neat[0] === PRINT) { aside.push(neat.slice(1)); return; }
-      const to = !sure && !hole && (shut || said && mark(cell) !== '-' && !/^\s/.test(cell)) && elsewhere(cell, shut ? '' : LINES[i].id);
-      if (to) { away.push([...to, neat]); return; }
-      if (shut || UNSURE.test(neat)) { extra.push(neat); return; }
+      const to = !sure && !hole && !replies.has(from) && (shut || said && mark(cell) !== '-' && !/^\s/.test(cell)) && elsewhere(cell, shut ? '' : LINES[i].id);
+      if (to) { far = [...to, neat]; if (!nil(to[1])) away.push(far); return; }
+      if (far && !hole && !replies.has(from)) { if (!far[0] || nil(far[1]) || nil(neat) || UNSURE.test(neat) || contact(neat, far[0], !far[1])) extra.push(neat); else { far[1] += `\n${neat}`; far[2] += `\n${neat}`; } return; }
+      if (shut || UNSURE.test(neat) || !sure && i !== 11 && /^[(（]?\s*예시?\s*[:：)]/.test(neat)) { extra.push(neat); return; }
       const near = hole || said === 1 ? 1 : gap && !titled ? 3 : 2; // 답이 시작된 자리. 1: 인쇄된 글의 옆, 2: 바로 아래, 3: 빈 줄을 두고 떨어진 아래
-      said ||= near; shut ||= NIL.test(neat); prev = cell;
-      if (!blank(neat)) for (const row of SHORT.has(LINES[i].id) ? [neat] : neat.split(/\s+\/\s+/)) rows.push([row, near]); // 「월~토 10시 / 예약은 전날까지」의 빗금은 종이에서 줄이 바뀐 자리다
+      said ||= near; shut ||= nil(neat); prev = cell;
+      if (framed(neat)) extra.push(neat); else if (!blank(neat)) for (const row of SHORT.has(LINES[i].id) ? [neat] : neat.split(/\s+\/\s+/)) rows.push([row, near]); // 「월~토 10시 / 예약은 전날까지」의 빗금은 종이에서 줄이 바뀐 자리다
     });
     // fresh: 이 번호의 윗줄이 비어 있다, mine: 답에 이름표를 달았다(「손글씨: 봄날」), told: 제목이나 답에 꾸밈과 이름표를 달아 사람이나 AI가 갈라 적었다
     const mine = MINE.test(all.slice(start, stop));
@@ -410,11 +441,11 @@ function readPaper(all) {
   const isNumbered = parts.map(part => part.i >= 0), first = isNumbered.indexOf(true), until = isNumbered.lastIndexOf(true), placed = answered.filter(part => !part.end).length;
   const doubt = parts.some((part, k) => k <= until && (part.i >= 0 ? !part.said || part.off : part.extra.length && !part.echo && (k > first || k === first - 1 && (airy || !parts[first].fresh))));
   // 첫 번호 바로 위에 답의 이름표나 「(빈칸)」이 붙어 있으면 답을 저마다 제 번호 위에 적은 글이다. 표시가 없으면 마지막 번호가 비었는지로 안다
-  const lead = all.slice(0, at[marks[first]] ?? 0).split('\n').at(-2) ?? '', above = LETTER.test(lead) && (NIL.test(bare(lead)) || clean(lead, true) && (MINE.test(lead) || mark(lead) === '-' || !roomy && !numbered.at(-1).said && lead.length < 30 && !/[.:：!?]\s*$/.test(lead)));
+  const lead = all.slice(0, at[marks[first]] ?? 0).split('\n').at(-2) ?? '', above = LETTER.test(lead) && (nil(bare(lead)) || clean(lead, true) && (MINE.test(lead) || mark(lead) === '-' || !roomy && !numbered.at(-1).said && lead.length < 30 && !/[.:：!?]\s*$/.test(lead)));
   // 한쪽의 마지막 번호에 제자리에 적힌 답보다 많은 줄이 있으면 몰아 적은 것이다. 묻는 말이 없는 글은 사람이나 AI가 정리한 것이라 줄이 섞여 읽히지는 않는다
   const crowded = part => part.end && part.rows.length > placed + (part.mine ? 1 : 0);
   const vague = (part, near) => near > 1 && (above || part.off || doubt && (part.stray || crowded(part) || sure && !(near === 2 ? roomy || told : loose && told)));
-  const got = {}, extra = [], seen = new Set(), own = new Set(numbered.filter(part => part.rows.length).map(part => LINES[part.i].id));
+  const got = {}, extra = [], seen = new Set(), own = new Set(numbered.map(part => LINES[part.i].id)); // 비워 둔 번호도 제 칸이다. 뒤에 이름표만 단 줄은 옮긴 쪽의 제안일 수 있다
   for (const part of parts) {
     const { id } = LINES[part.i] ?? {}; let kin = 0;
     for (const [n, [row, near]] of part.rows.entries()) {
@@ -424,26 +455,34 @@ function readPaper(all) {
       if (text && !got[id]?.includes(text)) { (got[id] ??= []).push(text); seen.add(plainLabel(text)); }
     }
     extra.push(...part.extra);
-    // 번호 없이 다른 칸의 이름표를 단 줄. 그 칸에 제 번호로 적은 답이 있으면 남은 글로 둔다
-    for (const [to, text, row] of part.away) if (!to || part.echo || own.has(to)) extra.push(row); else { (got[to] ??= []).push(text); if (to !== 'terms') own.add(to); }
+    // 번호 없이 다른 칸의 이름표를 단 줄. 그 칸의 번호가 따로 있으면 남은 글로 둔다
+    for (const [to, text, row] of part.away) {
+      if (!LETTER.test(text)) continue;
+      if (!to || part.echo || own.has(to) || contact(text, to, true) === 1) extra.push(...row.split('\n')); else { (got[to] ??= []).push(...text.trim().split('\n')); if (to !== 'terms') own.add(to); }
+    }
   }
   return { out: Object.fromEntries(Object.entries(got).map(([id, rows]) => [id, rows.join(SHORT.has(id) ? ' ' : '\n')])), extra: [...extra.filter(row => !row.split(/\s+\/\s+/).every(bit => seen.has(plainLabel(bit)))), ...aside] };
 }
 
-/** 표로 그려 준 글(「| 1 | 이름 | 봄날 |」)은 칸마다 탭으로 떼어 놓고, 칸 안에서 바꾼 줄은 줄로 되돌린다. 머리줄이 「항목 | 질문 요지 | 작성 내용」이면 질문의 열은 뺀다 */
-function untable(text) {
-  if (!text.includes('|')) return text;
+const ASKED = /질문|물음|묻는|보기|예시|예문|설명|안내/, NOTED = /비고|상태|참고|여부|신뢰|판독|메모|검토|특이|확인 ?(?:필요|사항)/, WROTE = /답|작성|적은|적힌|기재|기입|입력|옮긴|손글씨|필기|내용/;
+/** 표로 그려 준 글(「| 1 | 이름 | 봄날 |」)은 칸마다 탭으로 떼어 놓고, 칸 안에서 바꾼 줄은 줄로 되돌린다. 머리줄이 「항목 | 질문 요지 | 작성 내용 | 비고」이면 질문의 열은 빼고 비고의 열은 notes에 담는다 */
+function untable(text, notes = []) {
+  if (!/[|\t]/.test(text)) return text;
   const split = line => { const row = line?.trim() ?? ''; return row.length > 2 && row[0] === '|' && row.endsWith('|') ? row.slice(1, -1).split('|').map(cell => cell.trim()) : null; };
-  const rule = cells => cells?.every(cell => /^:?-*:?$/.test(cell)), lines = text.split('\n'); let drop = [];
+  const rule = cells => cells?.every(cell => /^:?-*:?$/.test(cell)), lines = text.split('\n'); let cast = null; // cast: 열마다 뺄 것이면 'ask', 비고면 'note'
+  const plan = cells => {
+    const heads = cells.map(cell => cell.replace(/\*/g, '').trim()), answer = heads.map(head => WROTE.test(head) && !ASKED.test(head) && !NOTED.test(head)).lastIndexOf(true);
+    return answer > 0 && heads.some(head => /^(?:항목|구분|번호|순서|no\.?$)/i.test(head)) ? heads.map((head, k) => k === answer ? '' : ASKED.test(head) ? 'ask' : NOTED.test(head) ? 'note' : '') : null;
+  };
   return lines.flatMap((line, n) => {
-    const cells = split(line);
-    if (!cells) { drop = []; return [line]; }
-    if (rule(cells)) return [];
-    if (rule(split(lines[n + 1]))) {
-      const heads = cells.map(cell => cell.replace(/\*/g, '')), mine = heads.map(head => /^(?:작성|적은|적힌|내용|답|손글씨|필기)/.test(head) && !/보기|예시|예문|안내/.test(head));
-      drop = heads.some(head => /^(?:항목|구분)/.test(head)) && mine.includes(true) ? heads.map((head, k) => !mine[k] && /질문|물음|묻는|보기|예시|예문|설명|안내/.test(head)) : [];
-    }
-    return cells.filter((_, k) => !drop[k]).join('\t').split(/<br\s*\/?>/i);
+    const drawn = split(line), cells = drawn ?? (line.includes('\t') ? line.split('\t') : null); // 화면에서 긁어 온 표는 칸 사이가 탭이다
+    if (!cells) { if (!line.trim()) cast = null; return [line]; }
+    if (drawn && rule(cells)) return [];
+    if (drawn ? rule(split(lines[n + 1])) : plan(cells)) { cast = plan(cells); if (cast) return []; }
+    if (cast?.length === cells.length) cells.forEach((cell, k) => {
+      if (cast[k] === 'note' && LETTER.test(cell) && !nil(cell) && !/^\W*(?:(?:작성|기재|기입|확인|옮김|판독)?\s?(?:됨|함|완료|가능)|정상|있음|없음|ok|o|x|양호|높음|중간|보통|낮음|명확\S?|선명\S?|해당 ?없음)\W*$/iu.test(cell)) notes.push(`${cells.find((c, j) => !cast[j] && /\p{L}/u.test(c)) ?? ''}: ${cell}`);
+    });
+    return (cast?.length === cells.length ? cells.filter((_, k) => !cast[k]) : cells).join('\t').split(/<br\s*\/?>/i);
   }).join('\n');
 }
 
@@ -453,22 +492,22 @@ function readRows(all) {
   const out = {}, extra = [], rows = all.split('\n'), memo = MEMO.test(all), ours = all.trimStart().startsWith(TITLE), hollow = /^\s*우리 가게 한 장 \(\d/.test(all) ? row => EMPTY.test(row) : blank; // 우리가 날짜를 넣어 내보낸 글의 「공백」은 가게 이름이다
   const pass = row => { if (LETTER.test(row) && !(row.includes('\t') && SMALL.test(row))) extra.push(row.replace(/\s+/g, ' ').trim()); };
   // under: 지금 칸이 제목이나 값 없는 이름으로 열렸다, gap: 빈 줄을 지났다, last: 지금 칸에 마지막으로 넣은 줄, open: 칸을 연 줄의 줄머리 꼴, wait: 아랫줄의 값을 기다리는 약속이나 연락처 이름
-  let at = '', under = false, gap = false, last = '', open = '', wait = null, over = false, side = '', deep = 0; // over: 메모가 끝나 AI에게 시키는 말이 이어진다, side: 이름과 값을 한 줄에 적어 연 칸의 줄머리 꼴(표는 탭)
-  const add = (id, row) => { out[id] = out[id] ? `${out[id]}\n${row}` : row; last = row; };
-  const put = (id, v) => { const row = trimTail(v.replace(/^[\s*]+/, ''), ' \t*'); if (!hollow(row)) id ? add(id, row) : pass(v); else if (/확인 필요/.test(row)) last = row; };
+  let at = '', under = false, gap = false, last = '', open = '', crest = '', wait = null, over = false, side = '', deep = 0; // over: 메모가 끝나 AI에게 시키는 말이 이어진다, side: 이름과 값을 한 줄에 적어 연 칸의 줄머리 꼴(표는 탭)
+  const add = (id, row) => { last = row; if (!ours && call(row) && !(VIA.has(id) && !out[id] && call(row) < 2)) pass(row); else out[id] = out[id] ? `${out[id]}\n${row}` : row; };
+  const put = (id, v) => { const row = trimTail(v.replace(/^[\s*]+/, ''), ' \t*'); if (framed(row) && (hollow(row) || !id)) pass(row); else if (!hollow(row)) id ? add(id, row) : pass(v); else if (/확인 필요/.test(row)) last = row; };
   const below = i => { while (++i < rows.length) if (rows[i].trim()) return rows[i]; return ''; };
-  const settle = () => { if (wait?.row) add('terms', wait.row); wait = null; };
+  const settle = () => { if (wait?.row) add('terms', wait.row); else if (wait && !ALONE.has(plainLabel(wait.name))) pass(wait.name); wait = null; };
   const shut = () => { settle(); at = ''; under = false; };
   const kind = row => row.includes('\t') ? '\t' : mark(row) || (/^\s*\*\*/.test(row) ? '*' : '');
   const via = name => VIA.has(at) && (out[at] ? !DIRECT.has(name) : !LEDGER.test(name)) || at === 'proof' && name.includes('매출'); // 「전화: 010」이 바라는 행동의 대답이고 「월매출: 300만원」이 근거다. 대답을 적은 뒤의 전화번호와 계좌번호는 아니다
-  const begin = (id, row) => { settle(); at = id; last = ''; open = mark(row); };
+  const begin = (id, row) => { settle(); at = id; last = ''; open = mark(row); crest = badge(row); };
   for (let i = 0; i < rows.length; i++) {
     if (!rows[i].trim()) { gap = true; continue; }
     if (ours && out[at] && !gap && /^ {2}\S/.test(rows[i])) { add(at, rows[i].trim()); continue; }
     const row = rows[i].trim().replace(/[^\S\t]+/g, ' ').replace(/ ?\t[\t ]*/g, '\t');
     if (gap && last && !((at === 'price' || at === 'goods') && AMOUNT.test(row)) && !(BULLET.test(row) && BULLET.test(last))) shut();
     gap = false;
-    if (NIL.test(bare(row))) { shut(); continue; }
+    if (nil(bare(row))) { shut(); continue; }
     if (!at && /^[#*[ ]*우리 가게 (?:한 장|정보)(?: ?\([^)]*\))?[\]*:： ]*$/u.test(row)) continue;
 
     // 이름과 값이 한 줄에 있다: 쌍점, 줄표, 표의 탭. 칸 밖과 짧게 적는 칸에서는 띄어 적은 꼴까지 본다(운영 조건 칸에서는 연락처만)
@@ -483,7 +522,7 @@ function readRows(all) {
       // 「메뉴(탭)가격」 아래의 「장미(탭)5,000원」은, 파는 것을 이미 적은 글에서는 값이다
       begin(named === 'goods' && out.goods && !out.price && NAMES.get(plainLabel(next)) === 'price' ? 'price' : named, row);
       under = EMPTY.test(value); side = under && !/확인 필요/.test(value) ? '' : kind(row); deep = rows[i].search(/\S/); put(at, value);
-      if (NIL.test(value.trim())) shut(); // 「(빈칸)」이라고 적었다. 아랫줄은 이 칸의 글이 아니다
+      if (nil(value.trim())) shut(); // 「(빈칸)」이라고 적었다. 아랫줄은 이 칸의 글이 아니다
       continue;
     }
     // 「- 말투: 네」 아래의 「- 매장 규모: 열 평」처럼 이름과 값이 나란한 글에서, 모르는 이름의 줄은 앞 칸의 글이 아니다. 값의 목록은 잇는다
@@ -495,7 +534,7 @@ function readRows(all) {
       const item = MONEY.test(value) && !OVER.test(value) && (at === 'price' || at === 'goods' && (OTHER.has(key) || same));
       if (!item && (TERMS.has(key) || memo && (!under || SHORT.has(at) || at === 'price'))) {
         if (!under || SHORT.has(at) || none && TERMS.has(key)) { begin('terms', row); under = false; }
-        const name = pair[1].replace(/^[\s>*•\-#]+|\**\s*$/g, '');
+        const name = bare(pair[1].replace(/^[\s>*•\-#]+|\**\s*$/g, ''));
         if (!none) { const keep = last; add('terms', `${name}: ${value.replace(/^\s*\**\s*/, '').trim()}`); if (at !== 'terms') last = keep; }
         else if (at === 'terms' && TERMS.has(key)) wait = { name, to: 'terms' };
         continue;
@@ -510,10 +549,10 @@ function readRows(all) {
     const head = row.length < 60 ? HEAD.exec(row) : null, title = head ? plainLabel(head[1]) : '', titled = NAMES.get(title);
     if (titled) { begin(titled, row); under = true; continue; }
     const reach = OTHER.has(title), after = TERMS.has(title) || reach ? below(i) : '', told = REPLY.test(after) || reach && DIALS.test(after);
-    const dressed = DRESSED.test(row) && !(badge(row) && badge(row) === badge(last));
-    if (after && (dressed || reach && told && !via(title) || (!at || mark(row) === open) && (ALONE.has(title) && !known(plainLabel(after)) || told))) {
-      const name = head[1].trim(), listed = at === 'terms' && !dressed ? row.trim() : '';
-      if (reach) { shut(); wait = { name }; } else { begin('terms', row); under = false; wait = { name, to: 'terms', row: listed }; }
+    const listed = badge(row) && (badge(last) || badge(after) || at && !last && !crest), dressed = DRESSED.test(row) && !listed; // 줄마다 이모지를 단 목록이다: 「☕ 커피」 아래의 「🎁 포장」
+    if (after && (!listed || told || ALONE.has(title) && !badge(after) && !NAMES.has(labelOf((PAIR.exec(after) ?? HEAD.exec(after))?.[1] ?? ''))) && (dressed || reach && told && !via(title) || (!at || mark(row) === open) && (ALONE.has(title) && !known(plainLabel(after)) || told))) {
+      const name = head[1].trim(), keep = at === 'terms' && !dressed ? row.trim() : '';
+      if (reach) { shut(); wait = { name }; } else { begin('terms', row); under = false; wait = { name, to: 'terms', row: keep }; }
       continue;
     }
     if (/^\s*#/.test(row)) { shut(); continue; }
@@ -533,13 +572,15 @@ function readRows(all) {
 /** 붙여 넣은 글에서 열여섯 줄을 읽는다. 수업 활동지를 옮긴 글이면 인쇄된 물음과 보기를 빼고 읽는다.
  *  left에 배열을 주면 어느 칸에도 넣지 않은 글을 적힌 차례로 담는다. 붙인 사람에게 빠진 것을 보여 주려는 것이다 */
 export function readSheetText(text, left) {
-  const labeled = row => /^[^\p{L}\p{N}]*\d{1,2}[\s.):번]/u.test(row) || NAMES.has(labelOf((PAIR.exec(row) ?? LOOSE.exec(row) ?? (row.length < 60 && HEAD.exec(row)))?.[1] ?? '')), count = part => untable(part).split('\n').filter(labeled).length;
+  const labeled = row => /^[^\p{L}\p{N}]*\d{1,2}[\s.):번*]/u.test(row) || NAMES.has(labelOf((PAIR.exec(row) ?? LOOSE.exec(row) ?? (row.length < 60 && HEAD.exec(row)))?.[1] ?? '')), count = part => untable(part).split('\n').filter(labeled).length;
   let whole = String(text ?? '').slice(0, 40000).normalize('NFC').replace(/\r\n?/g, '\n'), aside = '';
-  const boxes = whole.split(/^[ \t>]*```.*$/m), inside = boxes.filter((part, k) => k % 2 && k < boxes.length - 1 && count(part) > 2);
+  const boxes = whole.split(/^[ \t>]*```.*$/m), fenced = boxes.filter((part, k) => k % 2 && k < boxes.length - 1), inside = fenced.some(part => count(part) > 2) ? fenced.filter(count) : []; // 앞면과 뒷면을 글 상자 둘로 나눠 주기도 한다
   if (inside.length) { const outside = boxes.filter(part => !inside.includes(part)).join('\n'); if (count(inside.join('\n')) >= count(outside)) { whole = inside.join('\n\n'); aside = outside; } }
-  const all = untable(whole.replace(/^[ \t>]*```.*$/gm, '').replace(/`/g, '')
-    .replace(/^([ \t>]*)\*([^*\s][^*\n]*)\*[ \t]*$/gm, '$1$2')); // 글 상자의 울타리와, 줄 전체를 기울인 별표(「*참고: …*」)를 뗀다. 글머리표가 아니다
-  const cutAt = AFTER.exec(all), more = cutAt && count(all.slice(0, cutAt.index)) > 2 ? cutAt.index : all.length;
+  const notes = [], all = untable(whole.replace(/^[ \t>]*```.*$/gm, '').replace(/`/g, '')
+    .replace(/[^\S\n]{40,}/g, run => run.includes('\t') ? '\t' : '    ')
+    .replace(/^([ \t>]*)\*([^*\s][^*\n]*)\*[ \t]*$/gm, '$1$2'), notes); // 글 상자의 울타리와, 줄 전체를 기울인 별표(「*참고: …*」)를 뗀다. 글머리표가 아니다
+  const own = row => { const key = plainLabel(row).replace(/^\d{1,2}번?/, ''); return LINES.some(l => key.startsWith(plainLabel(l.label))) || NAMES.has(labelOf(HEAD.exec(row.replace(/\s*[(（:：].*/, ''))?.[1] ?? '')); };
+  const cutAt = [...all.matchAll(AFTER)].find(m => !own(m[0])), more = cutAt && count(all.slice(0, cutAt.index)) > 2 ? cutAt.index : all.length;
   const ringed = all.match(/^[^\p{L}\p{N}\n]*[①-⑯]/gmu)?.length > 3; // 줄마다 동그라미 번호를 붙였다. 답에 적은 「① 10% 할인」은 그대로 둔다
   // 번호를 이름 뒤에 단 글은 앞으로 옮긴다: 「**운영 조건 (16번):** 10시~19시」, 「## 4. 운영 조건 (16번)」. 앞의 4는 옮긴 쪽이 새로 붙인 번호다
   const body = all.slice(0, more).replace(/^([^\p{L}\p{N}\n]*)(?:\d{1,2}[.)]\s*)?([\p{L} /·,]{1,30}?)\s*[(（]\s*(\d{1,2})번\s*[)）]/gmu, (row, lead, name, no) => {
@@ -547,7 +588,13 @@ export function readSheetText(text, left) {
     return l && (NAMES.get(key) === l.id || key.includes(plainLabel(l.label))) ? `${lead}${no}. ${l.label}` : row;
   });
   const { out, extra } = readPaper(ringed ? body.replace(/[①-⑯]/g, c => `${c.charCodeAt() - 0x245F} `) : body) ?? readRows(body);
-  extra.push(...`${all.slice(more)}\n${untable(aside)}`.split('\n').map(row => clean(row, true)).filter(Boolean));
+  // 여러 칸이 그러면 모두 알려 준 말이고, 한두 칸이면 물음이 남은 것만 그렇다. 답을 「가게를 알게 된 손님이 바로 전화하기를 바란다」고 적은 사람도 있다
+  const told = LINES.filter(({ id, ask }) => out[id]?.split('\n').some(row => asked(row, ask)));
+  for (const { id, ask } of told) {
+    const kept = out[id].split('\n').filter(row => !asked(row, ask) || told.length < 3 && !/무엇|무슨|어떤|어떻게|어디|언제|얼마/.test(row) || !extra.push(row));
+    out[id] = kept.join('\n');
+  }
+  extra.push(...notes, ...`${all.slice(more)}\n${untable(aside)}`.split('\n').map(row => clean(row, true)).filter(Boolean));
   // 칸의 한도를 넘어 잘리는 글도 빠진 글이다
   if (left) left.push(...extra, ...LINES.map(({ id, max }) => [...tidy(out[id], Infinity)].slice(max).join('').replace(/\s+/g, ' ').trim()).filter(row => LETTER.test(row)));
   return cleanSheet(out);
