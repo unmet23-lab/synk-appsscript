@@ -71,7 +71,7 @@ jobs:
         if: runner.os == 'Windows'
         run: git config --global core.longpaths true
       - uses: actions/checkout@v5
-        with:
+        with: &files
           persist-credentials: false
           filter: blob:none
           sparse-checkout-cone-mode: false
@@ -100,14 +100,24 @@ jobs:
             /docs/마케팅/맞춤도구/voice/samples/**
         id: files
         continue-on-error: true
-        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
-      # When the connection stalls, git never lets go of it and the job sat there until its time limit (wide-tests three times and
-      # records-check once in the two days from 2026-12-25). Let git give up after two minutes of almost nothing, then fetch once more.
+        timeout-minutes: 3
+        env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: http.postBuffer, GIT_CONFIG_VALUE_0: '33554432' }
+      # A download that slows to a crawl or stops never ends by itself, and the job sat there until its time limit (wide-tests four times and
+      # records-check once in the two days from 2026-12-25). Send the list of files in one piece so that git compresses it to a third; if three
+      # minutes are not enough, show what git was waiting for, end it and fetch again from the commit on a new connection.
+      - name: show and end the stalled download
+        if: steps.files.outcome == 'failure' && runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          here=$(for p in $(pgrep -x 'git|git-remote-http'); do if [ "$(readlink "/proc/$p/cwd")" = "$PWD" ]; then echo "$p"; fi; done)
+          for p in $here; do ps -o pid=,etimes=,stat=,wchan:24=,args= -p "$p"; ss -tnpio | grep -A1 "pid=$p,"; done || true
+          for p in $here; do kill -9 "$p" || true; done
       - name: fetch the files again after a stalled download
         if: steps.files.outcome == 'failure'
-        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
-        shell: bash
-        run: git checkout --force -B "$GITHUB_REF_NAME" "refs/remotes/origin/$GITHUB_REF_NAME"
+        timeout-minutes: 6
+        env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: http.postBuffer, GIT_CONFIG_VALUE_0: '33554432' }
+        uses: actions/checkout@v5
+        with: *files
       - uses: actions/setup-node@v5
         with:
           node-version: 24
