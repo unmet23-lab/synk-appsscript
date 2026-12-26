@@ -225,7 +225,7 @@ const nextSay = x => (x?.kind === 'soon' ? '잠시 뒤 다시 챙겨 두겠습�
    mode: boot(다 읽기를 기다린다) → hello(인사) → go(한 장씩) → rest(다 끝났다). wait는 점검이 도는 동안, ask는 첫 문의를 넣는 동안이다 */
 export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = null, clearTimer = null, render = () => {}, account = () => null, reduced = () => false, ask = null, run = {} } = {}) {
   let gen = 0;
-  const fresh = acct => ({ account: acct, gen: ++gen, look: null, once: false, touched: now(), day: null, keeps: null, mode: 'boot', since: now(), kind: '', cur: null, order: [], rows: [], beats: [], beat: 0, timer: null, cheer: null, round: 0, seq: 0,
+  const fresh = acct => ({ account: acct, gen: ++gen, look: null, once: false, touched: now(), day: null, keeps: null, mode: 'boot', since: now(), kind: '', cur: null, order: [], rows: [], beats: [], turns: [], beat: 0, timer: null, cheer: null, round: 0, seq: 0,
     said: new Set(), sayFor: '', sayBot: '', first: true, got: null, opened: null, ended: null, keep: null, poke: null, asks: null, known: new Map(), due: 0, picked: null, back: null, late: false,
     shop: null, told: new Set(), counted: new Set(), settled: [], from: null });   // 앞 장면의 가게 일, 그 뒤로 이 화면에서 끝낸 일, 카드 번호를 나아가게 한 일, 다른 방에 있는 동안 끝난 일감, 복사해 오신 문의를 내밀기 전에 보시던 자리
   let st = fresh(null), disposed = false;
@@ -254,30 +254,35 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
   const saveDay = () => write(DAY_KEY, day());
   const saveKeeps = () => write(KEEP_KEY, keeps());
 
-  /* ── 인사: 카드를 준비한 친구마다 한 번. 카드가 서는 차례 그대로다. 이번 주에 볼 것만 챙겨 둔 친구는 그 뒤에 카드 없이 한마디 한다 ── */
+  /* ── 인사: 카드를 준비한 친구마다 한 번. 카드가 서는 차례 그대로다. 이번 주에 볼 것만 챙겨 둔 친구는 그 뒤에 카드 없이 한마디 한다.
+     turns는 말하는 차례다. 인사하는 사이에 맨 앞 카드가 바뀐 친구(밤새 온 문의가 늦게 도착했다)는 말도 그 카드로 바꾸고, 이미 말했으면 끝에 한 번 더 선다 ── */
+  const spoke = b => st.turns.slice(0, st.beat).includes(b), allSpoke = () => st.beats.every(x => spoke(x.bot));
   function addBeats(rows) {
-    let more = false;
-    st.beats = st.beats.filter((x, i) => !x.week || i < st.beat);
-    for (const r of rows) {
-      if (st.beats.some(b => b.ids.includes(r.id))) continue;
-      const b = botOfRow(r), had = st.beats.find(x => x.bot === b);
-      if (had) { had.ids.push(r.id); if (had.week) Object.assign(had, { week: 0, kind: kindOf(r.id), title: r.title }); } else { st.beats.push({ bot: b, ids: [r.id], kind: kindOf(r.id), title: r.title, week: 0 }); more = true; }
-    }
+    const turn = b => { if (!st.turns.includes(b, st.beat)) st.turns.push(b); };
+    st.beats = st.beats.filter(x => !x.week || spoke(x.bot));
+    st.turns = st.turns.filter((b, i) => i < st.beat || st.beats.some(x => x.bot === b));
+    rows.forEach((r, at) => {
+      if (st.beats.some(x => x.ids.includes(r.id))) return;
+      const b = botOfRow(r), had = st.beats.find(x => x.bot === b), x = had || { bot: b, ids: [] };
+      if (!had) st.beats.push(x);
+      x.ids.push(r.id);
+      if (!had || rows.findIndex(y => botOfRow(y) === b) === at) { Object.assign(x, { kind: kindOf(r.id), title: r.title, week: 0 }); turn(b); }
+    });
     for (const b of BOT_ORDER) {
       const ids = Array.isArray(st.put?.[b]?.ids) ? st.put[b].ids : [];
-      if (ids.length && !st.beats.some(x => x.bot === b)) { st.beats.push({ bot: b, ids: [], kind: kindOf(ids[0].id), title: '', week: ids.length }); more = true; }
+      if (ids.length && !st.beats.some(x => x.bot === b)) { st.beats.push({ bot: b, ids: [], kind: kindOf(ids[0].id), title: '', week: ids.length }); turn(b); }
     }
-    return more;
+    return st.turns.length > st.beat;
   }
   function startHello(kind, rows) {
-    Object.assign(st, { mode: 'hello', kind, cur: null, beat: 0, round: 0, counted: new Set(), poke: null, said: new Set(), sayFor: '', sayBot: '', beats: [], late: false });
-    if (kind === 'first') st.beats = BOT_ORDER.map(b => ({ bot: b, ids: [], kind: '', title: '', week: 0 })); else addBeats(rows);
-    if (reduced()) st.beat = st.beats.length; else after(HELLO_FIRST_MS, tick);
+    Object.assign(st, { mode: 'hello', kind, cur: null, beat: 0, round: 0, counted: new Set(), poke: null, said: new Set(), sayFor: '', sayBot: '', beats: [], turns: [], late: false });
+    if (kind === 'first') Object.assign(st, { beats: BOT_ORDER.map(b => ({ bot: b, ids: [], kind: '', title: '', week: 0 })), turns: [...BOT_ORDER] }); else addBeats(rows);
+    if (reduced()) st.beat = st.turns.length; else after(HELLO_FIRST_MS, tick);
   }
   function tick() {
-    if (st.mode !== 'hello') return;
+    if (st.mode !== 'hello' || st.beat >= st.turns.length) return;
     st.beat++;
-    if (st.beat < st.beats.length) after(st.kind === 'first' ? FIRST_BEAT_MS : HELLO_BEAT_MS, tick);
+    if (st.beat < st.turns.length) after(st.kind === 'first' ? FIRST_BEAT_MS : HELLO_BEAT_MS, tick);
   }
   function go(id = null) {
     drop(st);
@@ -463,7 +468,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
       else if (st.mode === 'hello' && st.late && first) startHello('first', rows);
       // 거꾸로 첫날의 인사를 듣는 사이 직접 하실 일이 늦게 왔으면 그 일부터 보인다
       else if (st.mode === 'hello' && st.kind === 'first' && real) startHello(d.hi ? 'again' : 'day', rows);
-      else if (st.mode === 'hello' && st.kind !== 'first' && addBeats(rows)) { if (reduced()) st.beat = st.beats.length; else if (st.timer == null) after(HELLO_BEAT_MS, tick); }
+      else if (st.mode === 'hello' && st.kind !== 'first' && addBeats(rows)) { if (reduced()) st.beat = st.turns.length; else if (st.timer == null) after(HELLO_BEAT_MS, tick); }
       phase = st.mode === 'hello' ? 'hello' : st.cheer ? 'cheer' : 'card';
     }
 
@@ -506,22 +511,22 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     if (phase === 'hello') {
       const on = {}, lines = [], first = st.kind === 'first';
       let listed = 0;
-      st.beats.forEach((x, i) => {
+      st.beats.forEach(x => {
         if (first) {
-          const say = i < st.beat ? firstSay(x.bot, extra.office?.rows?.find(r => r.bot === x.bot)?.state) : '';
+          const say = spoke(x.bot) ? firstSay(x.bot, extra.office?.rows?.find(r => r.bot === x.bot)?.state) : '';
           on[x.bot] = { state: say ? 'check' : 'done', plain: true, n: 0, say };
           if (say) lines.push({ bot: x.bot, nick: PAL[x.bot].nick, face: faceSrc(PAL[x.bot].c, 1), say });
           return;
         }
-        const left = x.ids.filter(id => ids.includes(id)).length, spoke = i < st.beat;
-        if (spoke) listed += left;
-        on[x.bot] = spoke ? { state: 'check', n: left, say: x.week ? WEEK[x.bot](x.week, x.kind) : giveSay(x.bot, x.kind, x.kind === 'reply' ? mailOf(titleOf('queue:replies')) : left) } : { state: 'work', n: 0, say: '' };
-        if (spoke && (left || x.week)) lines.push({ bot: x.bot, nick: PAL[x.bot].nick, face: faceSrc(PAL[x.bot].c, 1), say: on[x.bot].say });
+        const left = x.ids.filter(id => ids.includes(id)).length, said = spoke(x.bot);
+        if (said) listed += left;
+        on[x.bot] = said ? { state: 'check', n: left, say: x.week ? WEEK[x.bot](x.week, x.kind) : giveSay(x.bot, x.kind, x.kind === 'reply' ? mailOf(titleOf('queue:replies')) : left) } : { state: 'work', n: 0, say: '' };
+        if (said && (left || x.week)) lines.push({ bot: x.bot, nick: PAL[x.bot].nick, face: faceSrc(PAL[x.bot].c, 1), say: on[x.bot].say });
       });
       deck.head = helloHead(st.kind, n, now());
-      deck.hello = { go: first ? '첫 문의 넣어 보기' : '하나씩 보기', ready: st.beat >= st.beats.length, n, lines };
+      deck.hello = { go: first ? '첫 문의 넣어 보기' : '하나씩 보기', ready: allSpoke(), n, lines };
       if (poked) on[poke.bot] = { ...on[poke.bot], say: poked.say };
-      deck.room = roomOf(extra.office, { rows: on, quiet: false, listed, act: poked?.act || null, speak: poked?.speak || st.beats[Math.min(st.beat, st.beats.length) - 1]?.bot || null });
+      deck.room = roomOf(extra.office, { rows: on, quiet: false, listed, act: poked?.act || null, speak: poked?.speak || st.turns[st.beat - 1] || null });
     } else if (phase === 'card') {
       const row = rows.find(r => r.id === st.cur), b = botOfRow(row), at = ids.indexOf(st.cur), kind = kindOf(st.cur);
       if (st.sayFor !== st.cur) { if (st.sayBot) st.said.add(st.sayBot); st.first = !st.said.has(b); st.sayFor = st.cur; st.sayBot = b; }
@@ -665,7 +670,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
           const here = st.mode === 'go' && !st.cheer ? st.rows.find(x => x.id === st.cur) : null;
           if (here && botOfRow(here) === msg.id) { st.poke = { key: ++st.seq, bot: msg.id, on: st.cur }; return done(); }
           if (r) { go(r.id); return done(); }
-          if (!isBot(msg.id) || !(st.mode === 'rest' || (st.mode === 'hello' && st.beat >= st.beats.length))) return false;
+          if (!isBot(msg.id) || !(st.mode === 'rest' || (st.mode === 'hello' && allSpoke()))) return false;
           st.poke = { key: ++st.seq, bot: msg.id, on: '' };
           after(POKE_MS, () => { st.poke = null; });
           return done();
@@ -688,7 +693,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
         }
         case 'skip':
           if (st.cheer) { drop(st); endCheer(); return done(); }
-          if (st.mode === 'hello' && st.beat < st.beats.length) { drop(st); st.beat = st.beats.length; return done(); }
+          if (st.mode === 'hello' && st.beat < st.turns.length) { drop(st); st.beat = st.turns.length; return done(); }
           return false;
         case 'keep': st.keep = KEEP_IDS.includes(msg.id) && st.keep !== msg.id ? msg.id : null; return done();
         case 'week':
@@ -709,7 +714,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
       const done = !!st.cheer;
       st.cheer?.keeps.forEach(showKeep); st.cheer = null; drop(st); st.keep = null; st.poke = null;
       if (done) goBack();
-      if (st.mode === 'hello') st.beat = st.beats.length;
+      if (st.mode === 'hello') st.beat = st.turns.length;
     },
     /* 사무실도 같은 선반을 본다 */
     keepsNow(firsts) { sync(); return st.account ? keepsOf(keeps().at, firsts).map(x => ({ id: x.id, thing: x.thing, when: x.when, date: dayWords(x.at) })) : []; },
