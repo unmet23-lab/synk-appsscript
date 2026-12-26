@@ -115,6 +115,7 @@ export class Parts {
     for (const w of this.waiting) if (w.t > t) { try { w.node.stop(); } catch (_) { /* 이미 끝난 소리 */ } }
     this.waiting = [];
     for (const p of this.led) p.cancelScheduledValues(t + 0.001);
+    return t;
   }
 
   /** 손끝이 닿는 낮고 폭신한 소리 */
