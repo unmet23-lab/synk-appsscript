@@ -6,7 +6,7 @@ const fs = require('node:fs'), path = require('node:path');
 const { C, ROOT, look, settle } = require('./solio-today-browser-check.cjs').kit;
 const F = require('../tests/helpers/solio-tax-files.cjs'), { brief } = require('../src/solio-daily-brief.cjs');
 
-const PANE = `${ROOT} .tl-detail`, q = JSON.stringify;
+const PANE = `${ROOT} .tl-detail`, q = JSON.stringify, PAYS = /^ops:tax-wage-pay-/;
 
 module.exports = h => {
   const { x, tell, press, shots, idle, rowOf, tab, bookNow, onBook, wait, capture, check, poll, BOOK, SHOP, inbox, ops } = h;
@@ -34,6 +34,8 @@ module.exports = h => {
       /* 표의 한 줄에 선 금액 */
       row: name => w.js(`(()=>{const d=[...document.querySelectorAll('${PANE} .d-tab dt')].find(n=>n.textContent.trim().endsWith(${q(name)}));return d?.nextElementSibling?.textContent||'';})()`),
       note: (re, timeout = 6000) => poll(() => look(w), v => re.test(v.toast), { timeout }),
+      /* 떠 있는 알림을 좁은 창에서 찍고, 거기에 다른 글(texts)을 넣어도 두 줄 안에 다 보이는지 잰다 → 끝이 잘리는 글들. 알림이 없으면 null */
+      async fits(name, texts = []) { w.win.setContentSize(390, 844); await wait(450); await settle(w); await capture(w, name); const cut = await w.js(`(()=>{const e=[...document.querySelectorAll('${ROOT} .tl-toast .tt')].find(n=>n.getClientRects().length);if(!e)return null;const was=e.textContent,out=[was,...${q(texts)}].filter(t=>{e.textContent=t;return e.scrollHeight>e.clientHeight+1;});e.textContent=was;return out;})()`); w.win.setContentSize(1440, 940); await wait(400); await settle(w); return cut; },
       told: (re, timeout = 6000) => poll(() => bookNow(w), v => re.test(v?.toast || ''), { timeout }),
       undo: async () => { const ok = await w.js(`(()=>{const b=[...document.querySelectorAll('${ROOT} .tl-toast button')].filter(n=>n.getClientRects().length)[0];if(!b)return false;b.click();return true;})()`); await wait(900); await settle(w); return ok; },
       async book() { await tab(w, 'setup'); await poll(() => w.js(`!!document.querySelector('${SHOP} [data-sh="room:ledger"]')`), v => v, { timeout: 8000 }); await wait(300); await w.js(`document.querySelector('${SHOP} [data-sh="room:ledger"]').click()`); await wait(900); await settle(w); return bookNow(w); },
@@ -75,6 +77,43 @@ module.exports = h => {
     // 다음 달 10일 앞: 4대보험료
     const v4 = await H.on('2027-02-05', /^ops:tax-wage-ins-/), ins = v4?.rows.find(r => /^ops:tax-wage-ins-/.test(r.id)); check('tax wage the social insurance of the month stands before the tenth', !!ins, v4?.rows.map(r => [r.id, r.title]));
     if (ins) { await press(w, C('row:' + ins.id)); await shots(w, 'wage-ins', { row: ins.id, scroll: 360 }); await H.tap('냈어요'); check('tax wage saying it was paid ends that row', !(await idle(w)).rows.some(r => r.id === ins.id), (await idle(w)).rows.map(r => r.id)); }
+    await report(w, H);
+  }
+
+  /* 직원 신고: 새로 오신 분의 가입 신고와 보험료 지원 신청을 적고, 정해지면 더 떼신 금액을 다음 급여에 더하고, 3월의 보수총액과 퇴사까지 */
+  async function report(w, H) {
+    const { sizes, hit, fill, send } = onBook(w, 'report'), ID = k => `ops:tax-wage-${k}`, has = async k => rowOf(await idle(w), ID(k)), see = async (date, k, scroll = 420) => { const v = await H.on(date, new RegExp(`^${ID(k)}$`)), r = v && rowOf(v, ID(k)); /* 앞의 알림이 좁은 화면에서 줄을 가린다 */ await poll(() => look(w), z => !z.toast, { timeout: 15000 }); if (r) { await press(w, C('row:' + r.id)); await shots(w, 'report-' + k, { row: r.id, scroll, light: k === 'join' }); } return r; };
+    const base = { kind: 'month', pay: 2300000, days: '월화수목금', mins: '8시간', payday: 10, lag: true, age: '' };
+    x.at = when('2027-02-05'); await say('wage.staff', { ...base, name: '박새롬', start: '2027-02-03' }); await say('wage.staff', { ...base, name: '최새봄', pay: 2900000, start: '2027-02-04' });
+    // 두 분이면 한 줄에 모이고, 한 분만 신고하셨다고 적을 수 있다
+    const two = await see('2027-02-05', 'join'); check('tax report two new workers stand in one row with the first deadline', !!two && /직원 2명 4대보험 가입 신고하기/.test(two.title) && /2월 17일까지/.test(two.line), two || (await look(w)).rows.map(r => [r.id, r.title, r.line]));
+    const n0 = x.urls.length; await H.tap('4대보험 누리집 열기'); await poll(() => x.urls.length, n => n > n0, { timeout: 5000 }); check('tax report the social insurance site opens by its own address', x.urls.at(-1) === 'https://www.4insure.or.kr/', x.urls.slice(n0));
+    await H.tap('신고했어요', { nth: 1 }); const n1 = await H.note(/최새봄님의 가입을 신고했다고/), one = await has('join'); check('tax report one of two can be marked alone', !!n1 && /^박새롬님 4대보험 가입 신고하기/.test(one?.title || ''), { n1: n1?.toast, one });
+    await press(w, C('row:' + ID('join'))); await shots(w, 'report-one', { row: ID('join'), scroll: 480 }); check('tax report the row tells what to write and how much the support saves', /자격취득일/.test(await H.text()) && /월 보수/.test(await H.text()) && digits(await H.row('사장님이 덜 내실 금액')) > 50000 && /박새롬님, 이가짜님/.test(await H.text()), await H.text());
+    const both = await H.tap('신고와 지원 신청을 했어요'), n2 = await H.note(/가입 신고와 지원 신청을 적었습니다/); check('tax report marking the report and the request takes the row off', both && !!n2 && !(await has('join')) && !(await has('aid')), n2?.toast); await H.undo(); check('tax report undo brings the row back', !!(await poll(() => look(w), v => v.rows.some(r => r.id === ID('join')), { timeout: 6000 })), (await look(w)).rows.map(r => r.id));
+    await press(w, C('row:' + ID('join'))); await H.tap('신고와 지원 신청을 했어요'); await H.note(/가입 신고와 지원 신청을 적었습니다/);
+    // 3월: 지난해의 보수총액, 신청한 지원의 답. 급여를 먼저 보내시고 답이 오면 더 떼신 금액이 다음 급여에 붙는다
+    const total = await see('2027-03-10', 'total'); check('tax report the yearly total stands before the fifteenth of March', !!total && /3월 15일까지/.test(total.line) && /보수총액/.test(await H.text()), total); await H.tap('신고했어요'); check('tax report marking the yearly total takes it off', !!(await H.note(/2026년 보수총액을 신고했다고/)) && !(await has('total')), (await look(w)).toast);
+    for (const p of (await seat('wage')).pays.filter(p => p.month === '2027-02' && p.name === '박새롬')) await say('wage.sent', { id: p.id, date: '2027-03-10' }); tell();
+    const ask = await see('2027-03-10', 'answer', 0); check('tax report the answer is asked for everyone who was in the request', !!ask && /직원 2명 보험료 지원, 정해졌나요/.test(ask.title), ask); await H.tap('지원받게 됐어요', { nth: 1 }); const n3 = await H.note(/^더 떼신 [\d,]+원은 박새롬님 3월 급여에 더했습니다/); check('tax report the support counts the pay again and says what goes back', !!n3, (await look(w)).toast);
+    const v = await H.on('2027-04-09', PAYS), back = v?.rows.find(r => PAYS.test(r.id) && r.title.startsWith('박새롬님')); if (back) { await press(w, C('row:' + back.id)); await shots(w, 'report-back', { row: back.id, scroll: 420 }); } check('tax report the next pay carries the money back', !!back && digits(await H.row('돌려 드리는 보험료')) > 0, await H.text()); if (back) { const c0 = x.copied.length; await H.tap('복사하고 카카오톡 열기'); await poll(() => x.copied.length, n => n > c0, { timeout: 8000 }); check('tax report the slip tells the money back and the support', /돌려 드리는 보험료/.test(x.copied.at(-1) || '') && /나라에서 지원하는/.test(x.copied.at(-1) || ''), (x.copied.at(-1) || '').slice(0, 700)); }
+    // 4월 고지서: 2월 몫의 지원금이 빠졌다고 말하고, 고지서에 없으면 어디서 고치는지 알려 준다
+    const INS = /^ops:tax-wage-ins-2027-03$/, due = (await H.on('2027-04-09', INS))?.rows.find(r => INS.test(r.id)); if (due) { await press(w, C('row:' + due.id)); await shots(w, 'report-ins', { row: due.id, scroll: 420 }); } check('tax report the coming bill tells the support taken off and where to turn it off', !!due && /앞달 몫으로 지원받는 [\d,]+원을 뺀 금액입니다\. 고지서에 「두루누리지원금」이 없으면/.test(await H.text()), await H.text());
+    // 직원 칸: 지원받는 분에게만 지원 칸이 선다. 끄고 켜면 이번에 낼 고지서도 함께 달라진다
+    const edit = async () => { const at = (await seat('wage')).staff.findIndex(p => p.name === '박새롬'); await w.js(`([...document.querySelectorAll('${BOOK} .tb-p button')].filter(b=>b.textContent.trim()==='고치기')[${at}])?.click()`); await wait(700); await settle(w); }, less = async () => (await seat('wage')).insured.find(t => t.month === '2027-03')?.less || 0, l0 = await less();
+    await H.book(); await hit('급여', '.tb-v button', 700); await sizes('staff', [[1440, 940], [390, 844]]); await edit(); const f = (await bookNow(w)).form, cell = await w.js(`document.querySelector('${BOOK} .tb-form [data-k="aided"]')?.value??null`); check('tax report the support stands in the worker form with its first month', !!f && cell === '2027-02', { f, cell }); await w.js(`document.querySelector('${BOOK} .tb-form [data-k="aided"]')?.scrollIntoView({block:'center'})`); await sizes('form', [[1440, 940], [390, 844]]);
+    await fill({ aided: '' }); await send(); await H.told(/박새롬님/); const l1 = await less(); await edit(); await fill({ aided: '2027-02' }); await send(); await H.told(/박새롬님/); const l2 = await less(); check('tax report turning the support off and on changes the coming bill', l0 > 0 && l1 === 0 && l2 === l0, { l0, l1, l2 }); await edit();
+    // 그만두신 날을 적으면 퇴사 신고가 선다
+    await fill({ end: '2027-04-08' }); await send(); await H.told(/박새롬님/); const quit = await see('2027-04-09', 'quit'); check('tax report the leaving is reported with the last day and the pay so far', !!quit && /박새롬님 4대보험 퇴사 신고하기/.test(quit.title) && /4월 23일까지/.test(quit.line) && /4월 9일/.test(await H.text()) && digits(await H.row('2027년 보수총액')) > 4000000, { quit, text: await H.text() }); await H.tap('신고했어요'); check('tax report marking the leaving takes it off', !!(await H.note(/박새롬님의 퇴사를 신고했다고/)) && !(await has('quit')), (await look(w)).toast);
+    // 지원이 정해지기 전에 급여를 다 받고 그만두신 분: 더해 드릴 다음 급여가 없으니 더 떼신 보험료를 따로 돌려 드리고, 그만큼 비용이 된다
+    const { id: lee } = (await seat('wage')).staff.find(p => p.name === '이가짜'); await say('wage.staff', { id: lee, name: '이가짜', kind: 'hour', pay: 11000, days: '토일', mins: '6시간', payday: 10, lag: true, start: '2026-11-07', age: '', end: '2027-03-28' });
+    for (let p; (p = (await seat('wage')).pays.find(p => p.name === '이가짜'));) await say('wage.sent', { id: p.id, date: '2027-04-09' }); tell();
+    await see('2027-04-09', 'answer', 0); await H.tap('지원받게 됐어요'); const n4 = await H.note(/^더 떼신 [\d,]+원은 이가짜님께 따로 돌려 드리세요/); check('tax report the money of one who left is told to go back by hand', !!n4, (await look(w)).toast);
+    // 이름이 아주 길고 금액이 커도 알림의 끝(따로 보내시라는 말)이 잘리지 않는다
+    const { reportSay: R } = await import('../renderer/solio-wage-report.mjs'), sayOf = v => v?.say || v, LONG = ['한가온누리별하나', '알렉산드라 니콜라예브나', '한가온누리', '가'.repeat(20)].flatMap(name => [R.aided({ on: true }, { name, back: 1119960 }), R.aided({ on: true }, { name, back: 1119960, month: '2027-12' }), R.aided({ on: true }, { name }), R.aided({ on: false }, { name }), R.repaid({}, { n: 1, name, back: 1119960 }), ...[true, false].flatMap(on => [R.aid({ on }, { n: 1, name }), R.aid({ on }, { n: 12, name })]), ...['quit', 'brief'].map(kind => R.reported({ kind }, { n: 1, name })), ...[{}, { asked: 1 }, { asked: 1, auto: true }, { asked: 12, apart: true }, { n: 12, asked: 10, apart: true }].map(r => R.reported({ kind: 'join' }, { n: 1, name, ...r }))]).map(sayOf);
+    const cut = await H.fits('tax-report-toast-390', LONG); check('tax report every notice stands whole in a narrow window', LONG.length > 40 && LONG.every(t => typeof t === 'string' && t) && cut?.length === 0, { n: LONG.length, cut });
+    const owed = await see('2027-04-09', 'owed'), sum = digits(await H.row('이가짜님께 돌려 드릴 돈')); check('tax report the money to give back stands in its own row', !!owed && /^이가짜님께 더 뗀 보험료 돌려 드리기/.test(owed.title) && sum > 0 && digits(n4?.toast.match(/더 떼신 ([\d,]+)원/)?.[1]) === sum, { owed, sum, n4: n4?.toast });
+    await H.tap('돌려 드렸어요'); check('tax report giving it back ends that row', !!(await H.note(/이가짜님께 보험료 [\d,]+원을 돌려 드렸다고 적었습니다/)) && !(await has('owed')), (await look(w)).toast); await H.book(); const gave = await H.deal('돌려 드린 보험료'); check('tax report the money given back stands in the ledger as a cost', gave.n === 1, gave); await sizes('gave', [[1440, 940], [390, 844]]);
   }
 
   /* 세금계산서: 장부에서 한 장 적고, 우리 가게를 채우고, 엑셀을 만들어 홈택스를 열고, 끊었다고 적는다. 현금영수증과 못 받은 돈까지 */

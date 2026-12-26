@@ -15,7 +15,7 @@ function mock(at) {
   const kit = {today: () => x.day, bad: m => Object.assign(Error(m), {bad: true}), same: () => true, hold: () => hold, book, many: (a, work) => { const l = []; work({put: (k, id, v) => l.push([k, id, v]), set: (k, v) => l.push([null, k, v])}); return step(l); }, put: (a, k, id, v) => step([[k, id, v]]), set: (a, k, v) => step([[null, k, v]]),
     save: (a, name, data) => { x.files.push([name, data]); return path.join('내보내기', name); }, show: async f => { x.shown.push(f); return true; }, browse: async u => { x.urls.push(u); return true; }};
   const acts = part.acts(kit);
-  return Object.assign(x, {act: async (what, v = {}) => { try { return {ok: true, ...await acts[what]('a', v)}; } catch (e) { if (!e.bad) throw e; return {ok: false, message: e.message}; } }, undo: async r => { assert.ok(undo.has(r.undo), '되돌릴 것이 있다'); step(undo.get(r.undo)); }, wage: async () => JSON.parse(JSON.stringify(part.snap(book(), kit, 'a'))), spends: () => part.spends(book().things, x.raws), to: d => { x.day = d; b = null; }});
+  return Object.assign(x, {things: kind => book().things[kind] || [], act: async (what, v = {}) => { try { return {ok: true, ...await acts[what]('a', v)}; } catch (e) { if (!e.bad) throw e; return {ok: false, message: e.message}; } }, undo: async r => { assert.ok(undo.has(r.undo), '되돌릴 것이 있다'); step(undo.get(r.undo)); }, wage: async () => JSON.parse(JSON.stringify(part.snap(book(), kit, 'a'))), spends: () => part.spends(book().things, x.raws, book().set), to: d => { x.day = d; b = null; }});
 }
 function seat(t, at = '2026-12-08') {
   const day = d => new Date(+d.slice(0, 4), d.slice(5, 7) - 1, +d.slice(8), 10), o = place(t, {at: day(at), parts: [part]});
@@ -731,6 +731,18 @@ test('급여를 아직 보냈다고 적지 않으신 분의 보험료는 직원 
   // 솔리오가 요율을 모르는 앞의 달은 건드리지 않는다
   assert.deepEqual(fees([nov], [bank('b1', '2026-05-11', '국민연금', 100000)]), []);
 });
+test('급여를 아직 안 보내신 분의 보험료는 직원 수를 적으신 대로 세어, 화면의 고지서와 비용이 1원도 어긋나지 않는다', async () => {
+  // 2026년 12월 25일은 금요일이다. 일하신 시간을 적으신 달이면, 다섯 명부터는 그 시간에 쉬신 날의 급여를 더하므로 보험료가 달라진다
+  const bills = []; for (const on of [true, false, undefined]) {
+    const x = mock('2027-01-08'); if (on !== undefined) await good(x, 'crew', {on}); const a = await good(x, 'staff', {...MONTHLY, from: '2026-12'}); const b = await good(x, 'staff', {...HOURLY, days: '수목금', mins: '8시간', from: '2026-12'}), id = b.id + '.2026-12'; await good(x, 'draft', {id, k: 'work', v: '60시간'}); await good(x, 'keep', {id}); await good(x, 'sent', {id: a.id + '.2026-12', date: '2027-01-08'});
+    const bill = at((await x.wage()).insured, '2026-12'), g = bill.staff + bill.shop, {cuts} = x.things('month').find(r => r.sent).slip; bills.push(g); x.raws = frozen([bank('b1', '2027-01-11', '4대보험', g)]); x.to('2027-01-12');
+    const [fee, ...more] = x.spends().filter(r => r.cat === '보험'); assert.deepEqual([fee.g, fee.got, more.length], [g - cuts.np - cuts.hi - cuts.lc - cuts.ei, g, 0], String(on)); assert.doesNotMatch(fee.say, /본인의 보험료/);
+    // 그분의 지원금은 다음 달 고지서에서 빠진다. 이것도 적으신 시간과 직원 수로 센다. 크게 세면 고지서가 작아 보여, 남는 돈이 비용이 아닌 사장님 본인의 국민연금으로 빠진다
+    await good(x, 'staff', {...HOURLY, days: '수목금', mins: '8시간', from: '2026-12', id: b.id, aided: '2026-12'}); x.to('2027-02-05'); await good(x, 'sent', {id: a.id + '.2027-01', date: '2027-02-05'}); const jan = at((await x.wage()).insured, '2027-01'), more1 = jan.staff + jan.shop, held = x.things('month').find(r => r.m === '2027-01').slip.cuts; assert.ok(jan.less > 0); x.raws = frozen([...x.raws, bank('b2', '2027-02-10', '4대보험', more1)]); x.to('2027-02-12');
+    const next = x.spends().find(r => r.id.startsWith('ins.2027-01')); assert.deepEqual([next.g, next.got], [more1 - held.np - held.hi - held.lc - held.ei, more1], String(on)); assert.doesNotMatch(next.say, /본인의 보험료/);
+  }
+  assert.ok(bills[0] > bills[1] && bills[2] === bills[0], bills.join());
+});
 test('통장의 보험 이름을 알아보고, 공단이 같아도 보험마다 따로 맞춘다', () => {
   const all = 'np,hi,ei,wc'; for (const [text, ks] of [['국민연금', 'np'], ['국민연금공단', 'np'], ['국민건강보험공단 국민연금', 'np'], ['국민건강보험', 'hi'], ['국민건강보험공단', 'hi'], ['건강보험료 장기요양', 'hi'], ['건보공단', 'hi'], ['건강보험공단 고용보험', 'ei'], ['근로복지공단 고용보험', 'ei'], ['근로복지공단 산재보험', 'wc'], ['근로복지공단', 'ei,wc'], ['고용산재보험료', 'ei,wc'], ['국민연금 건강보험', 'np,hi'], ['4대보험통합', all], ['사회보험료', all], ['통합징수 국민연금', all], ['가상생명 건강보험', ''], ['한빛화재 산재', ''], ['한빛상사', '']]) assert.equal((W.levyOf(text) || []).join(), ks, text);
   // 고용보험 51,250원과 산재보험 23,750원이 같은 공단에서 따로 나가도 사장님 몫은 28,750원과 23,750원이다
@@ -804,7 +816,7 @@ test('통장의 급여 한 줄을 두 분에게 이미 나간 돈이라고 하�
 test('받는 칸과 동작의 이름이 같고, 적은 것은 이 갈래의 것만이다', () => {
   assert.equal(part.key, 'wage'); assert.deepEqual(Object.keys(part), ['key', 'takes', 'acts', 'spends', 'snap']); assert.deepEqual(Object.keys(part.takes).sort(), Object.keys(part.acts({bad: Error})).sort());
   // 주민등록번호와 생년월일은 받는 칸이 없다
-  assert.deepEqual(Object.keys(part.takes.staff).sort(), ['age', 'base', 'days', 'end', 'family', 'from', 'id', 'kids', 'kind', 'lag', 'meal', 'mins', 'name', 'on', 'pay', 'payday', 'start']);
+  assert.deepEqual(Object.keys(part.takes.staff).sort(), ['age', 'aided', 'base', 'days', 'end', 'family', 'from', 'id', 'kids', 'kind', 'lag', 'meal', 'mins', 'name', 'on', 'pay', 'payday', 'start']);
 });
 test('진짜 장부에서: 급여 이체와 보험료를 두 번 세지 않고, 되돌리기와 다시 켜기를 견딘다', async t => {
   const F = require('./helpers/solio-tax-files.cjs'), x = seat(t, '2026-12-01'), {id} = await good(x, 'staff', MONTHLY), rows = async () => (await x.tax.ledger({})).rows, sum = async () => (await rows()).filter(r => r.io === 'out').reduce((n, r) => n + r.g, 0);
