@@ -3,6 +3,7 @@ import { clamp, ease, mix, near, smooth } from '../room/math.mjs';
 import { Meter } from '../core/course.mjs';
 import { StringSound, prepare, warm } from '../sound/gayageum.mjs';
 import { phrase, topOf } from '../sound/phrase.mjs';
+import { seats } from './seats.mjs';
 import { SHADERS, Strings } from './strings-gl.mjs';
 
 const ART = new URL('../assets/strings/', import.meta.url).href;
@@ -35,25 +36,7 @@ function make(host) {
   let loud = 0.2;
   let turned = '';
 
-  // ── 자리 ── 줄은 늘 화면 양끝을 지나고, 글과 단추는 그 위와 아래의 검은 자리에 놓인다
-  function place(step) {
-    const { w, h, phone, sb } = view;
-    const [wide] = engine.size;
-    const play = step === 'learn' || step === 'lead';
-    const low = !phone && h < 560; // 눕힌 휴대폰에서는 줄이 글을 지나지 않게 조금 물러선다
-    const short = h < 740;
-    const slate = phone && w >= 700; // 세워 든 태블릿은 글이 커서 첫 줄이 더 내려온다
-    const grow = phone ? (play ? clamp((h - 330) / (780 * w / wide), 1, 1.24) : step === 'end' ? 1 : 1.04) : play ? 1.01 : 1;
-    const small = !phone && !low && w < (step === 'end' ? 800 : 640); // 작은 창에서는 아래의 글과 단추가 두 줄이고, 끝의 언덕은 글 아래에 놓인다
-    const back = low ? 0.83 : small && step === 'end' ? 0.88 : 1; // 줄이 물러서는 만큼. 이보다 작으면 뒤집어 이은 나무에서 안족 하나가 오른쪽 끝에 비친다
-    const s = w / wide * grow * back;
-    const middle = phone ? 1080 : 601;
-    const head = phone ? (step === 'end' ? (short ? 214 : 282) : slate ? 214 : short ? 118 : 158) : low ? 134 : small && step === 'end' ? 256 : 214;
-    const foot = phone ? (short ? 112 : 134) + (step === 'end' ? 60 : 0) + sb : low ? (w < 560 ? 92 : 74) : 116 + (small ? (step === 'end' ? 84 : 36) : 0);
-    const under = (h < 800 ? 245 : 294) + (middle - engine.y(0, wide * 0.1)) * s; // 넓은 화면에서는 맨 위 줄이 글 아래에 놓인다
-    const y = play ? (phone ? h * (slate ? 0.58 : 0.565) : low ? h * 0.6 : Math.max(h * 0.55, under)) : (head + h - foot) / 2;
-    return [(w - wide * s) * (phone ? 0.5 : back < 1 ? 0 : 0.62), y - middle * s, s];
-  }
+  const place = (step) => seats.strings(view, step, engine.size, engine.y(0, engine.size[0] * 0.1));
   function look(at) {
     cam = at;
     engine.put(...cam);
@@ -278,7 +261,7 @@ function make(host) {
       look(cam.map((v, i) => mix(v, to[i], z)));
 
       // 빛은 안족이 늘어선 비스듬한 길을 따라 오르내린다
-      const f = (1 - S.breath) * LAST;
+      const f = (1 - S.seen) * LAST;
       const i0 = Math.min(LAST - 1, Math.floor(f));
       const k = f - i0;
       const x = mix(bridge[i0], bridge[i0 + 1], k);
@@ -288,9 +271,9 @@ function make(host) {
       L.light = tone.light * smooth(S.rise) * (S.step === 'end' ? 0.9 : 1);
       L.dim = dim;
       // 창밖의 가지는 숨이 깊을수록 크게 흔들리고, 들이쉬면 창빛이 차오른다
-      const g = host.still ? 0 : (0.45 + 0.55 * S.breath) * (phone ? 9 : 11);
+      const g = host.still ? 0 : (0.45 + 0.55 * S.seen) * (phone ? 9 : 11);
       L.wind = [g * (Math.sin(t * 0.47) * 0.7 + Math.sin(t * 1.13 + 1.4) * 0.3), g * 0.62 * (Math.sin(t * 0.39 + 2) * 0.7 + Math.sin(t * 0.97) * 0.3)];
-      L.sun = mix(0.05, 0.75, S.breath) * (1 - 0.5 * calm);
+      L.sun = mix(0.05, 0.75, S.seen) * (1 - 0.5 * calm);
       L.quiet = phone ? [h < 740 ? 128 : 172, S.step === 'pick' ? 140 : 96, 9999, 0.46] : [h < 560 ? 110 : S.step === 'pick' ? 200 : 240, 110, w * 0.46, 0.52];
       line.forEach((v, i) => {
         const beat = v.a * (0.93 + 0.07 * Math.sin(t * 21 + v.seed));

@@ -1,4 +1,4 @@
-/* 첫 화면. 방 하나에 창가의 커튼, 가야금, 자는 고양이가 있다.
+/* 첫 화면. 방 하나에 창가의 커튼, 가야금, 자는 고양이가 있다. 꼭 4:5인 창은 가로로 본다(max 쪽의 79999/100000)
  * 커튼 자락 아래로 새어 든 빛이 줄을 지나 고양이의 등에 닿는다. 아래부터 나무와 줄, 그 위의 그늘, 커튼, 고양이 뒤의 검은 자리, 고양이 차례로 쌓는다.
  * 커튼과 고양이는 밝은 쪽만 겹쳐서 움직이는 테두리가 그대로 산다 */
 .home {
@@ -18,7 +18,7 @@
   background: #000;
   color: #fff;
 }
-.calm:not([data-view="home"]) .home { visibility: hidden; transition: visibility 0s 1s; } /* 자라는 그림이 다 덮은 뒤에 물러난다 */
+.calm:not([data-view="home"]):not(.is-leaving) .home { visibility: hidden; } /* 자라는 그림이 다 덮은 뒤에 물러난다 */
 .calm.is-direct .home { visibility: hidden; transition: none; }
 .scene { position: absolute; inset: 0; isolation: isolate; pointer-events: none; }
 .scene > * { position: absolute; display: block; max-width: none; }
@@ -55,12 +55,12 @@ a.mark { height: 48px; padding-right: 10px; }
 .way.curtain > span { bottom: 52px; }
 .way.strings { inset: var(--hem) 0 96px; }
 .way.strings > span { top: 20px; }
-/* 낮은 화면에서는 고양이의 문이 가야금의 이름 옆까지 올라온다. 이름과 화살표가 놓인 자리는 비켜 간다 */
-.way.noya { --by: max(0px, calc(100% + var(--hem) + var(--name-b) - 100svh)); inset: auto 0 0; height: calc(94px + var(--safe-b) + 72vw); clip-path: polygon(var(--name-r) 0, 100% 0, 100% 100%, 0 100%, 0 calc(100% - var(--foot)), 38% calc(100% - var(--foot)), 38% var(--by), var(--name-r) var(--by)); }
+/* 문의 높이는 숨이 가장 찼을 때의 등까지다. 낮은 화면에서는 가야금의 이름 옆까지 올라오니, 이름과 화살표가 놓인 자리는 비켜 간다 */
+.way.noya { --by: max(0px, calc(100% + var(--hem) + var(--name-b) - 100svh)); inset: auto 0 0; height: calc(94px + var(--safe-b) + 77vw); clip-path: polygon(var(--name-r) 0, 100% 0, 100% 100%, 0 100%, 0 calc(100% - var(--foot)), 38% calc(100% - var(--foot)), 38% var(--by), var(--name-r) var(--by)); }
 .way.noya > span { bottom: calc(24px + var(--safe-b)); }
 
-@media (max-aspect-ratio: 4/5) { .home :is(.bar, h1, .way.curtain) { color: #0b0c0e; } }
-@media (max-aspect-ratio: 4/5) and (max-height: 700px) {
+@media (max-aspect-ratio: 79999/100000) { .home :is(.bar, h1, .way.curtain) { color: #0b0c0e; } }
+@media (max-aspect-ratio: 79999/100000) and (max-height: 700px) {
   .home { --foot: calc(92px + var(--safe-b)); --cat: 52vw; --name-b: 74px; }
   .bar { top: calc(4px + var(--safe-t)); }
   .home h1 { top: calc(46px + var(--safe-t)); font-size: min(8.9vw, 34px); }
@@ -70,11 +70,11 @@ a.mark { height: 48px; padding-right: 10px; }
   .way.strings > span { top: 14px; }
   .wood { top: calc(var(--hem) + 82px - 75.1vw); }
   .cat, .shade { bottom: calc(76px + var(--safe-b) - 24.8vw); }
-  .way.noya { height: calc(76px + var(--safe-b) + 59vw); }
+  .way.noya { height: calc(76px + var(--safe-b) + 62.6vw); }
   .way.noya > span { bottom: calc(16px + var(--safe-b)); }
   .fade { background: linear-gradient(#000 calc(var(--hem) - 12px), rgba(0, 0, 0, 0.34) calc(var(--hem) + 10px), transparent calc(var(--hem) + 50px)), radial-gradient(90% 66px at 20% calc(var(--hem) + 58px), rgba(0, 0, 0, 0.72) 34%, transparent), linear-gradient(transparent calc(100% - 210px), #000 calc(100% - 84px)); }
 }
-@media (max-aspect-ratio: 4/5) and (min-width: 700px) {
+@media (max-aspect-ratio: 79999/100000) and (min-width: 700px) {
   .home { --foot: calc(172px + var(--safe-b)); --cat: 49vw; --name-r: 284px; --name-b: 130px; }
   .bar { left: 48px; right: 48px; top: calc(24px + var(--safe-t)); }
   .mark { font-size: 18px; }
@@ -87,7 +87,7 @@ a.mark { height: 48px; padding-right: 10px; }
   .way.strings > span { top: 28px; }
   .wood { left: 0; width: 100vw; top: calc(var(--hem) + 172px - 67.1vw); }
   .cat, .shade { bottom: calc(150px + var(--safe-b) - 23.4vw); }
-  .way.noya { height: calc(150px + var(--safe-b) + 56vw); }
+  .way.noya { height: calc(150px + var(--safe-b) + 59vw); }
   .way.noya > span { bottom: calc(36px + var(--safe-b)); }
   .fade { background: linear-gradient(#000 calc(var(--hem) - 20px), rgba(0, 0, 0, 0.34) calc(var(--hem) + 16px), transparent calc(var(--hem) + 90px)), radial-gradient(58% 124px at 16% calc(var(--hem) + 112px), rgba(0, 0, 0, 0.7) 34%, transparent), linear-gradient(transparent calc(100% - 460px), #000 calc(100% - 150px)); }
 }
@@ -162,7 +162,6 @@ a.mark { height: 48px; padding-right: 10px; }
 /* 들어가기: 고른 자리의 그림이 화면을 채운다. 커튼은 자락과 그 끝의 단이 함께 내려온다 */
 .cover { position: absolute; inset: 0; z-index: 4; overflow: hidden; transition: opacity 0.7s; }
 .cover :is(div, img, svg, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 0 0; }
-.cover img { object-fit: cover; }
 .cover svg { overflow: visible; fill: #a0a7b6; stroke: none; }
 .cover path + path { fill: none; stroke: rgba(66, 74, 92, 0.4); stroke-width: 1; }
 .cover.is-gone { opacity: 0; pointer-events: none; }

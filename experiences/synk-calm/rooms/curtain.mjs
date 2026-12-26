@@ -121,12 +121,12 @@ function make(host) {
       const { still } = host;
       const { w, h, phone } = view;
       engine.step(Math.min(0.034, dt), S.t, {
-        swell: S.breath,
+        swell: S.seen,
         gust: still ? 0.1 : 0.34 + 0.55 * S.flow,
         tips: press > 0.01 ? [[finger.x, finger.y, press, finger.vx, finger.vy]] : [],
       });
       Object.assign(L, {
-        swell: S.breath,
+        swell: S.seen,
         wind: still ? 0.1 : 0.3 + 0.75 * S.flow,
         sharp: tone.sharp, shade: tone.shade, sun: tone.sun, ink: tone.ink, dim: tone.dim, lamp: tone.lamp, haze: tone.haze,
         bright: tone.bright.map((v) => v * smooth(S.rise)),

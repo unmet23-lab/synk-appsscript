@@ -47,16 +47,16 @@ export function mountCalm(root) {
   root.innerHTML = `${homeMarkup({ platform })}${roomMarkup()}${sheetsMarkup()}`;
   const $ = (id) => root.querySelector(`#${id}`);
 
+  const quiet = window.matchMedia('(prefers-reduced-motion: reduce)');
   const app = {
     root, sound, session, storage, platform, now,
     view: 'home',
-    still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    get still() { return quiet.matches; }, // 움직임 줄이기. 앱을 연 뒤에 켜도 곧바로 따른다
     fast: globalThis.__synkCalmClock !== undefined,
     protocol: () => session.getState().protocol,
     /** 장면마다 고른 길이(초). 고른 적이 없으면 그 장면에 권하는 길이 */
     lengthOf: (scene) => storage.getPrefs().length[scene] ?? null,
     remember: (partial) => storage.savePrefs(partial),
-    stillOf: (id, phone) => app.home.stillOf(id, phone),
   };
 
   // ---------------------------------------------------------------- 화면 바깥의 빛: 상태 줄과 주소창이 화면의 위아래 끝을 따른다

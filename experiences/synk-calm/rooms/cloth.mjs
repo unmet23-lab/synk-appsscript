@@ -2,6 +2,7 @@
 // 숨이 차면 한가운데가 배처럼 불러 오며 주름이 활짝 펴지고, 창에서 멀어진 만큼 그림자가 커지고 흐려진다. 숨이 빠지면 천이 창으로 물러나 주름이 다시 접힌다.
 // 손끝은 부푸는 천을 누른다. 눌린 자리는 창에 가까워져 그림자가 또렷하고, 그 둘레로 천이 부풀어 오른다.
 import { VS_FULL, closeGL, cover, fine, openGL, pause, picture, programs, texture } from './gl.mjs';
+import { drape } from './seats.mjs';
 
 const FS = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
@@ -94,8 +95,7 @@ export class Cloth {
   /** 가로 w, 세로 h인 화면에 천을 건다 */
   lay(w, h) {
     this.port = null;
-    const s = Math.max(w / this.size[0], h / this.size[1]);
-    this.place = [(w - this.size[0] * s) * (w > h ? 0.5 : 1), 0, s];
+    this.place = drape(w, h, this.size);
     if (this.w === w && this.h === h) return; // 결만 낮출 때는 부푼 천을 그대로 둔다
     const old = this.z && { z: this.z, v: this.v, gx: this.gx, gy: this.gy };
     this.w = w;

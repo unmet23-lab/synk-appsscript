@@ -3,6 +3,7 @@ import { clamp, mix, near, smooth } from '../room/math.mjs';
 import { Meter } from '../core/course.mjs';
 import { PurrSound, prepare, warm } from '../sound/purr.mjs';
 import { Noya, SHADERS } from './noya-gl.mjs';
+import { seats } from './seats.mjs';
 
 const ART = new URL('../assets/noya/', import.meta.url).href;
 
@@ -40,21 +41,7 @@ function make(host) {
   let sync = 0.4;
   let twitch = 5;
 
-  // ── 자리 ── 고르는 화면에서는 글과 단추에 자리를 내주고, 숨 쉬는 동안에는 한 걸음 다가간다
-  function place(step) {
-    const { w, h, phone, sb } = view;
-    const [wide] = plate.size;
-    const tall = plate.floor - plate.ridge;
-    const play = step === 'learn' || step === 'lead';
-    if (phone) {
-      const short = h < 740;
-      const [head, foot] = step === 'pick' ? (short ? [122, 156] : [186, 184]) : step === 'end' ? (short ? [222, 166] : [294, 190]) : (short ? [70, 40] : [150, 78]);
-      const s = Math.min(w / wide * (play ? 1.1 : 1), (h - head - foot - sb) / tall);
-      return [Math.max(w - wide * s, 24 - plate.left * s), h - foot - sb - plate.floor * s, s];
-    }
-    const s = Math.min(w / wide, h * 0.84 / tall) * (play ? 1.05 : 1);
-    return [w - wide * s, h * (play ? 0.985 : 0.955) - plate.floor * s, s];
-  }
+  const place = (step) => seats.noya(view, step, plate);
   function look(at) {
     cam = at;
     engine.put(...cam);
@@ -246,7 +233,7 @@ function make(host) {
         if (S.step !== 'end') host.say('조금 더 천천히', '', 2);
       }
       startle = Math.max(0, startle - dt / 2.2);
-      follow = mix(follow, S.breath, near(dt, 0.36));
+      follow = mix(follow, S.seen, near(dt, 0.36));
       if (S.step === 'lead') {
         const go = Math.abs(finger.vy) > 22 && on;
         sync = mix(sync, go ? ((finger.vy < 0) === S.rising ? 1 : 0) : 0.4, near(dt, go ? 0.9 : 1.6));
@@ -274,7 +261,7 @@ function make(host) {
       // 보이지 않는 손과 손님의 손. 손님의 손이 닿으면 안내하던 손은 물러나고, 지나온 길은 천천히 되살아난다.
       // 고르는 화면에서는 숨 한 번 걸러 한 번씩만 쓰다듬어 보인다
       mine = mix(mine, on && finger.down ? 1 : 0, near(dt, on && finger.down ? 0.22 : 1.4));
-      const guide = S.step === 'lead' ? (S.u > 0 && !host.paused ? smooth(S.u / 1.2) : 0) : S.step === 'pick' && !live() && S.round % 2 === 0 && since > 1.2 ? 0.7 : 0;
+      const guide = S.step === 'lead' ? (S.u > 0 && !host.paused ? smooth(S.u / 1.2) : 0) : S.step === 'pick' && !host.still && !live() && S.round % 2 === 0 && since > 1.2 ? 0.7 : 0;
       palm.on = mix(palm.on, guide * (1 - 0.85 * mine), near(dt, 0.35));
       if (palm.on > 0.02 && (S.step === 'pick' || S.step === 'lead')) sweep(S.k, dt, palm.on); else palm.last = null;
       if (live()) {
@@ -304,14 +291,14 @@ function make(host) {
       const wag = 0.35 + 0.65 * sync; // 손이 숨과 맞으면 꼬리 끝이 크게 흔들린다
       const touch = dent.a * (1 + 0.5 * sync);
       Object.assign(L, {
-        breath: S.breath, follow,
+        breath: S.seen, follow,
         lean: calm ? [0, 0] : [nod.x.a, nod.y.a],
         drag: calm ? [0, 0] : [skin.x.a, skin.y.a],
         tip: calm ? [0, 0] : [Math.sin(t * 0.62) * 5 * wag, Math.sin(t * 0.83 + 1) * 3.4 * wag - 1.5],
         earL: clamp(ears.L.a, -0.3, 0.3) * 0.46, earR: clamp(ears.R.a, -0.3, 0.3) * 0.46,
         light: tone.light * smooth(S.rise) * (S.step === 'end' ? 0.82 : 1), grade: tone.grade, tint: tone.tint,
         press: [[...hand.p, plate.finger * 3.3, clamp(dent.a, -0.3, 1.25) * 0.95], [palm.x, palm.y, plate.finger * 5, palm.on * 0.34]],
-        lamp: [[hand.p[0], hand.p[1] - 10, 120, 1.5 * Math.max(0, touch)], [palm.x, palm.y - 14, 200, palm.on * (0.66 + 0.66 * S.breath)]],
+        lamp: [[hand.p[0], hand.p[1] - 10, 120, 1.5 * Math.max(0, touch)], [palm.x, palm.y - 14, 200, palm.on * (0.66 + 0.66 * S.seen)]],
       });
       engine.settle(dt, mix(S.step === 'pick' ? 6 : S.step === 'lead' ? 11 : 24, 5.6, mine)); // 쓸린 결이 되살아나는 빠르기(초)
       const { voice } = host;

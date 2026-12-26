@@ -4,7 +4,7 @@ import { VS_FULL, closeGL, fine, openGL, pause, picture, pixels, programs, putLi
 
 const PILES = 16, PILE_PX = 256;
 // 그림마다 다른 자리(그림 픽셀). center는 몸이 바닥에 닿은 곳, hand는 보이지 않는 손이 오가는 길, brow는 두 귀 사이의 이마다
-const PLATES = {
+export const PLATES = {
   ph: { size: [852, 1846], center: [700, 1560], ridge: 680, floor: 1672, left: 4, earL: [120, 1230], earR: [415, 1075], hand: [[688, 1420], [668, 1112], [606, 792]], brow: [285, 1215], finger: 23 },
   pc: { size: [1586, 992], center: [1240, 860], ridge: 187, floor: 958, left: 462, earL: [610, 600], earR: [870, 485], hand: [[1236, 764], [1196, 530], [1130, 296]], brow: [752, 622], finger: 22 },
 };

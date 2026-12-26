@@ -58,6 +58,23 @@ function doors() {
     return lost.length ? [`${way.dataset.room}의 ${e.tagName}[${[r.left, r.top, r.right, r.bottom].map(Math.round).join()}]을 누르면 ${lost.join()}`] : [];
   }));
 }
+/** 첫 화면에서 눈에 보이는 노야의 등을 누르면 노야의 방이 열리는지. 숨이 가장 찼을 때의 등선 바로 안쪽을 본다(영상 속의 자리) */
+function back() {
+  const r = document.querySelector('.cat').getBoundingClientRect();
+  const spots = matchMedia('(min-aspect-ratio: 4/5)').matches ? [[0.62, 0.24], [0.72, 0.18], [0.85, 0.19], [0.97, 0.26]] : [[0.62, 0.32], [0.78, 0.26], [0.92, 0.24]];
+  const lost = spots.map(([u, v]) => [r.left + r.width * u, r.top + r.height * v]).filter(([x, y]) => document.elementFromPoint(x, y)?.closest('.way')?.dataset.room !== 'noya');
+  return lost.map(([x, y]) => `노야의 등 (${Math.round(x)}, ${Math.round(y)})을 누르면 ${document.elementFromPoint(x, y)?.closest('.way')?.dataset.room ?? '없음'}`);
+}
+/** 고르는 화면에서 노야의 몸이 글과 단추에 걸리지 않는지 */
+async function body() {
+  const [{ seats, artOf }, { PLATES }] = await Promise.all(['seats', 'noya-gl'].map((f) => import(new URL(`rooms/${f}.mjs`, location.href).href)));
+  const { view } = window.__synkCalmDebug.shell;
+  const [x, y, s] = seats.noya(view);
+  const { left, ridge, floor } = PLATES[artOf(view)];
+  return ['#name', '#when', '#len button', '#scenes button'].flatMap((sel) => [...document.querySelectorAll(sel)]).map((e) => { const g = document.createRange(); g.selectNodeContents(e); return [e, e.matches('button') ? e.getBoundingClientRect() : g.getBoundingClientRect()]; })
+    .filter(([, r]) => r.right > x + left * s + 1 && r.bottom > y + ridge * s && r.top < y + floor * s - 1)
+    .map(([e, r]) => `노야의 몸에 걸림 ${e.id || e.getAttribute('aria-label') || e.textContent.trim()}[${[r.left, r.top, r.right, r.bottom].map(Math.round).join()}]`);
+}
 const HOME = ['.home .mark', '#recordsBtn', '.home h1 span', '.way strong', '.way em'];
 const TOP = ['#backBtn', '#moreBtn', '#mute', '#say strong', '#say > span'];
 const PICK = [...TOP, '#name', '#when', '#len button', '#scenes button'];
@@ -90,7 +107,7 @@ async function room(id, scenes, { open, flaw }) {
     for (const scene of scenes) {
       await pg.evaluate((s) => { const { shell } = window.__synkCalmDebug; if (shell.S.step !== 'pick') shell.back(); shell.choose(s); }, scene);
       await nap(340);
-      out.push(...await pg.evaluate(look, { list: PICK, tag: `고르기 ${scene}` }));
+      out.push(...await pg.evaluate(look, { list: PICK, tag: `고르기 ${scene}` }), ...(id === 'noya' ? await pg.evaluate(body) : []));
     }
     // 이끄는 중: 가장 긴 글을 세워 놓고 본다
     await pg.evaluate(() => { const { shell } = window.__synkCalmDebug; document.querySelector('#begin').click(); shell.S.awake = Infinity; });
@@ -120,7 +137,7 @@ const parts = {
       await resize(pg, w, h);
       await pg.waitForFunction(() => document.querySelector('.calm').classList.contains('is-lit'), null, { timeout: 9000 });
       await pg.waitForTimeout(120);
-      const out = [...await pg.evaluate(look, { list: HOME, tag: '첫 화면' }), ...await pg.evaluate(doors)];
+      const out = [...await pg.evaluate(look, { list: HOME, tag: '첫 화면' }), ...await pg.evaluate(doors), ...await pg.evaluate(back)];
       for (const line of out) flaw(`흠   ${w}×${h} ${line}`);
       if (!out.length) console.log(`좋음 ${w}×${h} 첫 화면`);
     }

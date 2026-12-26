@@ -866,6 +866,31 @@ const parts = {
     await begin(pg);
     await nap(pg, 1500);
     ok('숨은 그대로 이끈다', (await state(pg)).status === 'running');
+    await S(pg, () => window.__synkCalmDebug.app.enter('noya', { scene: 'recover' }));
+    await settled(pg, 'noya');
+    await nap(pg, 1500);
+    /** 지금 그림을 줄여 적어 두고, 앞서 적은 것과 얼마나 다른지 센다 */
+    const moved = () => S(pg, () => {
+      const c = Object.assign(document.createElement('canvas'), { width: 360, height: 225 });
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(window.__synkCalmDebug.shell.snap(), 0, 0, 360, 225);
+      const now = g.getImageData(0, 0, 360, 225).data;
+      const old = window.__old || now;
+      window.__old = now;
+      return now.reduce((n, v, i) => n + (Math.abs(v - old[i]) > 12), 0);
+    });
+    await moved();
+    const steps = [];
+    for (let i = 0; i < 4; i += 1) { await nap(pg, 700); steps.push(await moved()); }
+    ok('고르는 화면의 노야는 서 있다', steps.every((n) => n < 40), steps.join());
+    await S(pg, () => window.__synkCalmDebug.app.goHome());
+    const films = () => S(pg, () => [...document.querySelectorAll('.scene video')].map((v) => !v.paused).join());
+    await pg.emulateMedia({ reducedMotion: 'no-preference' });
+    await nap(pg, 1200);
+    const on = await films();
+    await pg.emulateMedia({ reducedMotion: 'reduce' });
+    await nap(pg, 300);
+    ok('앱을 연 뒤에 설정을 바꿔도 곧바로 따른다', on === 'true,true,true' && (await films()) === 'false,false,false', `${on} → ${await films()}`);
     await pg.context().close();
   },
 

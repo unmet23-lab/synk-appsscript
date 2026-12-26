@@ -49,10 +49,10 @@ const ok = (name, pass, more = '') => { if (!pass) bad += 1; console.log(`${pass
   for (const m of css.matchAll(/url\(['"]?\.\.\/([^'")]+)/g)) refs.add(m[1]);
   for (const m of read('manifest.webmanifest').matchAll(/"src"\s*:\s*"\.\/([^"]+)"/g)) refs.add(m[1]);
   for (const n of ['dark', 'white']) refs.add(`assets/brand/synk-master-${n}.svg`);
-  // 첫 화면: 방에 놓인 셋의 영상과 그 첫 장, 고른 자리에서 자라는 그림(화면 비율마다 하나)
+  // 첫 화면: 방에 놓인 셋의 영상과 그 첫 장, 고른 자리에서 자라는 온 그림(세로와 가로)
   for (const id of ['curtain', 'strings', 'noya']) {
     for (const wide of ['', '-w']) for (const ext of ['mp4', 'webp']) refs.add(`assets/home/room-${id}${wide}.${ext}`);
-    for (const shape of ['', '-pc', '-pc20', '-pc43']) refs.add(`assets/home/${id}${shape}.webp`);
+    for (const shape of ['', '-pc']) refs.add(`assets/home/${id}${shape}.webp`);
   }
   // 세 방: 세로 그림(ph)과 가로 그림(pc)
   for (const p of ['ph', 'pc']) {
