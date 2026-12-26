@@ -1,0 +1,42 @@
+/* 서린 창. 글 한 줄과 도움 단추만 유리 위에 얹는다. 단추와 위 줄의 꼴은 다른 방과 같다(base.css, room.css) */
+.calm[data-room="window"] {
+  --soft: rgba(255, 255, 255, 0.86);
+  --plate: rgba(12, 14, 14, 0.3);
+  --halo: 0 0 22px rgba(6, 10, 10, 0.6);
+  --ground: #2a2e35;
+}
+.own { position: absolute; inset: 0; background-repeat: no-repeat; }
+.own canvas { position: absolute; inset: 0; }
+.own .hint { position: absolute; left: calc(var(--safe-l) + 24px); right: calc(var(--safe-r) + 24px); bottom: calc(var(--safe-b) + 82px); font-size: 16px; font-weight: 400; letter-spacing: -0.035em; color: var(--soft); text-shadow: var(--halo); pointer-events: none; opacity: 0; transition: opacity 0.7s; }
+.own .hint.on { opacity: 1; }
+.own .help { position: absolute; left: calc(var(--safe-l) + 24px); bottom: calc(var(--safe-b) + 24px); height: 44px; padding: 0 14px; font-weight: 400; background: rgba(12, 14, 14, 0.18); --hair: rgba(255, 255, 255, 0.34); }
+.own.is-leaving :is(.hint, .help) { opacity: 0; transition: opacity 0.15s; }
+.calm[data-ready="false"] .own :is(.hint, .help) { visibility: hidden; }
+/* 숨을 이끌지 않는 방에는 숨의 기록과 근거가 없다 */
+.calm[data-step="own"] .menu :is([data-open-sheet="records"], [data-open-sheet="science"]) { display: none; }
+
+/* 도움 전화 시트 */
+.call { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 18px 0 17px; border-top: 1px solid var(--rule); touch-action: manipulation; }
+.call:first-child { border-top: 0; padding-top: 10px; }
+.call b { font-size: min(36px, 10.5vw); font-weight: 300; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
+.call:first-child b { font-weight: 700; }
+.call span { font-size: 15.5px; color: var(--ink-2); text-align: right; }
+.call:active { opacity: 0.6; }
+:where(.calm:not(.by-hand)) .call:focus-visible b { font-weight: 900; }
+.call + .part-hint { padding-top: 18px; border-top: 1px solid var(--rule); }
+
+@media (max-aspect-ratio: 79999/100000) and (min-width: 700px) {
+  .own :is(.hint, .help) { left: 48px; }
+  .own .hint { bottom: calc(var(--safe-b) + 112px); font-size: 20px; color: rgba(255, 255, 255, 0.96); } /* 넓은 유리는 아래쪽이 더 밝게 서린다 */
+  .own .help { bottom: calc(var(--safe-b) + 44px); height: 48px; padding: 0 18px; font-size: 17px; }
+}
+@media (min-aspect-ratio: 4/5) {
+  .own :is(.hint, .help) { left: calc(var(--safe-l) + 48px); }
+  .own .hint { bottom: 108px; font-size: clamp(15px, 2.1vh, 19px); }
+  .own .help { bottom: 44px; font-size: 16.5px; }
+}
+@media (min-aspect-ratio: 4/5) and (max-height: 559px) {
+  .own :is(.hint, .help) { left: calc(var(--safe-l) + 28px); }
+  .own .hint { bottom: 64px; }
+  .own .help { bottom: 14px; height: 40px; font-size: 14.5px; }
+}

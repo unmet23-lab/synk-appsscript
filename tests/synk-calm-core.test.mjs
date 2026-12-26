@@ -12,11 +12,12 @@ import { curtain } from '../experiences/synk-calm/rooms/curtain.mjs';
 import { noya } from '../experiences/synk-calm/rooms/noya.mjs';
 import { hang, seats } from '../experiences/synk-calm/rooms/seats.mjs';
 import { strings as zither } from '../experiences/synk-calm/rooms/strings.mjs';
+import { GLYPH, trace } from '../experiences/synk-calm/rooms/window-script.mjs';
 import { phrase, topOf } from '../experiences/synk-calm/sound/phrase.mjs';
 import { pluckWave } from '../experiences/synk-calm/sound/pluck.mjs';
 
 const {
-  BRAND, PROTOCOLS, PROTOCOL_IDS, ROOMS, UI_COPY, UX_COPY, LAYER_KEYS, LAYER_META, NSDR_GUIDES, RATING_LABELS,
+  BRAND, PROTOCOLS, PROTOCOL_IDS, ROOMS, UI_COPY, UX_COPY, NEAR_COPY, LAYER_KEYS, LAYER_META, NSDR_GUIDES, RATING_LABELS,
   getProtocol, getCurrentNsdrGuide, sceneOfHour, roomOfScene,
   createSoundEngine, generateLoopChannel, makeSoftLimiterCurve, padVoices, createRng, generateNoise, sanitizeMix, dominantLayerOf,
   LIMITER_THRESHOLD, DEFAULT_MIX, TAIL_MS,
@@ -35,7 +36,7 @@ const strings = (...tables) => {
   tables.forEach(walk);
   return out;
 };
-const COPY = [BRAND, PROTOCOLS, ROOMS, UI_COPY, UX_COPY, LAYER_META, NSDR_GUIDES, RATING_LABELS];
+const COPY = [BRAND, PROTOCOLS, ROOMS, UI_COPY, UX_COPY, { ...NEAR_COPY, limit: '' }, LAYER_META, NSDR_GUIDES, RATING_LABELS]; // limit은 상담이나 치료를 대신하지 않는다고 밝히는 줄이라 낱말을 세지 않는다
 
 // ---------------------------------------------------------------- 1. 문구표
 test('장면 넷의 이름과 길이와 숨', () => {
@@ -53,8 +54,8 @@ test('장면 넷의 이름과 길이와 숨', () => {
   for (const p of PROTOCOLS) for (const w of ['Hz', '바이노럴', '공명', 'SYNK SHIFT']) assert.ok(![p.cardTitle, p.cardFeeling, p.scienceLine, p.mechanism].some((s) => s.includes(w)), `${p.id} 문구에 「${w}」`);
 });
 
-test('방 셋이 처음 권하는 장면', () => {
-  assert.deepEqual(ROOMS.map((r) => [r.id, r.best]), [['curtain', null], ['strings', 'focus'], ['noya', 'sleep']]);
+test('방 넷이 처음 권하는 장면. 유리창은 숨을 이끌지 않아 장면이 없다', () => {
+  assert.deepEqual(ROOMS.map((r) => [r.id, r.best, Boolean(r.own)]), [['curtain', null, false], ['window', null, true], ['strings', 'focus', false], ['noya', 'sleep', false]]);
   assert.deepEqual([0, 4, 5, 11, 12, 16, 17, 20, 21, 23].map(sceneOfHour), ['sleep', 'sleep', 'focus', 'focus', 'reset', 'reset', 'recover', 'recover', 'sleep', 'sleep']);
   assert.deepEqual(PROTOCOL_IDS.map(roomOfScene), ['curtain', 'strings', 'curtain', 'noya']);
 });
@@ -324,6 +325,8 @@ test('뜯은 소리는 뜯는 순간 가장 크고 끝에서 다 사그라든다
 class MockParam {
   constructor(v = 0) { this.value = v; this.events = []; }
   setTargetAtTime(v, t, tc) { this.events.push({ v, t, tc }); this.value = v; }
+  setValueAtTime(v, t) { this.setTargetAtTime(v, t, 0); }
+  linearRampToValueAtTime(v, t) { this.setTargetAtTime(v, t, 0); }
   cancelScheduledValues(t) { this.events = this.events.filter((e) => e.t < t); }
 }
 class MockNode {
@@ -770,6 +773,51 @@ test('그림을 못 그리는 기기에서도 바람과 고르릉이 숨을 따�
   }
 });
 
+test('유리창: 손끝마다 한 소리가 나고, 떼거나 방을 나서면 모두 멎는다', async () => {
+  const had = [globalThis.fetch, globalThis.OfflineAudioContext];
+  const Ctx = makeMockCtx();
+  let calls = 0;
+  globalThis.fetch = async (url) => { calls += 1; if (calls === 1) throw new TypeError('끊겼다'); return { ok: true, arrayBuffer: async () => url }; };
+  globalThis.OfflineAudioContext = class { async decodeAudioData(url) { return { url, duration: 3 }; } };
+  try {
+    const { prepare, PaneSound } = await import('../experiences/synk-calm/sound/pane.mjs?fresh');
+    const ac = new Ctx();
+    const voice = new PaneSound(ac, ac.createGain());
+    const playing = (name) => ac.created.filter((n) => n.started && !n.stopped && n.buffer.url.includes(name)).length;
+    const all = () => ['rub', 'breath', 'bell'].map(playing).join();
+    await assert.rejects(prepare());
+    voice.slide('a', 1, 0.5);
+    voice.blow();
+    voice.ring();
+    assert.deepEqual([voice.full, all()], [false, '0,0,0'], '아직 오지 않은 소리는 내지 않는다');
+    await prepare();
+    for (let i = 0; i < 9; i += 1) { voice.slide('a', i / 3, 0.2); voice.slide('b', 1, 0.8); voice.blow(); }
+    assert.deepEqual([voice.full, all()], [true, '2,1,0'], '긋는 동안 소리를 겹겹이 쌓지 않는다');
+    voice.lift('a');
+    voice.lift('없는 손');
+    voice.hush();
+    voice.ring(1, 0.6, true);
+    assert.equal(all(), '1,0,1');
+    voice.stop();
+    assert.equal(all(), '0,0,0');
+  } finally { [globalThis.fetch, globalThis.OfflineAudioContext] = had; }
+});
+
+test('유리창: 적혀 있는 한마디는 글자마다 획이 있고 제 칸 안에 선다', () => {
+  for (const ch of '적으면걷혀요') assert.ok(GLYPH[ch]?.length, ch);
+  const flat = trace(['적으면', '걷혀요'], { x: 40, y: 100, size: 80, r: 5 });
+  assert.ok(flat.length % 6 === 0 && flat.length / 6 < 1024 && flat.every(Number.isFinite), `${flat.length / 6}토막`);
+  const [xs, ys] = [0, 1].map((k) => flat.filter((_, i) => i % 6 === k || i % 6 === k + 2));
+  assert.ok(Math.min(...xs) > 34 && Math.max(...xs) < 40 + 80 * 3.3 && Math.min(...ys) > 88 && Math.max(...ys) < 100 + 80 * 2.6, [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].join());
+});
+
+test('유리창: 적은 말을 담거나 보내거나 읽는 코드가 없다', () => {
+  for (const f of ['rooms/window.mjs', 'rooms/window-gl.mjs', 'rooms/window-script.mjs', 'sound/pane.mjs', 'room/own.mjs']) {
+    const hit = readFileSync(path.join(APP, f), 'utf8').match(/localStorage|sessionStorage|indexedDB|document\.cookie|sendBeacon|XMLHttpRequest|WebSocket|readPixels|toDataURL|toBlob|captureStream|createImageBitmap\(.*canvas/);
+    assert.equal(hit, null, `${f}: ${hit?.[0]}`);
+  }
+});
+
 test('가야금: 잠금 화면에서 미리 뜯어 둔 음은 멈췄다 이으면 남은 만큼 다시 난다', () => {
   let notes = [];
   let clock = 0;
@@ -1204,7 +1252,7 @@ test('그림이 버거운 기기에서만 결을 낮추고, 장수를 묶어 둔
 
 // ---------------------------------------------------------------- 9. 앱을 연 곳
 test('방으로 들어갈 때 덮는 그림은 어느 창에서나 방이 그림을 놓는 그 자리에 걸린다', () => {
-  for (const id of ['curtain', 'strings', 'noya']) for (const [w, h] of [[390, 844], [390, 664], [820, 1180], [707, 720], [844, 390], [1024, 768], [1366, 768], [1920, 945]]) {
+  for (const id of ['curtain', 'window', 'strings', 'noya']) for (const [w, h] of [[390, 844], [390, 664], [820, 1180], [707, 720], [844, 390], [1024, 768], [1366, 768], [1920, 945]]) {
     const phone = w / h < 0.8;
     const view = { w, h, phone, sb: phone ? 34 : 0 };
     const file = readFileSync(path.join(APP, 'assets/home', `${id}${phone ? '' : '-pc'}.webp`));
