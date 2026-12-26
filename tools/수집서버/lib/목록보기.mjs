@@ -35,21 +35,17 @@ const 글자 = (s) => 풀기(String(s ?? '').replace(/<!--[\s\S]*?-->|<[^>]+>/g,
 const 나누기 = (s, 표 = ',') => String(s || '').split(표).map((x) => x.trim()).filter(Boolean);
 const 풀린주소 = (u) => { try { return decodeURIComponent(u).normalize('NFC'); } catch { return u; } };
 const 두 = (n) => String(n).padStart(2, '0');
-/** 「2027.01.29 · 27-1-29 · 2027년 1월 29일」 → 2027-01-29. 「12. 31. 18:00」의 18은 날이 아니라 시각이다. */
-const 날짜 = (s) => {
-  const m = /(?<!\d)(?:20)?(\d\d)\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})(?!\d|\s*(?::|시))/.exec(s || ''), d = m && `20${m[1]}-${두(m[2])}-${두(m[3])}`;
-  return d && Number.isFinite(Date.parse(d)) ? d : null;
-};
+/** 글에 적힌 날짜를 차례로 찾는다 → [{ 날, 뒤: 그다음 글 }]. 「2027.01.29 · 27-1-29 · 2027년 1월 29일」을 읽고, 해가 없는 「01. 29」는 이날(마감보다 앞서는 것이 분명한 날)을 주었을 때만 그 뒤로 처음 오는 그 날로 읽는다. */
+const 날짜들 = (s, 이날 = null) => [...String(s ?? '').matchAll(/(?<!\d)(?:(20\d\d|2\d)\s*[.\-/년]\s*)?(\d{1,2})\s*[.\-/월]\s*(\d{1,2})(?!\d)/g)].flatMap((m) => {
+  const 해 = Number(m[1] ? m[1].slice(-2) : 이날?.slice(2, 4)), 해들 = m[1] ? [해] : 이날 ? [해, 해 + 1] : [];
+  const 날 = 해들.map((y) => `20${두(y)}-${두(m[2])}-${두(m[3])}`).find((d) => Number.isFinite(Date.parse(d)) && (m[1] || d >= 이날));
+  return 날 ? [{ 날, 뒤: s.slice(m.index + m[0].length) }] : [];
+});
+const 날짜 = (s) => 날짜들(s)[0]?.날 ?? null;
 const 날더하기 = (날, n) => new Date(Date.parse(날) + n * 하루).toISOString().slice(0, 10);
 const 때의날 = (s) => { const t = Date.parse(s || ''); return Number.isFinite(t) ? 서울날(t) : null; };
-/** 해가 없는 마감 「01.29」에 해를 붙인다: 이 날(마감보다 앞서는 것이 분명한 날) 뒤로 처음 오는 그 날이다. */
-function 해붙이기(월일, 이날) {
-  const m = /(\d{1,2})\s*\.\s*(\d{1,2})/.exec(월일 || ''), 해 = Number(이날.slice(0, 4));
-  return (m && [해, 해 + 1].map((y) => `${y}-${두(m[1])}-${두(m[2])}`).find((d) => Number.isFinite(Date.parse(d)) && d >= 이날)) || null;
-}
-
-/** 「12. 14(월) ~ 01. 29(금) 23:59」처럼 적힌 기간의 끝날. 「12. 27(일) 10:00 ~ 16:00」처럼 끝에 시각만 있으면 앞의 날이다. */
-const 끝날 = (기간, 이날) => { const 마디 = String(기간 || '').split('~'), 끝 = 마디.length > 1 && /^\s*\d{1,2}\s*(?::|시)/.test(마디.at(-1)) ? 마디.at(-2) : 마디.at(-1); return 날짜(끝) || 해붙이기(끝, 이날); };
+/** 「12. 14(월) ~ 01. 29(금) 23:59 · 12. 21부터 12. 31까지」처럼 적힌 기간의 끝날은 마지막에 적힌 날이다. 「12. 27(일) 10:00 ~ 16:00」은 그날이고, 「12. 21 ~ 추후 공지」는 끝을 모른다. */
+const 끝날 = (기간, 이날) => { const 끝 = 날짜들(기간, 이날).at(-1); return 끝 && !/(?:[~～–—-]|부터)(?!\s*(?:오전|오후)?\s*\d{1,2}\s*(?::|시))/.test(끝.뒤) ? 끝.날 : null; };
 
 /** 쪽(HTML) → 화면에 보이는 글 줄들. */
 const 펴기 = (html) => 풀기(String(html).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|svg|select|iframe|template)\b[\s\S]*?<\/\1>/gi, ' ')
@@ -144,7 +140,7 @@ export const 곳들 = Object.freeze([
       const 잡 = (t) => c.split(`<${t}>`)[1]?.split(`</${t}>`)[0], id = /[?&]id=(\d+)(?=&|$)/.exec(풀기(잡('link')).trim())?.[1];
       return id ? [{ id, title: 풀기(풀기(잡('title'))).replace(/\s+/g, ' ').trim(), posted: 때의날(잡('pubDate')), url: `https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&id=${id}` }] : [];
     }) },
-  { id: 'devpost', 이름: '데브포스트', 글쪽: false,
+  { id: 'devpost', 이름: '데브포스트',
     쪽들: [1, 2, 3, 4, 5, 6, 7].map((n) => `https://devpost.com/api/hackathons?search=ai&status[]=open&page=${n}`),
     읽기: (글) => JSON.parse(글).hackathons.map((h) => ({ id: String(h.id), title: 글자(h.title), host: 글자(h.organization_name), shut: h.invite_only === true, url: h.url,
       end: (([, 달, 날, 해]) => (해 ? `${해}-${두('JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(달) / 3 + 1)}-${날}` : null))(/([A-Z][a-z]{2}) (?:\d\d - )?(\d\d), (\d{4})$/.exec(h.submission_period_dates || '') || []),
@@ -155,17 +151,17 @@ export const 곳들 = Object.freeze([
       shut: /마감|연습/.test(글자(/<div class="dday"[^>]*>([\s\S]*?)<\/div>/.exec(c)?.[1])), url: `https://dacon.io/competitions/official/${id}/overview/description` })) },
   { id: 'devevent', 이름: '데브이벤트', 첫날: 100,
     쪽들: ['https://raw.githubusercontent.com/brave-people/Dev-Event/master/README.md'],
-    // 번호가 없는 목록이라 주소를 갈아 번호로 쓴다(주소에 연락처가 섞여 있어도 장부에 남지 않고, 가린 뒤에도 서로 다르다).
+    // 번호가 없는 목록이라 주소와 끝나는 달·날을 갈아 번호로 쓴다(같은 주소로 다시 모집하면 새 글이고, 주소에 연락처가 섞여 있어도 장부에 남지 않는다).
     읽기: (글, now) => 글.split('## 지난 행사 기록')[0].split(/^- __\[/m).slice(1).flatMap((c) => {
       const m = /^(.*)\]\((\S+?)\)__/.exec(c), 칸 = (k) => new RegExp(`^\\s+- ${k}:\\s*(.*)$`, 'm').exec(c)?.[1]?.trim() || '';
-      const 접수 = 칸('접수'), 일시 = 칸('일시'), 이날 = 서울날(now - 60 * 하루); // 접수 없이 행사 날만 적은 글은 그날이 지나면 끝난 글이다
-      return m ? [{ id: 표만들기(m[2].replace(/[?&]ref=dev-?event$/, '')), title: m[1].trim(), host: 칸('주최'), end: 끝날(접수, 이날), url: m[2],
-        shut: !대회말.test(`${칸('분류')} ${m[1]}`) || 끝날(일시, 이날) <= 서울날(now), note: 접수 ? `접수 ${접수}` : `일시 ${일시}`, ...(!접수 && { until: 끝날(일시, 이날) }) }] : [];
+      const 접수 = 칸('접수'), 일시 = 칸('일시'), 이날 = 서울날(now - 60 * 하루), end = 끝날(접수, 이날), 행사 = 끝날(일시, 이날); // 접수 마감을 모르는 글은 행사 날이 지나면 끝난 글이다
+      return m ? [{ id: 표만들기(`${m[2].replace(/[?&]ref=dev-?event$/, '')} ${(end || 행사 || '').slice(5)}`), title: m[1].trim(), host: 칸('주최'), end, url: m[2],
+        shut: !대회말.test(`${칸('분류')} ${m[1]}`) || 행사 <= 서울날(now), note: [접수 && `접수 ${접수}`, !end && 일시 && `일시 ${일시}`].filter(Boolean).join(', '), ...(!end && { until: 행사 }) }] : [];
     }) },
 ]);
 
-/** 공식 쪽으로 적혀 있어도 코드가 열지 않는 곳: 자동 읽기를 받지 않는 접수 대행 사이트다. 주소는 남긴다. */
-const 안여는곳 = /(?:^|\.)(?:linkareer|filmfreeway)\.com$/;
+/** 어느 목록에 실려 있어도 코드가 열지 않는 곳: 자동 읽기를 받지 않는 접수 대행 사이트다. 주소와 목록의 글은 남긴다. */
+const 안여는곳 = /(?:^|\.)(?:devpost|linkareer|filmfreeway)\.com$/;
 
 /* ── 새 글 고르기 ─────────────────────────────────────────── */
 
@@ -173,8 +169,9 @@ const 아이들 = new Set(['유치원', '유아', '어린이', '초등학생', '
 const 안보는갈래 = /콩쿠르|스포츠|요리|오디션|서포터즈|봉사활동/;
 /** 안 보는 갈래로 묶였어도 읽어 볼 제목(AI 영상 서포터즈). 영상으로 심사하는 오디션과 콩쿠르는 영상 공모가 아니다. */
 const 그래도볼 = (제목) => /AI|인공지능|영상|UCC|숏폼|콘텐츠|크리에이터/i.test(제목) && !/오디션|콩쿠르|콩쿨/.test(제목);
-/** 「초등학생(1~6학년)」은 초등학생이다. 스무 살 언저리까지 받는 「청소년(만 9~24세)」은 그대로 두어 GPT가 읽고 가른다. */
-const 대상말 = (t) => t.replace(/\((?!.*(?:19|[2-9]\d)\s*세).*\)|\s/g, '');
+/** 「초등학생(1~6학년)」은 초등학생이다. 괄호 안에 어른도 된다고 적힌 「청소년(대학생 포함) · 청소년(만 9~24세)」은 그대로 두어 GPT가 읽고 가른다. */
+const 어른도 = (말) => /대학|일반|성인|누구나|제한\s*없|(?:19|[2-9]\d)\s*[세살]|[세살]\s*이상(?!.*(?:이하|미만))/.test(말) && !/안\s*[됨되돼]|불가|제외/.test(말);
+const 대상말 = (t) => t.replace(/\((.*)\)/, (괄호, 말) => (어른도(말) ? 괄호 : '')).replace(/\s/g, '');
 const 먼저볼말 = /AI|인공지능|영상|UCC|숏폼|콘텐츠|영화|크리에이터|해커톤|에이전트|에세이|수기|기획|아이디어|창업/i;
 /** 뚜렷이 우리 것이 아닌 글만 뺀다. 애매한 글은 GPT가 읽고 가른다. */
 function 뺄까닭(r, 오늘) {
@@ -187,10 +184,11 @@ function 뺄까닭(r, 오늘) {
 const 주소꼴 = (u) => String(주소(u) || u || '').replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
 /** 카드는 있지만 생성형 AI를 써도 되는지 모르는 채 열려 있는 공고(급한 공고 알림은 그것을 아는 공모만 올린다). 사람이 이미 고른 카드는 뺀다. */
 const 빈칸카드 = (c) => c && ['pass', 'pending'].includes(c.screen?.status) && !c.decision && !['allowed', 'conditional', 'prohibited'].includes(c.aiClause);
+const 회차적힘 = (x) => /\d\s*[회차기]|20\d\d/.test(x.title || '');
 /** 목록의 글을 카드와 견줄 꼴로. */
 const 공고꼴 = (r) => ({ title: r.title, organizer: r.host, deadline: r.end });
 /** 카드와 앞서 읽은 글에서 같은 공고를 찾는다. 제목이나 주소가 같고 마감이 하루 안으로 같거나 한쪽이 마감을 모르면 같은 공고다. 마감, 회차, 주최가 다르게 적혔으면 이름만 같은 다른 공고라 새 글이다.
- *  견주는 글은 지금 걸려 있는 글이라, 마감을 몰라도 이미 마감이 지난 카드와는 다른 회차다(같은 주소를 해마다 다시 쓰는 대회도 이렇게 가른다). 제목에 회차나 해가 똑같이 적혀 있으면 같은 공고다.
+ *  견주는 글은 지금 걸려 있는 글이라, 마감을 몰라도 이미 마감이 지난 카드와는 다른 회차다(같은 주소를 해마다 다시 쓰는 대회도 이렇게 가른다). 양쪽 제목에 회차나 해가 똑같이 적혀 있으면 같은 공고다.
  *  견주기 → false(처음 보는 공고) · true(아는 공고) · 카드(빈칸카드뿐이라 원문을 읽혀 채울 공고. 한 번 담으면 넣기로 아는 공고가 된다) */
 function 아는글(cards, 읽은것, 오늘) {
   const 주소 = new Map(), 제목 = new Map();
@@ -198,8 +196,8 @@ function 아는글(cards, 읽은것, 오늘) {
   for (const c of cards) { for (const u of new Set([c.url, c.officialUrl].filter(Boolean).map(주소꼴))) 더하기(주소, u, c); 넣기(c, c); }
   for (const x of 읽은것) 넣기(x);
   return { 넣기: (r) => 넣기(공고꼴(r)), 견주기: (r) => {
-    const 이 = 공고꼴(r), 회차적힘 = /\d\s*[회차기]|20\d\d/.test(이.title || '');
-    const 마감같음 = (x) => !x.deadline || (이.deadline ? Math.abs(Date.parse(x.deadline) - Date.parse(이.deadline)) <= 하루 : x.deadline >= 오늘 || 회차적힘);
+    const 이 = 공고꼴(r);
+    const 마감같음 = (x) => !x.deadline || (이.deadline ? Math.abs(Date.parse(x.deadline) - Date.parse(이.deadline)) <= 하루 : x.deadline >= 오늘 || (회차적힘(x) && 회차적힘(이)));
     const 같은 = (제목.get(제목글(이.title)) || []).filter(({ x }) => 마감같음(x) && !다른공고인가(x, 이)).map(({ c }) => c);
     같은.push(...(주소.get(주소꼴(r.url)) || []).filter((c) => 마감같음(c) && !다른공고인가({ title: c.title }, { title: r.title })));
     return 같은.length > 0 && (같은.every(빈칸카드) ? 같은[0] : true);
@@ -238,8 +236,9 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
   const 장부 = { titles: [], ...읽기JSON(장부파일(뿌리), {}) };
   장부.sites = { ...장부.sites };
   const cards = Object.values(너그럽게읽기(path.join(뿌리, 'cards', 'contest.json'), {})?.cards || {});
-  const { 안읽음 } = 읽힌글(뿌리);
-  const 남은글 = (읽기JSON(글파일(뿌리), {}).items || []).filter((x) => 안읽음(x) && 살았나(x, now));
+  const { 안읽음 } = 읽힌글(뿌리), 지난 = 읽기JSON(글파일(뿌리), {}), 카드만 = 아는글(cards, [], 오늘);
+  // 빈칸을 채우려던 카드가 그새 채워졌거나 사람이 골랐으면(견주기가 true) 남기지 않는다.
+  const 남은글 = (지난.items || []).filter((x) => 안읽음(x) && 살았나(x, now) && !(x.known && 카드만.견주기(x) === true));
   const 담긴 = new Set(남은글.map((x) => x.id));
   const 아는 = 아는글(cards, [...장부.titles.map(([title, deadline, , organizer]) => ({ title, deadline, organizer })), ...남은글.map(공고꼴)], 오늘);
 
@@ -260,8 +259,9 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
 
   // 1. 목록: 곳마다 새 번호를 고른다.
   const 본것 = await Promise.all(곳목록.map(async (곳) => {
-    const 칸 = 장부.sites[곳.id] || {}, 글줄 = new Map(), 탈 = [];
+    const 칸 = 장부.sites[곳.id] || {}, 글줄 = new Map(), 탈 = [], 앞표 = 지난.sites?.find((s) => s.id === 곳.id);
     let 메뉴 = null;
+    if (막힘.has(목록집(곳)) && 앞표?.ok && 서울날(Date.parse(지난.at)) === 오늘) return { 곳, 메뉴, 새글: [], 칸, 표: 앞표 }; // 몇 쪽을 열고 막힌 곳을 같은 밤에 다시 돌리면 앞서 연 결과를 둔다
     await Promise.all(곳.쪽들.map(async (쪽) => {
       try {
         const 글 = await 묻기(쪽);
@@ -304,7 +304,7 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
   // 3. 글 쪽과 공식 쪽: 원문을 담는다. 열리지 않거나 하룻밤 몫(글한도)을 넘으면 목록의 글만 담아 GPT가 웹에서 연다.
   const 연것 = (await Promise.all(후보.map(async ({ 곳, 메뉴, 늦게, ...r }, 차례째) => {
     const x = { id: r.id, site: 곳.이름, title: r.title, host: r.host || null, end: r.end || null, ...(r.until && { until: r.until }), posted: r.posted || null, url: r.url, note: r.note || null, known: r.known, at: iso(now) };
-    if (곳.글쪽 === false) x.blocked = true;
+    if (안여는곳.test(사이트(r.url))) x.blocked = true;
     const 연다 = !x.blocked && 차례째 < 글한도;
     if (연다) try {
       const html = await 묻기(r.url);
@@ -382,7 +382,7 @@ export function 다룬글(글들, { text, cards }) {
   const 번호 = new Set(줄머리.flatMap((m) => m[1].match(/\d+/g)).map(Number)), 글주소 = new Set(글들.map((x) => 주소꼴(x.url)));
   const 주소 = new Set((cards || []).flatMap((c) => (글주소.has(주소꼴(c.url)) ? [주소꼴(c.url)] : [주소꼴(c.url), 주소꼴(c.officialUrl)])));
   const 이글뿐 = (x, 칸) => Boolean(x[칸]) && 주소.has(주소꼴(x[칸])) && 글들.filter((y) => 주소꼴(y[칸]) === 주소꼴(x[칸])).length === 1;
-  const 됨 = (x, i) => 번호.has(i + 1) || 이글뿐(x, 'url') || 이글뿐(x, 'official');
+  const 됨 = (x, i) => 번호.has(i + 1) || 이글뿐(x, 'url') || (이글뿐(x, 'official') && !글들.some((y) => y !== x && 주소꼴(y.url) === 주소꼴(x.official)));
   return { read: 글들.filter(됨).map((x) => x.id), missed: 글들.filter((x, i) => !됨(x, i)).map((x) => x.id) };
 }
 
