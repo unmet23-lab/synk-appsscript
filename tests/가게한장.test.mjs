@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { LINES, IDS, TITLE, cleanSheet, countLines, sheetText, readSheetText, packSheet, unpackSheet, sheetTo, sheetFrom } from '../packages/shop-sheet/shop-sheet.mjs';
+import { LINES, IDS, TITLE, cleanSheet, sureSheet, countLines, sheetText, readSheetText, packSheet, unpackSheet, sheetTo, sheetFrom } from '../packages/shop-sheet/shop-sheet.mjs';
 import { 다른사본 } from '../tools/가게한장.mjs';
 import { emptyAnswers } from '../docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/request-data.mjs';
 
@@ -422,6 +422,32 @@ test('「확인 필요」라고 적은 칸은 할 일까지 적은 그대로 두
   assert.deepEqual(읽기(`상호: 봄날\n확인한 근거: 확인 필요\n${할일}\n환불: 확인 필요\n주차:\n확인 필요\n배달: 안 함\n계좌: 확인 필요`), { 읽은: { name: '봄날', proof: `확인 필요\n${할일}`, terms: '환불: 확인 필요\n주차: 확인 필요\n배달: 안 함' }, 남은: ['계좌: 확인 필요'] });
   const 내보낼 = { name: '봄날', price: '바지 6,000원\n지퍼\n확인 필요', proof: `확인 필요\n${할일}` };
   assert.deepEqual(읽기(sheetText(내보낼, { date: '2026-12-26' })), { 읽은: 내보낼, 남은: [] });
+});
+
+test('사실로 옮겨 쓰는 쪽은 확인이 끝난 말만 읽는다: 「확인 필요」와 그 옆에 적은 할 일, 어림은 빠지고 나머지는 적은 그대로 남는다', () => {
+  const 표 = {
+    proof: [
+      ['확인 필요, 장부에서 11월 바지 수 세기'], ['확인 필요\n장부에서 11월 바지 수 세기'], ['확인 필요 (포스기에서 저번 주 식빵 수)'], ['확인 필요, 한 달에 200상자쯤 나가는 것 같음. 장부 보기'], ['확인필요: 한 달 200상자'], ['「확인 필요」'],
+      ['단골 40명, 확인 필요'], ['단골 40명 (12월 장부)\n(확인 필요)'], ['단골 40명\n확인 필요\n장부 보기'], ['단골 수 확인 필요\n장부에서 세기'], ['단골 수 확인 필요, 한 달 200명쯤'], ['단골 수 확인 필요 (장부, 영수증)'],
+      ['3년째 같은 자리, 별점은 확인 필요', '3년째 같은 자리'], ['단골 40명(확인 필요), 8년째 같은 자리', '8년째 같은 자리'], ['단골 40명 (12월 장부, 확인 필요), 8년째 같은 자리', '8년째 같은 자리'],
+      ['확인 필요 없음, 장부에 있음', '확인 필요 없음, 장부에 있음'], ['3년 동안 1,840개, 다시 주문한 손님 410명(12월 20일 장부)', '3년 동안 1,840개, 다시 주문한 손님 410명(12월 20일 장부)'],
+    ],
+    price: [
+      ['기장 5,000원, 허리 12,000원\n지퍼 확인 필요', '기장 5,000원, 허리 12,000원'], ['기장 5,000원,지퍼 30,000원 확인 필요,허리 12,000원', '기장 5,000원,허리 12,000원'], ['기장 5,000원 / 허리 12,000원 / 지퍼 확인 필요', '기장 5,000원 / 허리 12,000원'],
+      ['백설기 30,000원(확인 필요), 꿀떡 25,000원', '꿀떡 25,000원'], ['바지 6,000원\n지퍼 기준\n확인 필요', '바지 6,000원'], ['확인 필요, 옆 가게는 30,000원'],
+    ],
+    goods: [['바지 기장, 지퍼 갈기(값 확인 필요), 허리 줄이기', '바지 기장, 지퍼 갈기, 허리 줄이기'], ['바지 기장, 지퍼 갈기 확인 필요', '바지 기장']],
+    terms: [
+      ['9시~19시, 일요일 쉼\n깎는 기준 확인 필요', '9시~19시, 일요일 쉼'], ['환불 기준 확인 필요\n월요일 휴무', '월요일 휴무'], ['주차:\n확인 필요\n월요일 휴무', '월요일 휴무'], ['환불: 확인 필요\n주차: 2대 가능', '주차: 2대 가능'],
+      ['예약 확인 필요한 분은 전화 주세요', '예약 확인 필요한 분은 전화 주세요'],
+    ],
+    line: [['확인 필요, 옆집에 물어보기'], ['맡긴 날 저녁에 찾는 수선집', '맡긴 날 저녁에 찾는 수선집']],
+  };
+  for (const [칸, 줄들] of Object.entries(표)) for (const [글, 남을것 = ''] of 줄들) {
+    const 한장 = { name: '한올 수선', [칸]: 글 }, 답 = sureSheet(한장);
+    assert.equal(답[칸] ?? '', 남을것, `${칸}: ${글}`); assert.equal(한장[칸], 글, '받은 한 장은 바꾸지 않는다'); assert.deepEqual(sureSheet(답), 답, '두 번 걸러도 같다');
+  }
+  assert.deepEqual(sureSheet(보기), cleanSheet(보기)); assert.deepEqual(sureSheet(null), {});
 });
 
 test('활동지가 아닌 글은 전처럼 읽는다', () => {
