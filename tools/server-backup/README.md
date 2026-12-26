@@ -98,6 +98,46 @@ Supabase `vault.secrets` 복원에는 DB dump 외에 해당 프로젝트의 pgso
 - **되살리기:** 잠그지 않은 `pg_dump` 파일이라 덤프를 여는 데는 유호님 암호가 필요 없다. Vault의 잠긴 값까지 풀려면 원키 캡슐이 필요한데, 이것은 아침 것과 같고 유호님 암호로 연다. [Supabase 되살리기](../../docs/컴퓨터를%20잃어버렸을%20때.md#restore-run-20261223)의 1번과 2번에서 캡슐만 받아 푼 뒤, 3번부터 이 덤프로 잇는다.
 - **깔기와 끄기:** `evening-db.py`는 `/opt/synk-server-backup/`에, 서비스와 타이머는 `/etc/systemd/system/`에 둔다. `systemctl daemon-reload` 뒤 서비스를 한 번 돌려 보고 `systemctl enable --now synk-server-backup-evening.timer`로 켠다. 끌 때는 `systemctl disable --now synk-server-backup-evening.timer`이고, 이미 뜬 파일은 남는다. 서버 실행 묶음(`self-capture.py`)은 대본만 담고 이 서비스와 타이머는 담지 않으니, 서버를 새로 세우면 그 둘은 따로 깐다.
 
+<a id="outside-google"></a>
+## 구글 밖 사본(2026-12-26에 지음, 저장소가 생기는 연말에 깐다)
+
+회사 서버도, 그 디스크를 한 시간마다 찍는 자동 사본도, 드라이브에 보내는 사본도 모두 구글에 있다. 구글 계정이 닫히면 함께 못 쓰게 된다. 그래서 회사 서버가 저녁 7시 40분에 손님 자료를 구글 밖 저장소(Backblaze)로 한 벌 더 보낸다(`synk-server-backup-offsite.timer`가 `offsite.cjs`를 부른다). 저장 프로그램은 [restic](https://restic.readthedocs.io/) 0.20.0이고, 바뀐 조각만 잠가서 보낸다.
+
+| 저장소 | 이름표 | 담는 것 |
+|---|---|---|
+| `server` | `archive` | 가장 새 회사 DR 묶음(`synk-server-recovery-*.tar.gz`). 압축을 풀어 보낸다. 날마다 새로운 것은 스무 조각 가운데 하나쯤이라 1.9GB가 0.1GB로 준다 |
+| | `files` | 자료 폴더째(작업실 영상, 책 판 파일, 메신저 첨부, 암호 키)와 이 장치의 소스, 설정, systemd 단위 |
+| | `documents` | 구글 문서 네 개를 내보낸 것과 메신저가 드라이브에 둔 첨부 |
+| `supabase` | `database` | 데이터베이스 전체. 저녁 사본과 같은 두 실행 기록 표의 줄은 뺀다 |
+| | `storage` | Supabase 파일 저장소의 객체와 목록(`index.json`). 「제2의 나」 두 버킷은 아침 백업처럼 뺀다 |
+| | `vault` | Vault의 잠긴 값을 푸는 열쇠 묶음 두 개(유호님 암호로 연다) |
+
+- **파일째 보내지 않는 것:** 쓰는 중인 `company.sqlite`와 `messenger.sqlite`(묶음에 앞뒤가 맞는 사본이 있다), 열나흘 뒤 지우기로 약속한 의뢰 초안의 첨부(`pulse-request-media`), 다시 만들 수 있는 `ws-bundle-cache`.
+- **보관:** 이레에 한 번 정리하면서 쉰 날이 지난 사본을 뺀다. 저장소는 뺀 것을 서른 날 숨겨 두었다가 지운다. 서버가 쥔 열쇠에는 지우는 권한이 없어서, 서버가 뚫려도 서른 날 안에는 되돌릴 수 있다. 손님이 지운 것은 늦어도 아흔 날 안에 여기에서도 없어진다. 정리할 때마다 저장소의 여덟 가운데 하나를 도로 읽어 상한 곳이 없는지 본다.
+- **확인:** 데이터베이스는 보낸 뒤 도로 받아 끝까지 열어 보고 표가 50개 이상일 때만 성공으로 친다. 안 된 것만 10분 뒤와 한 시간 뒤에 다시 하고, 그래도 안 되면 아래 실패 정책의 메일 한 통으로 알린다. 오류 줄은 `OFFSITE`로 시작한다. 마지막 결과는 `/var/lib/synk-server-backup/offsite/state.json`, 프로그램이 남긴 말은 같은 폴더의 `last.log`에 있다.
+- **서버가 통째로 멈췄을 때:** 서버는 스스로 알리지 못한다. 아침 8시 32분에 GitHub가 파일 이름만 보는 열쇠로 어젯밤 사본이 있는지 본다([server-offsite-audit](../../.github/workflows/server-offsite-audit.yml), `offsite-audit.mjs`). 없으면 그 실행이 실패해 저장소 주인에게 메일이 간다.
+- **영상을 서버 디스크에서 비우기 시작하면**(`media-cloud-switch.json`이 `evict`) 이 사본에서 빠지는 영상이 생기므로 `FILMS_LEAVE_THE_DISK`로 알린다. 비우기 전에 미디어 버킷에서 바로 보내는 길부터 만든다.
+
+되살리기는 restic이 있는 아무 컴퓨터에서나 된다. 저장소 주소와 열쇠, 저장소 암호를 `RESTIC_REPOSITORY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `RESTIC_PASSWORD`에 넣고 한다. 서버라면 `/etc/synk-server-backup/offsite.json`에 있고, 서버를 잃었으면 유호님이 따로 보관하신 것을 쓴다.
+
+```sh
+umask 077
+# server 저장소: 회사 서버. 묶음 이름은 첫 줄이 알려 준다. 되살리는 도구가 압축된 묶음과 그 지문을 받으므로 다시 묶는다.
+restic ls --tag archive latest
+restic dump --tag archive latest /synk-server-recovery-<이름>.tar | gzip -1 > recovery.tar.gz
+tar -xOf recovery.tar.gz disaster-restore.py > disaster-restore.py
+python3 disaster-restore.py prepare recovery.tar.gz --sha256 "$(sha256sum recovery.tar.gz | cut -d' ' -f1)" --destination "$PWD/restored-new"
+restic restore latest --tag files --target "$PWD/files-new"
+# supabase 저장소: 데이터베이스와 열쇠 묶음, 파일 저장소
+restic dump --tag database latest /supabase.dump > supabase.dump
+restic restore latest --tag vault --target "$PWD/vault-new"
+restic restore latest --tag storage --target "$PWD/storage-new"
+```
+
+묶음을 푼 뒤의 순서는 [회사 서버](../../docs/마케팅/온라인마케팅지도/engagement/company/CLOUD-DATA-MIGRATION.md#restore-run-20261223)와 같다. 묶음 속 파일마다의 지문은 묶음 안의 목록이 지킨다. 영상과 책 파일은 버킷에서 받는 대신 `files-new`의 자료 폴더에서 옮긴다. 데이터베이스는 [Supabase](../../docs/컴퓨터를%20잃어버렸을%20때.md#restore-run-20261223)의 2번부터 같다. 파일 저장소의 원래 이름은 `index.json`의 `bucket_id`와 `name`에 있다.
+
+**깔기와 끄기:** `offsite.cjs`는 `/opt/synk-server-backup/`에, 공식 지문을 확인한 restic은 그 아래 `bin/restic`에 둔다. 바로 아래에 두면 2MB가 넘는 파일을 거절하는 자기 백업(`self-capture.py`) 때문에 아침 백업이 실패한다. 설정은 root만 읽는 `/etc/synk-server-backup/offsite.json`(`base`, `region`, `id`, `key`, `passwords`의 `server`와 `supabase`)이고, 단위 파일 둘은 `/etc/systemd/system/`에 둔다. `systemctl daemon-reload` 뒤 서비스를 한 번 돌려 보고(첫 회는 20GB쯤을 보낸다) `systemctl enable --now synk-server-backup-offsite.timer`로 켠다. 끌 때는 `systemctl disable --now synk-server-backup-offsite.timer`다. 밖에서 보는 확인은 GitHub 비밀값 `SERVER_OFFSITE_WATCHER`(`id`, `key`, `bucket`)를 넣고 저장소 변수 `SERVER_OFFSITE_ENABLED`를 `1`로 하면 켜진다. 꺼내서 되살린 것까지 확인하면 위의 저녁 사본은 끈다.
+
 ## 실패·지연·서버 중단 알림
 
 기존 사용자 이메일 채널 `14855206170551846292` 하나를 사용한다.
@@ -151,4 +191,4 @@ Supabase `vault.secrets` 복원에는 DB dump 외에 해당 프로젝트의 pgso
 
 「제2의 나」 사진(2026-11-04): `me2-intake` · `me2-media` 버킷은 받지 않는다 — 동의 화면이 「원본은 늦어도 하루 안에 지운다 · 내가 지우면 함께 지운다」고 약속하는데 이 사본은 원본 삭제를 따라 지우지 않아서다(최대 1년). 잃으면 학생이 다시 찍는다. 목록 SQL과 코드 두 겹으로 막고 `backup.test.cjs`의 「제외 버킷 0건」이 지킨다. 원본창고의 `talk백업.js`도 같다.
 
-검증: `node --test tools/server-backup/backup.test.cjs`(저녁 사본의 `evening-db.test.py`도 함께 돈다), `python -B tools/server-backup/watch.test.py`, `python -B tools/server-backup/media-sources.test.py`. 최초 실증 원문은 `.tmp/backup-remaining-20261018/server/`와 원본창고의 별도 상태 영수증에 있다.
+검증: `node --test tools/server-backup/backup.test.cjs`(저녁 사본의 `evening-db.test.py`도 함께 돈다), `node --test tools/server-backup/offsite.test.cjs`, `python -B tools/server-backup/watch.test.py`, `python -B tools/server-backup/media-sources.test.py`. 최초 실증 원문은 `.tmp/backup-remaining-20261018/server/`와 원본창고의 별도 상태 영수증에 있다.

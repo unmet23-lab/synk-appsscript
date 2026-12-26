@@ -1,0 +1,11 @@
+[Unit]
+Description=SYNK evening copy to storage outside Google, half an hour after the evening copy on this server
+
+[Timer]
+OnCalendar=*-*-* 19:40:00 Asia/Seoul
+RandomizedDelaySec=120
+Persistent=true
+Unit=synk-server-backup-offsite.service
+
+[Install]
+WantedBy=timers.target
