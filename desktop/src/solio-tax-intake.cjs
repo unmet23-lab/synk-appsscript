@@ -62,6 +62,9 @@ function createIntake(desk) {
     if (st.size > MAX_BYTES) throw B.fail('LIMIT');
     return fs.readFileSync(file);
   }
+  /* 언제까지의 자료인가(saved). 파일이 만들어진 때이고, 넣으신 때보다 늦지 않다. 일찍 받아 두셨다가 나중에 넣으신 자료에는 그 사이의 거래가 없다. 담긴 거래보다 앞선 때는 믿지 않는다 */
+  const savedOf = file => Math.floor(fs.lstatSync(file, {throwIfNoEntry: false})?.mtimeMs || 0), dayOf = at => new Date(at - new Date(at).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const upTo = (saved, to) => { const at = Math.min(saved, clock().getTime()); return saved && dayOf(at) >= to ? at : 0; };
   const originalOf = (a, f) => path.join(a.root, '원본', f.id + f.ext);
   /* 보관한 원본. 없어졌거나 내용이 달라졌으면 null */
   function original(a, f, room = Infinity) {
@@ -89,7 +92,7 @@ function createIntake(desk) {
 
   /* 파일 하나를 읽어 장부에 적는다. auto: 폴더를 지켜보다 읽은 것. 저절로 읽은 것은 알아보지 못한 표를 쥐지 않고, 그런 시트가 섞인 파일은 원본도 보관하지 않는다. 손수 넣으신 파일은 남은 시트를 여쭙고, 원본을 그대로 보관한다.
      live: 계속해도 되는가. 읽는 사이에 로그인이 바뀌거나 지켜보기를 끄셨으면 아무것도 남기지 않고 null을 준다. from: 이 파일을 넣으신 때의 차례. 그 뒤에 그 파일을 빼셨으면 되살리지 않는다 */
-  async function takeFile(a, {name: called, bytes, pick = null, auto = false, live = () => true, from = stateOf(a).turn}) {
+  async function takeFile(a, {name: called, bytes, pick = null, auto = false, live = () => true, from = stateOf(a).turn, saved = 0}) {
     let data = dataOf(a); const s = stateOf(a), ink = inkOf(bytes), {id, name} = fileIn(ink, called, [data.files, s.unknown.values(), data.gone]), co = coTold(name), ext = path.extname(called).toLowerCase(), going = () => same(a) && live();
     /* 읽을 것도 없이 정해지는 것. 읽기 앞에 한 번, 읽고 돌아와 지금 장부로 또 한 번 본다 */
     const settled = ({files, prefs}) => {
@@ -101,7 +104,8 @@ function createIntake(desk) {
       // 손수 빼신 파일은 내려받기 폴더에 남아 있어도 저절로 다시 넣지 않는다
       return auto && !was && prefs.dropped.some(x => meets(x, ink, co)) ? {name, ok: false, code: 'DROPPED', kind: ''} : null;
     };
-    const again = was => ({name, kind: was.kind, n: was.n, ok: true, code: 'SAME', added: 0, kept: auto && was.auto && was.part ? null : keepOriginal(a, was, bytes)});
+    // 새로 받아 넣으셨는데 내용이 앞의 것과 같으면, 그 사이에 늘어난 것이 없는 자료다. 언제까지의 자료인지만 새로 적는다. 넣은 차례(at)는 그대로라 뒤에 받은 정정을 옛 파일이 덮지 않는다
+    const again = was => { const now = upTo(saved, was.to); if (now > (was.saved || was.at)) write(a, db => B.renew(db, id, now)); return {name, kind: was.kind, n: was.n, ok: true, code: 'SAME', added: 0, kept: auto && was.auto && was.part ? null : keepOriginal(a, was, bytes)}; };
     let got;
     for (let n = 0; ; n++) {
       const early = settled(data); if (early) return early;
@@ -118,7 +122,7 @@ function createIntake(desk) {
     // 앞에서 여쭌 표를 밀어내지 않는다. 더 쥘 수 없으면 앞의 것부터 정하고 다시 넣으시라고 말한다
     const hold = x => {
       if (!roomFor(s, id, bytes.length)) return false;
-      s.unknown.set(id, {id, ink, name, bytes, head: x.head, sample: x.sample, sig: x.sig, tab: x.tab, ...(x.one ? {one: x.one} : {}), ...(x.either ? {either: true, at: x.at} : {})}); return true;
+      s.unknown.set(id, {id, ink, name, bytes, head: x.head, sample: x.sample, sig: x.sig, tab: x.tab, saved, ...(x.one ? {one: x.one} : {}), ...(x.either ? {either: true, at: x.at} : {})}); return true;
     };
     if (auto && got.ok && !ours(got, prefs.owner, files)) return {name, ok: false, code: 'WHO', kind: got.kind};
     // 손수 넣으신 파일을 빼서 우리 번호를 잊었어도, 남아 있는 파일과 번호가 다른 자료는 한 장부에 섞지 않는다
@@ -126,7 +130,7 @@ function createIntake(desk) {
     // 고르신 칸으로 읽지 못했으면 여쭙던 것을 그대로 둔다. 새로 여쭙는 것으로 바꾸면 금액이 다르다고 하신 표시가 사라진다
     if (!got.ok) return got.code === 'UNKNOWN' && !pick && (auto || !hold(got)) ? {name, ok: false, code: auto ? 'COLS' : 'LATER', kind: ''} : {name, ok: false, code: got.code, kind: got.kind || '', who: got.owner?.name || ''};
     const {added, moved} = write(a, db => {
-      const n = B.putFile(db, s.shelf, {id, ink, name, kind: got.kind, kinds: got.kinds, part: got.part, n: got.rows.length, from: got.from, to: got.to, skipped: got.skipped, who: got.owner, marks: got.marks, months: got.months, ...(got.doubts.length ? {doubts: got.doubts} : {}), auto: was ? was.auto && auto : auto, ext: kept, at: clock().getTime()}, got.rows, got.pages);
+      const n = B.putFile(db, s.shelf, {id, ink, name, kind: got.kind, kinds: got.kinds, part: got.part, n: got.rows.length, from: got.from, to: got.to, skipped: got.skipped, who: got.owner, marks: got.marks, months: got.months, ...(got.doubts.length ? {doubts: got.doubts} : {}), auto: was ? was.auto && auto : auto, ext: kept, at: clock().getTime(), ...(upTo(saved, got.to) ? {saved: upTo(saved, got.to)} : {})}, got.rows, got.pages);
       if (pick) { const p = B.prefsOf(db); p.maps = Object.fromEntries([...Object.entries(p.maps).slice(-30), [pick.sig + (got.one ? '|' + got.one : got.as ? '|@' + got.as : ''), {kind: pick.kind, at: pick.at, ...(got.one ? {one: got.one} : {})}]]); B.savePrefs(db, p); }
       return n;
     });
@@ -153,7 +157,7 @@ function createIntake(desk) {
           changed(a); await new Promise(r => setImmediate(r));
           const full = path.basename(f).normalize('NFC'), ext = path.extname(full), name = full.slice(0, 260);
           let r = null;
-          if (same(a) && live()) try { if (!EXT.test(full)) throw B.fail('TYPE'); r = await takeFile(a, {name, bytes: readBytes(f), auto, live, from}); }
+          if (same(a) && live()) try { if (!EXT.test(full)) throw B.fail('TYPE'); r = await takeFile(a, {name, bytes: readBytes(f), saved: savedOf(f), auto, live, from}); }
           catch (e) { r = {name, ok: false, code: KNOWN.includes(e?.code) ? e.code : 'UNREAD'}; }
           if (!r || !same(a) || !live()) { stopped = true; return; }
           each(f, r);
