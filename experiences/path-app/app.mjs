@@ -964,6 +964,7 @@ function render(focus = true) {
   ladderCtl.sync();
   syncMe();
   careCtl.sync();
+  backResume();
   if (S.page === 'care' && (!careOn() || !careCtl.open())) S.page = 'today';
   if (!STUDY_ON && (S.page === 'univ' || S.page === 'path' || UNIV_PAGES.includes(S.page))) S.page = 'today';
   if (!CHANNEL_ON && (S.page === 'channels' || S.page === 'post')) S.page = 'today';
@@ -974,13 +975,13 @@ function render(focus = true) {
     const had = S.tr.phase !== 'edit' || S.tr.text;
     const sameAccount = ownerAccount(S.tr.owner) !== '' && ownerAccount(S.tr.owner) === ownerAccount(ownerKey());
     if (had) { S.tr = null; if (S.page === 'translate') S.flash = esc(trMsg('account')); }
-    else S.tr = { ...newTr(S.tr.docId), ...(S.tr.loginReturn && sameAccount ? { loginReturn: true } : {}) };
+    else S.tr = { ...newTr(S.tr.docId), prog: S.tr.prog, ...(S.tr.loginReturn && sameAccount ? { loginReturn: true } : {}) };
   }
   if (S.page === 'translate' && (!S.tr || !trDoc())) { S.tr = null; S.page = STUDY_ON ? 'path' : 'today'; }
   // 서류 점검도 같다: 계정이 바뀌면 붙여 넣은 글과 찾은 줄을 지운다. 글이 없으면 새 계정의 빈 쪽으로 남긴다.
   if (S.dc && S.dc.owner !== ownerKey()) {
     const had = S.dc.phase !== 'edit' || S.dc.text;
-    if (had) { S.dc = null; if (S.page === 'doccheck') S.flash = esc(dcMsg('account')); } else S.dc = newDc(S.dc.docId);
+    if (had) { S.dc = null; if (S.page === 'doccheck') S.flash = esc(dcMsg('account')); } else S.dc = { ...newDc(S.dc.docId), prog: S.dc.prog };
   }
   if (S.page === 'doccheck' && (!S.dc || !dcDoc())) { S.dc = null; S.page = STUDY_ON ? 'path' : 'today'; }
   if (trResume()) focus = true;
@@ -1037,12 +1038,41 @@ const VIEW_IDS = { univDetail: 'univId', post: 'postId', channels: 'channelId', 
 const docOf = (page) => (page === 'translate' ? S.tr : page === 'doccheck' ? S.dc : null);
 const viewNow = () => { const k = VIEW_IDS[S.page], d = docOf(S.page); return { pathView: { page: S.page, ...(k ? { [k]: S[k] } : {}), ...(d ? { docId: d.docId, prog: d.prog || studyProfile().target } : {}) } }; };
 let notedView = '', moving = false; // moving: go()로 옮기는 중. 계정 확인처럼 저절로 바뀐 화면은 쌓지 않고 지금 칸만 고친다.
+let backView = null; // 다른 쪽에 다녀와 되살릴 앞 화면(readBackView). 계정과 조건을 다 읽으면 비운다.
 let inPlace = false; // 해시 링크처럼 브라우저가 이미 한 칸을 쌓은 이동은 그 칸을 고쳐 쓴다.
 function noteView() {
+  if (backView) return; // 앞 화면을 되살리는 동안에는 그 칸을 덮어쓰지 않는다.
   const v = viewNow(), key = JSON.stringify(v);
   if (key === notedView) return;
   try { history[moving && notedView && !inPlace ? 'pushState' : 'replaceState'](v, ''); } catch { /* 기록을 못 쓰는 환경에서도 화면은 연다 */ }
   notedView = key;
+}
+/** 기록 한 칸이 가리키는 대학, 글, 서류를 메모리에 되돌린다. 서류는 글을 비운 채 연다. */
+function takeView(v, newDoc) {
+  const k = VIEW_IDS[v.page]; if (k) S[k] = v[k] ?? null;
+  if (newDoc && v.page === 'translate') S.tr = { ...newTr(v.docId), prog: v.prog };
+  if (newDoc && v.page === 'doccheck') S.dc = { ...newDc(v.docId), prog: v.prog };
+}
+// 면접 연습처럼 다른 쪽에 다녀오면 앱이 처음부터 다시 켜진다. 뒤로 가기로 돌아온 때만 보던 화면을 다시 연다(새로 고침과 새로 연 주소는 첫 화면이다).
+// 앞 내용이 메모리에만 있던 화면(동의, 상담 요약, 시작)은 빈 채로 열지 않는다.
+const BACK_SKIP = ['onboard', 'studyConsent', 'askBrief'];
+function readBackView() {
+  try {
+    if (performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') return null;
+    const v = history.state?.pathView;
+    return v && Object.hasOwn({ ...FRONT, ...PAGES }, v.page) && !BACK_SKIP.includes(v.page) ? v : null;
+  } catch { return null; }
+}
+/** 계정과 조건을 읽는 동안 첫 화면으로 밀리면 보던 화면으로 다시 맞추고, 다 읽으면 끝낸다. 사람이 먼저 화면을 옮기면 go()가 거둔다. */
+function backResume() {
+  if (!backView) return;
+  const v = backView, st = session.status();
+  if (studySettled && studyAcct.snapshot().phase !== 'loading') backView = null;
+  // 계정 자료를 못 읽었거나 손님 자료를 가져올지 고르셔야 하면 그 화면이 먼저다.
+  if (!st.loaded || st.canImportGuest || (st.signedIn && !session.document()?.state)) return;
+  const d = docOf(v.page), newDoc = !!v.docId && (d?.docId !== v.docId || d.prog !== v.prog);
+  if (S.page === v.page && !newDoc) return;
+  takeView(v, newDoc); S.page = v.page;
 }
 // 화면을 옮기면 맨 위에서 시작한다(앞 화면에서 내려 둔 자리에 머물러 뒤로 · 출처 줄이 머리 막대 밑에 숨지 않게).
 const toTop = () => { try { if (typeof scrollTo === 'function') scrollTo(0, 0); } catch { /* 시험 환경 */ } };
@@ -1061,6 +1091,7 @@ function leaveCheck(page) {
 }
 function go(page) {
   if (!leaveCheck(page)) return;
+  backView = null;
   if (S.page === 'path' && page !== 'path') S.serviceFees = {};
   if (S.page !== page) { dropUndo(); S.peek = null; S.docGroup = null; }
   hands?.closeAll(false);
@@ -1250,9 +1281,7 @@ try {
     // 쓰던 초안이 있어 머물기로 하면, 방금 빠진 칸을 다시 쌓아 지금 화면에 남는다.
     const newDoc = v.docId && (v.page !== S.page || v.docId !== docOf(S.page)?.docId);
     if (!leaveCheck(newDoc && v.page === S.page ? '' : v.page)) { try { history.pushState(viewNow(), ''); } catch { /* 위와 같다 */ } return; }
-    const k = VIEW_IDS[v.page]; if (k) S[k] = v[k] ?? null;
-    if (newDoc && v.page === 'translate') S.tr = { ...newTr(v.docId), prog: v.prog };
-    if (newDoc && v.page === 'doccheck') S.dc = { ...newDc(v.docId), prog: v.prog };
+    takeView(v, newDoc);
     returning = true;
     try { go(v.page); } finally { returning = false; }
   });
@@ -2434,7 +2463,10 @@ root.addEventListener('keydown', (e) => {
 
 hands = createHands({ doc: document, win: globalThis, root, run, items: findItems, askRow, step: stepSide, escape: escapeKey, rowMenu, t: VT, onUndoGone: () => { undoSlot = null; } });
 S.draft = newDraft();
+backView = readBackView();
 arrivalHashPending = consumeArrivalHash();
+if (arrivalHashPending) backView = null;
+if (backView) notedView = JSON.stringify({ pathView: backView }); // 되살리는 사이 사람이 화면을 옮기면 이 칸 위에 쌓는다.
 render(false);
 void session.init().catch((err) => { const m = getAccountErrorMessage(err, state.lang); S.flash = esc(m); render(false); say(m); })
   .finally(() => {
@@ -2447,7 +2479,7 @@ void session.init().catch((err) => { const m = getAccountErrorMessage(err, state
     tellKnown();
     // 딥링크는 세션 주인과 문서가 확정된 뒤 한 번만 주 카드를 바꾸고 화면을 연다(부팅 중 손님 문서를 먼저 덮지 않는다).
     if (flushPendingArrivalHash()) return;
-    if (ladderCleared || settleCtl.sync() || arrivalCleared || studyCleared || settleShown) render(false);
+    if (ladderCleared || settleCtl.sync() || arrivalCleared || studyCleared || settleShown || backView) render(false);
     inviteSoon();
   });
 void jobsFeed.load();

@@ -170,7 +170,7 @@ function fixture() {
   }, '2026-11-09T10:01:00.000Z');
 }
 
-async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null, vrLocalStorage = null, href = null, synk = null } = {}) {
+async function boot(t, { came = null, translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null, vrLocalStorage = null, href = null, synk = null } = {}) {
   const initial = raw ?? JSON.stringify(legacy ? fixture() : { ...createPathDocument('ko'), state: fixture() });
   const originalKey = legacy ? LEGACY_KEY : GUEST_KEY;
   const records = new Map([[originalKey, initial]]);
@@ -248,7 +248,7 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
   // 새 겉의 층(#layer: 찾기, 메뉴, 알림)과 사진 무대(#stage)는 #app 밖에 있다.
   const layer = new Element('div', { id: 'layer' });
   const stage = new Element('div', { id: 'stage' });
-  const timers = [], revoked = [], downloads = [], confirmations = [], visits = [], replaced = [], views = [], windowEvents = {};
+  const timers = [], revoked = [], downloads = [], confirmations = [], visits = [], replaced = [], views = came ? [came.state] : [], windowEvents = {};
   let confirmation = true;
   const body = new Element('body');
   const document = {
@@ -280,7 +280,8 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
     renderDocCheck: docCheckUi.renderDocCheck, dcCanSend: docCheckUi.dcCanSend, dcMarkKey: docCheckUi.dcMarkKey, DC_ERROR_TEXT: docCheckUi.DC_ERROR_TEXT, INTERVIEW_PROGRAMS: interviewShape.INTERVIEW_PROGRAMS, freshText: freshness.freshText,
     location: href ? Object.assign(new URL(href), { assign: to => { visits.push(to); } }) : { assign: to => { visits.push(to); } },
     // href를 준 시험만 주소 해시 · history · 창 이벤트를 쓴다(딥링크 시험).
-    ...(href ? { history: { pushState: state => { views.push(state); }, replaceState: (state, _t, url) => { if (views.length) views[views.length - 1] = state; else views.push(state); if (url === undefined) return; replaced.push(url); context.location.hash = ''; } }, addEventListener: (type, callback) => { (windowEvents[type] ||= []).push(callback); } } : {}),
+    ...(came ? { performance: { getEntriesByType: () => [{ type: came.type || 'back_forward' }] } } : {}),
+    ...(href ? { history: { get state() { return views.at(-1) ?? null; }, pushState: state => { views.push(state); }, replaceState: (state, _t, url) => { if (views.length) views[views.length - 1] = state; else views.push(state); if (url === undefined) return; replaced.push(url); context.location.hash = ''; } }, addEventListener: (type, callback) => { (windowEvents[type] ||= []).push(callback); } } : {}),
     createPathSession: options => {
       sessionOptions = options;
       session = createPathSession({ ...options, storage, fetcher, lang: 'ko', ...(accountFactory ? { accountFactory } : {}),
@@ -2612,6 +2613,49 @@ test('뒤로 가기: 보던 서류의 점검과 번역은 글을 비운 채 다�
   app.location.hash = '#arrival72'; app.fireWindow('hashchange');
   assert.equal(page(), 'arrival');
   assert.equal(app.views.length, before, '해시로 생긴 칸 위에 또 쌓지 않는다');
+});
+// came: 다른 쪽에 다녀온 뒤 앱이 다시 켜진 때. 브라우저가 돌려주는 기록 한 칸과 온 길을 시험이 정한다.
+const cameBack = (pathView, extra = {}) => ({ href: 'https://synk.im/path/app/', programs: studyData.programsFor(studyData.PROGRAMS, true), raw: studyGoalDocument(), came: { state: { pathView }, ...extra } });
+const pageOf = app => app.root.querySelector('.app-shell').getAttribute('data-page');
+test('뒤로 가기: 면접 연습에 다녀오면 앱이 다시 켜져도 보던 화면이 열리고, 그 칸을 덮어쓰지 않는다', async t => {
+  for (const view of [{ page: 'path' }, { page: 'practice' }, { page: 'univDetail', univId: 'wku-ug' }, { page: 'doccheck', docId: 'wku-ug-grad', prog: 'wku-ug' }, { page: 'translate', docId: 'wku-ug-grad', prog: 'wku-ug' }]) {
+    const app = await boot(t, cameBack(view));
+    assert.equal(pageOf(app), view.page);
+    assert.equal(JSON.stringify(app.views), JSON.stringify([{ pathView: view }]), '돌아온 칸은 그대로다');
+    app.click('nav', '[data-page="univ"]');
+    assert.deepEqual(app.views.map(v => v.pathView.page), [view.page, 'univ'], '그다음 화면은 그 위에 쌓인다');
+    app.views.pop(); app.fireWindow('popstate', { state: app.views.at(-1) });
+    assert.equal(pageOf(app), view.page);
+  }
+});
+test('뒤로 가기: 새로 고침과 새로 연 주소, 모르는 화면, 내용이 메모리에만 있던 화면은 전처럼 첫 화면을 연다', async t => {
+  for (const [view, type] of [[{ page: 'path' }, 'reload'], [{ page: 'path' }, 'navigate'], [{ page: 'nope' }], [{ page: 'constructor' }], [{ page: 'studyConsent' }], [{ page: 'askBrief' }], [undefined]]) {
+    const app = await boot(t, cameBack(view, type ? { type } : {}));
+    assert.equal(pageOf(app), 'today', JSON.stringify([view, type]));
+    assert.equal(app.views.at(-1).pathView.page, 'today');
+  }
+  const gone = await boot(t, cameBack({ page: 'doccheck', docId: 'no-such-doc', prog: 'wku-ug' }));
+  assert.equal(pageOf(gone), 'path', '없어진 서류면 서류 화면을 연다');
+  assert.equal(gone.views.at(-1).pathView.page, 'path');
+});
+test('뒤로 가기: 로그인한 분은 계정과 조건을 읽는 동안에도 보던 서류를 지키고, 그 사이 다른 화면으로 가시면 끌어오지 않는다', async t => {
+  const wait = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
+  const view = { page: 'doccheck', docId: 'wku-ug-grad', prog: 'wku-ug' };
+  for (const leaves of [false, true]) {
+    let open; const studyGate = new Promise(resolve => { open = resolve; });
+    const app = await boot(t, { ...cameBack(view), signedIn: true, study: true, remoteGoal: 'study', studyGate });
+    assert.equal(pageOf(app), 'doccheck');
+    if (leaves) app.click('nav', '[data-page="univ"]');
+    open(); await wait();
+    assert.equal(pageOf(app), leaves ? 'univ' : 'doccheck');
+    assert.deepEqual(app.views.map(v => v.pathView.page), leaves ? ['doccheck', 'univ'] : ['doccheck']);
+  }
+  const empty = await boot(t, { ...cameBack(view), signedIn: true, emptyAccount: true });
+  assert.equal(pageOf(empty), 'profile', '계정 자료를 고르셔야 하면 그 화면이 먼저다');
+});
+test('뒤로 가기: 입국 해시가 붙은 주소로 돌아오면 입국 화면이 먼저다', async t => {
+  const app = await boot(t, { ...cameBack({ page: 'path' }), href: 'https://synk.im/path/app/#arrival' });
+  assert.equal(pageOf(app), 'arrival');
 });
 test('입국 첫 72시간 딥링크: hashchange로 들어와도 이미 고른 목표는 그대로 두고 입국 화면을 열며, #arrival은 화면만 연다', async t => {
   const jobDoc = JSON.stringify({ ...createPathDocument('ko'), state: stateModel.updateProfile(stateModel.createInitialState('ko'), { onboarded: true, primaryGoal: 'job' }, '2026-11-21T00:00:00.000Z') });
