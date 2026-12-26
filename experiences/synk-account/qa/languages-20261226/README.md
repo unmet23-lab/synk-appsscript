@@ -33,7 +33,7 @@ SYNK LEVEL이나 `/world/`를 영어나 몽골어로 쓰던 학생이 로그인�
 node experiences/synk-account/qa/languages-20261226/run.mjs
 ```
 
-영어와 몽골어를 폭 390px과 1440px에서 모두 36장면 누른다. 한국어가 남았는지, 글이 넘치거나 잘렸는지, 로그인하고 앱으로 돌아왔는지, 인터넷이 끊기거나 PC 앱이 로그인하지 못했을 때 엉뚱한 까닭을 대지 않는지 본다. 서버만 가짜라 실제 계정은 만들지 않는다. 캡처는 `.tmp/synk-id-languages-qa/`에 남는다.
+영어와 몽골어를 폭 390px과 1440px에서 모두 36장면 누른다. 한국어나 옛 이름(WORLD)이 남았는지, 글이 넘치거나 잘렸는지, 로그인하고 앱으로 돌아왔는지, 인터넷이 끊기거나 PC 앱이 로그인하지 못했을 때 엉뚱한 까닭을 대지 않는지 본다. 서버만 가짜라 실제 계정은 만들지 않는다. 캡처는 `.tmp/synk-id-languages-qa/`에 남는다.
 
 ## 공개할 때
 
@@ -56,7 +56,7 @@ node tools/공개.js 올리기 --원본 "$P/후보" $(cd "$P/후보" && find id 
 
 `dist/early.js`와 글꼴 넷(`assets/SYNKLatin-*.woff2`, `assets/SYNKCyrillic-*.woff2`)은 공개본에 처음 들어가는 파일이니 빠뜨리지 않는다. 본선 묶음을 통째로 낼 때는 `tools/synk-id/prepare-portal.mjs`와 `prepare-world-play-public.cjs`가 화면이 부르는 글꼴과 묶음을 스스로 찾아 함께 싣는다.
 
-덮지 않고 얹는 것이라 공개본에만 있는 것(가입할 때의 유입 기록, `vendor/atlas-learning.js`, 아이콘과 robots 줄, `https://synk.im/` 링크)은 그대로 남는다. 공개본에 남은 옛 이름(WORLD)이 로그인 길에 뜨는 곳은 「연결하기」의 앱 이름과 새 비밀번호를 저장했다는 알림 둘이고, 둘 다 고르신 말로 나온다.
+덮지 않고 얹는 것이라 공개본에만 있는 것(가입할 때의 유입 기록, `vendor/atlas-learning.js`, 아이콘과 robots 줄, `https://synk.im/` 링크)은 그대로 남는다. 앱 이름은 함께 바뀐다. 12월 17일에 정한 SYNK LEVEL이 그때 `account/`에만 공개되어, 공개된 `id/`의 「연결하기」와 내 계정은 아직 옛 이름 SYNK WORLD로 부른다. 후보에서는 보이는 아홉 자리가 본선과 똑같은 글이 된다. 12월 26일 공개본과 한국어로 72장면을 견주니 이 이름 말고는 글도 보내는 값도 같았다.
 
 `/world/`와 SYNK HANGUL 365는 다음에 공개할 때 말이 이어진다. `/world/`는 `experiences/synk-world-app/world-account.bundle.mjs`, SYNK HANGUL 365는 `experiences/mongle-app/week.mjs`와 `experiences/synk-account/dist/mongle.js`다. 그 전에는 앱끼리 잇는 상자에 적힌 말로 열린다.
 

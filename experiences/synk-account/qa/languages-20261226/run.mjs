@@ -52,6 +52,7 @@ async function see(t, name) {
   await page.screenshot({ path: path.join(ROOT, OUT, `${lang}-${t.size[0]}-${name}.png`), fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.lang), lang, `${name}: 화면의 말`);
   t.bad.push(...(await korean(page)).map((x) => `${name}: 한국어 「${x}」`), ...(await fit(page)).map((x) => `${name}: ${x}`));
+  if (/\bWORLD\b/.test(await page.evaluate(() => document.body.innerText))) t.bad.push(`${name}: 옛 이름 WORLD`); // 학생이 부르는 이름은 어디서나 SYNK LEVEL이다
 }
 const says = (page, text) => page.waitForFunction((want) => document.getElementById('notice')?.textContent.trim() && (!want || document.getElementById('notice').textContent.includes(want)), text ?? '');
 const signIn = async (page, who, then) => { if (await page.isVisible('#email-method') && !await page.isVisible('#email')) await page.click('#email-method'); await page.fill('#email', who.email); await page.fill('#password', who.password); await page.click('#auth-submit'); if (then) await page.waitForSelector(then); };
@@ -120,7 +121,7 @@ for (const lang of ['mn', 'en']) for (const size of [[390, 844], [1440, 900]]) {
     const mail = await page.context().newPage(); await mail.clock.setFixedTime(new Date(clock)); await mail.goto(`${SITE}/id/?view=reset&token_hash=${RESET}&type=recovery`, { waitUntil: 'networkidle' });
     const u = { ...t, page: mail }; await mail.waitForSelector('#auth-submit'); await see(u, '32-메일링크'); await mail.click('#auth-submit'); await mail.waitForSelector('#password-confirm-label:not([hidden])'); await see(u, '33-새비밀번호');
     await mail.fill('#password', 'example-next-1'); await mail.fill('#password-confirm', 'example-next-2'); await mail.click('#auth-submit'); await says(mail); await see(u, '34-두칸이다름');
-    // 저장하면 내 계정이 열리고 그 위에 알림이 뜬다. 공개본의 이 알림에는 옛 이름(WORLD)이 남아 있어 후보에서도 옮겨지는지 본다. 내 계정은 아직 한국어라 알림만 본다
+    // 저장하면 내 계정이 열리고 그 위에 알림이 뜬다. 공개본의 이 알림에는 옛 이름(WORLD)이 남아 있어 후보에서 새 이름으로 바뀌는지 본다. 내 계정은 아직 한국어라 알림만 본다
     const was = await mail.textContent('#notice'); await mail.fill('#password-confirm', 'example-next-1'); await mail.click('#auth-submit'); await mail.waitForSelector('#account:not([hidden])');
     const saved = await (await mail.waitForFunction((old) => { const now = document.getElementById('notice').textContent.trim(); return now !== old.trim() && now; }, was)).jsonValue();
     await mail.screenshot({ path: path.join(ROOT, OUT, `${lang}-${size[0]}-35-새비밀번호저장.png`) }); assert.ok(!/[가-힣]/.test(saved) && saved.includes('SYNK LEVEL'), `새 비밀번호를 저장했다는 알림: ${saved}`);
