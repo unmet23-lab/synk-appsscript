@@ -158,7 +158,7 @@ function asks(text,before,{items=[],today,lines=null,plus=false}){
     for(let j=i-1;j>=0&&parts[j].turn===p.turn;j--){
       const q=parts[j];
       if(q.kind==='item')return p.kind==='count'&&q.how!=='to';
-      if(q.kind==='strange')return p.kind==='count'?!CLAUSE.test(text.slice(0,q.end).match(/[^\s,]*$/)[0]+text.slice(q.end).match(/^[^\s,]*/)[0]):/^[은는]/.test(text.slice(q.end));
+      if(q.kind==='strange')return p.kind==='count'?!CLAUSE.test(text.slice(0,q.end).match(/[^\s,]*$/)[0]+text.slice(q.end).match(/^[^\s,]*/)[0]):!/(?:배달|배송|택배|퀵|출장|설치|포장)$/.test(word(q))&&/^[은는]/.test(text.slice(q.end));
       if(!['known','gap','mark'].includes(q.kind)||p.kind==='count'&&q.kind==='known'&&CLAUSE.test(word(q)))return false;
       if(p.kind!=='count'&&q.kind==='known'&&!/^[은는]$/.test(word(q)))return false;
     }

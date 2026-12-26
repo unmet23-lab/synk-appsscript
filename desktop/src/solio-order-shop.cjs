@@ -485,4 +485,4 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
   const review=!!(note.review||warnings.length);
   return {fields:f,date,time,count,amount:review?0:amount,limit,dayLimit,deadline,warnings,review,...(applied.length?{applied}:{})};
 }
-module.exports={shopNote,savedRule,menu,PRICED,priceRows,eachOf,alike,priceLines,stepped,feeNames,validDay,minute,oddQuantity,menuHints};
+module.exports={RULE,shopNote,savedRule,menu,PRICED,priceRows,eachOf,alike,priceLines,stepped,feeNames,validDay,minute,oddQuantity,menuHints};
