@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { make } from '../experiences/synk-beat/build/song.mjs';
 import { BARE, carry, chart, glance, HANDS, learnt, paging, READ, ROLL, solos, tellAt } from '../experiences/synk-beat/chart.mjs';
+import { fit, GAP, project, SQUARE } from '../experiences/synk-beat/camera.mjs';
 import { breakRows } from '../experiences/synk-beat/game.mjs';
 import { createRun, inkOf, refill, result, WINDOWS } from '../experiences/synk-beat/judge.mjs';
 import { compose } from '../experiences/synk-beat/poster.mjs';
@@ -392,6 +393,15 @@ test('효과음이 첫 누름보다 늦게 와도 맡긴 소리는 오는 대로
     give(null); await ready; assert.deepEqual([first, last], [0, 1], '마지막에 맡긴 것만 한 번 난다'); audio.once(() => { last += 1; }); assert.equal(last, 2, '이미 와 있으면 바로 난다');
     const gone = sound({ ctx: board(), foley: { url: 'http://127.0.0.1/foley.wav', marks: {} } }); let after = 0; const load = gone.ready; gone.once(() => { after += 1; }); gone.close(); await load; assert.equal(after, 0, '나간 판에서는 소리가 나지 않는다');
   }, (url) => (url.includes('foley') ? slow : null));
+});
+
+test('반으로 나눈 컴퓨터 창이든 세워 쥔 태블릿이든, 노랫말이 앉는 자리와 길이 화면의 양옆 안에 든다. 겉의 글도 같은 비율에서 갈린다', () => {
+  for (const h of [290, 390, 553, 640, 760, 937, 1300]) for (let r = .4; r < 2.8; r += .01) {
+    const w = r * h; if (w < 280) continue; const { tall, c, s, cx, cy } = fit(w, h), half = c.paper[0] / 2 * (tall ? .90 : .94), where = `${Math.round(w)}x${h}`;
+    for (let z = GAP; z < GAP + c.paper[1]; z += .1) { const [x, y] = project(c, half, c.far, z); if (cy + y * s > 26) assert.ok(cx + x * s <= w, `${where}에서 노랫말이 ${Math.round(cx + x * s - w)}px 잘린다`); }
+    const [road, line] = project(c, 2, 0); assert.ok(cx + road * s <= w && cy + line * s > h * .7 && cy + line * s < h * .86, `${where}에서 치는 선이 ${((cy + line * s) / h).toFixed(2)}에 있다`);
+  }
+  const css = readFileSync(new URL('../experiences/synk-beat/beat.css', import.meta.url), 'utf8'), at = [/^@media \(min-aspect-ratio: (\d+)\/(\d+)\)/m, /\(max-aspect-ratio: (\d+)\/(\d+)\)/].map((x) => css.match(x)).map(([, a, b]) => a / b); assert.deepEqual(at, [SQUARE, SQUARE]);
 });
 
 test('화면 글은 세 말에 모두 있다', () => {

@@ -2,5 +2,8 @@
 const kept = new Map();
 /** 미리 받아만 둔다. 화면에서 지금 쓰는 것보다 뒤에 받고, 못 받았으면 쓸 때 다시 받는다 */
 export function keep(url) { const k = String(url); if (!kept.has(k)) kept.set(k, fetch(k, { priority: 'low' }).then((r) => (r.ok ? r.blob() : null)).catch(() => null)); return kept.get(k); }
-/** fetch와 같다. 미리 받은 것은 한 번 쓰고 놓는다 */
-export async function grab(url) { const k = String(url), early = kept.get(k); kept.delete(k); const got = await early; return got ? new Response(got) : fetch(k); }
+/** 받아서 read로 읽는다. 미리 받은 것은 한 번 쓰고 놓는다. 받다 끊겼거나 와이파이의 로그인 쪽이 대신 와 있어 읽히지 않으면 새로 받는다 */
+export async function grab(url, read) {
+  const k = String(url), early = kept.get(k); kept.delete(k); const got = await early; if (got) { try { return await read(new Response(got)); } catch { /* 아래에서 새로 받는다 */ } }
+  const r = await fetch(k, got ? { cache: 'reload' } : undefined); if (!r.ok) throw new Error(`${k} ${r.status}`); return read(r);
+}

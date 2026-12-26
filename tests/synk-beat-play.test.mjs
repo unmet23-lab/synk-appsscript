@@ -17,18 +17,18 @@ for (const k of ['createGain', 'createDynamicsCompressor', 'createConvolver', 'c
 
 /** 휴대폰 한 대. open으로 노래를 앉히고, to로 노래의 그 때까지 흘려보낸다 */
 function phone(t, { width = 390, height = 844 } = {}) {
-  let serial = 0, glyph = null, resized = null, foley = null; const box = { width, height, top: 0, left: 0 }, timers = new Map(), frames = new Map(), events = {}, games = [];
+  let serial = 0, glyph = null, resized = null, foley = null, touch = true, root = null; const box = { width, height, top: 0, left: 0 }, timers = new Map(), frames = new Map(), events = {}, games = [];
   const gl = fake({ LINK_STATUS: 1, getProgramParameter: (_, what) => (what === 1 ? true : 0), isContextLost: () => false, texSubImage2D: (...a) => { if (a.at(-1) instanceof Float32Array) glyph = a.at(-1); } }), pen = fake({ getImageData: () => ({ data: [] }), measureText: (s) => ({ actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 2, width: s.length * 30 }) });
   const parts = {}, element = () => fake({ classList: { contains: () => false }, children: [], dataset: {}, style: { setProperty: noop }, addEventListener: (k, f) => { events[k] = f; }, getBoundingClientRect: () => box, getContext: (k) => (k === 'webgl2' ? gl : pen), querySelector: (k) => (parts[k] ??= element()) });
   const world = {
-    AudioContext: Board, OfflineAudioContext: Board, devicePixelRatio: 1, localStorage: { getItem: () => null, setItem: noop }, document: { createElement: element, querySelector: () => true, addEventListener: noop, removeEventListener: noop, hidden: false }, matchMedia: (q) => ({ matches: q.includes('coarse') }), addEventListener: noop, removeEventListener: noop, ResizeObserver: class { constructor(f) { resized = f; } observe() {} disconnect() {} }, createImageBitmap: async () => ({ width: 1, height: 1, close: noop }),
+    AudioContext: Board, OfflineAudioContext: Board, devicePixelRatio: 1, localStorage: { getItem: () => null, setItem: noop }, document: { createElement: (k) => { const made = element(); if (k === 'div') root = made; return made; }, querySelector: () => true, addEventListener: noop, removeEventListener: noop, hidden: false }, matchMedia: (q) => ({ matches: touch && q.includes('coarse') }), addEventListener: noop, removeEventListener: noop, ResizeObserver: class { constructor(f) { resized = f; } observe() {} disconnect() {} }, createImageBitmap: async () => ({ width: 1, height: 1, close: noop }),
     fetch: async (url) => { if (String(url).endsWith('foley.wav')) await foley; const bytes = () => readFileSync(new URL(url)); return { ok: true, json: async () => JSON.parse(bytes()), blob: async () => new Blob([bytes()]), arrayBuffer: noop }; }, innerWidth: width, innerHeight: height, requestAnimationFrame: (f) => { frames.set(serial += 1, f); return serial; }, cancelAnimationFrame: (id) => frames.delete(id), setTimeout: (f, ms = 0) => { timers.set(serial += 1, { f, at: now + ms }); return serial; }, clearTimeout: (id) => timers.delete(id),
   };
   const was = Object.keys(world).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]); for (const [k, value] of Object.entries(world)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true }); Object.defineProperty(performance, 'now', { value: () => now, configurable: true });
   t.after(() => { for (const g of games) g.leave(); for (const [k, d] of was) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; } delete performance.now; });
   const tick = (ms = 16) => { now += ms; for (const [id, { at, f }] of [...timers]) if (at <= now && timers.delete(id)) f(); for (const [id, f] of [...frames]) if (frames.delete(id)) f(now); }, settle = () => new Promise((done) => { setImmediate(done); });
   return {
-    tick, settle, set foley(p) { foley = p; }, click: (dataset) => events.click({ target: { closest: () => ({ dataset, classList: { contains: () => false }, setAttribute: noop }) } }),
+    tick, settle, parts, get root() { return root; }, /** 다음에 앉힐 화면의 크기. 글쇠로 치는 컴퓨터면 key가 참이다 */ size(w, h, key = false) { Object.assign(box, { width: w, height: h }); touch = !key; }, set foley(p) { foley = p; }, click: (dataset) => events.click({ target: { closest: () => ({ dataset, classList: { contains: () => false }, setAttribute: noop }) } }),
     async resize(w, h) { Object.assign(box, { width: w, height: h }); await resized(); tick(); }, tapPaper: () => events.pointerdown({ target: { closest: () => null }, preventDefault: noop, clientX: 180, clientY: 70, timeStamp: now, pointerId: 2 }),
     async open(id, { deck = null, lang = 'mn', ...options } = {}) {
       const { mount } = await import('../experiences/synk-beat/game.mjs'), coming = mount(element(), { song: id, lang, deck, options: { skipCount: true, lanes: 2, word: 1, hand: 'normal', seed: 7, ...options } }); let sat = false; coming.then(() => { sat = true; }, () => { sat = true; }); for (let k = 0; k < 2000 && !sat; k += 1) { await settle(); tick(); } assert.ok(sat, `${id}이 앉지 않는다`);
@@ -118,10 +118,47 @@ for (const [side, width, height] of [['tall', 390, 844], ['wide', 844, 390]]) te
   lost = /./; await warm({ deck }); lost = null; const again = await p.open('meeting', { deck }); assert.equal(again.a.song.id, 'meeting'); again.game.leave();
 });
 
+test('미리 받은 것이 읽히지 않으면 새로 받아 앉는다. 옷은 한 번만 받아 한 번만 입힌다', async (t) => {
+  const p = phone(t), deck = read('synk-games/decks/level-u13.json'), { warm } = await import('../experiences/synk-beat/game.mjs'), open = globalThis.fetch, asked = []; let broken = null, worn = []; const login = () => new Response('<!doctype html><title>로그인</title>', { headers: { 'Content-Type': 'text/html' } });
+  globalThis.fetch = async (url, how) => { const x = String(url).split('/synk-beat/')[1]; asked.push(x); if (broken && (x === 'songs/index.json' || x === 'beat.css')) return broken(); const r = await open(url, how); return { ...r, text: async () => readFileSync(new URL(url), 'utf8') }; }; const times = (x) => asked.filter((y) => y === x).length;
+  Object.assign(globalThis.document, { querySelector: () => worn[0] ?? null, head: { append: (s) => worn.push(s) } }); const css = readFileSync(new URL('../experiences/synk-beat/beat.css', import.meta.url), 'utf8');
+  for (const [name, bad] of [['멀쩡함', null], ['끊김', () => { throw new TypeError('Failed to fetch'); }], ['503', () => new Response('', { status: 503 })], ['204', () => new Response(null, { status: 204 })], ['빈 글', () => new Response('')], ['잘린 글', () => new Response('[{"id":"meeting"')], ['로그인 쪽', login], ['null', () => new Response('null')]]) {
+    worn = []; asked.length = 0; broken = bad; await warm({ deck, song: 'meeting' }); broken = null; const { a, game } = await p.open('meeting', { deck }), want = bad ? 2 : 1; assert.equal(a.song.id, 'meeting', name); assert.equal(times('songs/index.json'), want, `${name}: 목록을 받은 수`); assert.equal(times('beat.css'), want, `${name}: 옷을 받은 수`); assert.equal(worn.length, 1); assert.ok(worn[0].textContent === css, `${name}: 옷이 다르다`);
+    game.leave(); const again = await p.open('meeting', { deck }); assert.equal(times('beat.css'), want, '다시 앉힐 때 옷을 또 받았다'); again.game.leave();
+  }
+});
+
 test('처음 두 번 만나는 「꾹」 곁에는 길게 누르라는 뜻이 붙는다. 한국어 화면에는 붙지 않는다', async (t) => {
   const p = phone(t);
   for (const [lang, want] of [['mn', [true, true, false]], ['ko', [false, false, false]]]) {
     const { a, seen, start, to, game } = await p.open('meeting', { lang, from: 45 }), got = []; await start(); for (const n of a.chart.notes) if (n.charge > 45) { to(n.charge - .4); got.push(seen.says.includes('꾹')); } assert.deepEqual(got, want, lang); game.leave();
+  }
+});
+
+test('「꾹」 앞에서 멈췄다 이으면 되감은 때에 맞춰 뜻이 다시 붙고, 처음부터 하면 앞 판의 뜻이 남지 않는다', async (t) => {
+  const p = phone(t), shown = () => ('on' in p.parts['.b-mean'].dataset ? p.parts['.b-mean'].textContent : null);
+  for (const [lang, want] of [['mn', 'Удаан дараарай'], ['ko', null]]) for (const [how, wait] of [['resume', 160], ['resume', 3500], ['again', 500]]) {
+    const { a, game, start, to } = await p.open('meeting', { lang, from: 45 }), what = `${lang} ${wait}ms 뒤 ${how}`; await start(); const gates = a.chart.notes.filter((n) => n.charge > 45).map((n) => n.charge); to(gates[0] - .5); assert.equal(shown(), want);
+    game.pause(); p.tick(wait); if (how === 'again') p.click({ do: 'again' }); else await game.resume(); p.tick(120); assert.equal(shown(), null, `${what}: 지나간 뜻이 남았다`); to(gates[0] - .35); assert.equal(shown(), want, `${what}: 다시 만난 「꾹」에 뜻이 없다`);
+    if (how === 'resume') { to(gates[1] - .35); assert.equal(shown(), want, `${what}: 되감겨 다시 뜬 것까지 세었다`); } game.leave(); p.tick(2000);
+  }
+});
+
+test('떼창에서 답을 조금 일찍 쳐도 남은 말은 한 겹으로 그 자리에 있다', async (t) => {
+  const p = phone(t);
+  for (const lanes of [2, 4, 7]) for (const early of [0, .1, .2]) {
+    const { game, a, start, to, seen } = await p.open('arayo', { from: 108, lanes, width: 'slow' }); await start(); const n = a.chart.notes.find((x) => x.part === 'recall' && x.t > 110), tile = a.chart.tiles[n.set], next = a.chart.tiles[n.set + 1], rest = tile.text.filter((x) => x !== n.text).map((x) => x.replace(/\s/g, '')).sort().join();
+    const lie = () => seen.pads.filter((q) => q.y === 0 && q.show > 0).flatMap((q) => (q.row ?? [q]).map((w) => w.text.replace(/\s/g, ''))).filter((x) => rest.split(',').includes(x)).sort().join(); assert.ok(!next.after && next.from < n.t && next.from > n.t - .1, '다음 줄의 말이 이 답 바로 앞에 뜨는 자리라야 한다');
+    to(n.t - early); assert.equal(lie(), rest); a.strike(tile.lanes[tile.text.indexOf(n.text)], now); assert.equal(a.run.done[n.k].type, 'hit'); for (let k = 0; k < 24; k += 1) { p.tick(16); assert.equal(lie(), rest, `${lanes}줄에서 ${early}초 일찍 친 지 ${(k + 1) * 16}ms`); } game.leave();
+  }
+});
+
+test('판정의 뜻은 어느 크기의 창에서도 화면 안에, 길 밖에 놓인다. 멈춤 단추는 종이 위에 놓일 때만 검다', async (t) => {
+  const p = phone(t), long = 132;      // 「Удаан дараарай」의 너비(css px)
+  for (const [w, h, key, snug] of [[390, 844, false, true], [320, 568, false, true], [375, 553, false, false], [768, 954, false, false], [667, 375, false, false], [960, 937, true, false], [960, 800, true, false], [600, 500, true, false], [1024, 768, true, false], [1440, 900, true, false]]) {
+    p.size(w, h, key); const { a, start, to, game } = await p.open('meeting', { from: 45, lanes: key ? 4 : 2 }); await start(); const el = p.parts['.b-mean']; el.offsetWidth = long; to(a.chart.notes.find((n) => n.charge > 45).charge - .4); assert.equal(el.textContent, 'Удаан дараарай');
+    const [, x, y, back] = el.style.transform.match(/^translate\((-?[\d.]+)px,(-?[\d.]+)px\) translate\((-?\d+)%?,/).map(Number), left = x + back / 100 * long; assert.ok(left >= 8 && left + long <= w - 6, `${w}x${h}에서 뜻이 ${left.toFixed(0)}부터 ${(left + long).toFixed(0)}까지다`);
+    const beside = !a.stage.frame.tall || key, road = a.stage.screen(-2, 1.2)[0]; if (beside) assert.ok(left + long < road, `${w}x${h}에서 뜻이 길을 덮는다`); assert.ok(y > 0 && y < h - 8); assert.equal(p.root.dataset.snug, snug, `${w}x${h}`); assert.equal(p.root.dataset.bar, snug ? 'ink' : 'light', `${w}x${h}`); el.offsetWidth = undefined; game.leave();
   }
 });
 

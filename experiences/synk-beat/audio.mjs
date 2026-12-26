@@ -5,10 +5,7 @@ const db = (x) => 10 ** (x / 20);
 let before = null, seated = 0;
 /** 아이폰의 소리 자리. 나갈 때는 앱이 쓰던 자리로 되돌린다. 앞 판의 소리가 줄어드는 사이 새 판이 앉았으면 그 판이 나갈 때 되돌린다 */
 const session = (on) => { seated += on ? 1 : -1; try { const s = navigator.audioSession; if (!s) return; if (on) { before ??= s.type; s.type = 'playback'; } else if (seated <= 0 && before !== null) { s.type = before; before = null; } } catch { /* 없는 기기 */ } };
-const fetchTo = async (url, rate) => {
-  const r = await grab(url); if (!r.ok) throw new Error(`${url} ${r.status}`); const data = await r.arrayBuffer();
-  return new Promise((done, fail) => { new OFF(1, 1, rate).decodeAudioData(data, done, fail); });
-};
+const fetchTo = (url, rate) => grab(url, async (r) => { const data = await r.arrayBuffer(); return new Promise((done, fail) => { new OFF(1, 1, rate).decodeAudioData(data, done, fail); }); });
 /** 파일 맨 앞에 심어 둔 짧은 표시음의 자리. 인코더가 앞에 붙이는 빈 소리의 길이가 브라우저마다 달라 여기서 잰다 */
 export function markOf(data, rate, until = .4) {
   let top = 0; const n = Math.min(data.length, Math.round(rate * until)); for (let i = 0; i < n; i += 1) top = Math.max(top, Math.abs(data[i]));

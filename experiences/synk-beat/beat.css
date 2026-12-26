@@ -23,7 +23,7 @@
 /* 앱에 앉은 판은 제목에서 바로 나갈 수 있다. 앱의 닫기와 같은 자리, 같은 꼴이다 */
 .b-close { position: absolute; left: max(9px, env(safe-area-inset-left)); top: calc(env(safe-area-inset-top, 0px) + 5px); width: 48px; height: 48px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, visibility 0s .2s }
 .beat[data-state='title'] .b-close, .beat[data-state='none'] .b-close { opacity: .72; visibility: visible; pointer-events: auto; transition: opacity .2s }
-.beat[data-state='title'][data-tall='true'] .b-close { --bar: var(--ink) }      /* 세로에서는 종이 위에 놓인다 */
+.beat[data-state='title'][data-snug='true'] .b-close { --bar: var(--ink) }      /* 휴대폰에서는 종이 위에 놓인다 */
 .b-close:hover { opacity: 1 !important }
 .b-close i, .b-close i::after { position: absolute; left: 22.75px; top: 14px; width: 2.5px; height: 20px; background: var(--bar) }
 .b-close i { transform: rotate(45deg) }
@@ -97,22 +97,25 @@
 .b-acts button { min-height: 106px; padding: 78px 6px 0; font-weight: 600; font-size: 15px; line-height: 1.25; text-wrap: balance; color: rgba(255, 255, 255, .78) }      /* 세 글은 젤리 아래 나란히 선다 */
 .b-acts .b-jelly { order: 1; height: auto; padding: 78px 0 0; white-space: normal; color: #fff }      /* 앱이 준 긴 글은 젤리 너비 안에서 줄을 바꾼다 */
 .b-acts button:last-child { order: 2 }
-@media (min-aspect-ratio: 4/5) {
-  .b-sheet { grid-template-columns: auto auto; align-items: center; gap: clamp(36px, 6vw, 110px) }
+/* 가로 무대가 서는 비율이다(camera.mjs의 SQUARE). 그보다 좁으면 휴대폰처럼 한 단으로 쌓는다 */
+@media (min-aspect-ratio: 23/20) {
+  .b-sheet { grid-template-columns: auto minmax(0, auto); align-items: center; gap: clamp(36px, 6vw, 110px) }
   .b-poster { height: min(86vh, 1200px); max-width: 60vw }
   .b-side { justify-items: start; text-align: left; margin-top: 11vh }
   .b-sum { font-size: clamp(22px, 2.2vw, 34px) } .b-sub { font-size: 17px }
-  .b-acts { display: flex; justify-content: flex-start; margin-top: 26px; width: auto } .b-acts button { order: 1; padding: 78px 16px 0 } .b-acts .b-jelly { order: 0; margin: 0 6px 0 -8px; padding: 78px 0 0 }
+  .b-acts { display: flex; flex-wrap: wrap; justify-content: flex-start; margin-top: 26px; width: auto } .b-acts button { order: 1; padding: 78px 16px 0 } .b-acts .b-jelly { order: 0; margin: 0 6px 0 -8px; padding: 78px 0 0 }
   .b-back { padding-bottom: 9vh } .b-menu { gap: 2px }
   .b-front { font-size: 18px } .b-front button { padding: 0 20px } .b-mean { font-size: 17px }
 }
 .b-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 /* 작은 세로 화면(아이폰 SE)에서는 멈춤의 젤리가 종이의 뜻을 덮지 않게 내려앉고, 포스터를 줄여 단추 글이 다 보이게 한다 */
-@media (max-height: 640px) and (max-aspect-ratio: 4/5) {
+@media (max-height: 640px) and (max-aspect-ratio: 23/20) {
   .b-back { padding-bottom: 18px } .b-menu { gap: 0 } .b-menu button { min-height: 46px } .b-menu .b-jelly { margin-bottom: 8px }
   .b-poster { height: 55vh; height: 55dvh } .b-sheet { gap: 12px } .b-acts { margin-top: 4px }
 }
-@media (max-height: 480px) {
+@media (min-height: 481px) and (max-height: 760px) { .b-front { bottom: max(6px, env(safe-area-inset-bottom)) } }      /* 시작하는 법과 고름이 맞닿지 않게 */
+@media (max-width: 340px) { .b-front { font-size: 15px } .b-front button { padding: 2px 8px } }      /* 몽골어 「Хэвийн хурд」까지 한 줄에 선다 */
+@media (max-height: 480px), (max-height: 630px) and (min-aspect-ratio: 7/5) {
   .beat[data-trouble] .b-front { visibility: hidden }
   /* 낮은 화면에서는 고름 셋이 젤리 양옆에 앉는다. 아래에 두면 가운데 것이 젤리와 겹친다 */
   .b-front { display: block; height: 52px } .b-front button { position: absolute; bottom: 0 }

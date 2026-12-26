@@ -117,7 +117,7 @@ void main() {
     float mine = uTone[int(behind > .5 ? uRoll.y : uRoll.x)], v = behind > .5 ? w.y : w.y - uRoll.z;
     if (mine > .001) { float edge = mine > .999 ? 9. : mine * 1.12 - .06; if (abs(edge - v) < .07) edge += (noise(vec2(w.x * 7., mine * 4.)) - .5) * .085 + (noise(vec2(w.x * 31., mine * 11.)) - .5) * .026; dyed = paper * smoothstep(0., .010, edge - v) * smoothstep(.45, .92, uDim.x); dye = mix(vec3(.992, .782, .098), vec3(1., .826, .165), smoothstep(.20, .85, light)); dye = mix(mix(mix(dye, vec3(.932, .706, .012), clamp(-k.y * 7., 0., 1.)), vec3(.850, .628, .0), clamp(-k.y * 5. - .85, 0., 1.)), vec3(1., .925, .55), clamp(k.y * 3.2, 0., .8)); dye = mix(dye * (1. + (grain - .5) * .05) * mix(vec3(1.), vec3(.90, .84, .60), min(1., shade * 1.5)) + vec3(0., .07, .28) * lip, vec3(.050), clamp(k.x, 0., 1.) * .985); }
   }
-  float burn = 0., thick = 1., wet = 0.; vec2 c = vec2((P.x / ((P.y + uCam.y) * uCam.w + uCam.x * uCam.z) - uCount.x) / uCount.z + .5, 1. - (P.y - uCount.y) / uCount.w), cx = clamp(dFdx(c), -.1, .1), cy = clamp(dFdy(c), -.1, .1);      // 기울기는 갈래 밖에서 잰다. 안에서 재면 기기에 따라 점선이 생긴다
+  float burn = 0., thick = 1., wet = 0., num = 0.; vec2 c = vec2((P.x / ((P.y + uCam.y) * uCam.w + uCam.x * uCam.z) - uCount.x) / uCount.z + .5, 1. - (P.y - uCount.y) / uCount.w), cx = clamp(dFdx(c), -.1, .1), cy = clamp(dFdy(c), -.1, .1);      // 기울기는 갈래 밖에서 잰다. 안에서 재면 기기에 따라 점선이 생긴다
   if (paper < .998 && tf < 1e5) {
     float bare = 1. - paper, unit = tf / (uFit.z * uScreen.z), wide = unit * length(dir) / -dir.z;       // 기기 점 하나가 바닥에서 몇 단위인지
     // 젖은 바닥에 비친 글자
@@ -138,7 +138,7 @@ void main() {
     // 치는 선
     float d = abs(P.y - (abs(P.y) < .75 ? string_(P.x, half_) : 0.)), core = 1. - smoothstep(.020, .020 + wide * 1.3, d); ink += inRoad * (core * (.74 + .5 * hit) + exp(-d * 9.) * .085 + exp(-d * 2.2) * .020) * uRoad.z;
     // 이어친 수는 바닥에 눕혀 적는다
-    if (c.x > 0. && c.x < 1. && c.y > 0. && c.y < 1.) ink += textureGrad(uCombo, c, cx, cy).r * uRoad.w;
+    if (c.x > 0. && c.x < 1. && c.y > 0. && c.y < 1.) { num = textureGrad(uCombo, c, cx, cy).r * uRoad.w; ink += num; }
     col += fog * bare * mix(1., .10, inRoad * (1. - smoothstep(uCam2.y - 3.4, uCam2.y + .2, P.y))) * mix(.06, 1.20, pow(smoothstep(-1.6, uCam2.y * .98, P.y), 1.7)); float glow = ink;      // 길은 안개 위에 뜬 검은 런웨이다. 먼 끝은 안개 속으로 들어간다
     // 긴 음의 꼬리: 바닥에 누운 우윳빛 띠. 누르고 있으면 노랗게 탄다
     for (int i = 0; i < 8; i++) { vec4 q = uTail[i], b_ = uBurn[i]; if (q.y <= 0.) break; float long_ = max(q.w - q.z, .001), s = clamp((P.y - q.z) / long_, 0., 1.), lean = (b_.z - q.x) / long_ * 6. * s * (1. - s), across = (P.x - mix(q.x, b_.z, s * s * (3. - 2. * s))) * inversesqrt(1. + lean * lean) / (abs(b_.z - q.x) > .01 ? 1. - 1.9 * s * (1. - s) : 1.), r = min(q.y, long_ * .5), sd;      /* 두 젤리를 잇는 띠는 가운데가 잘록하다. 잡아당긴 젤리로 보인다 */ vec2 e = abs(vec2(across, P.y - (q.z + q.w) * .5)) - vec2(q.y, long_ * .5) + r; sd = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - r;
@@ -147,7 +147,7 @@ void main() {
       glow = mix(glow, .006, body_ * .82); glow += body_ * far_ * b_.x * (core + gloss + tip); float lit = b_.y * (body_ + exp(-max(sd, 0.) * 5.) * (1. - body_) * .20 * past); if (lit > burn) { burn = lit; thick = 1. - .80 * side * side * body_; wet = gloss * 2.4 * body_; } }
     col += glow * bare;
   }
-  col *= uDim.x * mix(1., smoothstep(0., .16, min(puv.x, 1. - puv.x)), smoothstep(0., 60., uScreen.x * .5 / uFit.z + uFrame.x));      // 그림이 화면보다 좁으면 양옆은 어둠으로 스민다
+  float lit = mix(1., smoothstep(0., .16, min(puv.x, 1. - puv.x)), smoothstep(0., 60., uScreen.x * .5 / uFit.z + uFrame.x)); col = (col * lit + num * (1. - lit)) * uDim.x;      // 그림이 화면보다 좁으면 양옆은 어둠으로 스민다. 옆에 앉은 이어친 수는 그대로 켜져 있다
   vec3 e = mix(srgb(tone(col)), dye, dyed); e += (hash(gl_FragCoord.xy + fract(uScreen.w) * 61.) - .5) / 160.;
   outColor = vec4(gold(e, burn * uDim.x, thick, wet), paper);      // 투명도 칸에는 종이의 자리를 적는다. 젤리가 그 위에 제 자리를 더하고, 날아가는 글자가 읽는다
 }`;
