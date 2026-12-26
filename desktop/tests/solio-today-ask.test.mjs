@@ -63,7 +63,7 @@ test('바라는 시각이 안 될 때 여쭐 글: 되는 시각을 말하는 대
 function rig(t, { canon = EMPTY, store = memStore(), change = {} } = {}) {
   const s = shop('ask', {}, canon), h = { s, store, account: 'a1', renders: 0, copied: [], canCopy: true, sent: [], made: [], later: 0, cmds: [], last: null };
   t.after(() => s.done());
-  h.ctl = createTodayAskCtl({ now: () => s.clock.at.getTime(), store, account: () => h.account, render: () => { h.renders++; },
+  h.ctl = createTodayAskCtl({ now: () => s.clock.at.getTime(), store, account: () => h.account, shop: () => h.shop, render: () => { h.renders++; },
     send: async (cmd, value) => { h.cmds.push(cmd); if (change[cmd]) { const r = await change[cmd](value, h); if (r) return r; } try { return h.last = await s.studio(cmd, value); } catch (e) { return { ok: false, code: 'VALUE', message: e.message.split(': ').at(-1) }; } },
     copy: async text => { h.copied.push(text); return h.canCopy; }, run: { made: o => h.made.push(o), sent: x => h.sent.push(x), later: () => { h.later++; } } });
   h.see = () => h.ctl.scene();
@@ -309,6 +309,100 @@ test('요일마다 값이 다른 가게: 손님이 날을 적지 않았으면 �
   await own.do('text', '토요일에 가족사진이요'); await own.do('read');
   own.fill({ price: '280,000', date: '2026-12-28' });
   assert.deepEqual(own.see().fields.filter(f => ['item', 'price'].includes(f.key)).map(f => f.value), ['주말 가족사진', '280,000']);
+});
+
+/* 모르는 말이 섞여 다 읽지 못한 가격표의 인쇄 가게 */
+const TEES = '단체 티셔츠 12,000원/장, 후드티 3만원/장, 맨투맨 25,000원부터, 30장 이상 10% 할인', printer = { identity: { industry: '인쇄' }, essence: { products: '단체 티셔츠, 후드티, 맨투맨', pricing: TEES } };
+test('다 읽지 못한 가격표: 찾은 값은 넣어 확인을 받고 가격표를 곁에 보인다. 품목을 고치면 앞 품목의 값은 비우고 되돌리면 되살린다', async t => {
+  const h = rig(t, { canon: printer }), of = k => h.see().fields.find(f => f.key === k)?.value, sheet = () => h.see().sheet.map(([w]) => w).join(''), bold = () => h.see().sheet.filter(([, b]) => b).map(([w]) => w).join(' ');
+  await h.do('text', '단체 티셔츠 10장 1월 5일 오후 2시까지 될까요?'); await h.do('read');
+  assert.deepEqual([of('item'), of('price'), sheet(), bold()], ['단체 티셔츠', '12000', TEES, '단체 티셔츠'], '적으신 글 그대로 보이고 지금 품목의 낱말만 굵다');
+  assert.match(h.see().tip, /가격은 가격표의 「단체 티셔츠」 것을 넣었습니다\.$/);
+  h.fill({ item: '맨투맨' });
+  assert.deepEqual([of('price'), bold(), h.see().title, h.see().total, h.see().tip.includes('가격표의')], ['', '맨투맨', '가격만 알려 주세요', '', false], '앞 품목의 값을 다른 품목의 값으로 남기지 않는다');
+  h.fill({ item: '단체티셔츠' });
+  assert.deepEqual([of('price'), h.see().title, h.see().total, h.see().tip.includes('「단체 티셔츠」 것')], ['12000', '읽은 내용이 맞는지 봐 주세요', '합계 120,000원', true]);
+  h.fill({ price: '11,000' }); h.fill({ item: '맨투맨' });
+  assert.deepEqual([of('price'), sheet()], ['11,000', TEES], '손으로 적은 값은 품목을 고쳐도 그대로다');
+  // 30장부터는 값이 달라진다고 적어 두셨으니 비워 두고, 가격표를 보며 적으시게 한다
+  const many = rig(t, { canon: printer });
+  await many.do('text', '단체 티셔츠 40장 1월 5일 오후 2시까지 될까요?'); await many.do('read');
+  assert.deepEqual([many.see().title, many.see().fields.find(f => f.key === 'price').value, many.see().sheet.length > 1], ['가격만 알려 주세요', '', true]);
+  // 10장의 값을 넣은 뒤 40장으로 고치시면, 견적을 만들기 전에 한 번 여쭙고 그래도 만들겠다고 하시면 만든다
+  const raised = rig(t, { canon: printer });
+  await raised.do('text', '단체 티셔츠 10장 1월 5일 오후 2시까지 될까요?'); await raised.do('read'); await raised.do('fix');
+  raised.fill({ count: '40' }); await raised.do('make');
+  assert.deepEqual([raised.see().step, raised.see().fail, raised.see().want], ['fill', true, 'price']);
+  assert.match(raised.see().note, /^12,000원은 평소 가격입니다\. 이 수량이면 가격이 다르다고 적어 두셨습니다\./);
+  await raised.do('make');
+  assert.equal(raised.see().step, 'made');
+  // 다른 품목으로 고치시면 세는 말도 그 품목의 것이 된다. 가격표에 없는 품목은 개로 센다
+  const mixed = rig(t, { canon: { ...printer, essence: { products: '티셔츠, 맨투맨', pricing: '티셔츠 12,000원/장, 맨투맨 25,000원/벌, 30장 이상 10% 할인' } } }), per = () => { const f = k => mixed.see().fields.find(x => x.key === k); return [f('count').unit, f('price').label]; };
+  await mixed.do('text', '티셔츠 10장 1월 5일 오후 2시까지 될까요?'); await mixed.do('read'); await mixed.do('fix');
+  assert.deepEqual([per(), (mixed.fill({ item: '맨투맨' }), per()), (mixed.fill({ item: '에코백' }), per()), (mixed.fill({ item: '티셔츠' }), per())], [['장', '한 장 가격'], ['벌', '한 벌 가격'], ['개', '한 개 가격'], ['장', '한 장 가격']]);
+  mixed.fill({ item: '맨투맨', price: '25,000' }); await mixed.do('make');
+  assert.match(mixed.see().draft.text, /맨투맨 10벌 가능합니다/);
+  // 다 읽은 가격표에서 찾은 값이면 가격표를 펼치지 않는다. 예시에도 없다
+  const known = rig(t, { canon: CANON });
+  await known.do('text', '딸기 케이크 1호 하나 1월 5일 오후 2시에 될까요?'); await known.do('read');
+  assert.deepEqual(known.see().sheet, []);
+  await known.do('back'); await known.do('sample');
+  assert.deepEqual(known.see().sheet, []);
+});
+
+test('가격표에 적어 두신 품목은 이번 값을 가게에 적지 않고 다음에도 가격표를 보인다. 가격표에 없는 품목만 적어 둔다', async t => {
+  const saved = async h => ((await h.s.studio('open')).model.daily.setup.saved.prices || []).map(p => `${p.item} ${p.price}`), h = rig(t, { canon: printer }), of = k => h.see().fields.find(f => f.key === k)?.value;
+  await h.do('text', '단체 티셔츠 40장 1월 5일 오후 2시까지 될까요?'); await h.do('read');
+  h.fill({ price: '10,800' }); await h.do('make');
+  assert.deepEqual([h.see().step, await saved(h), h.cmds.includes('daily')], ['made', [], false], '40장의 값이 다음 손님의 값이 되지 않는다');
+  assert.match(h.see().draft.text, /단체 티셔츠 40장 가능합니다/, '손님께 보내는 글도 그 상품을 파는 말로 센다');
+  await h.do('later'); await h.do('text', '단체 티셔츠 5장 1월 6일 오후 2시까지 될까요?'); await h.do('read');
+  assert.deepEqual([of('price'), h.see().sheet.length > 1], ['12000', true]);
+  await h.do('back'); await h.do('text', '에코백 1월 7일 오후 2시까지 될까요?'); await h.do('read');
+  h.fill({ item: '에코백', price: '8,000', count: '3' }); await h.do('make'); await h.learned();
+  assert.deepEqual(await saved(h), ['에코백 8000']);
+  // 다 읽은 가격표에 크기마다 적어 두신 상품도 같다. 크기를 말하지 않은 다음 손님께 앞 손님의 값을 확인 없이 말하지 않는다
+  const cake = rig(t, { canon: { ...printer, essence: { products: '딸기 케이크', pricing: '딸기 케이크 1호 42,000원, 2호 52,000원' } } });
+  await cake.do('text', '딸기 케이크 하나 1월 5일 오후 2시에 될까요?'); await cake.do('read');
+  assert.deepEqual([cake.see().fields.find(f => f.key === 'price').value, cake.see().sheet.map(([w]) => w).join('')], ['', '딸기 케이크 1호 42,000원, 2호 52,000원']);
+  cake.fill({ price: '52,000', count: '1' }); await cake.do('make');
+  assert.deepEqual([cake.see().step, await saved(cake)], ['made', []]);
+});
+
+test('업무 폴더를 바꾸시면 카드는 앞 가게의 가격표로 읽은 것을 비우고 받은 글만 남긴다', async t => {
+  const ASK = '단체 티셔츠 10장 1월 5일 오후 2시까지 될까요?', h = rig(t, { canon: printer }), now = () => { const { step, text } = h.ctl.peek(), x = h.see(); return [step, text, x.step === 'fill' ? x.fields.find(f => f.key === 'price')?.value : '', !!x.sheet?.length]; };
+  h.shop = '';
+  await h.do('text', ASK); await h.do('read');
+  assert.deepEqual(now(), ['fill', ASK, '12000', true]);
+  // 어느 가게인지 이제 알았거나 자료를 다시 읽는 사이라면 그대로 둔다
+  for (const shop of ['one', '', 'one']) { h.shop = shop; h.see(); assert.deepEqual(now(), ['fill', ASK, '12000', true], shop); }
+  h.shop = 'two'; h.see();
+  assert.deepEqual(now(), ['paste', ASK, '', false]);
+  // 답장까지 만든 글은 새 가게에서 다시 꺼내지 않는다
+  await h.do('read'); h.fill({ price: '12,000' }); await h.do('make');
+  assert.equal(h.see().step, 'made');
+  h.shop = 'three'; h.see();
+  assert.deepEqual(now(), ['paste', '', '', false]);
+});
+
+test('카드의 가격표는 가격을 여쭐 때만 서고, 품목을 고치면 굵은 낱말과 세는 말이 지금 품목의 것이 된다', async t => {
+  const h = rig(t, { canon: { ...printer, essence: { ...printer.essence, pricing: `${TEES}\n에코백 8,000원` } } }), { window, document } = createMiniWindow({ width: 1200, height: 800 }), body = document.createElement('div');
+  document.body.append(body);
+  const mk = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const view = createTodayAskView(body, m => { h.do(m.do, m.value); view.render(h.see()); }, document, { mk, num: (n, text) => { n.textContent = text; return n; }, icon: () => mk('i'), reduced: () => true });
+  const at = k => view.el.querySelector(`[data-af="${k}"]`), sheet = () => view.el.querySelector('.tk-sheet'), bold = () => [...sheet().querySelectorAll('b')].map(b => b.textContent).join(' '), label = k => at(k).closest('label').firstChild.textContent;
+  await h.do('text', '단체 티셔츠 10장 1월 5일 오후 2시까지 될까요?'); await h.do('read'); view.render(h.see(), { enter: true });
+  const card = view.el.querySelector('.d-wrap');
+  assert.deepEqual([sheet().hidden, sheet().querySelector('.tk-paper').textContent, bold(), label('price')], [false, `${TEES}\n에코백 8,000원`, '단체 티셔츠', '한 장 가격']);
+  const item = at('item'); item.focus(); item.value = '맨투맨'; item.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.deepEqual([at('price').value, bold(), view.el.querySelector('.d-wrap') === card], ['', '맨투맨', true], '카드를 다시 짓지 않고 값과 굵은 낱말만 바꾼다');
+  assert.equal(label('price'), '한 개 가격');
+  item.value = '단체티셔츠'; item.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.deepEqual([at('price').value, label('price')], ['12,000', '한 장 가격'], '읽은 이름으로 되돌리시면 세는 말도 되살린다');
+  await h.do('back'); await h.do('text', '에코백 3개 1월 5일 오후 2시까지 될까요?'); await h.do('read'); view.render(h.see(), { enter: true });
+  assert.deepEqual([h.see().facts.find(([k]) => k === '한 개 가격')?.[1], sheet()?.hidden ?? true], ['8,000원', true], '또렷이 읽은 값이면 가격표를 펼치지 않는다');
+  view.dispose();
+  assert.deepEqual(window.__errors, []);
 });
 
 test('받는 날을 고르자 품목과 가격 칸이 더 생겨도 커서는 적던 칸에 그대로 있고, 카드를 다시 짓지 않는다', async t => {
