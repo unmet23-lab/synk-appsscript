@@ -42,8 +42,10 @@ node experiences/synk-account/qa/languages-20261226/run.mjs
 1. `https://synk.im`의 지금 `id/`와 `account/`를 새로 받는다(`index.html`, `client.html`, `id.css`, `client.css`, 두 `dist/`의 묶음).
 2. 받은 `account/`에 `../level-return-live-20261226/patch-live.mjs`로 `/level/`로 돌아오는 길을 얹는다.
 3. 그 결과에 `node patch-live.mjs <받은 폴더> <후보 폴더>`로 말을 얹는다. 얹을 자리가 하나라도 달라졌으면 멈추니, 그사이 바뀐 곳을 읽고 맞춘다.
-4. `node run.mjs --site=<후보 폴더>`로 후보를 누른다.
+4. `node run.mjs --site=<후보 폴더>`로 후보를 누르고, `node ../level-return-live-20261226/check.mjs <받은 폴더>/account <후보 폴더>/account`로 로그인 동작이 공개본과 같은지 잰다.
 5. 후보 폴더의 파일을 그대로 올린다. `dist/early.js`와 글꼴 넷(`assets/SYNKLatin-*.woff2`, `assets/SYNKCyrillic-*.woff2`)은 공개본에 처음 들어가는 파일이니 빠뜨리지 않는다. 본선 묶음을 통째로 낼 때는 `tools/synk-id/prepare-portal.mjs`와 `prepare-world-play-public.cjs`가 화면이 부르는 글꼴과 묶음을 스스로 찾아 함께 싣는다.
+
+덮지 않고 얹는 것이라 공개본에만 있는 것(가입할 때의 유입 기록, `vendor/atlas-learning.js`, 아이콘과 robots 줄, `https://synk.im/` 링크)은 그대로 남는다. 공개본에 남은 옛 이름(WORLD)이 로그인 길에 뜨는 곳은 「연결하기」의 앱 이름과 새 비밀번호를 저장했다는 알림 둘이고, 둘 다 고르신 말로 나온다.
 
 `/world/`와 SYNK HANGUL 365는 다음에 공개할 때 말이 이어진다. `/world/`는 `experiences/synk-world-app/world-account.bundle.mjs`, SYNK HANGUL 365는 `experiences/mongle-app/week.mjs`와 `experiences/synk-account/dist/mongle.js`다. 그 전에는 앱끼리 잇는 상자에 적힌 말로 열린다.
 
