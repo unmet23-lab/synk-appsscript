@@ -274,12 +274,13 @@ function 무대(t) {
   return { 집, 저장소, 작업, g, 말, 기록 };
 }
 
-test('시험은 로그인 창을 여는 명령줄 도구를 찾지 못한다', async (t) => {
+test('시험은 로그인 창을 여는 명령줄 도구를 찾지 못하고, 부르는 쪽이 건 훅을 물려받지 않는다', async (t) => {
   const { 시험환경 } = await 불러오기('lib/검수돌리기.mjs'), 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-path-'));
   t.after(() => fs.rmSync(집, { recursive: true, force: true }));
   짓기(집, { '구글/agy.exe': '', '다른 것/a.exe': '' });
   const 길 = (...이름) => 이름.map((d) => path.join(집, d)).join(path.delimiter);
   assert.equal(시험환경(집, { PATH: 길('다른 것', '구글', '없는 것') }).PATH, 길('다른 것', '없는 것'));
+  assert.equal(시험환경(집, { NODE_OPTIONS: '--require 기록기.cjs' }).NODE_OPTIONS, undefined, '훅이 오류 자취에 끼면 없는 파일을 부른 시험을 제품이 죽은 것으로 읽는다');
 });
 
 test('문서는 바뀐 글이 든 폴더의 바로 아래만 펴고, 안쪽 그림과 영상은 펴지 않는다', async (t) => {
