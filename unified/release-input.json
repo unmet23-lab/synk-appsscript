@@ -61,9 +61,9 @@
   ],
   "version": "0.6.44",
   "releaseId": "platform-preview-0.6.44",
-  "buildId": "20261226.6",
+  "buildId": "20261226.7",
   "electronVersion": "44.10.0",
-  "sourceHash": "296018b0cfe56c54a5f98bd3a2e1bd44b626310fab0f4a480d466b60fd9bca61",
+  "sourceHash": "40822c4bb4ea3695f7bdd18c302cd5597d118a18577ec5963a8267b543c5a4b0",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -3022,18 +3022,18 @@
     },
     {
       "path": "renderer/solio-chief-model.mjs",
-      "bytes": 25650,
-      "sha256": "99c518b26cf8852a39a7b4cad1b208958be03f935e465dd85595cae4c54f97e5"
+      "bytes": 25185,
+      "sha256": "d741afa6208b0763a2b73ebf7b04eb4b674a1512e18a1c4e2156d73b2a1cc563"
     },
     {
       "path": "renderer/solio-chief-view.mjs",
-      "bytes": 40458,
-      "sha256": "dae677b3270cc22800a04c99a636c17792cba2ae71c557946cecea7b5b753068"
+      "bytes": 39446,
+      "sha256": "1b477b6add2dea5a0afb87e025e22f2e7ebff11429a380703b1dd429463bc857"
     },
     {
       "path": "renderer/solio-chief.css",
-      "bytes": 10210,
-      "sha256": "4fa37927aba0fa52645de9e75a027bc0435906b1c04db1efaafc99767b49ada3"
+      "bytes": 10170,
+      "sha256": "aedfd5264f954a1b16e94b441f16b568037c33b0eebd32b6b548f24acf787fd4"
     },
     {
       "path": "renderer/solio-collect-model.mjs",
@@ -3572,8 +3572,8 @@
     },
     {
       "path": "renderer/solio-today-deck-view.mjs",
-      "bytes": 28482,
-      "sha256": "35d2c0ef2289954b4ded5522a56d03244a7b755f3adb8f6756a3587e812330c4"
+      "bytes": 28507,
+      "sha256": "f24fc9cb8f672fafbd7d2502c85bf848a89245bf354b311598e83afd1625cc03"
     },
     {
       "path": "renderer/solio-today-deck.css",
@@ -3582,8 +3582,8 @@
     },
     {
       "path": "renderer/solio-today-deck.mjs",
-      "bytes": 62168,
-      "sha256": "fa59c1bf9682933a54e5340178c9f25a8dca7661faa51242caa03abdb2f76f59"
+      "bytes": 64406,
+      "sha256": "5df946c5c65c360bc34c79f6e84430aac20b584263e03ceaae85027153bd3310"
     },
     {
       "path": "renderer/solio-today-done.mjs",
@@ -4497,8 +4497,8 @@
     },
     {
       "path": "src/motif-core/edu-adapter.mjs",
-      "bytes": 14727,
-      "sha256": "268ce4a96d9098d69e068eddb3f0c4cc45e05e519b19a5abac44df614d48a23d"
+      "bytes": 14415,
+      "sha256": "f64b790b7117015e91b242206aa4a8c5dc23ea736de38c38cbc5729170b61587"
     },
     {
       "path": "src/motif-core/eval-phase0.mjs",
@@ -5387,8 +5387,8 @@
     },
     {
       "path": "src/solio-ask-lines.cjs",
-      "bytes": 261498,
-      "sha256": "cb7eef83ed74b607a80958a174f0eaaf46f8254de460e2d0348e282a6d7b736d"
+      "bytes": 450154,
+      "sha256": "07e74e4f6c6134b1f5b09f818ff75d2180ad5c4ad9cdad3eebdf50e8111bc08a"
     },
     {
       "path": "src/solio-backup-host.cjs",
@@ -6887,8 +6887,8 @@
     },
     {
       "path": "src/workspace-app.cjs",
-      "bytes": 31795,
-      "sha256": "081e853d69ae304752fab8cd4d771a735724f8b575c664999625901aa080a4b9"
+      "bytes": 34198,
+      "sha256": "8923798b6daa44b0035ac7932fb73a4ead545eccb9016698e6b340bd4b3a8915"
     },
     {
       "path": "src/workspace-teacher.cjs",

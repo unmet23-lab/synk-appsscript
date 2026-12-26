@@ -211,6 +211,8 @@ const seenOf = t => {
   return m ? `${m[1].replace(/님께(?=\s|$)/, '님')}${m[2] ? ' ' + m[2] : ''} 확인하기` : t;
 };
 const repliesIn = title => Number(/(\d+)건/.exec(str(title))?.[1]) || 1;
+/* 문의 묶음을 말할 때 쓰는 값. 메일함이 센 것이 있으면 그것, 없으면 묶음의 이름에 적힌 수다 */
+const mailOf = (mail, title) => (mail?.n > 0 ? mail : repliesIn(title));
 /* 카드에서는 접어 두는 글: 묶음마다 붙는 건번호와, 어느 문의에나 서는 안내. 건번호는 「원래 화면에서 보기」에 있고 안내는 「더 하기」에서 편다 */
 const REF_LINE = /^(?:건번호|자리번호) /, TIP_LINE = /^견적 비서에서 마지막으로 동기화한 메일입니다/;
 /* 묶음에서 지금 펼친 가게 일은 품목 이름이 아니라 할 일로 부른다. 그 옆의 작은 때와 금액은 아래 표가 말한다 */
@@ -225,7 +227,7 @@ const nextSay = x => (x?.kind === 'soon' ? '잠시 뒤 다시 챙겨 두겠습�
    mode: boot(다 읽기를 기다린다) → hello(인사) → go(한 장씩) → rest(다 끝났다). wait는 점검이 도는 동안, ask는 첫 문의를 넣는 동안이다 */
 export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = null, clearTimer = null, render = () => {}, account = () => null, reduced = () => false, ask = null, run = {} } = {}) {
   let gen = 0;
-  const fresh = acct => ({ account: acct, gen: ++gen, look: null, once: false, touched: now(), day: null, keeps: null, mode: 'boot', since: now(), kind: '', cur: null, order: [], rows: [], beats: [], beat: 0, timer: null, cheer: null, round: 0, seq: 0,
+  const fresh = acct => ({ account: acct, gen: ++gen, look: null, once: false, touched: now(), day: null, keeps: null, mode: 'boot', since: now(), kind: '', cur: null, order: [], rows: [], beats: [], turns: [], beat: 0, mail: null, timer: null, cheer: null, round: 0, seq: 0,
     said: new Set(), sayFor: '', sayBot: '', first: true, got: null, opened: null, ended: null, keep: null, poke: null, asks: null, known: new Map(), due: 0, picked: null, back: null, late: false,
     shop: null, told: new Set(), counted: new Set(), settled: [], from: null });   // 앞 장면의 가게 일, 그 뒤로 이 화면에서 끝낸 일, 카드 번호를 나아가게 한 일, 다른 방에 있는 동안 끝난 일감, 복사해 오신 문의를 내밀기 전에 보시던 자리
   let st = fresh(null), disposed = false;
@@ -254,30 +256,54 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
   const saveDay = () => write(DAY_KEY, day());
   const saveKeeps = () => write(KEEP_KEY, keeps());
 
-  /* ── 인사: 카드를 준비한 친구마다 한 번. 카드가 서는 차례 그대로다. 이번 주에 볼 것만 챙겨 둔 친구는 그 뒤에 카드 없이 한마디 한다 ── */
+  /* ── 인사: 카드를 준비한 친구마다 한 번. 카드가 서는 차례 그대로다. 이번 주에 볼 것만 챙겨 둔 친구는 그 뒤에 카드 없이 한마디 한다.
+     turns는 말하는 차례이고 앞의 beat개는 이미 말했다. 남은 차례는 그때그때 지금 있는 일로 다시 세운다. 말한 뒤에 맨 앞 카드가 바뀌어 할 말이 달라진 친구(밤새 온 문의가 늦게 도착했다)는
+     다른 친구들의 첫마디 뒤에 한 번 더 말한다. say는 지금 할 말이고, said와 top은 말풍선에 마지막으로 선 말과 그때의 맨 앞 카드다. 말풍선에는 지금도 있는 일만 선다 ── */
+  const spoke = b => st.turns.slice(0, st.beat).includes(b), allSpoke = () => st.beats.every(x => spoke(x.bot));
   function addBeats(rows) {
-    let more = false;
-    st.beats = st.beats.filter((x, i) => !x.week || i < st.beat);
-    for (const r of rows) {
-      if (st.beats.some(b => b.ids.includes(r.id))) continue;
-      const b = botOfRow(r), had = st.beats.find(x => x.bot === b);
-      if (had) { had.ids.push(r.id); if (had.week) Object.assign(had, { week: 0, kind: kindOf(r.id), title: r.title }); } else { st.beats.push({ bot: b, ids: [r.id], kind: kindOf(r.id), title: r.title, week: 0 }); more = true; }
+    const had = new Map(st.beats.map(x => [x.bot, x])), has = new Map();
+    for (const b of new Set(rows.map(botOfRow))) {
+      const mine = rows.filter(r => botOfRow(r) === b), kind = kindOf(mine[0].id);
+      has.set(b, { ids: mine.map(r => r.id), week: 0, say: giveSay(b, kind, kind === 'reply' ? mailOf(st.mail, mine[0].title) : mine.length) });
     }
     for (const b of BOT_ORDER) {
-      const ids = Array.isArray(st.put?.[b]?.ids) ? st.put[b].ids : [];
-      if (ids.length && !st.beats.some(x => x.bot === b)) { st.beats.push({ bot: b, ids: [], kind: kindOf(ids[0].id), title: '', week: ids.length }); more = true; }
+      const ids = st.put?.[b]?.ids;
+      if (Array.isArray(ids) && ids.length && !has.has(b)) has.set(b, { ids: [], week: ids.length, say: WEEK[b](ids.length, kindOf(ids[0].id)) });
     }
-    return more;
+    for (const [b, x] of had) {
+      const y = has.get(b);
+      if (y?.ids.includes(x.top)) continue;
+      // 말한 카드가 없어졌다. 다시 서면 새 일로 보고, 말하던 친구는 그 자리에서 고쳐 말한다
+      x.top = '';
+      if (y && b === st.turns[st.beat - 1]) x.said = '';
+    }
+    const pick = fn => [...has.keys()].filter(b => fn(b, has.get(b), had.get(b)));
+    st.turns = [...st.turns.slice(0, st.beat), ...pick((b, x) => !x.week && !spoke(b)), ...pick((b, x, was) => !x.week && spoke(b) && was.said && x.ids[0] !== was.top && x.say !== was.said), ...pick((b, x) => x.week && !spoke(b))];
+    st.beats = [...new Set(st.turns)].map(b => ({ bot: b, said: had.get(b)?.said || '', top: had.get(b)?.top || '', ...(has.get(b) || { ids: [], week: 0, say: '' }) }));
+  }
+  /* n번째 차례까지 말한다. 차례가 온 친구의 말풍선은 지금 할 말로 새로 선다 */
+  function speak(n) {
+    for (const b of st.turns.slice(st.beat, n)) { const x = st.beats.find(y => y.bot === b); if (x) x.said = ''; }
+    st.beat = n;
   }
   function startHello(kind, rows) {
-    Object.assign(st, { mode: 'hello', kind, cur: null, beat: 0, round: 0, counted: new Set(), poke: null, said: new Set(), sayFor: '', sayBot: '', beats: [], late: false });
-    if (kind === 'first') st.beats = BOT_ORDER.map(b => ({ bot: b, ids: [], kind: '', title: '', week: 0 })); else addBeats(rows);
-    if (reduced()) st.beat = st.beats.length; else after(HELLO_FIRST_MS, tick);
+    Object.assign(st, { mode: 'hello', kind, cur: null, beat: 0, round: 0, counted: new Set(), poke: null, said: new Set(), sayFor: '', sayBot: '', beats: [], turns: [], late: false });
+    if (kind === 'first') Object.assign(st, { beats: BOT_ORDER.map(b => ({ bot: b })), turns: [...BOT_ORDER] }); else addBeats(rows);
+    if (reduced()) speak(st.turns.length); else after(HELLO_FIRST_MS, tick);
   }
   function tick() {
-    if (st.mode !== 'hello') return;
-    st.beat++;
-    if (st.beat < st.beats.length) after(st.kind === 'first' ? FIRST_BEAT_MS : HELLO_BEAT_MS, tick);
+    if (st.mode !== 'hello' || st.beat >= st.turns.length) return;
+    speak(st.beat + 1);
+    if (st.beat < st.turns.length) after(st.kind === 'first' ? FIRST_BEAT_MS : HELLO_BEAT_MS, tick);
+  }
+  /* 듣는 사이에 일이 바뀐 인사를 이어 간다. 말하던 친구의 일이 없어졌으면 기다리지 않고 다음 친구가 말하고, 남은 차례가 없으면 시계를 거둔다. 부른 친구가 대답하는 동안에는 그 대답이 끝난 뒤에 잇는다 */
+  function carryOn(rows) {
+    addBeats(rows);
+    if (reduced()) speak(st.turns.length);
+    else if (st.poke) return;
+    else if (st.beat >= st.turns.length) drop(st);
+    else if (st.beat && !st.beats.find(x => x.bot === st.turns[st.beat - 1]).say) { drop(st); tick(); }
+    else if (st.timer == null) after(HELLO_BEAT_MS, tick);
   }
   function go(id = null) {
     drop(st);
@@ -398,7 +424,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     const have = keepsOf(keeps().at, extra.firsts), d = day();
     st.rows = rows; st.order = ids;
     if (!d.hi && now() - st.touched > AWAY_MS) { lookBack(); if (st.mode === 'go' && !st.cheer) Object.assign(st, { mode: 'boot', since: now(), cur: null, round: 0, counted: new Set(), opened: null, ended: null }); }
-    st.put = extra.put || null; st.askable = !!ask && extra.askable === true;
+    st.put = extra.put || null; st.mail = extra.mail || null; st.askable = !!ask && extra.askable === true;
     // 다른 길에서 연 것이 이번 주의 줄이면 카드가 없으니 목록으로 보인다. 다른 방에 있는 동안 새로 온 줄도 지금 장면에서 안다
     if (st.picked) { if (today.bands.week.ids?.includes(st.picked)) listOnce(); st.picked = null; }
     // 하나만 남아 묶음이 풀리면 남은 그 일이 제 이름으로 선다(AI 계정 묶음)
@@ -463,7 +489,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
       else if (st.mode === 'hello' && st.late && first) startHello('first', rows);
       // 거꾸로 첫날의 인사를 듣는 사이 직접 하실 일이 늦게 왔으면 그 일부터 보인다
       else if (st.mode === 'hello' && st.kind === 'first' && real) startHello(d.hi ? 'again' : 'day', rows);
-      else if (st.mode === 'hello' && st.kind !== 'first' && addBeats(rows)) { if (reduced()) st.beat = st.beats.length; else if (st.timer == null) after(HELLO_BEAT_MS, tick); }
+      else if (st.mode === 'hello' && st.kind !== 'first') carryOn(rows);
       phase = st.mode === 'hello' ? 'hello' : st.cheer ? 'cheer' : 'card';
     }
 
@@ -496,32 +522,34 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
       keeps: shown.map(x => ({ id: x.id, thing: x.thing, when: x.when, date: dayWords(x.at) })), nextKeep: nextKeep(shown), room: null };
     if (st.keep && (phase === 'card' || phase === 'cheer' || phase === 'ask' || !shown.some(x => x.id === st.keep))) st.keep = null;
     if (st.keep) deck.keep = deck.keeps.find(x => x.id === st.keep);
-    const nOf = b => rows.filter(r => botOfRow(r) === b).length, titleOf = id => rows.find(r => r.id === id)?.title || '';
-    const mailOf = title => (extra.mail?.n > 0 ? extra.mail : repliesIn(title));
+    const nOf = b => rows.filter(r => botOfRow(r) === b).length;
     // 못 보낸 답장이 뒤에 있어도, 카드에 선 문의가 그것일 때만 그렇게 말한다
-    const mailHere = title => { const m = mailOf(title); return isObj(m) && m.stuck && !today.detail?.fail ? { ...m, stuck: 0 } : m; };
+    const mailHere = title => { const m = mailOf(st.mail, title); return isObj(m) && m.stuck && !today.detail?.fail ? { ...m, stuck: 0 } : m; };
     // 부른 친구의 대답. 이번 주에 볼 것을 챙겨 둔 친구는 그 말을 한다
     const poke = st.poke && !st.poke.on && ['hello', 'day', 'night'].includes(phase) ? st.poke : null, pokeIds = poke && Array.isArray(st.put?.[poke.bot]?.ids) ? st.put[poke.bot].ids : [];
     const poked = poke ? { act: { key: `poke:${poke.key}`, bot: poke.bot, clip: 'alert' }, speak: poke.bot, say: pokeSay(poke.bot, poke.key, { night: phase === 'night', state: extra.office?.rows?.find(r => r.bot === poke.bot)?.state || '', week: pokeIds.length, kind: kindOf(pokeIds[0]?.id), first: phase === 'hello' && st.kind === 'first' }) } : null;
     if (phase === 'hello') {
       const on = {}, lines = [], first = st.kind === 'first';
       let listed = 0;
-      st.beats.forEach((x, i) => {
+      st.beats.forEach(x => {
         if (first) {
-          const say = i < st.beat ? firstSay(x.bot, extra.office?.rows?.find(r => r.bot === x.bot)?.state) : '';
+          const say = spoke(x.bot) ? firstSay(x.bot, extra.office?.rows?.find(r => r.bot === x.bot)?.state) : '';
           on[x.bot] = { state: say ? 'check' : 'done', plain: true, n: 0, say };
           if (say) lines.push({ bot: x.bot, nick: PAL[x.bot].nick, face: faceSrc(PAL[x.bot].c, 1), say });
           return;
         }
-        const left = x.ids.filter(id => ids.includes(id)).length, spoke = i < st.beat;
-        if (spoke) listed += left;
-        on[x.bot] = spoke ? { state: 'check', n: left, say: x.week ? WEEK[x.bot](x.week, x.kind) : giveSay(x.bot, x.kind, x.kind === 'reply' ? mailOf(titleOf('queue:replies')) : left) } : { state: 'work', n: 0, say: '' };
-        if (spoke && (left || x.week)) lines.push({ bot: x.bot, nick: PAL[x.bot].nick, face: faceSrc(PAL[x.bot].c, 1), say: on[x.bot].say });
+        const left = x.ids.length;
+        if (!spoke(x.bot)) { on[x.bot] = { state: 'work', n: 0, say: '' }; return; }
+        // 한 번 더 말할 차례를 기다리는 동안 말풍선은 앞에서 한 말 그대로다. 적힌 말은 바로 바뀐다
+        if (x.say && !(x.said && st.turns.includes(x.bot, st.beat))) Object.assign(x, { said: x.say, top: x.ids[0] || '' });
+        listed += left;
+        on[x.bot] = { state: 'check', n: left, say: x.say && x.said };
+        if (x.say) lines.push({ bot: x.bot, nick: PAL[x.bot].nick, face: faceSrc(PAL[x.bot].c, 1), say: x.say });
       });
       deck.head = helloHead(st.kind, n, now());
-      deck.hello = { go: first ? '첫 문의 넣어 보기' : '하나씩 보기', ready: st.beat >= st.beats.length, n, lines };
+      deck.hello = { go: first ? '첫 문의 넣어 보기' : '하나씩 보기', ready: allSpoke(), n, lines };
       if (poked) on[poke.bot] = { ...on[poke.bot], say: poked.say };
-      deck.room = roomOf(extra.office, { rows: on, quiet: false, listed, act: poked?.act || null, speak: poked?.speak || st.beats[Math.min(st.beat, st.beats.length) - 1]?.bot || null });
+      deck.room = roomOf(extra.office, { rows: on, quiet: false, listed, act: poked?.act || null, speak: poked?.speak || st.turns.slice(0, st.beat).findLast(b => on[b].say) || null });
     } else if (phase === 'card') {
       const row = rows.find(r => r.id === st.cur), b = botOfRow(row), at = ids.indexOf(st.cur), kind = kindOf(st.cur);
       if (st.sayFor !== st.cur) { if (st.sayBot) st.said.add(st.sayBot); st.first = !st.said.has(b); st.sayFor = st.cur; st.sayBot = b; }
@@ -665,7 +693,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
           const here = st.mode === 'go' && !st.cheer ? st.rows.find(x => x.id === st.cur) : null;
           if (here && botOfRow(here) === msg.id) { st.poke = { key: ++st.seq, bot: msg.id, on: st.cur }; return done(); }
           if (r) { go(r.id); return done(); }
-          if (!isBot(msg.id) || !(st.mode === 'rest' || (st.mode === 'hello' && st.beat >= st.beats.length))) return false;
+          if (!isBot(msg.id) || !(st.mode === 'rest' || (st.mode === 'hello' && allSpoke()))) return false;
           st.poke = { key: ++st.seq, bot: msg.id, on: '' };
           after(POKE_MS, () => { st.poke = null; });
           return done();
@@ -688,7 +716,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
         }
         case 'skip':
           if (st.cheer) { drop(st); endCheer(); return done(); }
-          if (st.mode === 'hello' && st.beat < st.beats.length) { drop(st); st.beat = st.beats.length; return done(); }
+          if (st.mode === 'hello' && st.beat < st.turns.length) { drop(st); st.poke = null; speak(st.turns.length); return done(); }
           return false;
         case 'keep': st.keep = KEEP_IDS.includes(msg.id) && st.keep !== msg.id ? msg.id : null; return done();
         case 'week':
@@ -709,7 +737,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
       const done = !!st.cheer;
       st.cheer?.keeps.forEach(showKeep); st.cheer = null; drop(st); st.keep = null; st.poke = null;
       if (done) goBack();
-      if (st.mode === 'hello') st.beat = st.beats.length;
+      if (st.mode === 'hello') speak(st.turns.length);
     },
     /* 사무실도 같은 선반을 본다 */
     keepsNow(firsts) { sync(); return st.account ? keepsOf(keeps().at, firsts).map(x => ({ id: x.id, thing: x.thing, when: x.when, date: dayWords(x.at) })) : []; },

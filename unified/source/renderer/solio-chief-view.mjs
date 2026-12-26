@@ -275,7 +275,6 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
         // 맡기기만 한 실행처럼 끝난 단계가 없으면 쓸 결과물이 없으니 쓰기를 묻지 않고 새 목표만 둔다(6회차 GA5)
         else if (sc.hasResult) { const row = rowNew(sc, ghost); row.append(ghost(CHIEF_TEXT.edited, 'edited', '', sc.busy), pill(CHIEF_TEXT.adopt, 'adopt', '', sc.busy)); sec.append(row); }
         else sec.append(rowNew(sc));
-        if (sc.canExport) { const adv = el('div', 'sc-row sc-adv'); adv.append(btn(CHIEF_TEXT.exportLabel, 'export', '', 'sc-link', sc.busy)); sec.append(adv); }
         out.push(sec);
         break;
       }
@@ -539,12 +538,6 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
       // 그대로 쓰기는 고치지 않고 쓴 것이라 사람 수정 시간은 0분이다(읽은 시간이나 누른 시각은 세지 않는다)
       case 'adopt': await record('adopted_without_edit', () => 0); return;
       case 'edited': await record('edited', editedMinutes); return;
-      case 'export': {
-        if (!st.run) return;
-        const r = await call('exportBenchmarkDraft', { runId: st.run.runId }, null);
-        if (r?.ok && r.draft) { if (saveJson(r.draft)) st.notice = CHIEF_TEXT.exported; else st.error = chiefCodeSay({ ok: false, code: 'NOT_AVAILABLE' }); paint(); }
-        return;
-      }
       case 'new': st.dismissed = st.run?.runId || null; if (st.dismissed) dismissedRuns.set(st.dismissed, st.run.status); st.run = null; st.error = ''; st.notice = ''; paint(); kit.focusHead(); return;
       case 'wipe-open': st.wipeOpen = true; paint(); return;
       case 'wipe-close': st.wipeOpen = false; paint(); return;
@@ -590,17 +583,6 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     const away = Number.isFinite(since) ? Math.min(Math.max(0, Date.now() - since) / 60000, 1) : 0;
     const m = Math.max(typed, Math.round(away * 100) / 100, 0.01);
     return Math.min(Math.round(m * 100) / 100, 24 * 60);
-  }
-  function saveJson(obj) {
-    try {
-      const blob = new globalThis.Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
-      const url = globalThis.URL.createObjectURL(blob);
-      const a = doc.createElement('a');
-      a.href = url; a.download = 'solio-chief-draft.json';
-      doc.body.append(a); a.click?.(); a.remove();
-      setTimeout(() => globalThis.URL.revokeObjectURL?.(url), 1000);
-      return true;
-    } catch { return false; } // 저장 창을 못 열면 오류 알림을 띄운다
   }
   function schedulePoll() {
     if (poll || !openFlag) return;
