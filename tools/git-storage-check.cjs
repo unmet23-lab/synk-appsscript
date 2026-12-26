@@ -296,6 +296,19 @@ function baseSnapshot(git, base, wanted) {
   return { bindings, ids };
 }
 
+// In a partial clone (CI) the walk in objectIds downloads every missing blob on its own round trip. A merge
+// with 577 new files ran past the Git timeout that way (2026-12-26). Fetch them together first; if that
+// fails, the walk still fetches whatever is missing one by one.
+function fetchMissing(git, revision) {
+  const missing = git(['rev-list', '--objects', '--no-object-names', '--missing=print', revision]).toString('utf8')
+    .split('\n').filter(line => line.startsWith('?')).map(line => line.slice(1));
+  if (!missing.length) return;
+  try {
+    git(['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', '-q', '--no-tags', '--no-write-fetch-head', '--no-auto-maintenance',
+      '--recurse-submodules=no', '--filter=blob:none', '--stdin', 'origin'], Buffer.from(missing.join('\n') + '\n'));
+  } catch { /* objectIds fetches or reports what is still missing */ }
+}
+
 function objectIds(git, revision) {
   const values = git(['rev-list', '--objects', '--no-object-names', revision]).toString('utf8').split('\n').filter(Boolean);
   if (values.some(oid => !OID.test(oid))) throw new Error('Invalid rev-list object output');
@@ -409,6 +422,7 @@ async function checkRepository(options, repo = process.cwd(), env = process.env)
   const allChanges = parseChanges(raw);
   const snapshot = baseSnapshot(git, base, new Set(allChanges.map(row => row.path)));
   const changes = allChanges.filter(row => snapshot.bindings.get(row.path) !== row.oid);
+  if (options.allowLazyFetch && !options.cached) fetchMissing(git, `${base}..${head}`);
   // Candidates are objects the base snapshot lacks. Divergent histories can list
   // the same blob in the range and the base; keep all changed paths for alias checks.
   let newIds = new Set((options.cached ? changes.map(row => row.oid) : [...objectIds(git, `${base}..${head}`)])

@@ -447,6 +447,28 @@ function traced(f) {
   return { env: { GIT_TRACE: file }, calls: () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '') };
 }
 
+test('partial clone range check fetches the new blobs together, and one by one only when that fails', async t => {
+  const f = fixture(t, { maxBlobBytes: 4096, maxTotalBytes: 100000 });
+  const base = f.git(['rev-parse', 'HEAD']);
+  for (let i = 0; i < 6; i++) f.write(`new/${i}.txt`, `new source ${i}\n`);
+  f.git(['add', '--', 'new']);
+  f.git(['commit', '-q', '-m', 'six new files']);
+  f.git(['config', 'uploadpack.allowFilter', 'true']);
+  f.git(['config', 'uploadpack.allowAnySHA1InWant', 'true']);
+  // The check asks the remote called origin for all of them at once, so another name makes that request fail.
+  async function fetches(remote) {
+    const clone = path.join(f.root, `partial-${remote}`), trace = traced(f);
+    execFileSync('git', ['-c', 'protocol.file.allow=always', 'clone', '-q', '-o', remote, '--no-local', '--no-checkout', '--filter=blob:none',
+      pathToFileURL(f.root).href, clone], { env: f.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const result = await checkRepository({ base, head: 'HEAD', allowLazyFetch: true }, clone, { ...f.env, ...trace.env });
+    assert.equal(result.ok, true);
+    assert.equal(result.newBlobs, 6);
+    return (trace.calls().match(/built-in: git fetch/g) || []).length;
+  }
+  assert.equal(await fetches('origin'), 2, 'the policy file, then the six new blobs together');
+  assert.ok(await fetches('upstream') >= 7, 'the policy file and each blob');
+});
+
 test('below the size limits the verdict matches the whole-history walk without running it', async t => {
   const f = fixture(t, { maxBlobBytes: 64, maxTotalBytes: 10000 }, { 'notes/old.md': 'first version\n', 'assets/runtime.png': 'existing bytes' });
   f.write('notes/old.md', 'second version\n');
