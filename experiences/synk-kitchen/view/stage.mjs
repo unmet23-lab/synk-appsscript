@@ -43,7 +43,14 @@ void main(){ vec2 q = uv*2. - 1.; float a = leaf(q), b = leaf((q - vec2(.03, -.5
 const VS_QUAD = `${HEAD}in vec2 p; out vec2 uv; out vec3 vW; uniform mat4 uVP; uniform vec4 uFit; uniform vec3 uO, uX, uY; void main(){ uv = p; vec2 q = p*2. - 1.; vW = uO + uX*q.x + uY*q.y; vec4 w = uVP*vec4(vW, 1.); w.xy = w.xy*uFit.xy + uFit.zw*w.w; gl_Position = w; }`;
 
 /** 그림을 색 바꿈 없이 화소 그대로 푼다 */
-export const loadBitmap = async (url, get = grab, tries = 4) => createImageBitmap(await get(url, 'blob', tries), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' });
+export const loadBitmap = async (url, get = grab, tries = 4) => { const open = async () => createImageBitmap(await get(url, 'blob', tries), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }); return open().catch((e) => { if (e.name !== 'InvalidStateError') throw e; return open(); }); };          // 깨져서 온 그림은 한 번 더 받는다
+
+/** 판 하나를 이루는 그림의 이름. want는 없으면 안 되는 것, extra는 없어도 서는 것 */
+export function platesOf(s) {
+  const want = ['bg_night', ...GROUPS.map((g) => 'fg_' + g), 'fg_alpha', ...GROUPS.map((g) => 'env_' + g)], extra = [];
+  if (s.knobS) for (const g in s.knobS) extra.push('knob_' + g); if (s.flameS) extra.push('flames'); if (s.lidS) for (const n in s.lidS) for (const g in s.lidS[n]) extra.push(`lid_${n}_${g}`);
+  for (const n of ['bowl', 'cup', 'board', 'spot']) if (s[n + 'S']) for (const g in s[n + 'S']) extra.push(`${n}_${g}`); return { want, extra };
+}
 
 export class Stage {
   constructor(canvas, day = false, get = grab) {
@@ -58,10 +65,7 @@ export class Stage {
   /** 화면 비율 하나의 판을 싣는다. 같은 판을 두 번 받지 않는다 */
   async load(key, base, tries = 4) { return this.sets[key] ?? (this.wait[key] ??= this.fetch(key, base, tries).finally(() => { delete this.wait[key]; })); }
   async fetch(key, base, tries) {
-    const s = await this.get(`${base}/${key}.json`, 'json', tries), G = this.G, T = {};
-    const want = ['bg_night', ...GROUPS.map((g) => 'fg_' + g), 'fg_alpha', ...GROUPS.map((g) => 'env_' + g)], extra = [];
-    if (s.knobS) for (const g in s.knobS) extra.push('knob_' + g); if (s.flameS) extra.push('flames'); if (s.lidS) for (const n in s.lidS) for (const g in s.lidS[n]) extra.push(`lid_${n}_${g}`);
-    for (const n of ['bowl', 'cup', 'board', 'spot']) if (s[n + 'S']) for (const g in s[n + 'S']) extra.push(`${n}_${g}`);
+    const s = await this.get(`${base}/${key}.json`, 'json', tries), G = this.G, T = {}, { want, extra } = platesOf(s);
     const bits = await Promise.all([...want, ...extra].map((n) => loadBitmap(`${base}/${key}_${n}.webp`, this.get, tries).catch((e) => { if (e.status && (extra.includes(n) || n.endsWith('fire'))) return null; throw e; })));
     [...want, ...extra].forEach((n, i) => { T[n] = bits[i] ? G.image(bits[i], { flip: false, one: n === 'fg_alpha' }) : this.black; bits[i]?.close?.(); });
     s.T = T; s.cam = new Camera(s); s.lights = new Lights(G, s, { night: T.env_night, bulbs: T.env_bulbs, flame: T.env_flame, fire: T.env_fire });
