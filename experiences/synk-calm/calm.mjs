@@ -243,14 +243,13 @@ export function mountCalm(root) {
 
   // ---------------------------------------------------------------- 빠르게 쓸고 난 뒤의 단추
   // 크롬은 손끝으로 빠르게 쓸고 나면 화면이 아직 미끄러지는 줄 알고, 그사이(길게는 1초) 누른 단추를 삼킨다. 쓰는 움직임을 막으면 미끄러지지 않는다.
-  // 시트의 글은 한 화면에 다 들어갈 때만, 한 손가락만 막는다. 밀 글이 있거나 두 손가락으로 키워 보는데 막으면 밀리지도 커지지도 않는다. 아이폰은 손길을 막으면 왼쪽 끝을 밀어 뒤로 갈 수 없으니 그대로 둔다
+  // 시트에서는 한 손가락만 막고, 글은 한 화면에 다 들어갈 때만 막는다. 두 손가락으로 키워 보거나 밀 글이 있는데 막으면 커지지도 밀리지도 않는다. 아이폰은 손길을 막으면 왼쪽 끝을 밀어 뒤로 갈 수 없으니 그대로 둔다
   if (!CSS.supports('-webkit-touch-callout', 'none')) {
     const still = (e) => { if (e.cancelable) e.preventDefault(); };
-    for (const at of [$('stage'), ...root.querySelectorAll('.sheet-head')]) at.addEventListener('touchmove', still, { passive: false });
-    for (const at of root.querySelectorAll('.sheet-body')) at.addEventListener('touchmove', (e) => {
-      const free = e.touches.length > 1 || window.visualViewport?.scale > 1.01 || at.scrollHeight - at.clientHeight > 1 || e.target.closest('input');
-      if (!free) still(e);
-    }, { passive: false });
+    const one = (e) => e.touches.length < 2 && !(window.visualViewport?.scale > 1.01);
+    $('stage').addEventListener('touchmove', still, { passive: false });
+    for (const at of root.querySelectorAll('.sheet-head')) at.addEventListener('touchmove', (e) => { if (one(e)) still(e); }, { passive: false });
+    for (const at of root.querySelectorAll('.sheet-body')) at.addEventListener('touchmove', (e) => { if (one(e) && at.scrollHeight - at.clientHeight < 2 && !e.target.closest('input')) still(e); }, { passive: false });
   }
 
   // 화면이 꺼지거나 다른 앱에 가 있어도 시작한 숨은 소리로 이어진다. 그림이 멈춰 숨을 세는 이가 없으니 1초에 한 번 맞추고, 시간이 다 되면 그때 끝낸다
