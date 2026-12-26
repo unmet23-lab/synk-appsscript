@@ -25,6 +25,11 @@ test('「SYNK LEVEL」 단추는 한국어 앱(/level/)을 열고, 드라마로 
   assert.deepEqual(어긋남, []);
 });
 
+test('화면에 들어왔는지 지켜보는 자리는, 알림이 겹쳐 오면 마지막 것을 지금 모습으로 읽는다', () => {
+  const 쪽들 = fs.readdirSync(root, { recursive: true }).map(f => f.replaceAll('\\', '/')).filter(f => /\.(?:html|m?js)$/.test(f));
+  assert.deepEqual(쪽들.filter(f => /IntersectionObserver\(\s*\(\[/.test(source(f))), [], '첫 알림만 꺼내 쓰면, 바쁜 화면에서 「멀다」와 「가깝다」가 겹쳐 왔을 때 옛것만 읽고 그림이나 움직임이 끝내 오지 않는다');
+});
+
 // 브라우저 하나로 여러 화면을 이어 보는 묶음이라 다 더하면 2분을 넘는다. 시험마다 거는 120초 제한에 걸리지 않게 묶음에 제 시간을 준다
 test('홈페이지 이동 준비', { timeout: 360_000 }, async t => {
   let browser;
@@ -456,6 +461,16 @@ test('홈페이지 이동 준비', { timeout: 360_000 }, async t => {
       t.after(() => page.close());
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
+      // 세운 태블릿에서는 바쁜 화면처럼 보임 알림을 모아 한꺼번에 건넨다. 동전 그림 둘이 브라우저가 미리 받는 거리(1250px) 밖이라, 「멀다」만 읽으면 끝내 오지 않는다
+      if (width === 820) await page.addInitScript(() => {
+        const Watch = IntersectionObserver;
+        window.IntersectionObserver = class extends Watch {
+          constructor(tell, options) {
+            let held = [];
+            super((es, io) => { if (!held.length) setTimeout(() => tell(held.splice(0), io), 200); held.push(...es); }, options);
+          }
+        };
+      });
       await page.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url()), css = url.pathname.endsWith('.css');
         if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });

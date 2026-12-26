@@ -204,8 +204,8 @@ if (order) new MutationObserver(() => {
 }).observe(order, { attributes: true, attributeFilter: ['data-n', 'class'] });
 
 // 처음 보일 때 한 번, 업종 셋이 차례로 바뀌어 눌러 볼 수 있는 화면임을 보인다
-new IntersectionObserver(([e], io) => {
-  if (!e.isIntersecting) return;
+new IntersectionObserver((es, io) => {
+  if (!es.pop().isIntersecting) return;
   io.disconnect();
   if (still.matches || touched || quiet) return;
   first = { ...S };
