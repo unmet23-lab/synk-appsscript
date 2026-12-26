@@ -7,6 +7,8 @@ const {world} = require('./helpers/solio-tax-world.cjs');
 const D = require('../src/solio-tax-domain.cjs');
 const {asking, usesRule, worse} = require('../src/solio-tax-answers.cjs');
 const {newer} = require('../src/solio-tax-book.cjs');
+const {vatPack} = require('../src/solio-tax-pack.cjs');
+const {readSheets} = require('../src/solio-tax-sheet.cjs');
 
 /* 다른 거래를 가리키는 칸은 그 거래의 열쇠로 바꾸어, 두 장부의 거래를 하나씩 견준다 */
 const LINKS = ['sale', 'guess', 'of'], bare = e => Object.fromEntries(Object.entries(e).filter(([k, v]) => v !== undefined && k !== 'back').map(([k, v]) => [k, LINKS.includes(k) ? v?.id ?? null : v]));
@@ -14,12 +16,16 @@ const jot = (m, s) => { const n = new Map(m), v = {...n.get(s.id)}; if (s.value 
 const apply = ({choices, rules}, steps) => { for (const s of steps) if (s.scope === 'entry') choices = jot(choices, s); else rules = jot(rules, s); return {choices, rules}; };
 const TODAY = '2026-12-19', terms = (kinds, p) => days => D.termsOf(days, p, {kinds, today: TODAY, rate: 30, corp: false, trade: false});
 
-/* 가게 하나로 여섯 걸음을 걷는다. 걸음마다 답하고, 분류를 고치고, 손으로 적고, 파일을 빼고 넣는다. 뒤의 자료(later)는 답을 몇 번 하신 다음에 온다 */
-function walk(seed, size) {
+/* 세금계산서를 나눠 받은 돈을 말하는 갈래의 대역. 본체(solio-tax-desktop.cjs의 book)처럼 물음을 얹기 전의 장부만 보고, 입금의 열쇠로 정해 같은 장부에는 늘 같은 답을 낸다 */
+const mix = id => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7), halves = b => { const bills = b.entries.filter(e => e.io === 'in' && !e.own && e.raws[0]?.kind === 'io' && e.g > 0).map(e => e.id); return new Map(bills.length ? b.entries.filter(e => e.ask === 'in' && !e.own && mix(e.id) % 5 < 2).map(e => [e.id, [bills[mix(e.id) % bills.length]]]) : []); };
+/* 가게 하나로 여섯 걸음을 걷는다. 걸음마다 답하고, 분류를 고치고, 손으로 적고, 파일을 빼고 넣는다. 뒤의 자료(later)는 답을 몇 번 하신 다음에 온다. part: 나눠 받은 돈을 여쭙는 물음까지 얹는다 */
+function walk(seed, size, part = false) {
   const {rnd, one, yes, data} = world(seed, size);
-  let {pays, manual, kinds} = data, raws = data.raws.filter(r => r.date < '2026-08-25'), later = data.raws.filter(r => r.date >= '2026-08-25'), said = {choices: new Map(), rules: new Map()}, was = null, held = [];
+  let {pays, manual, kinds} = data, raws = data.raws.filter(r => r.date < '2026-08-25'), later = data.raws.filter(r => r.date >= '2026-08-25'), said = {choices: new Map(), rules: new Map()}, was = null, held = [], bare1 = null;
+  // 본체처럼 바탕을 세운 다음 물음을 얹는다. from과 top: 이어 셀 앞의 바탕과 장부
+  const raise = (args, from = null, top = null) => { const first = D.open(args, from), splits = part ? halves(first) : new Map(); return {first, book: splits.size ? D.open({...args, splits}, top?.F.base === first.F.base ? top : first) : first}; };
   for (let step = 0; step < 6; step++) {
-    const at = `${seed}번째 가게의 ${step}째 걸음`, args = {...data, raws, pays, manual, kinds, ...said}, a = D.open(args, was), b = D.open(args);
+    const at = `${seed}번째 가게의 ${step}째 걸음`, args = {...data, raws, pays, manual, kinds, ...said}, {first, book: a} = raise(args, bare1, was), b = raise(args).book; bare1 = first;
     const x = a.entries.map(bare), y = b.entries.map(bare), off = x.findIndex((e, i) => !eq(e, y[i]));
     assert.ok(off < 0 && x.length === y.length, `${at}: 이어 센 장부가 처음부터 센 것과 다르다 ${off < 0 ? '' : JSON.stringify([x[off], y[off]])}`);
     assert.deepEqual(a.tally(raws.length), D.tally(b.entries, raws.length), at); assert.equal(a.tally(raws.length).lost, 0, at + ': 줄이 사라졌다');
@@ -28,7 +34,7 @@ function walk(seed, size) {
       assert.ok(eq(asks, b.asks(p, t)), at + ': 여쭐 것이 다르다'); assert.equal(D.vatOf(b.entries, p, t(b.days)).due, now, at + ': 날마다 더한 세금이 다르다');
       for (const q of asks.slice(0, 6)) {
         const es = a.within(p).filter(e => e.group === q.key && asking(e)), ruling = yes(60), ans = yes(50) ? q.good : worse(q);
-        const real = D.open({...args, ...apply(said, a.plan(q.key, es, ans, {from: p.from, ruling}))}), seen = a.due(p, t, a.tryOn(es, ans));
+        const real = raise({...args, ...apply(said, a.plan(q.key, es, ans, {from: p.from, ruling}))}).book, seen = a.due(p, t, a.tryOn(es, ans));
         assert.equal(seen, real.due(p, terms(kinds, p)), `${at}: ${q.title}에서 ${ans}로 미리 보인 세금이 정하신 뒤와 다르다`);
         // 같은 묶음(서로 닿는 거래)이 아닌 거래는 그대로여야 한다. 세는 매출이나 입금의 묶음이 새로 갈리는 답은 견줄 짝이 없다
         if (a.F.S.copies.size !== real.F.S.copies.size || !eq(a.F.S.list.map(r => r.io), real.F.S.list.map(r => r.io)) || !eq(a.F.rows.map(r => r.id), real.F.rows.map(r => r.id))) continue;
@@ -38,10 +44,10 @@ function walk(seed, size) {
       }
     }
     // 한 걸음에 서너 갈래를 답한다. 그 사이의 장부로 이어 적는다
-    for (let n = 0, c = a; n < 4; n++) {
+    for (let n = 0, c = a, low = first; n < 4; n++) {
       const open = c.entries.filter(asking); if (!open.length) break;
       const e = one(open), q = D.ASKS[e.ask], p = D.periodOf(e.date, kinds); said = apply(said, c.plan(e.group, c.within(p).filter(z => z.group === e.group && asking(z)), one([q.a[0], q.b[0]]), {from: p.from, ruling: yes(80)}));
-      c = D.open({...args, ...said}, c);
+      ({first: low, book: c} = raise({...args, ...said}, low, c));
     }
     if (yes(40) && a.entries.length) { const e = one(a.entries); if (!['tax', 'move'].includes(e.io) && !e.ask) said = apply(said, a.planOne(e, ...(yes(50) ? ['own', yes(70)] : ['cat', one(['지원금', '재료비', '기타'])]), {ruling: yes(70)})); }
     if (yes(25)) manual = [...manual, {id: 'mx' + step, io: one(['in', 'out']), date: '2026-10-1' + rnd(9), name: '손으로 적은 것', g: 11000 * (1 + rnd(9))}];
@@ -54,6 +60,20 @@ function walk(seed, size) {
   }
 }
 for (const [from, count, size] of [[1, 40, 1], [500, 40, 1], [900, 6, 4]]) test(`지어낸 가게 ${count}곳(${from}번부터)에서 이어 센 장부와 미리 보인 세금이 맞고, 답이 번지지 않는다`, () => { for (let s = from; s < from + count; s++) walk(s, size); });
+for (const [from, count, size] of [[2000, 40, 1], [2500, 4, 4]]) test(`지어낸 가게 ${count}곳(${from}번부터)에서 세금계산서를 나눠 받은 돈까지 여쭈어도 그대로다`, () => { for (let s = from; s < from + count; s++) walk(s, size, true); });
+test('나눠 받은 돈인지 여쭌 것은 「같은 매출」이라고 하셔야 매출에서 빠지고, 물음을 거두면 앞의 장부와 똑같다', () => {
+  let asked = 0, off = 0;
+  for (let s = 3000; s < 3060; s++) {
+    const {data} = world(s), args = {choices: new Map(), rules: new Map(), ...data}, first = D.open(args), splits = halves(first); if (!splits.size) continue;
+    const a = D.open({...args, splits}, first), list = a.entries.filter(e => e.ask === 'split'), sales = b => b.entries.reduce((n, e) => n + (e.io === 'in' && !e.own ? e.g : 0), 0); asked += list.length;
+    assert.deepEqual(list.map(e => e.id).sort(), [...splits.keys()].sort()); assert.ok(list.every(e => e.open && e.io === 'in' && e.bills.length)); assert.equal(sales(a), sales(first), '답하시기 전에는 그대로 센다');
+    const said = apply(args, a.plan(list[0].group, list, 'same', {from: '2026-01-01', ruling: true})); assert.equal(said.rules.size, 0, '다음 입금에 쓸 규칙은 만들지 않는다');
+    const base = D.open({...args, ...said}, first), told = D.open({...args, ...said, splits: halves(base)}, a); assert.ok(eq(base.entries.map(bare), first.entries.map(bare)), '답은 바탕을 바꾸지 않아 물음이 흔들리지 않는다');
+    assert.equal(sales(first) - sales(told), list.reduce((n, e) => n + e.g, 0)); off += told.entries.filter(e => e.why === '세금계산서로 적은 매출').length;
+    assert.ok(eq(D.open({...args, ...said}, told).entries.map(bare), first.entries.map(bare)));
+  }
+  assert.ok(asked > 60 && off === asked, `${asked} ${off}`);
+});
 test('같은 매출인지 답하셔서 카드사 입금의 짝까지 바뀌어도, 이어 센 장부가 처음부터 센 것과 같다', () => {
   let n = 0;
   for (let s = 1; s <= 200; s++) {
@@ -82,6 +102,18 @@ test('규칙은 여쭙지 않은 거래가 있는 날까지 거슬러 쓰지 않
       if (rule) for (const e of b.entries) if (!es.includes(e) && usesRule(e, rule.id)) assert.ok(e.date < rule.value.from, `${s}번째 가게 ${q.title}`);
     }
   }
+});
+test('세무사님께 드리는 매출과 지출 표의 세액을 더하면 부가세 계산과 같다', () => {
+  const num = x => Number(String(x || 0).replace(/,/g, '')), sum = (rows, ok) => rows.slice(1).reduce((n, r) => n + (ok(r[7] || '') ? num(r[5]) : 0), 0); let back = 0;
+  for (let s = 1; s < 60; s++) {
+    const {data} = world(s), list = D.open(data).entries;
+    for (const d of [TODAY, '2026-03-01']) {
+      const p = D.periodOf(d, data.kinds), v = D.vatOf(list, p, {rate: 15}); if (v.kind !== 'normal') continue;
+      const [sold, spent] = readSheets(vatPack(list, p, {rate: 15}, [], new Date(2026, 11, 28)).files[0][1]); back += spent.filter(r => /도로 더함$/.test(r[7] || '')).length;
+      assert.deepEqual([sum(sold, () => true), sum(spent, w => /^공제$|도로 더함$/.test(w))], [v.out, v.inn], `${s}번째 가게 ${p.key}`);
+    }
+  }
+  assert.ok(back > 0, '정하시기 전에 도로 더한 취소 줄도 있었다');
 });
 test('날짜가 멀어도 짝이 되는 계산서와 통장은 한 묶음이라, 하나를 바꾸면 짝도 다시 센다', () => {
   const doc = (kind, date) => ({kind, src: 'd', id: 'd', date, time: '', name: '만든공방', g: 110000, vat: 10000, ap: 'b1', no: '1112233333'}), line = (dir, date) => ({kind: 'bank', src: 'b', id: 'b', date, time: '', name: '만든공방', g: 110000, dir, acct: 'a', memo: ''});

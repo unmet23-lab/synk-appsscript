@@ -29,6 +29,87 @@ test('세금계산서와 통장, 세금계산서와 카드, 카드와 체크카�
   const t = D.tally(list, 6);
   assert.deepEqual(t, {total: 6, merged: 3, lost: 0, calc: 0, entries: 3}); assert.equal(t.total - t.merged + t.calc, t.entries);
 });
+test('다달이 내는 월세는 통장에 달이나 건물주의 이름만 적혀 있어도 그 달의 세금계산서와 한 거래다', () => {
+  const months = [5, 6, 7, 8], pay = (name, d = 25) => months.map(m => [`2026-0${m}-${d} 09:00`, name(m), 880000, 0, 1]), ii = (no = '222-33-44444', name = '만든건물') => months.map(m => [`2026-0${m}-25`, name + m, no, name, 800000, 80000, '월세']);
+  const of = (bills, bank, card = []) => D.build({raws: raws(F.invoices('ii', bills), F.bank(bank.sort((a, b) => (a[0] < b[0] ? -1 : 1))), ...(card.length ? [F.bizCards(card)] : []))}), sums = list => [list.filter(e => kinds(e) === 'ii+bank').length, list.length], rent = m => `${m}월 월세`;
+  for (const name of [() => '월세', rent, m => `월세 260${m}`, () => '김건물', () => '한빛인쇄']) assert.deepEqual(sums(of(ii(), pay(name))), [4, 4], name(3));
+  // 같은 금액이 두 곳으로 나갔으면 계산서와 같은 분류로 읽히는 쪽이다. 둘 다 사람 이름이면 어느 쪽인지 모르니 잇지 않고 여쭌다
+  const both = of(ii(), [...pay(rent), ...pay(() => '김직원', 10)]); assert.deepEqual([sums(both), both.filter(e => e.name === '김직원' && e.open).length], [[4, 8], 4]); assert.deepEqual(sums(of(ii(), [...pay(() => '김건물'), ...pay(() => '박직원', 10)])), [0, 12]);
+  // 다른 분류로 읽히는 돈, 생활비, 이자, 카드로 이미 낸 계산서는 잇지 않는다. 같은 금액의 계산서를 끊은 곳이 둘이면 사람 이름은 여쭙고, 「월세」는 어느 건물주에 이어도 지출의 합이 같다
+  for (const name of ['만든통신요금', '생활비', '대출이자']) assert.equal(sums(of(ii(), pay(() => name)))[0], 0, name); assert.equal(of(ii(), pay(() => '김건물'), months.map(m => [`2026-0${m}-25`, '만든건물', '222-33-44444', 800000, 80000])).filter(e => e.open).length, 4); const two = [...ii(), ...ii('994-81-30625', '만든창고')]; assert.deepEqual([sums(of(two, pay(() => '김건물'))), sums(of(two, pay(() => '월세')))], [[0, 12], [4, 8]]);
+});
+test('받은 계산서의 대금은 이름을 달리 적거나 모아 내거나 나눠 내도 지출이 한 번만 선다', () => {
+  const M = [1, 2, 3, 4, 5, 6], day = (m, d) => `2026-0${m}-${String(d).padStart(2, '0')}`, ROOM = ['994-81-30625', '만든개발'], FOOD = ['994-81-30633', '만든식자재'], DESK = ['994-81-30644', '만든가구'];
+  const bill = (m, d, item, g, who = ROOM) => [day(m, d), [who[0], item, m, d].join(), ...who, g / 11 * 10, g / 11, item], out = (m, d, name, g) => [day(m, d) + ' 09:00', name, g, 0, 1], rent = M.map(m => bill(m, 20, '임대료', 1100000)), food = M.flatMap(m => [4, 11, 18, 25].map(d => bill(m, d, '식자재', 11000 * (m * 3 + d), FOOD))), monthly = m => food.filter(b => b[0].startsWith('2026-0' + m)).reduce((n, b) => n + b[4] + b[5], 0);
+  const of = (bills, bank) => D.build({raws: raws(F.invoices('ii', bills), F.bank(bank.sort((a, b) => (a[0] < b[0] ? -1 : 1))))}), spent = list => list.reduce((n, e) => n + (e.io === 'out' && !e.own ? e.g : 0), 0);
+  for (const [why, bills, bank, want] of [
+    ['같은 건물주에게 달마다 다른 이름으로 보냈다', rent, ['월세', '26.02 임대료', '사무실 월세', '상가 임차료', '5월 월세입금', '만든개발'].map((name, i) => out(i + 1, 25, name, 1100000)), 6600000],
+    ['월세와 관리비를 더해 보냈다', [...rent, ...M.map(m => bill(m, 20, '관리비', 110000))], M.map(m => out(m, 25, m + '월 월세', 1210000)), 7260000],
+    ['얹어 보낸 관리비에는 계산서가 없고, 마지막 달의 계산서는 아직 내지 않았다', rent, M.slice(1).map(m => out(m, 5, m + '월 월세', 1210000)), 6600000 + 5 * 110000],
+    ['계산서는 석 달 치를 한 번에 받는다', [bill(3, 31, '임대료', 3300000), bill(6, 30, '임대료', 3300000)], M.map(m => out(m, 25, '월세', 1100000)), 6600000],
+    ['한 달 치를 모아 다음 달에 낸다', food, M.map(m => out(m + 1, 10, '만든식자재', monthly(m))), M.reduce((n, m) => n + monthly(m), 0)],
+    ['미리 넣어 두고 쓰고, 6,600,000원어치를 쓰고 남은 돈은 아직 계산서가 없다', food, M.map(m => out(m, 1, '만든식자재', 1300000)), 7800000],
+    ['계약금과 잔금', [bill(3, 20, '책상', 3300000, DESK)], [out(3, 5, '만든가구 계약금', 1000000), out(4, 2, '만든가구 잔금', 2300000)], 3300000],
+    ['대표자의 이름으로 나눠 보냈다', [bill(3, 20, '책상', 3300000, DESK)], [out(3, 21, '이가상', 1300000), out(4, 2, '이가상', 2000000)], 3300000],
+    ['상호가 두 글자이고, 은행이 이름 옆에 적요를 붙였다', [bill(3, 20, '책상', 1100000, ['994-81-30644', '주식회사 새론'])], [[...out(3, 21, '새론', 500000), '인터넷뱅킹'], [...out(4, 2, '(주)새론', 600000), '이체']], 1100000],
+    ['상호가 두 글자이고, 옆 칸에 무슨 일인지나 몇 번째 돈인지를 적었다', [bill(3, 20, '책상', 1100000, ['994-81-30644', '주식회사 새론'])], [[...out(3, 21, '새론', 500000), '사무실 책상 두 개'], [...out(4, 2, '（주）새론 2차', 600000), '새론']], 1100000],
+    ['상호가 두 글자이고, 무슨 돈인지를 이름 옆에 적었다', [bill(3, 20, '책상', 1100000, ['994-81-30644', '주식회사 새론'])], [out(3, 21, '새론 제작대금', 500000), out(4, 2, '새론 제품촬영비', 600000)], 1100000],
+    ['계산서 석 장을 저마다 두 번에 나눠 냈고, 그 하나가 앞 계산서의 금액과 같다', [bill(1, 8, '책상', 1100000, DESK), bill(2, 3, '의자', 1650000, DESK), bill(3, 5, '선반', 2200000, DESK)], [out(1, 19, '만든가구', 330000), out(2, 1, '만든가구', 770000), out(2, 5, '만든가구', 825000), out(3, 3, '만든가구', 825000), out(3, 5, '만든가구', 1100000), out(3, 17, '만든가구', 1100000)], 4950000],
+    ['넉 장에서는 나눠 낸 돈 하나만 갈 곳을 잃는다. 통장 자료는 첫 장을 받은 뒤부터 있다', [bill(1, 6, '책상', 770000, DESK), bill(2, 2, '의자', 330000, DESK), bill(2, 23, '선반', 330000, DESK), bill(3, 24, '책장', 1100000, DESK)], [out(1, 18, '만든가구', 231000), out(2, 5, '만든가구', 165000), out(2, 14, '만든가구', 165000), out(2, 17, '만든가구', 539000), out(2, 27, '만든가구', 330000), out(4, 11, '만든가구', 330000), out(5, 11, '만든가구', 770000)], 2530000],
+    ['첫 장을 받고 한 달 반이 지나서야 나눠 내기 시작했다. 통장 자료도 그때부터 있다', [bill(1, 1, '책상', 220000, DESK), bill(1, 31, '의자', 330000, DESK), bill(3, 2, '선반', 440000, DESK), bill(3, 27, '책장', 660000, DESK)], [[2, 18, 110000], [2, 19, 132000], [2, 25, 110000], [2, 26, 198000], [3, 3, 264000], [3, 10, 176000], [3, 28, 330000], [4, 4, 330000]].map(([m, d, g]) => out(m, d, '만든가구', g)), 1650000],
+    ['두 글자 상호와 앞머리만 같은 다른 회사에 보낸 돈이다', [bill(3, 20, '책상', 1100000, ['994-81-30644', '주식회사 새론'])], [[...out(3, 25, '새론 생명', 500000), '이체']], 1600000],
+    ['이름이 적힌 돈은 금액만 같은 남의 계산서에 붙지 않는다', [bill(3, 4, '식자재', 1100000, FOOD), bill(3, 11, '식자재', 1100000, FOOD), bill(3, 20, '책상', 2200000, DESK)], [out(3, 25, '만든식자재', 2200000)], 4400000],
+    ['급여는 금액이 같아도 대금이 아니다', [bill(5, 2, '책상', 2200000, DESK)], [out(5, 10, '이영희 급여', 2200000)], 4400000],
+  ]) assert.equal(spent(of(bills, bank)), want, why);
+  // 계산서보다 더 보낸 만큼만 지출로 남고, 얼마를 뺐는지 적어 둔다
+  assert.deepEqual(of([rent[2]], [out(3, 25, '3월 월세', 1210000)]).filter(e => kinds(e) === 'bank').map(e => [e.io, e.g, e.cut, e.cat]), [['out', 110000, 1100000, '월세']]);
+});
+/* 한 해의 받은 계산서와 통장으로 세운 장부의 지출. bills: [달, 날, 상대, 품목, 합계], bank: [달, 날, 이름, 금액] */
+const yearOf = (() => {
+  const day = (m, d) => `2026-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  return (bills, bank, choices) => D.build({choices, raws: raws(F.invoices('ii', bills.map(([m, d, who, item, g], i) => [day(m, d), 'y-' + i, ...who, g / 11 * 10, g / 11, item])), F.bank(bank.map(([m, d, name, g]) => [day(m, d) + ' 09:00', name, g, 0, 1]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))))});
+})();
+const spentIn = list => list.reduce((n, e) => n + (e.io === 'out' && !e.own ? e.g : 0), 0), mm = (a, b) => Array.from({length: b - a + 1}, (_, i) => a + i), ROOM1 = ['994-81-30625', '만든개발'], FOOD1 = ['994-81-30633', '만든식자재'], DESK1 = ['994-81-30644', '만든가구'];
+test('계산서 없이 따로 쓴 돈은, 통장을 언제부터 넣으셨든 계산서의 대금에 들어가지 않고 지출로 남는다', () => {
+  const rent = mm(1, 12).map(m => [m, 20, ROOM1, '임대료', 1100000]), food = mm(1, 12).map(m => [m, 28, FOOD1, '식자재', 550000 + m * 11000]), paper = food.reduce((n, b) => n + b[4], 0);
+  for (const from of [1, 4, 7, 10]) {
+    // 관리비라고 적었든 건물주의 이름만 적었든, 월세를 계산서대로 내 오신 곳이면 통장이 시작하기 전의 월세는 이미 낸 것이다
+    for (const name of ['만든개발 관리비', '만든개발']) { const list = yearOf(rent, mm(from, 12).flatMap(m => [[m, 25, '만든개발', 1100000], [m, 26, name, 150000]])); assert.deepEqual([spentIn(list) - 13200000, list.filter(e => e.io === 'move').length], [150000 * (13 - from), 0], `${from}월부터 ${name}`); }
+    assert.equal(spentIn(yearOf(food, mm(from, 12).flatMap(m => [[m, 28, '만든식자재', 550000 + m * 11000], [m, 28, '만든식자재', 77000]]))) - paper, 77000 * (13 - from), `${from}월부터 식자재`);
+  }
+  // 한 달만 다른 길로 냈어도, 계산서대로 내 오신 곳에서 산 작은 것은 그 전의 계산서로 넘어가지 않는다. 비어 있는 그 달의 계산서까지만 채운다
+  assert.equal(spentIn(yearOf(food, mm(5, 12).flatMap(m => [...(m === 8 ? [] : [[m, 28, '만든식자재', 550000 + m * 11000]]), [m, 28, '만든식자재', 209000]]))) - paper, 209000 * 8 - (550000 + 8 * 11000));
+});
+test('한 달씩 어긋나게 냈거나 나눠 갚는 중이어도, 받은 계산서의 대금이 지출로 한 번 더 서지 않는다', () => {
+  const rent = mm(1, 12).map(m => [m, 1, ROOM1, '임대료', 1100000]), quarter = [3, 6, 9, 12].map(m => [m, 28, ROOM1, '임대료', 3300000]);
+  for (const from of [1, 2, 3, 7, 11]) {
+    const M = mm(from, 12);
+    // 달 끝에 둘로 나눠 보낸다. 다음 달 1일의 계산서가 더 가깝지만 그달의 대금이다
+    assert.equal(spentIn(yearOf(rent, M.flatMap(m => [[m, 26, '월세', 400000], [m, 27, '월세', 700000]]))), 13200000, `${from}월부터 나눠 낸 월세`);
+    assert.equal(spentIn(yearOf(quarter, M.map(m => [m, 4, '사무실 월세', 1100000]))), 13200000, `${from}월부터 석 달 치 계산서`);
+    // 장비 하나를 열 달에 나눠 갚는다
+    assert.equal(spentIn(yearOf([[2, 15, DESK1, '작업대', 6600000]], mm(Math.max(3, from), 12).map(m => [m, 25, '만든가구', 660000]))), 6600000, `${from}월부터 나눠 갚은 장비`);
+  }
+  // 끝자리를 잘라 보내셨으면 다 낸 것이고, 수신료를 얹어 내셨으면 얹은 만큼만 지출이다
+  assert.equal(spentIn(yearOf([[3, 5, DESK1, '책상', 1234200]], [[3, 9, '만든가구', 1234000]])), 1234200); assert.equal(spentIn(yearOf([[3, 28, ['994-27-30619', '한국전력공사'], '전기요금', 110000]], [[4, 10, '한전전기요금', 112500]])), 112500);
+  // 나중에 돌려받을 보증금은 월세의 대금도 비용도 아니다
+  assert.equal(spentIn(yearOf(rent.slice(0, 1), [[1, 2, '만든개발 보증금', 11000000]])), 1100000);
+});
+test('이름의 앞 글자만 같은 회사나 물건을 빌려준 곳의 계산서는, 다른 데 쓴 돈의 대금이 아니다', () => {
+  const pay = (who, name) => spentIn(yearOf([[7, 28, ['994-81-30625', who], '이용료', 330000]], [[8, 10, name, 45000]])) - 330000, both = item => spentIn(yearOf([[7, 10, ['994-81-30677', '(주)만든테크'], item, 55000]], [[7, 25, '김창고 월세', 770000]]));
+  for (const [who, same, other] of [['네이버 주식회사', ['네이버', '네이버 광고비'], ['네이버페이', '네이버 페이', '네이버페이충전', '네이버파이낸셜']], ['(주)카카오', ['카카오'], ['카카오페이', '카카오모빌리티']], ['네이버파이낸셜 주식회사', [], ['네이버페이']], ['만든인쇄', ['만든인쇄 잔금', '(주)만든인쇄', '만든인쇄강남점'], ['만든인쇄소', '만든인']], ['주식회사 케이티', ['KT'], ['케이티엠']]]) { for (const n of same) assert.equal(pay(who, n), 0, who + ' ' + n); for (const n of other) assert.equal(pay(who, n), 45000, who + ' ' + n); }
+  for (const item of ['복합기 임대료', '키오스크 임대료', '포스 임대료', 'CCTV 4대 임대료', '커피머신 임대료', '에어컨 임대료', '승합차 임대료', '냉장고 임대']) assert.equal(both(item), 825000, item);
+  // 가게 지출이라고 답하신 것은 이름이 비슷한 곳의 계산서가 나중에 와도 지출이다
+  const bank = raws(F.bank([['2026-08-10 09:00', '네이버페이', 45000, 0, 1]])), e = one(D.build({raws: bank}), x => x.ask === 'out'), choices = new Map([[e.id, {ans: {v: 'biz', ask: 'out'}}]]);
+  assert.deepEqual([spentIn(D.build({raws: bank, choices})), spentIn(yearOf([[7, 28, ['994-81-30625', '네이버 주식회사'], '이용료', 330000]], [[8, 10, '네이버페이', 45000]], choices))], [45000, 375000]);
+});
+test('계산서의 대금으로 맞춘 출금은 어느 계산서인지 말하고, 따로 쓴 돈이라고 하시면 지출로 센다', () => {
+  const bills = [[3, 20, ROOM1, '임대료', 1100000], [4, 20, ROOM1, '임대료', 1100000]], bank = [[5, 25, '만든개발', 700000]], was = yearOf(bills, bank), b = one(was, e => kinds(e) === 'bank');
+  assert.deepEqual([b.io, b.dues, b.apart], ['move', [{date: '2026-03-20', name: '만든개발', g: 1100000}], undefined]); assert.equal(spentIn(was), 2200000);
+  const now = yearOf(bills, bank, new Map([[b.id, {apart: true}]])), c = one(now, e => kinds(e) === 'bank'); assert.deepEqual([c.io, c.g, c.dues, c.apart], ['out', 700000, undefined, true]); assert.equal(spentIn(now), 2900000);
+  // 금액이 같은 남의 계산서에도 다시 붙이지 않는다
+  assert.equal(spentIn(yearOf([...bills, [5, 20, DESK1, '책상', 700700]], [[5, 25, '만든개발', 700700]], new Map([[one(yearOf(bills, [[5, 25, '만든개발', 700700]]), e => kinds(e) === 'bank').id, {apart: true}]]))), 2200000 + 2 * 700700);
+});
 test('카드 매출은 수수료를 뗀 입금과 맞추고, 차이를 카드 수수료로 적는다', () => {
   const list = D.build({raws: raws(
     F.cardSales([['2026-07-02', '11:00', '만든카드', '1', 100000], ['2026-07-06', '11:00', '만든카드', '2', 200000], ['2026-07-06', '12:00', '만든카드', '3', 300000]]),
@@ -146,6 +227,42 @@ test('프리랜서에게서 떼는 세금은 보낸 날로 정하고, 기한은 
   assert.equal(D.periods('2027-01-18', 'normal').filing.key, '2026H2');
   assert.equal(D.periods('2027-01-26', 'normal').filing, null);
   assert.equal(D.periods('2026-07-27', 'normal').filing.key, '2026H1', '7월 25일은 토요일이라 27일까지다');
+});
+test('기한이 지난 부가세는 두 달 동안 늦은 신고로 남고, 가산세는 낼 세금의 20%에서 덜어 주는 몫을 뺀 것에 하루치씩 더한 것이다', () => {
+  const late = (day, k = 'normal', billed) => D.periods(day, k, billed).late?.key ?? '';
+  assert.deepEqual(['2027-01-25', '2027-01-26', '2027-03-26', '2027-03-27', '2026-12-19'].map(d => late(d)), ['', '2026H2', '2026H2', '', '']);
+  assert.deepEqual([late('2027-01-26', 'simple'), late('2026-08-10', 'simple'), late('2026-08-10', 'simple', true)], ['2026Y', '', '2026H1'], '간이과세자의 7월 신고는 상반기에 세금계산서를 발급하셨을 때만 있다');
+  assert.equal(late('2027-02-11', 'free'), '', '사업장 현황신고는 한 해 세금 갈래가 맡는다'); assert.deepEqual([D.periods('2026-08-10', [{from: '', kind: 'simple'}, {from: '2026-07-01', kind: 'normal'}])].map(p => [p.now.key, p.late.key, p.late.kind]), [['2026H2', '2026H1', 'simple']]);
+  assert.deepEqual([[1, 1], [7, 1], [8, 1], [31, 2], [0, 1]].map(([days, months]) => D.lateFine(days ? 1000000 : 0, {days, months})), [50220, 51540, 101760, 146820, 0]);
+});
+test('신고할 기간에 빠진 자료: 기간이 다 가기 전에 받은 것, 달 가운데까지인 것, 통째로 없는 달을 종류마다 보고, 같은 파일을 다시 받아 넣으시면 다 온 것이다', () => {
+  const {reachOf, cutIn, gapsIn, SELLS} = require('../src/solio-tax-reach.cjs'), p = D.periodOf('2026-08-01', 'normal'), all = ['07', '08', '09', '10', '11', '12'].map(m => '2026-' + m), without = (...m) => all.filter(x => !m.includes(x));
+  const at = d => new Date(d + 'T10:00:00').getTime(), f = (kind, from, to, got, more) => ({kind, kinds: [kind], from, to, at: at(got), ...more}), old = ['card', 'bank'].map(k => f(k, '2026-07-02', '2026-12-18', '2026-12-19')), fresh = ['card', 'bank'].map(k => f(k, '2026-07-02', '2026-12-31', '2027-01-16'));
+  const gaps = (today, files, {months = all, born = '', mine = []} = {}) => gapsIn({today, shop: {born}, data: {files}, book: {within: () => mine.map(date => ({date}))}}, p, new Set(months)), none = {late: null, torn: [], thin: [], bills: [], until: '', empty: [], before: [], wait: '', sure: true};
+  assert.equal(gaps('2026-12-31', old), null, '아직 지나지 않은 기간'); assert.equal(gaps('2027-01-20', fresh), null); assert.equal(gaps('2027-01-20', old.map(x => ({...x, saved: at('2027-01-18')}))), null, '내용이 같은 파일을 새로 받아 넣으셨으면 그 뒤로 거래가 없었던 것이다');
+  // 카드 자료는 다음 달 15일쯤에야 올라오니, 그 전에는 올라올 날을 함께 준다
+  assert.deepEqual(gaps('2027-01-06', old), {...none, late: {kinds: ['card', 'bank'], day: '2026-12-19', all: true}, wait: '2027-01-15'}); assert.equal(gaps('2027-01-15', old).wait, '');
+  assert.deepEqual([[old[0], fresh[1]], [fresh[0], old[1]]].map(l => { const g = gaps('2027-01-06', l); return [g.late, g.wait]; }), [[{kinds: ['card'], day: '2026-12-19', all: false}, '2027-01-15'], [{kinds: ['bank'], day: '2026-12-19', all: false}, '']]);
+  // 1월 초에 받은 카드 자료에는 12월이 아직 없다
+  const nov = [f('card', '2026-07-01', '2026-11-30', '2027-01-05'), fresh[1]]; assert.deepEqual(['2027-01-06', '2027-01-20'].map(d => gaps(d, nov)), ['2027-01-15', ''].map(wait => ({...none, thin: [{months: ['2026-12'], kinds: ['card']}], wait})));
+  // 쓰신 카드는 매출이 아니라 말만 하고, 어쩌다 한 번씩 쓰는 카드에는 없는 달을 말하지 않는다
+  const spent = (...on) => f('biz', `${on[0]}-02`, `${on.at(-1)}-20`, '2027-01-16', {months: on.map(month => ({kind: 'biz', month, g: 1}))}); assert.deepEqual([spent('2026-09', '2026-10', '2026-11'), spent('2026-08', '2026-11')].map(x => gaps('2027-01-20', [x, ...fresh])), [{...none, thin: [{months: ['2026-12'], kinds: ['biz']}], sure: false}, null]);
+  // 달 가운데까지만 받은 달과, 통장이 통째로 없는 달. 어쩌다 쓰는 현금영수증은 없는 달이 있어도 말하지 않는다
+  assert.deepEqual(gaps('2027-01-20', [f('card', '2026-07-01', '2026-09-11', '2026-09-12'), f('card', '2026-10-01', '2026-12-31', '2027-01-16'), fresh[1]]), {...none, torn: [{months: ['2026-09'], kinds: ['card']}]});
+  const two = k => [f(k, '2026-07-01', '2026-08-30', '2026-09-01'), f(k, '2026-10-01', '2026-12-31', '2027-01-16')]; assert.deepEqual(gaps('2027-01-20', [...two('bank'), fresh[0]]), {...none, thin: [{months: ['2026-09'], kinds: ['bank']}]}); assert.equal(gaps('2027-01-20', [...two('cash'), ...fresh]), null);
+  // 세금계산서는 다음 달 10일까지(2027년 1월은 10일이 일요일이라 11일까지) 월말 날짜로 더 끊는다. 다달이 일찍 받으신 달도 저마다 본다
+  const slip = (from, to, got) => f('ii', from, to, got), early = slip('2026-07-05', '2026-12-28', '2027-01-03'), dec = [{months: ['2026-12'], kinds: ['ii']}], bill = (today, ...l) => gaps(today, [...l, ...fresh]);
+  assert.deepEqual([bill('2027-01-06', early), bill('2027-01-20', early), bill('2027-01-20', {...early, saved: at('2027-01-12')})], [{...none, bills: dec, until: '2027-01-11', sure: false}, {...none, bills: dec, sure: false}, null]);
+  assert.deepEqual(bill('2027-01-20', slip('2026-08-03', '2026-08-31', '2026-09-02'), slip('2026-09-01', '2026-09-30', '2026-10-13'), slip('2026-10-01', '2026-12-31', '2027-01-16')), {...none, bills: [{months: ['2026-08'], kinds: ['ii']}], sure: false}); assert.deepEqual(bill('2027-01-20', slip('2026-07-05', '2026-12-18', '2026-12-19')).bills, []);
+  // 달의 마지막 날에 받은 것은 남은 것이 몇 시간뿐이라 그달을 다 온 것으로 본다. 신고할 기간의 마지막 날만은 그날 저녁까지 챙긴다
+  const eve = f('bank', '2026-07-01', '2026-09-30', '2026-09-30'), rest = f('bank', '2026-10-01', '2026-12-31', '2027-01-02'); assert.deepEqual([gaps('2027-01-20', [eve, rest]), cutIn([eve], '2026-09'), gaps('2027-01-20', [{...fresh[1], at: at('2026-12-31')}, fresh[0]]).late], [null, null, {kinds: ['bank'], day: '2026-12-31', all: false}]);
+  // 어느 파일에도 거래가 없는 달은 쉬셨거나 문을 열기 전일 수 있어, 마지막 달이 아니면 빠졌다고 못 박지 않는다
+  assert.deepEqual(gaps('2027-01-20', fresh, {months: without('2026-09')}), {...none, empty: ['2026-09'], sure: false}); assert.deepEqual(gaps('2027-01-20', [f('io', '2026-07-01', '2026-11-30', '2027-01-04')], {months: without('2026-12')}), {...none, empty: ['2026-12']});
+  assert.deepEqual(['', '2025', '2026-09'].map(born => gaps('2027-01-20', fresh, {months: all.slice(2), born})), [{...none, before: ['2026-07', '2026-08'], sure: false}, {...none, before: ['2026-07', '2026-08'], sure: false}, null]);
+  assert.deepEqual(gaps('2027-01-20', [], {months: [], mine: ['2026-07-03', '2026-09-09']}), {...none, empty: ['2026-08', '2026-10', '2026-11', '2026-12'], sure: false}, '손으로만 적으시는 가게');
+  // 두 자료가 한 파일에 들었으면 그 자료의 달만 본다. 받은 때를 모르는 옛 파일은 넣으신 때로 본다
+  const both = {...f('card', '2026-07-02', '2026-12-30', '2027-01-16'), kinds: ['card', 'cash'], months: [{kind: 'card', month: '2026-07', g: 1}, {kind: 'card', month: '2026-12', g: 1}, {kind: 'cash', month: '2026-08', g: 1}]}; assert.deepEqual([...reachOf([both])].map(([k, m]) => [k, [...m.keys()].length]), [['card', 6], ['cash', 1]]);
+  assert.deepEqual([cutIn(old, '2026-12'), cutIn(old, '2026-11'), cutIn([f('biz', '2026-12-01', '2026-12-18', '2026-12-19'), ...fresh], '2026-12'), cutIn([f('biz', '2026-12-01', '2026-12-18', '2026-12-19'), ...fresh], '2026-12', SELLS)], [{kinds: ['card', 'bank'], day: '2026-12-19', all: true}, null, {kinds: ['biz'], day: '2026-12-19', all: false}, null]);
 });
 test('3.3% 지급은 장부에 한 건이 되고, 세금을 뗀 이체와 맞춰진다', () => {
   const list = D.build({raws: raws(F.bank([['2026-12-19 15:00', '정가상', 290100, 0, 1]])), pays: [{id: 'p', name: '정가상', work: '촬영비', pay: 300000, date: '2026-12-19', send: 290100}]});
@@ -400,6 +517,8 @@ test('해 가운데 과세 유형이 바뀌면 앞 기간은 앞 유형으로 �
 });
 test('기한은 대체공휴일도 건너뛴다', () => {
   assert.equal(D.nextOpen('2027-10-10'), '2027-10-12', '한글날이 토요일이라 월요일이 대체공휴일이다'); assert.equal(D.nextOpen('2026-08-15'), '2026-08-18'); assert.equal(D.nextOpen('2026-06-06'), '2026-06-08', '현충일에는 대체공휴일이 없다');
+  // 노동절과 제헌절은 2026년부터 공휴일이고, 2027년에는 둘 다 토요일이라 다음 월요일까지 쉰다
+  assert.deepEqual(['2026-07-17', '2027-05-01', '2027-07-17', '2028-05-01', '2028-07-17'].map(D.nextOpen), ['2026-07-20', '2027-05-04', '2027-07-20', '2028-05-03', '2028-07-18']);
 });
 /* ── 어긋나는 근거가 있으면 합치지 않는다 ── */
 test('승인번호가 서로 다른 카드 지출은 날짜와 금액, 가게가 같아도 저마다 남는다', () => {
@@ -818,6 +937,7 @@ test('투자와 예금, 대출이 든 거래처가 보낸 돈은 묻지 않고 �
 test('이번에 미리 낸 것이 아니라고 적힌 부가세는 낼 돈에서 빼지 않는다', () => {
   const tax = (memo, date = '2026-04-20') => { const e = D.build({raws: [cash(date, '국세', -300000, {memo})]})[0]; return e.prepaid ? 'prepaid' : e.ask || ''; };
   assert.deepEqual([tax('2025년 2기 부가세 확정분'), tax('부가세 체납액'), tax('2025년 부가세'), tax('2기 부가세 예정고지'), tax('2026년 1기 부가세 예정고지'), tax('부가세 예정고지'), tax('2기 예정 부가세', '2026-10-25')], ['', '', 'tax', 'tax', 'prepaid', 'prepaid', 'prepaid']);
+  for (const memo of ['부가세 추가납부', '추가 부가세', '부가가치세 경정고지', '부가세 독촉', '부가세 수정신고']) assert.equal(tax(memo), '', memo); assert.equal(tax('부가세 예정고지 김수정'), 'prepaid', '이름에 든 「수정」은 고쳐 신고한 것이 아니다');
 });
 test('면세분이 따로 적힌 달 합계는 차이가 작아도 과세분만 공제 기준에 넣는다', () => {
   const [r] = raws([['카드 매출내역'], ['매출년월', '카드사', '매출금액', '부가세', '면세금액'], ['2026-07', '신한카드', '114000', '10000', '4000']]), v = D.vatOf(D.build({raws: [r]}), H2); assert.deepEqual([r.mix, v.slipG, v.due], [true, 110000, 8570]);
@@ -1024,8 +1144,24 @@ test('이름의 한 부분만 보고 세금이나 내 돈, 은행이 붙인 말�
   const W = require('../src/solio-tax-words.cjs');
   for (const n of ['판매실적금', '한국투자저축', '김용돈', '본인테리어']) assert.equal(W.MINE_IN.test(n), false, n); for (const n of ['정기적금 해지', '주택청약', '적금만기', '생활비']) assert.equal(W.MINE_IN.test(n), true, n);
   for (const [n, c] of [['신용 비씨카드', '비씨'], ['법인 KB카드', '국민'], ['(비씨카드)', '비씨'], ['카드대금 비씨카드', '비씨'], ['삼성카드정산대금', '삼성'], ['NHNKCP', '']]) assert.equal(W.sureCo(n), c, n); assert.equal(W.isCard({name: 'NHNKCP'}), true);
-  for (const [n, tax] of [['케이택스세무회계', false], ['이택스', true], ['서울시이택스', true], ['위택스', true]]) assert.equal(W.taxLine({name: n, dir: 'out'}), tax, n);
-  assert.equal(W.placeKey('(주)결제선생'), W.placeKey('결제선생')); assert.equal(W.placeKey('결제 만든상회'), '만든상회'); assert.deepEqual(['오토바이퀵', '퀵 배달', '퀵실버'].map(n => W.catOf(n)), ['배송', '배송', '']);
+  for (const [n, tax] of [['케이택스세무회계', false], ['종합소득세 체납', true], ['부가세 수정신고', true], ['종합소득세 기한후신고', true], ['알파상사 부가세 추가', false], ['이택스', true], ['서울시이택스', true], ['위택스', true], ['개인지방소득세', true], ['소득세', true], ['근로소득세', true], ['종합소득세 중간예납', true], ['중간예납', true], ['법인세 확정신고', true], ['2026년귀속 종합소득세 중간예납 분납', true], ['종합소득세 가산세', true], ['귀속 만든상사', false], ['소득세무회계', false], ['만든상사 소득세', false], ['법인세무사무소', false]]) assert.equal(W.taxLine({name: n, dir: 'out'}), tax, n);
+  assert.equal(W.placeKey('(주)결제선생'), W.placeKey('결제선생')); assert.equal(W.placeKey('결제 만든상회'), '만든상회'); assert.deepEqual(['오토바이퀵', '퀵 배달', '퀵실버', '알바몬', '단말기 관리비', '건물 관리비'].map(n => W.catOf(n)), ['배송', '배송', '', '광고', '수수료', '월세']);
+  // 물건이나 서비스의 관리비와 임대료는 건물에 낸 돈이 아니다. 뒤에서 월세의 말로 끝나도 급여의 말이 든 것만 급여다
+  for (const [n, room, cat = '월세'] of [['포스 관리비', 0, '장비와 소품'], ['키오스크 임대료', 0, '장비와 소품'], ['복합기 임대료', 0, '장비와 소품'], ['CCTV 4대 임대료', 0, '장비와 소품'], ['장비 임차료', 0, '장비와 소품'], ['홈페이지 관리비', 0, '소프트웨어'], ['인스타 관리비', 0, '광고'], ['차량관리비', 0, '차량'], ['승합차 임대료', 0, '차량'], ['상가 중개수수료', 0, '수수료'], ['상가관리비', 2], ['3월 관리비', 2], ['상가 월세', 1], ['월세 관리비', 3], ['만든빌딩', 1], ['주차장 임대료', 1, '차량'], ['2분기 임대료', 1], ['1/4분기 임대료', 1], ['상반기 임대료', 1], ['1차 임대료', 1], ['장기임대료', 1], ['정기 관리비', 2], ['다가구 임대료', 1], ['정수기 임대료', 0, '장비와 소품'], ['충전기 임대료', 0, '장비와 소품'], ['재단기 임대료', 0, '장비와 소품'], ['세탁기 2대분 임대료', 0, '장비와 소품']]) assert.deepEqual([W.roomOf(n), W.catOf(n)], [room, cat], n);
+  // 차를 빌린 값은 어떤 차인지에 따라 부가세를 빼 주는지가 갈린다. 주유비와 함께 여쭙고, 그때까지는 빼지 않는다
+  for (const item of ['장기렌트 대여료', '차량 임대료', '제주렌터카']) { const [e] = D.build({raws: raws(F.invoices('ii', [['2026-07-05', 'a-1', '222-33-44444', '만든모빌리티', 500000, 50000, item]]))}); assert.deepEqual([e.cat, e.ask, e.ded], ['차량', 'car', false], item); }
+  for (const [n, pay] of [['알바콜', false], ['알바나라', false], ['알바천국', false], ['월급쟁이식당', false], ['알바비', true], ['3월 급여', true], ['김직원월급', true]]) assert.equal(W.WAGE.test(n), pay, n);
+  // 이름에 괄호나 기호가 있어도, 통장에 번호가 길게 붙어 있어도 바로 견준다
+  for (const [who, say, same] of [['만든(강남)인쇄', '만든(강남)인쇄', true], ['A&B상사', 'A&B상사 잔금', true], ['만든인쇄', '3월 만든인쇄 대금', true], ['만든인쇄', '새만든인쇄', false], ['만든인쇄', '만든인쇄' + '1'.repeat(60) + '홍길동', false], ['만든식자재유통', '만든식자재', true], ['만든식자재유통', '만든식', false]]) assert.equal(W.called(who, say), same, who + ' ' + say.slice(0, 20));
+  // 두 글자 상호는 은행이 붙인 적요나 무슨 돈인지 적은 말과 나란히 있을 때 그 이름이다. 앞머리만 같은 다른 회사나, 적요에 흔한 은행 이름은 아니다
+  for (const [who, say, same] of [...['새론', '새론 인터넷뱅킹', '(주)새론 모바일', '새론 잔금 타행이체', '3월 새론 계약금', '새론잔금 이체', '새론 만든은행', '새론 강남점', '새론 1차', '제1차 새론', '새론1차분', '주)새론', '（주）새론', '김영희(새론)', '새론\t10월 제품 촬영', '10월 제품 촬영\t새론', '새론 촬영대금', '새론 촬영 잔금 이체', '새론 제품촬영비', '새론 영상수정비', '새론 거래대금', '새론 부가세포함', '새론 자문료', '기업 새론', '새론 보정비', '새론 재단비', '새론 시설비', '새론 출장비', '새론 원단비', '새론 대관료', '새론 강의료', '새론 재료비', '새론 제과재료대금', '새론 출연료', '새론 예약금', '새론 앨범잔금', '새론 홍보영상대금', '새론 배송비별도'].map(say => ['새론 주식회사', say, true]), ...['새론 생명 이체', '새론생명 이체', '김새론 이체', '새론기획 이체', '김영희 새론', '새론 산업\t10월', '새론디자인\t새론기획', '새론 왕갈비', '새론 전기설비', '새론 자동차정비', '새론 중장비', '새론 기업', '새론 의료', '새론 음료', '새론 베이비', '새론 소방설비', '새론 식재료', '새론 건축재료', '새론 미술재료', '새론 산업연료', '새론 왕갈비대금', '새론 전기설비잔금', '새론 산업계약금', '새론 기획잔금', '새론 24시마트대금', '새론 자동차정비대금', '새론 생명보험료'].map(say => ['새론 주식회사', say, false]), ['（주）만든상사', '만든상사 잔금', true], ['주식회사 하나', '하나', true], ['주식회사 하나', '하나 인터넷뱅킹', false], ['주식회사 하나', '김영희 하나', false]]) assert.deepEqual([W.called(who, say), W.near(who, say, true)], [same, same], who + ' ' + say.slice(0, 20));
+  for (const [say, none] of [['월세', true], ['3월 월세', true], ['2층 상가 임대료', true], ['사무실 월세 입금', true], ['분기 임대료', true], ['3개월분 월세', true], ['선월세', true], ['월세와 관리비', true], ['월세(부가세포함)', true], ['B1 사업장 월세', true], ['선우진 월세', false], ['김창고 월세', false], ['만든빌딩 월세', false], ['1'.repeat(60) + '홍길동', false]]) assert.equal(W.nameless(say), none, say.slice(0, 20));
+});
+test('세금 줄에 적힌 해와 기, 이름에 적힌 때를 읽는다', () => {
+  const W = require('../src/solio-tax-words.cjs'), read = s => { const {own, years, half} = W.taxTold(s); return [years.join('+'), half, own]; };
+  for (const [s, years, half, own = false] of [['부가세 2026년 7월 1기확정', '2026', '1'], ['부가세 26-1기', '2026', '1'], ['부가세 26 1기', '2026', '1'], ['부가세 2026.07 1기확정', '2026', '1'], ['부가세 26.07 1기', '', '1'], ['부가세 07/25 1기확정', '', '1'], ['부가세 7월 25 1기', '', '1'], ['종합소득세 202505', '2025', ''], ['종합소득세 20250531', '2025', ''], ['2025년 귀속 종합소득세 2026년 납부', '2025', '', true], ['25귀속 종소세', '2025', '', true], ['부가세', '', '']]) assert.deepEqual(read(s), [years, half, own], s);
+  for (const [s, odd] of [['부가세수정신고', true], ['2기경정', true], ['종소세 독촉 납부', true], ['가산금', true], ['부가세 기한 후 신고', true], ['부가세 예정고지', false], ['국세 미납분', true], ['국세 연체료', true], ['부가세가산분', true], ['부가세 가산분식', false], ['중간예납추가납부', true], ['국세 김수정', false], ['국세 가산디지털점', false], ['국세 추징금', true], ['소득세 수시고지', true], ['부가세 결정고지', true], ['종소세 결정분', true]]) assert.equal(W.ODD_TAX.test(s), odd, s);
+  for (const [s, to] of [['3월 월세', '월세'], ['월세3월분', '월세'], ['26년3월월세', '월세'], ['2603월세', '월세'], ['25.11 월세', '월세'], ['11/25 월세', '월세'], ['월세 2511', '월세'], ['202511 임대료', '임대료'], ['2101호 임대료', '2101호 임대료'], ['21기획', '21기획'], ['2차전지상사', '2차전지상사'], ['만든빌딩 3월', '만든빌딩'], ['스튜디오 301호', '스튜디오 301호'], ['365손해보험', '365손해보험'], ['1004마트', '1004마트'], ['0325월세', '월세'], ['0425 월세', '월세'], ['1225임대료', '임대료'], ['03-25 월세', '월세'], ['월세0325', '월세'], ['1004호 월세', '1004호 월세'], ['만든로 21-3번지', '만든로 21-3번지']]) assert.equal(W.undated(s), to, s);
 });
 test('면세분이 따로 적힌 줄은 과세분을 적힌 금액 그대로 센다', () => {
   const t = (head, ...rows) => [['카드 매출내역'], head, ...rows], day = ['매출일자', '카드사', '거래금액', '면세금액', '부가세', '거래구분'], v = (...tables) => { const list = made(tables), x = G(list); return [x.slipG, x.credit, x.due]; };
@@ -1573,6 +1709,15 @@ test('개인 돈이라고 정하신 이체와, 정하신 거래를 물린 줄은
   const buy2 = (date, g, ap) => row('biz', {date, g, vat: Math.round(g / 11), name: '쿠팡', card: '신한카드', ap}), a = buy2('2026-08-03', 55000, '7'), z = buy2('2026-08-05', -55000, '7'), asking = require('../src/solio-tax-answers.cjs').asking;
   for (const own of [true, false]) { const l = built([a, z], pick({[a.id]: {own}})); assert.deepEqual(l.map(e => [!!e.open, asking(e)]), [[false, false], [false, false]], String(own)); }
   const open = built([a, z]); assert.ok(open.some(asking), '정하시기 전에는 여쭌다');
+});
+test('통장에 「월세」「전기요금」「대출이자」처럼 무엇에 낸 돈인지만 적혀 있으면 사람 이름으로 보지 않고, 앞서 개인 돈이라고 하셨으면 그대로 개인 돈이다', () => {
+  const book = (names, more) => D.build({raws: raws(F.bank(names.map((n, i) => [`2026-11-${10 + i} 09:00`, n, 50000 + i, 0, 9000000 - i]))), ...more}), said = l => l.map(e => [e.cat, e.ask || '', !!e.own].join());
+  assert.deepEqual(said(book(['월세', '관리비', '전기요금', '한전', '국민연금', '대출이자', '통신비', '삼성화재', '로젠택배', '하이패스'])), ['월세', '월세', '전기와 수도', '전기와 수도', '보험', '수수료', '통신', '보험', '배송', '교통'].map(c => c + ',,false'));
+  assert.deepEqual(said(book(['김이자', '전기수', '이자영', '한전수', '대한전기', '신한전자'])), Array(6).fill('그 밖에,out,false'), '사람과 가게의 이름은 여쭙는다');
+  // 여쭙던 때에 「월세」를 개인 돈이라고 하셨으면 이제 여쭙지 않아도 개인 돈이다. 정하신 날부터 그곳만이고, 그 거래에 손수 하신 것이 먼저다
+  const own = {rules: new Map([['o:월세', {ans: {v: 'own', from: '2026-11-11'}}]])}, list = book(['월세', '월세', '관리비'], own); assert.deepEqual(list.map(e => !!e.own), [false, true, false]);
+  assert.deepEqual(book(['월세', '월세', '관리비'], {...own, choices: new Map([[list[1].id, {own: false}]])}).map(e => !!e.own), [false, false, false]);
+  assert.deepEqual(D.build({raws: raws(F.bank([['2026-11-10 09:00', '이자', 0, 120, 1], ['2026-11-11 09:00', '김이자', 0, 50000, 1]]))}).map(e => [e.why || '', !!e.own, e.ask || ''].join()), ['예금 이자,true,', ',false,in']);
 });
 test('세액이 적힌 취소는 적힌 만큼만 덜고, 남은 세액은 세액이 없던 취소의 것이다', () => {
   const m = sale('2026-06-05', 33000, {ap: '5', vat: 2000, mix: true, taxed: 22000}), none = sale('2026-06-30', -11000, {ap: '5', vat: undefined}), said = (date, vat) => sale(date, -22000, {ap: '5', vat, mix: true, taxed: vat * 11}), H1 = D.periodOf('2026-06-01', 'normal');

@@ -46,6 +46,76 @@ test('여럿을 한 번에 적고 한 번에 되돌리며, 하나라도 어긋�
   await x.act('undo', {token: r.undo}); assert.deepEqual([(await x.seat()).sum, (await x.seat()).rate], [0, 0]);
   const bad = await x.act('demo.many', {items: [{name: '가', g: 1000}, {name: '', g: 2000}]}); assert.deepEqual([bad.ok, bad.message], [false, '이름이 없는 것이 있습니다.']); assert.deepEqual([(await x.seat()).buy, (await x.seat()).rate], [[], 0]);
 });
+test('갈래가 장부의 물음에 함께 답한다: 그 거래 하나만 정하고, 한 번에 되돌아온다. 여쭙지 않은 거래와 그 물음의 답이 아닌 것은 적지 않는다', async t => {
+  const x = world(t); await x.act('drop', {paths: [x.put('통장.csv', bank([['2026-12-02 09:00', '김하늘', 0, 50000, 900000], ['2026-12-09 09:00', '김하늘', 0, 70000, 970000]]))]});
+  const list = async () => (await x.rows()).filter(e => e.g > 1000).sort((p, q) => (p.date < q.date ? -1 : 1)).map(e => [e.g, e.pick || '', !!e.open, !!e.own]), [a, b] = (await x.rows()).sort((p, q) => (p.date < q.date ? -1 : 1)); assert.deepEqual(await list(), [[50000, '', true, false], [70000, '', true, false]]);
+  const r = await x.act('demo.tell', {id: a.id, ans: 'own'}); assert.deepEqual([r.ok, r.told], [true, true]); assert.deepEqual(await list(), [[50000, 'own', false, true], [70000, '', true, false]], '같은 분의 다른 입금은 그대로 여쭌다'); assert.equal((await x.seat()).slip.length, 1);
+  // 이미 답하신 것도 바꾼다. 다음 거래에 쓸 규칙은 만들지 않는다
+  assert.equal((await x.act('demo.tell', {id: a.id, ans: 'biz'})).told, true); assert.deepEqual((await list())[0], [50000, 'biz', false, false]); await x.act('drop', {paths: [x.put('통장2.csv', bank([['2026-12-15 09:00', '김하늘', 0, 90000, 1060000]]))]}); assert.deepEqual((await list()).at(-1), [90000, '', true, false]);
+  for (const [id, ans] of [['없는것', 'own'], [b.id, 'van'], [b.id, 'same']]) assert.equal((await x.act('demo.tell', {id, ans})).told, false, `${id} ${ans}`);
+  // 뒤에서 던지면 답도 남지 않고, 되돌리면 답과 적은 것이 함께 돌아온다
+  assert.equal((await x.act('demo.tell', {id: b.id, ans: 'own', fail: true})).ok, false); assert.deepEqual((await list())[1], [70000, '', true, false]);
+  const again = await x.act('demo.tell', {id: b.id, ans: 'own'}); assert.equal((await list())[1][1], 'own'); await x.act('undo', {token: again.undo}); assert.deepEqual((await list())[1], [70000, '', true, false]);
+});
+test('이미 센 세금계산서를 나눠 받은 입금은 같은 매출인지 여쭙고, 같다고 하시면 한 번만 센다', async t => {
+  const x = world(t), bill = ['2026-11-05', 'b-1', '777-88-99999', '만든회사', 500000, 50000], paid = [['2026-11-06 09:00', '만든회사', 0, 200000, 1200000], ['2026-11-20 09:00', '만든회사', 0, 350000, 1550000], ['2026-11-25 09:00', '만든회사', 0, 110000, 1600000]];
+  await x.act('drop', {paths: [x.put('매출전자세금계산서목록.xls', F.xls([F.invoices('io', [bill])])), x.put('통장.csv', bank(paid))]});
+  const list = async () => (await x.rows()).sort((p, q) => (p.date < q.date ? -1 : 1)), look = async () => (await list()).map(e => [e.g, e.io, e.pick || '', !!e.open]), sales = async () => (await x.tax.ledger({})).months.reduce((n, m) => n + m.sales, 0), asks = async type => { const s = await x.tax.snapshot(); return (s.filing?.asks.length ? s.filing : s.now).asks.filter(q => q.type === type); };
+  assert.equal(await sales(), 1100000, '아직은 세금계산서와 입금을 따로 센다'); const [q] = await asks('in'); assert.equal(q.n, 3);
+  // 앞서 「가게 매출」이라고 하신 답은 두 번 세는 답이라, 나눠 받은 돈인 줄 알게 되면 다시 여쭙는다. 몫이 입금보다 작은 것은 다른 매출이 섞여 있어 그대로 둔다
+  await x.act('pick', {group: q.key, ans: 'biz', key: '2026H2'}); assert.deepEqual((await look()).slice(1).map(v => v[2]), ['biz', 'biz', 'biz']);
+  const [b, ...ins] = await list(); x.demo.halves = v => v.entries.filter(e => e.ask === 'in').map(e => ({id: e.id, to: b.id, g: Math.min(e.g, e.g === 110000 ? 50000 : e.g)})); await x.act('demo.rate', {n: 1});
+  assert.deepEqual(await look(), [[550000, 'in', '', false], [200000, 'in', '', true], [350000, 'in', '', true], [110000, 'in', 'biz', false]]); assert.equal(await sales(), 1100000, '답하시기 전에는 세금이 더 나오는 쪽으로 센다');
+  const [s] = await asks('split'); assert.deepEqual([s.title, s.n, s.sum, s.why, s.a[1], s.b[1], s.save], ['만든회사 입금 2건', 2, 550000, '11월 5일에 끊은 세금계산서 550,000원을 나눠 받은 돈으로 보입니다. 같은 매출이면 한 번만 셉니다.', '따로 판 것', '같은 매출', 50000]);
+  const page = await x.tax.ledger({}), row = page.rows.find(e => e.id === ins[0].id); assert.deepEqual([page.asks[row.say].type, page.asks[row.say].why], ['split', s.why]);
+  const r = await x.act('pick', {group: s.key, ans: 'same', key: '2026H2'}); assert.equal(r.ok, true); assert.deepEqual((await look()).slice(1), [[200000, 'move', 'same', false], [350000, 'move', 'same', false], [110000, 'in', 'biz', false]]); assert.equal(await sales(), 600000); assert.equal((await list())[1].why, '세금계산서로 적은 매출');
+  await x.act('pick', {group: s.key, ans: 'other', key: '2026H2'}); assert.equal(await sales(), 1100000); assert.deepEqual((await look())[1], [200000, 'in', 'other', false]);
+  // 갈래가 말하지 못하면 앞서 하신 답으로 돌아간다. 개인 돈이라고 표시하신 입금은 매출로 세지 않는다
+  x.demo.boom.add('splits'); await x.act('demo.rate', {n: 2}); assert.deepEqual((await look())[1], [200000, 'in', 'biz', false]); assert.deepEqual((await x.tax.snapshot()).broken, ['demo.splits']); x.demo.boom.clear(); await x.act('demo.rate', {n: 3}); assert.equal((await list())[1].pick, 'other');
+  await x.act('own', {id: ins[1].id, own: true}); const own = (await list())[2]; assert.deepEqual([own.own, own.io, own.id], [true, 'in', ins[1].id]); assert.equal(await sales(), 1100000 - Math.round(350000 / 1.1));
+  // 앱을 다시 켜도 그대로다
+  await x.act('pick', {group: s.key, ans: 'same', key: '2026H2'}); assert.equal(await sales(), 600000); x.again(); assert.equal(await sales(), 600000); assert.deepEqual((await look()).map(v => [v[1], v[2]]), [['in', ''], ['move', 'same'], ['move', 'same'], ['in', 'biz']]);
+});
+test('나눠 받은 돈의 답은 견준 세금계산서가 바뀌면 다시 여쭙고, 되돌리면 함께 돌아온다', async t => {
+  const x = world(t); await x.act('drop', {paths: [x.put('매출전자세금계산서목록.xls', F.xls([F.invoices('io', [['2026-11-05', 'b-1', '777-88-99999', '만든회사', 500000, 50000], ['2026-11-07', 'b-2', '777-88-99999', '만든회사', 300000, 30000]])])), x.put('통장.csv', bank([['2026-11-10 09:00', '만든회사', 0, 200000, 1200000]]))]});
+  const list = async () => (await x.rows()).sort((p, q) => (p.date < q.date ? -1 : 1)), [a, b, c] = await list(), last = async () => { const page = await x.tax.ledger({}), e = page.rows.find(v => v.id === c.id); return [e.io, e.pick || '', page.asks[e.say]?.type]; }, why = async () => { const page = await x.tax.ledger({}); return page.asks[page.rows.find(v => v.id === c.id).say].why; };
+  let to = [a.id]; x.demo.halves = () => to.map(id => ({id: c.id, to: id, g: 200000 / to.length})); await x.act('demo.rate', {n: 1}); assert.deepEqual(await last(), ['in', '', 'split']);
+  // 개인 돈이라고 하신 입금은 나눠 받은 돈인지 여쭙지 않는다
+  const own = await x.act('own', {id: c.id, own: true}); assert.deepEqual(await last(), ['in', '', 'in']); assert.equal((await list()).find(e => e.id === c.id).own, true); await x.act('undo', {token: own.undo}); assert.deepEqual(await last(), ['in', '', 'split']);
+  const told = await x.act('demo.tell', {id: c.id, ans: 'same'}); assert.equal(told.told, true, '갈래도 이 물음에 답할 수 있다'); assert.deepEqual(await last(), ['move', 'same', 'split']);
+  await x.act('undo', {token: told.undo}); assert.deepEqual(await last(), ['in', '', 'split']); await x.act('demo.tell', {id: c.id, ans: 'same'});
+  to = [b.id, a.id]; await x.act('demo.rate', {n: 2}); assert.deepEqual(await last(), ['in', '', 'split']); assert.equal(await why(), '끊으신 세금계산서 2장 880,000원을 나눠 받은 돈으로 보입니다. 같은 매출이면 한 번만 셉니다.');
+  to = [a.id]; await x.act('demo.rate', {n: 3}); assert.deepEqual(await last(), ['move', 'same', 'split'], '견준 것이 그대로면 앞의 답이다');
+  // 꼴이 다른 답을 주는 갈래는 나눠 받은 돈을 말하지 않은 것으로 본다
+  for (const bad of [[{id: c.id, to: a.id, g: 0}], [{id: c.id, g: 200000}], [{id: c.id, to: a.id, g: 1.5}], 'x']) { x.demo.halves = () => bad; await x.act('demo.rate', {n: 10 + Math.random() * 1e6 | 0}); assert.deepEqual(await last(), ['in', '', 'in'], JSON.stringify(bad)); }
+});
+test('갈래에 이미 같은 매출이라고 말씀하신 입금은 장부가 또 여쭙지 않고 한 번만 센다. 손수 고르신 답과 다른 증빙은 그대로다', async t => {
+  const x = world(t); await x.act('drop', {paths: [x.put('현금영수증.csv', F.csv(F.cashes([['2026-12-04 10:00', 150000, '70000001'], ['2026-12-10 10:00', 220000, '70000002']]))), x.put('통장.csv', bank([['2026-12-02 09:00', '김하늘', 0, 150000, 900000], ['2026-12-09 09:00', '박가상', 0, 220000, 1120000]]))]});
+  const list = async () => (await x.rows()).filter(e => e.raws[0].kind === 'bank').sort((p, q) => (p.date < q.date ? -1 : 1)), look = async () => (await list()).map(e => [e.io, e.pick || '', !!e.open]), sales = async () => (await x.tax.ledger({})).months.reduce((n, m) => n + m.sales, 0), [a, b] = await list(), slips = (await x.rows()).filter(e => e.raws[0].kind === 'cash').sort((p, q) => (p.date < q.date ? -1 : 1));
+  assert.deepEqual(await look(), [['in', '', true], ['in', '', true]]); const all = await sales();
+  // 견준 증빙이 다르거나 꼴이 다른 답은 듣지 않는다
+  for (const v of [[{id: a.id, to: slips[1].id}], [{id: a.id}], [{id: '없는것', to: slips[0].id}], 'x']) { x.demo.same = () => v; await x.act('demo.rate', {n: 10 + Math.random() * 1e6 | 0}); assert.deepEqual((await look())[0], ['in', '', true], JSON.stringify(v)); }
+  x.demo.same = () => [{id: a.id, to: slips[0].id}]; await x.act('demo.rate', {n: 1}); assert.deepEqual(await look(), [['move', 'same', false], ['in', '', true]]); assert.equal(await sales(), all - Math.round(150000 / 1.1)); assert.equal((await list())[0].why, '이미 적은 매출');
+  // 앱을 다시 켜도 같고, 장부에서 손수 바꾸신 답이 먼저다
+  x.again(); assert.deepEqual((await look())[0], ['move', 'same', false]); const e = (await list())[0], page = await x.tax.ledger({}), r = await x.act('pick', {group: e.group, ans: 'other', id: a.id}); assert.equal(r.ok, true, r.message); assert.ok(page.asks[e.say]); assert.deepEqual((await look())[0], ['in', 'other', false]); assert.equal(await sales(), all);
+  x.demo.boom.add('sames'); await x.act('demo.rate', {n: 2}); assert.deepEqual((await x.tax.snapshot()).broken, ['demo.sames']); assert.deepEqual((await look())[1], ['in', '', true]);
+});
+test('파일이 만들어진 때를 함께 적는다. 담긴 거래보다 앞선 때는 믿지 않는다', async t => {
+  const x = world(t), when = d => new Date(2026, 11, d, 9).getTime(), saved = () => Object.fromEntries(x.demo.seen.data.files.map(f => [f.name, f.saved || 0]));
+  await x.act('drop', {paths: [x.put('앞.csv', bank([['2026-12-02 09:00', '김하늘', 0, 50000, 900000]]), new Date(when(10))), x.put('뒤.csv', bank([['2026-12-15 09:00', '김하늘', 0, 70000, 970000]]), new Date(when(3)))]}); await x.tax.snapshot();
+  assert.deepEqual(saved(), {'앞.csv': when(10), '뒤.csv': 0});
+  // 새로 받았는데 내용이 같으면 그날까지 늘어난 것이 없는 자료다. 넣은 차례는 그대로고, 더 옛날에 받은 같은 파일은 때를 되돌리지 않는다
+  const first = x.demo.seen.data.files.find(f => f.name === '앞.csv').at, body = bank([['2026-12-02 09:00', '김하늘', 0, 50000, 900000]]); x.at = new Date(2026, 11, 28, 9); let r = await x.act('drop', {paths: [x.put('앞 (1).csv', body, new Date(when(27)))]}); assert.equal(r.read[0].code, 'SAME'); await x.tax.snapshot();
+  assert.equal(saved()['앞.csv'], when(27)); assert.equal(x.demo.seen.data.files.find(f => f.name === '앞.csv').at, first); await x.act('drop', {paths: [x.put('앞 (2).csv', body, new Date(when(5)))]}); await x.tax.snapshot(); assert.equal(saved()['앞.csv'], when(27));
+  // 칸을 여쭌 표도 넣으신 파일의 때를 잃지 않는다. 시계가 어긋나 넣으신 때보다 늦게 적힌 파일은 넣으신 때까지로 본다
+  const odd = [['언제', '누구', '얼마'], ['2026-12-01', '만든회사', '33000'], ['2026-12-03', '만든회사', '44000']]; r = await x.act('drop', {paths: [x.put('모르는 표.csv', F.csv(odd), new Date(when(11))), x.put('앞날.csv', bank([['2026-12-16 09:00', '김하늘', 0, 90000, 970000]]), new Date(2027, 5, 1))]}); const u = r.snap.unknown[0]; assert.ok(u, JSON.stringify(r.read));
+  assert.equal((await x.act('map', {id: u.id, kind: 'card', at: {date: 0, total: 2}})).ok, true); await x.tax.snapshot(); assert.deepEqual([saved()['모르는 표.csv'], saved()['앞날.csv']], [when(11), when(28)]);
+});
+test('갈래가 더한 줄은 부가세를 빼 주지 않는 까닭을 제 말로 하고, 카드 내역의 같은 결제에도 그 까닭이 선다', () => {
+  const D = require('../src/solio-tax-domain.cjs'), row = (id, more) => ({id, kind: 'biz', date: '2026-12-01', time: '', name: '만든문구', no: '9948130625', g: 33000, vat: 3000, src: id, file: 'f', line: 1, ...more}), one = raws => D.build({raws}).map(e => [e.ded, e.why || '', e.raws.length]);
+  assert.deepEqual(one([row('a', {deduct: 'no', part: 'demo', why: '접대'})]), [[false, '접대', 1]]); assert.deepEqual(one([row('a', {deduct: 'no'})]), [[false, '홈택스 불공제', 1]]);
+  assert.deepEqual(one([row('b', {}), row('a', {deduct: 'no', part: 'demo', why: '접대'})]), [[false, '접대', 2]]);
+});
 test('빠진 칸, 꼴이 다른 값, 모르는 칸은 갈래를 부르지 않고 거절한다', async t => {
   const x = world(t), full = buy({tags: ['가']});
   for (const wrong of [{...full, g: 1.5}, {...full, g: '1000'}, {...full, date: '2026-02-30'}, {...full, way: 'nope'}, {...full, more: 1}, {...full, tags: ['가', 1]}, {...full, tags: Array(5).fill('가')}, {...full, name: undefined}]) assert.equal((await x.act('demo.add', wrong)).code, 'INVALID', JSON.stringify(wrong));

@@ -8,6 +8,7 @@ import { createTaxBookView } from '../renderer/solio-tax-book-view.mjs';
 import { createTaxCtl } from '../renderer/solio-tax-ctl.mjs';
 import { PARTS, createFront, named, validatePage } from '../renderer/solio-tax-part.mjs';
 import { createMiniWindow } from './fixtures/mini-dom.mjs';
+import { buildShop } from '../renderer/solio-shop-view.mjs';
 import { snap } from './helpers/solio-tax-snap.mjs';
 import { demoPart as face } from './helpers/solio-tax-demo.mjs';
 const require = createRequire(import.meta.url);
@@ -43,6 +44,8 @@ test('갈래의 줄은 오늘 목록의 계약을 지키고, 그린 단추가 �
   const view = createTodayListView(host, () => {}, document, { reduced: () => true }), scene = listOf([r], { sel: r.id }); view.render(scene);
   const drawn = [...host.querySelectorAll('.d-wrap button')].map(n => `${n.getAttribute('data-c')}|${n.textContent.trim()}`).sort(), want = scene.controls.filter(c => c.id.startsWith('act:')).map(c => `${c.id}|${c.label}`).sort(); assert.equal(drawn.join('\n'), want.join('\n'));
   const li = [...host.querySelectorAll('.w-list li')]; assert.equal(li.length, 2); assert.equal(li[0].textContent, '12월 1일조명맨 처음 적으신 것입니다.52,000원지우기'); assert.deepEqual(li.map(n => n.className), ['', 'hot']); assert.equal(li[1].querySelector('.go').getAttribute('aria-label'), '촬영용 큰 테이블'); assert.doesNotMatch(host.textContent, /undefined|NaN|\[object/);
+  // 지난해의 날짜는 좁은 창에서 해와 날이 두 줄로 서게 해를 따로 감싼다. 글은 그대로다
+  assert.equal(host.querySelector('.w-list .yr'), null); const old = { ...r, detail: { ...r.detail, blocks: r.detail.blocks.map(b => (b?.t === 'list' ? { ...b, rows: b.rows.map((x, i) => (i ? x : { ...x, k: '2025년 12월 1일' })) } : b)) } }; view.render(listOf([old], { sel: r.id })); assert.deepEqual([...host.querySelectorAll('.w-list .k')].map(n => [n.textContent, n.querySelector('.yr')?.textContent || ''])[0], ['2025년 12월 1일', '2025년 ']);
 });
 test('줄의 단추는 갈래의 이름을 붙여 부탁하고, 갈래의 말과 되돌리기를 돌려준다', async t => {
   const o = await open(t), added = await o.add(); assert.deepEqual([added.say, added.row, added.undo?.do], ['「조명」을 적었습니다.', 'ops:tax-demo-list', 'undo']);
@@ -58,6 +61,17 @@ test('장부의 판: 볼 것에 서고, 누르면 거래 표의 자리에 오늘
   const s = o.scene().page, view = o.part.page({ ...snap(), parts: { demo: { buy: [{ id: 'n1', name: '조명', g: 1, date: '2026-12-01' }], slip: [], sum: 1, rate: 0 } } }, { fields: {}, mem: {} }, createFront([o.part]).toolsOf('demo')); assert.deepEqual(validatePage(view), []);
   const drawn = o.$$('.tb-p button').map(n => `${JSON.parse(n.dataset.b).id}|${labelOf(n)}`).sort(); assert.equal(drawn.join('\n'), s.acts.map(a => `${a.id}|${a.label}`).sort().join('\n')); assert.equal(o.$('.tb-p .d-h').textContent, '올해 산 비품 104,000원'); assert.doesNotMatch(o.host.textContent, /undefined|NaN|\[object/);
   o.press('거래'); assert.deepEqual([o.$('.tb-p').hidden, o.$('.tb-l').hidden, o.$('.tb-top').hidden, o.$('.tb-p').childElementCount], [true, false, false, 0]);
+});
+test('좁은 창에서 볼 것이 다 들어가지 않으면 고르신 것이 보이게 밀고, 마우스의 휠로도 민다', async t => {
+  const o = await open(t, { width: 390 }), strip = n => n.classList?.contains('tb-v'); let base = Object.getPrototypeOf(o.host); while (!Object.hasOwn(base, 'clientWidth')) base = Object.getPrototypeOf(base);
+  // 시험의 창은 너비를 재지 않는다. 볼 것 하나가 240이고 줄은 390이라고 둔다
+  const was = Object.getOwnPropertyDescriptors(base); t.after(() => Object.defineProperties(base, { clientWidth: was.clientWidth, scrollWidth: was.scrollWidth, getBoundingClientRect: was.getBoundingClientRect }));
+  Object.defineProperties(base, { clientWidth: { configurable: true, get() { return strip(this) ? 390 : 0; } }, scrollWidth: { configurable: true, get() { return strip(this) ? this.children.length * 240 : 0; } },
+    getBoundingClientRect: { configurable: true, writable: true, value() { const p = this.parentNode, i = p && strip(p) ? [...p.children].indexOf(this) : -1; return i < 0 ? { left: 0, width: 390 } : { left: i * 240 - p.scrollLeft, width: 240 }; } } });
+  await o.add(); const at = () => o.$('.tb-v').scrollLeft; assert.equal(at(), 0, '맨 앞의 것은 처음부터 보인다');
+  o.press('비품'); assert.equal(at(), 480 + 40 - 390, '고르신 것이 다 보이고 그 옆이 조금 더 보인다');
+  const roll = more => { const e = new o.window.Event('wheel', { bubbles: true, cancelable: true }); Object.assign(e, { deltaX: 0, deltaY: 0, ctrlKey: false, ...more }); o.$('.tb-v button').dispatchEvent(e); return [at(), e.defaultPrevented]; };
+  assert.deepEqual([roll({ deltaY: -30 }), roll({ deltaX: 9, deltaY: 3 }), roll({ deltaY: 30, ctrlKey: true })], [[100, true], [100, false], [100, false]]); o.press('거래'); assert.equal(at(), 0);
 });
 test('판의 단추는 하는 동안 다시 받지 않고, 된 일은 알림과 되돌리기로, 안 된 일은 그 단추 아래에 말한다', async t => {
   const o = await open(t); await o.add(); o.press('비품'); const cut = o.$$('.tb-p button').find(n => labelOf(n) === '지우기'), n = o.sent.length; cut.click(); assert.ok(o.$$('.tb-p button').find(b => labelOf(b) === '지우기').disabled); o.ctl.book({ act: 'run', id: JSON.parse(cut.dataset.b).id });
@@ -124,4 +138,17 @@ test('앱에 붙은 갈래는 본체와 화면이 짝을 이루고, 놓은 파�
     // 본체가 아직 아무것도 주지 않았을 때도 던지지 않는다
     const front = createFront([p]), u = { fields: {}, mem: {}, given: {}, failed: {} }; for (const parts of [{}, undefined]) { const s = { ...snap(), ...(parts ? { parts } : {}) }; assert.deepEqual(front.rows(s, u).flatMap(validateItem), []); front.pages(s, u); for (const x of front.tools()) if (!x.run) assert.ok(front.form(front.of(x.kind), s, { v: null, id: '' }), x.kind); assert.deepEqual([...front.faults()], [], p.key); }
   }
+});
+test('내 가게의 가게 돈: 갈래의 줄이 장부의 줄 뒤에 서고, 누르시면 장부에서 그 갈래의 판이 열린다. 던지면 그 줄만 빠진다', async t => {
+  const o = await open(t); await o.x.act('drop', { paths: [o.x.put('카드.csv', F.csv(F.bizCards([['2026-12-03', '만든문구', '101-02-03045', 100000, 10000]])))] }); await o.x.act('demo.add', { way: 'buy', name: '조명', g: 252000, date: '2026-12-01' }); await o.ctl.read();
+  const money = () => o.ctl.shopSections().find(s => s.key === 'money'), rows = money().rows; assert.deepEqual(rows.slice(-2), [{ k: 'demo', label: '올해 산 비품', text: '252,000원', dim: false, go: { label: '보기', arg: 'tax:page:demo', name: '올해 산 비품 보기' } }, { k: 'cash', label: '', text: '1월 5일 무렵 30만 원쯤 모자람', dim: false, go: { label: '보기', arg: 'tax:page:demo', name: '보기' }, short: true }]);
+  // 화면에서는 예상 잔액의 제자리에 서고, 장부의 줄에는 한 번 더 서지 않는다
+  const shop = buildShop({ now: 1e12, tax: o.ctl.shopSections() }).secs.find(s => s.key === 'money').rows; assert.deepEqual([shop[0], shop.filter(r => r.k === 'cash').length, shop.at(-1).k], [{ k: 'cash', label: '예상 잔액', text: '1월 5일 무렵 30만 원쯤 모자람', go: { label: '보기', arg: 'tax:page:demo', name: '예상 잔액 보기' } }, 1, 'demo']);
+  assert.equal(o.ctl.shopAct('tax:page:demo'), true); await o.until(() => o.scene().page, '판이 선다'); assert.equal(o.scene().page.head, '올해 산 비품 252,000원'); assert.equal(o.ctl.shopAct('tax:page:none'), false);
+  o.part.boom.add('shop'); assert.deepEqual([money().rows.some(r => r.k === 'demo'), money().rows[0].k, [...o.ctl.faults().keys()]], [false, 'book', ['demo.shop']]);
+  // 신고를 마쳐 새 기간으로 넘어갔는데 든 거래가 아직 없으면 0원이라고 하지 않는다. 낼 세금이 없다는 말로 들린다
+  const seen = () => [money().rows.slice(1).map(r => [r.label, r.text, r.dim]), o.scene().foot.right?.label]; assert.deepEqual(seen(), [[['하반기 남은 돈', money().rows[1].text, false], ['1월에 낼 부가세', money().rows[2].text, false]], '1월에 낼 부가세 예상']);
+  o.x.at = new Date(2027, 1, 2, 10); assert.equal((await o.x.act('filed', { key: '2026H2' })).ok, true); await o.ctl.read(); assert.deepEqual(seen(), [[['상반기 거래', '아직 장부에 없습니다.', true]], undefined]);
+  // 그때 갈래의 판 아래에는 적을 것이 없으니 빈 띠도 서지 않는다. 거래로 돌아가면 다시 선다
+  const foot = () => { o.draw(); return [!!o.scene().page, o.$('.tb-foot').hidden, o.$('.tb').dataset.bare]; }; assert.deepEqual(foot(), [true, true, '1']); o.press('거래'); assert.deepEqual(foot(), [false, false, '']);
 });

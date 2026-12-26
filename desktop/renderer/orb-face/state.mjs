@@ -256,7 +256,7 @@ export function installState(core) {
        ledgerFrom: 장부를 연 자리. 「‹ 오늘」이나 「‹ 내 가게」로 돌아간다 */
     core.ledgerFrom = 'oneclick';
     core.taxCtl = createTaxCtl({ api: options.solioTax && typeof options.solioTax.snapshot === 'function' ? options.solioTax : null,
-      account: () => core.extraAccount() || '', render: () => core.render(), now, setTimer, clearTimer, copy: text => { void view?.copyText?.(text); }, openBook: () => core.roomGo(LEDGER) === true });
+      account: () => core.extraAccount() || '', render: () => core.render(), now, setTimer, clearTimer, copy: text => { void view?.copyText?.(text); }, openBook: () => core.roomGo(LEDGER) === true, openDay: row => core.listCtl.select(row) && core.roomGo('oneclick') === true });
     core.taxCtl.start();
     /* 내 가게의 맡기기(3단계 설계 10장). 의뢰와 맡아 둔 크레딧은 회사 서버가, 요청 번호는 본체(solio-hand.cjs)가, 펼침과 확인 기다림은 이 조종기가 쥔다.
        요청서는 내 가게 정보로 짓고(handCanon), 오늘 목록의 맡기기 줄은 요금제 돈 줄과 함께 낸다.

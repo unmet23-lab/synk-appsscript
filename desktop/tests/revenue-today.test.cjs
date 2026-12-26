@@ -322,9 +322,28 @@ test('받은 돈을 돌려주고 깎아 준 것인지 정하지 않은 건은 �
   assert.match((await today({do:'received',ref:'K01',amount:'100000',due:'2026-12-10'})).message,/깎아 준 것인지/);
 });
 
+test('아직 못 받은 건은 기한이 먼 것까지 모두 주고, 나갈 돈이나 과세 유형이 바뀌면 표(mark)가 달라진다',async t=>{
+  const {today,add,call}=fixture(t);
+  await add('S01','매출','500000','2026-12-01',{due:'2026-12-17'});await add('P01','입금','200000','2026-12-02');
+  await add('S02','매출','90000','2026-12-01',{due:'2027-03-20'});
+  // 돌려준 돈을 정하지 않은 건은 장부에 남은 돈 전부다. 다른 통화와 다 받은 건은 들지 않는다
+  await add('S03','매출','400000','2026-12-01',{due:'2027-02-01'});await add('P03','입금','400000','2026-12-02');await add('R03','반환','50000','2026-12-05');
+  await add('S04','매출','900','2026-12-01',{due:'2027-02-01',currency:'USD'});await add('S05','매출','70000','2026-12-01',{due:'2027-02-01'});await add('P05','입금','70000','2026-12-02');
+  const first=await today();
+  assert.deepEqual(first.due.map(d=>d.ref),['K01']);
+  assert.deepEqual(first.owing.map(d=>[d.ref,d.amount,d.sale,d.on,d.due]),[['K01','300000','500000','2026-12-01','2026-12-17'],['K03','50000','400000','2026-12-01','2027-02-01'],['K02','90000','90000','2026-12-01','2027-03-20']]);
+  const marks=[first.mark,(await today()).mark];
+  assert.equal((await call('plan',{id:'의자',date:'2027-01-25',currency:'KRW',amount:'20000'})).ok,true);marks.push((await today()).mark);
+  assert.equal((await today({do:'taxKind',kind:'simple'})).ok,true);marks.push((await today()).mark);
+  assert.deepEqual([marks[0]===marks[1],new Set(marks).size],[true,3]);
+  // 아주 많아도 자르지 않는다. 기한이 가까운 건이 빠지면 세금 장부가 같은 돈을 한 번 더 말한다
+  const lots=await readToday(()=>({today:'2026-12-15',month:'2026-12',entries:[],issues:[],settled:[],scan:{errors:[]},flow:{rows:[]},waiting:Array.from({length:600},(_,i)=>({ref:'K'+i,currency:'KRW',amount:'1',sale:'1',on:'2026-12-10',due:i===7?'2027-02-10':'2027-03-31'}))}));
+  assert.deepEqual([lots.owing.length,lots.owing[0].ref],[600,'K7']);
+});
+
 test('매출 폴더에 읽지 못한 파일이 있으면 금액 대신 그 파일만 알리고, 고쳐 다시 점검하면 줄이 돌아온다',async t=>{
   const {state,today,add,call}=fixture(t);
-  await add('S01','매출','500000','2026-12-01',{due:'2026-12-13'});
+  await add('S01','매출','500000','2026-12-01',{due:'2026-12-13'});const {mark}=await today();
   assert.ok((await call('folder')).ok);
   const bad=path.join(state.opened.pop(),'잘못.csv');
   fs.writeFileSync(bad,'아무 글,아무 글\r\n1,2\r\n');
@@ -332,6 +351,8 @@ test('매출 폴더에 읽지 못한 파일이 있으면 금액 대신 그 파�
   const r=await today();
   assert.deepEqual([r.ok,r.broken,r.due.length,r.unreadCount],[true,false,0,1]);
   assert.match(r.unread[0],/잘못\.csv/);
+  // 금액은 말하지 않아도, 나갈 돈이 바뀐 것은 세금 장부가 알게 한다
+  assert.equal(r.mark,mark);assert.equal((await call('plan',{id:'의자',date:'2027-01-25',currency:'KRW',amount:'20000'})).ok,true);const later=await today();assert.deepEqual([later.unreadCount,later.mark===mark],[1,false]);
   fs.rmSync(bad);await call('scan');
   assert.equal((await today()).due.length,1);
 });
