@@ -313,7 +313,8 @@ const 답대신머리 = '[User did not answer this question';
 // 덧칸 · 모드 칸 끝에 줄 시작 자리를 더했다(사람은 [시각, 점수 다섯, 줄시작]).
 // 캐시 머리에는 그 캐시를 쓴 도구의 지문(도구지문값)도 적고, 지금 도구와 같을 때만 쓴다. 줄의 판정을 바꾸고 이 판을 올리는 것을
 // 잊어도 옛 판정의 셈을 이어 쓰지 않게 하려는 것이다(목록의 도구지문과 같은 까닭). 도구가 바뀐 뒤의 첫 대기는 처음부터 다시 훑는다.
-const 캐시판 = 16;
+// 17(12-26): 앱이 스스로 넣는 글 두 갈래(앱글인가)를 건너게 되어 줄의 판정이 바뀌었다.
+const 캐시판 = 17;
 // 목록 파일의 판(파일 머리 「목록 파일」). 마침은 이 판이고 도구지문이 지금 도구와 같은 목록만 받는다.
 // 6(12-04 둘째 검수): 목록에 그 목록을 뽑은 도구의 지문(도구지문)을 적는다. 판 5까지는 줄을 가르는 답이 바뀐 도구로 판만 같은
 // 옛 목록을 받을 수 있었다(올바른 UTF-8이 아닌 줄을 건너뛰던 판이 뽑은 목록을, 그 줄을 모르는 줄로 막는 판의 마침이 받았다).
@@ -343,6 +344,15 @@ const 모름까닭글 = {
 };
 // 사람 아닌 origin의 알던 kind. 이 kind의 사용자 줄 · 대기열 첨부는 건넌다(다른 자리에 사람 표식이 서면 막는다).
 const 사람아닌종류 = new Set(['task-notification', 'peer']);
+// 앱이 스스로 넣는 글의 온 꼴(12-26, 두 주 치에서 막던 줄 16개를 모두 열어 봄). kind만 보고 건너지 않고 글 전체가 이 꼴일 때만 건넌다.
+// 허락하시면서 덧붙인 글처럼 한 글자라도 다른 것이 섞이면 모르는 줄로 남아 그 대화를 막는다. 허락 글은 명령 하나와 도구 부르기 하나,
+// 한 번과 이 대화 동안의 네 갈래가 있고, 따옴표 안(명령과 폴더)만 줄마다 다르다.
+const 따옴글 = String.raw`"[^"\\\r\n]*(?:\\.[^"\\\r\n]*)*"`;
+const 허락글꼴 = new RegExp(String.raw`^Permission granted for this exact (command|call) only, as one whole string: ${따옴글}\. `
+  + String.raw`This does not approve any other \1, any part of this one, or running it with added options such as turning off the sandbox, `
+  + String.raw`extra network access, or running in the background\. You may now retry this exact \1 if you would like\. (?:This covers one run\.|`
+  + String.raw`It covers the rest of this session, in this folder \(${따옴글}\), but never another person's pull request or code from one\.)$`);
+const 앱이음글 = '[MESSAGE FROM NON-USER SOURCE - NOT USER INPUT] The app was quit while you were working. Please continue from where you left off.';
 
 // 줄 꼴. 12-03 실제 14일치 기록(1,277개, 줄 411만 개)에서 센 값이다. 새 값이 나오면 그 줄이 모르는 줄이 되어 세션이 막히니
 // (대기의 「막힘」) 확인한 뒤 여기에 더한다.
@@ -944,6 +954,19 @@ function 물음답판정(o, 표식) {
 }
 
 /**
+ * 앱이 스스로 넣은 글인가(허락글꼴, 앱이음글). auto-continuation은 자동 모드가 막은 일을 허락했다는 글이고, unclassified는 앱이 꺼졌다
+ * 켜진 뒤의 「이어서 하라」는 글이라 앱이 사람이 치지 않았다고 적은 줄(hostSaysNotTyped)에서 알림 토막을 걷고 남은 글을 본다.
+ */
+function 앱글인가(o) {
+  const 글 = o.message?.content;
+  const kind = 객체인가(o.origin) ? o.origin.kind : undefined;
+  if (typeof 글 !== 'string' || o.isMeta !== true || o.isSidechain === true || o.promptSource !== 'system') return false;
+  if (kind === 'auto-continuation') return 허락글꼴.test(글);
+  return kind === 'unclassified' && o.hostSaysNotTyped === true
+    && 토막걷기(글, '<system-reminder>', '</system-reminder>').replace(/\s+/g, ' ').trim() === 앱이음글;
+}
+
+/**
  * 푼 줄 하나를 가른다. 대기(요약훑기, 캐시로 이어 훑기와 일꾼 스레드 포함), 뽑기(세션훑기), 마침 --무인이 함께 쓰는 하나뿐인 판정이다.
  * 줄 사이에 상태를 두지 않아 같은 줄은 어디서 읽어도 같은 판정이다. 알던: 기본알던() 꼴의 알던 목록.
  * 사람 표식은 네 자리다(표식자리): 맨 위 origin.kind가 human, 맨 위 turnOrigin이 human, attachment.origin.kind가 human,
@@ -959,7 +982,8 @@ function 물음답판정(o, 표식) {
  *      origin 없는 사용자 줄이 압축 요약(isCompactSummary true)이면 turnOrigin human만은 건넌다.
  *      다른 표식이 서지 않은 origin 없는 사용자 줄이 곁가지가 아니고 맨 위 toolUseResult가 객체이며 그 questions가 배열이면 물음 도구의
  *      답이라 물음답판정이 가른다(사람말 · 걸러냄(고른 답 · 답 대신) · 건넘 · 모르는 줄(꼴, toolUseResult)).
- *   5) 그 밖의 origin(처음 보는 kind, 객체가 아닌 값)은 모르는 줄(원, 이름은 kind가 이름글일 때만).
+ *   5) 사람 표식이 없는 사용자 줄이고 글 전체가 앱이 스스로 넣는 글의 꼴이면(앱글인가) 건넘.
+ *   6) 그 밖의 origin(처음 보는 kind, 객체가 아닌 값)은 모르는 줄(원, 이름은 kind가 이름글일 때만).
  * 돌려줌(종류 다섯): 모두 { 종류, o, 표식(네 자리 가운데 하나라도 섰는지) }에 더해
  *   '사람말': 말 { 글, 그림 }(물음답이면 물음답 · 고른수 · 답대신수도), 덧칸 [이름], 모드(이름 또는 null). '걸러냄': 까닭, 덧칸, 모드
  *   (까닭 고른 답 · 답 대신이면 고른수 · 답대신수도). '답'. '건넘'.
@@ -993,6 +1017,7 @@ function 줄판정(o, 알던 = 기본알던()) {
     }
     return { 종류: '건넘', o, 표식 };
   }
+  if (사용자줄 && !표식 && 앱글인가(o)) return { 종류: '건넘', o, 표식 };
   return 모름판(o, '원', 객체인가(원) && 이름글(원.kind) ? 원.kind : '', 표식);
 }
 
