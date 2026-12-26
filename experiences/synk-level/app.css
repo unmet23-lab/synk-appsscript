@@ -93,6 +93,7 @@ svg{display:block}
 .lead+.fine{margin-top:8px}
 .head+.fine{margin-top:-6px}
 .tight{margin-bottom:16px;color:var(--ink)} /* 고른 시험이 너무 가까워졌다는 말. 아래 시험 단추와 떨어져 선다 */
+.because{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;color:var(--ink)} /* 다른 SYNK 앱에서 알려 주신 것으로 골라 둔 까닭과 되돌리기 */
 .link{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:var(--label);font-weight:600}
 .link svg{width:14px;height:14px;transition:transform var(--quick)}
 .link[aria-expanded=true] svg{transform:rotate(90deg)}

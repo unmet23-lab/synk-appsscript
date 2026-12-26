@@ -155,6 +155,9 @@ test('이 기기의 기록은 어긋난 칸만 비우고 끝낸 공부는 줄지
   const c = clean({ done: ['u13-01', 'u13-25', 'x', 'u13-01', 3], plan: { round: 111, start: '2027-01-18', blocks: 9, at: T }, seat: { at: 4, from: 'score', when: T }, scores: { exam: 2, listening: 58, writing: 101, reading: 52 }, missed: { u13: ['a', 'a'], bad: ['b'] }, sent: ['level_seat'] });
   assert.deepEqual(c, { v: 1, done: ['u13-01'], plan: null, seat: { at: 4, from: 'score', when: T }, scores: { exam: 2, listening: 58, writing: null, reading: 52 }, check: null, missed: { u13: ['a'] }, day: null, now: null, moved: null, going: false, sent: ['level_seat'] });
   for (const junk of [null, 3, 'x', [], undefined]) assert.equal(clean(junk).done.length, 0);
+  // 다른 앱에서 정하신 시험 날에 맞춰 골라만 둔 계획은 그렇게 표시해 둔다
+  const plan = { round: 111, start: '2027-01-18', blocks: 4, at: T };
+  assert.deepEqual([clean({ plan: { ...plan, given: true } }).plan, clean({ plan: { ...plan, given: 'x' } }).plan], [{ ...plan, given: true }, plan]);
   const b = box();
   const a1 = openStore(b), a2 = openStore(b);
   a1.set({ done: ['u13-01'] });
@@ -237,6 +240,13 @@ test('합칠 때 끝낸 공부는 더하기만 하고 계획과 자리는 늦은
   assert.deepEqual([m.data.done, m.data.plan.round, m.data.seat.at, m.data.sent], [['u13-01', 'u13-02', 'u13-03'], 111, 4, ['level_seat', 'level_first_block']]);
   assert.equal(merge(clean(m.data), theirs).news, false, '이미 다 있는 기록이면 묻지 않는다');
   assert.equal(merge(clean(null), theirs).news, true, '기록이 없는 기기에서도 묻는다');
+});
+test('골라만 둔 시험은 이어 하기 주소에 싣지 않고, 받은 계획보다 앞서지도 않는다', () => {
+  const given = { round: 113, start: '2027-01-25', blocks: 3, at: T + 9, given: true }, set = { round: 111, start: '2027-01-18', blocks: 4, at: T };
+  assert.equal(open(pack(clean({ plan: given }))).plan, null);
+  assert.equal(open(pack(clean({ plan: given, done: ['u13-01'] }))).plan.round, 113, '공부를 시작하셨으면 정하신 시험이다');
+  const came = merge(clean({ plan: given }), open(pack(clean({ plan: set })))), none = merge(clean({ plan: given }), open(pack({})));
+  assert.deepEqual([came.data.plan.round, came.news, none.data.plan.round, none.news], [111, true, 113, false]);
 });
 
 const VISIT = { FORM: { action: 'https://collect.example/form', record: 'entry.1' }, pageOf: (h) => new URL(h).pathname, counting: () => true };
