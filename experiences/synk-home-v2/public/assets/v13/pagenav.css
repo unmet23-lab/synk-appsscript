@@ -44,4 +44,7 @@ html.watching .pnav{visibility:hidden}
   .fact,.more,.hd,.faq-a,.end nav{font-size:clamp(17px,1.05vw,24px)}
   .fine,.legal,.foot-bottom,.end .about{font-size:clamp(14px,.86vw,19px)}
 }
+/* 글의 마지막 줄에 낱말 하나만 남지 않게 한다. 줄 나눔을 따로 정한 곳은 그 규칙이 이긴다 */
+:where(main,footer) :where(p,li,dd,h2,h3,figcaption){text-wrap:pretty}
+:where(.qa summary){text-wrap:balance}
 @media print{.pnav{display:none}}
