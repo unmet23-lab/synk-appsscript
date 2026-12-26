@@ -980,12 +980,21 @@ function 합치기({ root, 바탕, 머리, 이름, 부르기 = gh, 쉼ms = 3000 
 }
 
 /** 도구만 받은 사본에 나머지 파일을 편다. 받을 목록은 시험이 원래 도는 워크플로의 것을 쓴다 — 여기 또 적으면 두 곳이 어긋난다.
- *  「넓게」는 wide-tests.yml의 시험을 고른 때다. 그 시험은 그림과 소리도 읽어서, 없으면 깨지거나 켜 둔 시험 서버를 못 닫고 끝없이 기다린다. */
+ *  「넓게」는 wide-tests.yml의 시험을 고른 때다. 그 시험은 그림과 소리도 읽어서, 없으면 깨지거나 켜 둔 시험 서버를 못 닫고 끝없이 기다린다.
+ *  받던 연결이 멈추면 git은 스스로 끝나지 않는다(12-26, 보통 1분 안에 끝나는 걸음이 10분 한도까지 서 있다가 시험도 못 해 보고 깨졌다).
+ *  1분 동안 거의 오지 않으면 git이 놓게 하고 한 번 더 받는다. */
 function 펼치기(root, 어디) {
+  const 받기 = (인자, 옵션) => {
+    const 부르기 = (더) => 돌리기('git', ['sparse-checkout', ...인자], { cwd: root, env: { ...process.env, GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '60' }, ...옵션, ...더 });
+    const r = 부르기({ 허용: null });
+    if (r.status === 0) return 0;
+    console.log(`  파일을 받다 끊겨 한 번 더 받는다: ${String(r.stderr).trim().split('\n').slice(-2).join(' / ').slice(0, 300)}`);
+    부르기();
+    return 0;
+  };
   if (어디 === '화면') {
     const 폴더 = [...new Set(화면들.map((x) => x.폴더))];
-    돌리기('git', ['sparse-checkout', 'add', ...폴더.map((p) => `/${p}/`), ...화면들.flatMap((x) => x.준비?.읽는것 || []).map((p) => `/${p}`)], { cwd: root, timeout: 300000 });
-    return 0;
+    return 받기(['add', ...폴더.map((p) => `/${p}/`), ...화면들.flatMap((x) => x.준비?.읽는것 || []).map((p) => `/${p}`)], { timeout: 300000 });
   }
   if (어디 && 어디 !== '넓게') throw new 멈춤(`펼칠 것은 화면이나 넓게다: ${어디}`, 2);
   const 목록 = (흐름) => {
@@ -996,8 +1005,7 @@ function 펼치기(root, 어디) {
   const 기본 = 목록('syntax-check.yml');
   // 뒤에 적은 줄이 앞줄을 이긴다. 넓은 목록 뒤에, 구문 검사만 따로 받는 것을 더한다
   const 규칙 = 어디 === '넓게' ? [...목록('wide-tests.yml'), ...기본.filter((x) => x.startsWith('/') && x !== '/*')] : 기본;
-  돌리기('git', ['sparse-checkout', 'set', '--no-cone', '--stdin'], { cwd: root, input: `${규칙.join('\n')}\n`, timeout: 600000 });
-  return 0;
+  return 받기(['set', '--no-cone', '--stdin'], { input: `${규칙.join('\n')}\n`, timeout: 600000 });
 }
 
 /** syntax-check.yml이 까는 파이썬 꾸러미 목록(판과 해시). 판을 한 곳에만 적는다. */

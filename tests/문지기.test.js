@@ -342,9 +342,9 @@ test('이어진 시험: 백업이나 결제처럼 되돌리기 어려운 파일�
   assert.deepEqual([돌것('tools/메모.js'), 돌것('tools/backup.js')], [['tests/곧장.test.js'], ['tests/건너.test.js', 'tests/곧장.test.js']]);
 });
 
+const 흐름 = (줄들) => `jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v5\n        with:\n          sparse-checkout-cone-mode: false\n          sparse-checkout: |\n${줄들.map((x) => `            ${x}\n`).join('')}`;
 test('펼치기: 구문 검사의 시험이면 그 목록만, 전체 시험이 도는 시험이면 그림까지 편다', (t) => {
   const { root, 커밋 } = 저장소(t);
-  const 흐름 = (줄들) => `jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v5\n        with:\n          sparse-checkout-cone-mode: false\n          sparse-checkout: |\n${줄들.map((x) => `            ${x}\n`).join('')}`;
   커밋('그림', {
     '.github/workflows/syntax-check.yml': 흐름(['/*', '!*.[pP][nN][gG]', '/docs/쓰는것/*.png']), '.github/workflows/wide-tests.yml': 흐름(['/*', '!/docs/**/*.[pP][nN][gG]']),
     'app/demo.png': 'a', 'docs/큰것/b.png': 'b', 'docs/쓰는것/c.png': 'c',
@@ -356,6 +356,28 @@ test('펼치기: 구문 검사의 시험이면 그 목록만, 전체 시험이 �
   assert.deepEqual(있는(), ['a.js', 'app/demo.png', 'docs/쓰는것/c.png'], '구문 검사만 따로 받는 것도 그대로 남는다');
   assert.throws(() => 문지기.펼치기(root, '널게'), /화면이나 넓게/);
   assert.deepEqual(['tests/a.test.js', 'tests/a.test.mjs', 'tests/lib/a.test.js', 'desktop/tests/a.test.cjs'].map(문지기.넓은시험인가), [false, true, true, true]);
+});
+
+test('펼치기: 파일을 받던 연결이 끊기면 한 번 더 받고, 또 끊기면 까닭을 적고 멈춘다. 멈춘 연결은 1분 뒤 git이 스스로 놓는다', (t) => {
+  const { root, 원격, 커밋 } = 저장소(t), 폴더 = path.dirname(root), 자리 = (이름) => path.join(폴더, 이름).replace(/\\/g, '/');
+  커밋('목록', { '.github/workflows/syntax-check.yml': 흐름(['/*']), 'app/나중.txt': '나중에 받는다' });
+  git(root, 'push', '-q', 'origin', 'master');
+  for (const k of ['uploadpack.allowFilter', 'uploadpack.allowAnySHA1InWant']) git(원격, 'config', k, 'true');
+  const 사본 = path.join(폴더, 'copy'), 있나 = () => fs.existsSync(path.join(사본, 'app/나중.txt'));
+  git(폴더, 'clone', '-q', '--filter=blob:none', '--no-checkout', pathToFileURL(원격).href, 사본);
+  git(사본, 'sparse-checkout', 'set', '--no-cone', '/.github/');
+  git(사본, 'checkout', '-q', 'master');
+  // GitHub 대신 서는 대본: 부를 때마다 받은 한도를 적고, 남은 횟수만큼은 파일을 주지 않고 끊는다
+  fs.writeFileSync(자리('serve.sh'), `echo "$GIT_HTTP_LOW_SPEED_LIMIT $GIT_HTTP_LOW_SPEED_TIME" >> '${자리('calls')}'\nn=$(cat '${자리('left')}')\nif [ "$n" -gt 0 ]; then echo $((n - 1)) > '${자리('left')}'; exit 1; fi\nexec git upload-pack "$@"\n`);
+  git(사본, 'config', 'remote.origin.uploadpack', `sh '${자리('serve.sh')}'`);
+  const 끊기 = (번) => { fs.writeFileSync(자리('left'), `${번}\n`); fs.writeFileSync(자리('calls'), ''); };
+  const 부름 = () => fs.readFileSync(자리('calls'), 'utf8').split('\n').filter(Boolean);
+  끊기(2);
+  assert.throws(() => 문지기.펼치기(사본), /sparse-checkout set --no-cone 실패\(128\)/);
+  assert.deepEqual([부름(), 있나()], [['1000 60', '1000 60'], false]);
+  끊기(1);
+  assert.equal(문지기.펼치기(사본), 0);
+  assert.deepEqual([부름(), 있나()], [['1000 60', '1000 60'], true]);
 });
 
 test('합친 판: 확인하는 사이 master가 움직였으면 둘을 합친 커밋을 짓고, 양쪽에 다 이어진 시험만 다시 고른다', (t) => {
