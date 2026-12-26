@@ -69,7 +69,7 @@ test('restore retains refusal across changes, explicit fresh consent unlocks dra
   const id=s.id;
   const doIt=async(a,p={})=>{s=await f.run(a,{id,...p},s);assert.ok(s.ok,JSON.stringify(s));return s.events[0];};
   assert.equal((await doIt('step',{key:'brief',done:true})).steps[0].done,true);
-  assert.ok((await doIt('result',{result:'requested'})).draft);
+  assert.match((await doIt('result',{result:'requested'})).draft,/^안녕하세요\. 1월 22일 미팅에서 요청하신 자료를/);
   assert.equal((await doIt('result',{result:'declined'})).draft,'');
   await doIt('cancel');await doIt('restore');
   await doIt('save',{...event,start:start+3600000});
@@ -227,3 +227,80 @@ test('Google PKCE and state, email mismatch, scope, duplicate response and etag 
   await assert.rejects(cal.put(acct,p),{code:'CAL_ACCOUNT'});
 });
 
+
+/* 저녁달에 말한 약속(2026-12-26): 치과에 「제안과 견적 준비」가 붙고, 다녀온 뒤에도 「미팅이 어떻게 끝났나요?」가 며칠씩 남았다 */
+const said={minutes:60,before:0,after:0,notes:''},on=(d,h)=>wallTime(d,h,zone);
+const rowsAt=async(f,d,h)=>{f.setTime(on(d,h));return (await f.run('today')).rows;};
+test('만나서 이야기하는 약속에만 상담 준비를 붙이고 끝난 뒤를 묻는다',async t=>{
+  for(const [title,talk] of [['치과',false],['치과 상담',false],['크림 발주',false],['한빛 유치원 배달',false],['월세 입금',false],['이지은 전화',false],['회의실 청소',false],
+    ['다온상점 미팅','미팅'],['가온 상담','상담'],['국내과제 회의','회의']]){
+    const f=fixture(t),s=await f.run('save',{...said,title,start:on('2027-01-15','14:00')},await f.run('list'));
+    assert.equal(s.ok,true,title);assert.equal(s.events[0].steps.length,talk?3:0,title);
+    const [go,...more]=await rowsAt(f,'2027-01-15','08:10');
+    assert.deepEqual([go.kind,go.title,go.start,more.length],['go',title,on('2027-01-15','14:00'),0]);
+    assert.match(go.detail,talk?/^오늘 오후 2시입니다\. 그 전에 .+ 됩니다\.$/:/^오늘 오후 2시입니다\.$/,title);
+    assert.deepEqual((await rowsAt(f,'2027-01-15','16:30')).map(r=>[r.kind,r.detail]),talk?[['result','오늘 오후 2시 약속이었습니다. 어떻게 끝났나요?']]:[],title);
+    assert.deepEqual(await rowsAt(f,'2027-01-19','09:00'),[],title+': 사흘이 지나면 더 묻지 않는다');
+    if(!talk)continue;
+    const l=await f.run('list'),r=await f.run('result',{id:l.events[0].id,result:'requested'},l);
+    assert.ok(r.events[0].draft.startsWith('안녕하세요. 1월 15일 '+talk+'에서 요청하신 자료를 전달드립니다.'),r.events[0].draft);
+  }
+});
+test('메모를 적은 약속은 이름과 상관없이 준비를 챙기고, 앞서 치과에 붙어 저장된 준비는 읽을 때 뗀다',async t=>{
+  const f=fixture(t),s=await f.run('save',{...said,title:'꽃시장',notes:'수국 두 단 값 묻기',start:on('2027-01-15','14:00')},await f.run('list'));
+  assert.equal(s.events[0].steps.length,3);
+  const store=createAgendaStorage(f.userData,safeStorage),d=await store.read('alice','company');
+  Object.assign(d.events[0],{title:'치과',notes:''});await store.write('alice','company',d,()=>true);f.reboot();
+  assert.equal((await f.run('list')).events[0].steps.length,0);
+  assert.equal((await f.run('today')).row,null);
+});
+test('오늘 약속은 한 줄에 모이고, 이미 시작한 약속이 곧 올 약속을 가리지 않는다',async t=>{
+  const f=fixture(t);let s=await f.run('list');
+  for(const [title,h,before=0] of [['크림 발주','10:00'],['한빛 유치원 배달','11:30',30],['다온상점 미팅','15:00']]){
+    s=await f.run('save',{...said,title,before,start:on('2027-01-14',h)},s);assert.equal(s.ok,true,title);
+  }
+  const see=async h=>(await rowsAt(f,'2027-01-14',h)).map(r=>[r.kind,r.title,r.detail,r.urgent,(r.then||[]).map(x=>x.title)]);
+  const prep=['prep','다온상점 미팅','오늘 오후 3시 약속입니다. 그 전에 상담 내용을 정리해 두면 됩니다.',false,[]];
+  assert.deepEqual(await see('08:00'),[['go','크림 발주','오늘 오전 10시입니다.',false,['한빛 유치원 배달','다온상점 미팅']],prep]);
+  assert.deepEqual(await see('09:35'),[['go','크림 발주','오늘 오전 10시입니다.',true,['한빛 유치원 배달','다온상점 미팅']],prep]);
+  assert.deepEqual(await see('10:05'),[['go','한빛 유치원 배달','오늘 오전 11시 30분입니다. 오전 11시에 나서면 됩니다.',false,['다온상점 미팅']],prep]);
+  assert.match((await f.run('list')).briefing,/^오늘 남은 약속은 2건이고, 다음은 오전 11시 30분 한빛 유치원 배달입니다\.\n다온상점 미팅, 오늘 오후 3시 약속입니다\./);
+  assert.deepEqual((await see('15:20')).map(r=>r.slice(0,3)),[['go','다온상점 미팅','오후 3시에 시작했습니다.']]);
+});
+test('나설 시각을 적지 않은 약속은 30분 앞에 한 번 먼저 알리고, 이름은 알림에 싣지 않는다',async t=>{
+  const f=fixture(t),s=await f.run('save',{...said,title:'치과',start:on('2027-01-14','10:00')},await f.run('list'));assert.equal(s.ok,true);
+  const kinds=async h=>{f.setTime(on('2027-01-14',h));await f.tick();return f.notes.map(n=>n.kind);};
+  assert.deepEqual(await kinds('09:01'),['morning']);
+  assert.deepEqual(await kinds('09:29'),['morning']);
+  assert.deepEqual(await kinds('09:31'),['morning','soon']);
+  assert.deepEqual(await kinds('09:40'),['morning','soon']);
+  assert.deepEqual(await kinds('10:00'),['morning','soon','start']);
+  assert.doesNotMatch(JSON.stringify(f.notes),/치과/);
+});
+test('거절하셨거나 이미 마쳤다고 적은 약속은 울리지 않는다',async t=>{
+  for(const result of ['declined','completed']){
+    const f=fixture(t),start=on('2027-01-14','10:00');
+    assert.equal((await f.run('save',{...said,title:'다온상점 미팅',start},await f.run('list'))).ok,true);
+    const l=await f.run('list');assert.equal((await f.run('result',{id:l.events[0].id,result},l)).ok,true);
+    for(const h of ['09:31','10:00']){f.setTime(on('2027-01-14',h));await f.tick();}
+    assert.deepEqual(f.notes.map(n=>n.kind),[],result);
+  }
+});
+/* 2026-12-26 다른 눈의 검수: 안과와 정신과 상담, 상담료 입금, 회의록 정리에도 견적 준비가 붙었고, 거꾸로 구의원 면담과 해외과정 상담은 병원으로 읽혔다 */
+test('이름에 든 진료과와 뒤에 붙은 심부름을 가려, 만나서 이야기하는 약속만 고른다',()=>{
+  const {talks}=require('../src/solio-agenda-model.cjs'),said=titles=>titles.filter(title=>talks({title,notes:''}));
+  const talk=['다온상점 미팅','가온 상담','가온 상담 2차','상담(온라인)','가온 상담 예약','다온치과 견적 미팅','다온치과 견적 상담','병원 납품 회의','구의원 면담','시의원 간담회','국회의원 면담','해외과정 상담','국내과정 회의','제안과 견적 상담','세무사 만나기','다온상점 사장님 뵙기','케이크 주문 상담','주간회의','직원회의 참석',
+    '다온상점 미팅 겸 납품','다온상점 미팅과 정산','거래처 미팅하고 정산','나래 회의, 촬영','미팅 후 식사','상담 이지은 님','미팅 다온상점 사장님','회의: 다온상점','다온상점 미팅 강남역','도안과 색상 상담','박대리 만나기'];
+  assert.deepEqual(said(talk),talk);
+  assert.deepEqual(said(['안과 상담','밝은안과 상담','이비인후과 상담','산부인과 상담','정신과 상담','비뇨기과 상담','신경과 상담','재활의학과 상담','정형외과 상담','내과 상담','한의원 상담','건강검진 상담','치과',
+    '통증의학과 상담','가정의학과 상담','주치의 상담','임플란트 상담','라식 상담','시술 상담','입원 상담',
+    '회의 자료','회의 간식','회의 안건','미팅 선물','상담 결과','컨설팅 비용','컨설팅 보고서','인터뷰 원고','회의 자료 만들어야 해','상담 취소','미팅 전 자료 확인','상담 후기 작성',
+    '상담료 입금','컨설팅비 입금','컨설팅 비용 입금','회의비 입금','회의록 정리','회의록 보내기','회의 자료 발주','인터뷰 영상 발주','미팅룸 청소','회의실 예약','미팅 장소 예약','미팅 자료 보내기','미팅 일정 잡기','상담 준비','상담센터 방문','친구 만나기','엄마 만나기','이지은 전화','교회의 결혼식','동창회의 모임']),[]);
+});
+test('오늘로 가는 줄은 넉넉히 보낸다. 몇 줄을 세울지는 넘긴 것을 아는 화면이 정한다',async t=>{
+  const f=fixture(t);let s=await f.run('list');f.setTime(on('2027-01-11','09:00'));
+  for(const [title,d,h] of [['가온 상담','2027-01-12','10:00'],['나래 미팅','2027-01-12','14:00'],['크림 발주','2027-01-13','17:00'],['다온상점 미팅','2027-01-14','15:00']]){
+    s=await f.run('save',{...said,title,start:on(d,h)},s);assert.equal(s.ok,true,title);
+  }
+  assert.deepEqual((await rowsAt(f,'2027-01-13','10:00')).map(r=>[r.kind,r.title]),[['go','크림 발주'],['result','나래 미팅'],['result','가온 상담'],['prep','다온상점 미팅']]);
+});

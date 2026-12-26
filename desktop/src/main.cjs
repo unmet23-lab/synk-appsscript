@@ -904,7 +904,7 @@ function solioAgenda(){
     canNotify:available,notify:({kind,compartment})=>{
       if(!available())return false;
       const body={morning:'오늘 일정과 준비할 일을 확인하세요.',departure:'예정한 출발 시각입니다.',
-        start:'약속 시간이 되었습니다.',task:'미리 챙길 자료가 있습니다.',test:'일정 알림이 켜져 있습니다.'}[kind];
+        soon:'곧 적어 두신 일정이 있습니다.',start:'약속 시간이 되었습니다.',task:'미리 챙길 자료가 있습니다.',test:'일정 알림이 켜져 있습니다.'}[kind];
       if(!body)return false;
       const n=new Notification({title:'솔리오 일정',body:compartment==='personal'&&kind!=='test'?'개인 일정을 확인하세요.':body});
       n.on('click',()=>{if(quitSequence.accepting())requestPlatformWindow();});

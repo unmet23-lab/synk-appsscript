@@ -110,9 +110,9 @@ export function installOpsAgenda(core) {
   function workSeat() { return core.prog === SHOP || SETUP_ROOMS.includes(core.prog) ? 'setup' : core.prog === LEDGER ? core.ledgerFrom : core.prog === WORK ? core.workFrom : core.fromHere() === 'more' ? 'more' : 'oneclick'; }
 
   /* 오늘 업무 일정과 브리핑 한 줄(options.solioChief.agenda({ action: 'today' })).
-     등록된 일정이 있을 때만 기존 queue 원천에 한 줄로 세우고, 그 줄에서 기존 치프 방을 연다.
+     오늘 약속 한 줄과 따로 할 일(준비, 결과)을 두 줄까지 기존 queue 원천에 세우고, 그 줄에서 기존 치프 방을 연다.
      즉시, 로그인, 재진입, 1분 주기, 치프 내 변경 때 갱신하고 계정이 바뀌면 이전 응답을 즉시 폐기한다 */
-  core.agendaRow = null;
+  core.agendaRows = [];
   core.agendaStatus = 'idle';
   core.agendaKey = null;
   let agendaGen = 0;
@@ -133,12 +133,13 @@ export function installOpsAgenda(core) {
   function resetAgenda(nextKey = null) {
     agendaGen += 1;
     core.agendaKey = nextKey;
-    core.agendaRow = null;
+    core.agendaRows = [];
     core.agendaStatus = 'idle';
     agendaInFlight = false;
     agendaAgain = false;
   }
 
+  const agendaTime = v => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
   function normalizeAgendaTodayRow(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const title = typeof raw.title === 'string' ? raw.title.trim() : '';
@@ -148,8 +149,14 @@ export function installOpsAgenda(core) {
       id: typeof raw.id === 'string' ? raw.id : '',
       title,
       detail,
-      at: typeof raw.at === 'number' && Number.isFinite(raw.at) && raw.at > 0 ? raw.at : 0,
+      kind: typeof raw.kind === 'string' ? raw.kind : '',
+      step: typeof raw.step === 'string' ? raw.step : '',
+      draft: typeof raw.draft === 'string' ? raw.draft : '',
+      start: agendaTime(raw.start),
+      at: agendaTime(raw.at),
+      leave: agendaTime(raw.leave),
       urgent: raw.urgent === true,
+      then: (Array.isArray(raw.then) ? raw.then : []).filter(x => typeof x?.title === 'string' && x.title.trim() && agendaTime(x.start)).map(x => ({ title: x.title.trim(), start: x.start })),
     };
   }
 
@@ -175,17 +182,17 @@ export function installOpsAgenda(core) {
         if (gen === agendaGen) agendaInFlight = false;
         if (res === agendaSkip || !agendaOk()) return;
         if (res && res.ok === true) {
-          core.agendaRow = normalizeAgendaTodayRow(res.row);
+          core.agendaRows = (Array.isArray(res.rows) ? res.rows : [res.row]).map(normalizeAgendaTodayRow).filter(Boolean).slice(0, 12);
           core.agendaStatus = 'ready';
         } else if (res?.code === 'AUTH_CHANGED' || res?.code === 'SIGN_IN_REQUIRED') {
-          core.agendaRow = null;
+          core.agendaRows = [];
           core.agendaStatus = 'auth';
           agendaAgain = false;
         } else if (AGENDA_NONE.includes(res?.code)) {
-          core.agendaRow = null;
+          core.agendaRows = [];
           core.agendaStatus = 'off';
         } else {
-          core.agendaRow = null;
+          core.agendaRows = [];
           core.agendaStatus = 'error';
         }
         if (agendaAgain) {
@@ -197,7 +204,7 @@ export function installOpsAgenda(core) {
       .catch(() => {
         if (gen === agendaGen) agendaInFlight = false;
         if (!agendaOk()) return;
-        core.agendaRow = null;
+        core.agendaRows = [];
         core.agendaStatus = 'error';
         if (agendaAgain) {
           agendaAgain = false;
@@ -210,12 +217,33 @@ export function installOpsAgenda(core) {
   function syncAgendaScene(shown) {
     const api = getAgendaApi();
     if (!api || !agendaAllowed()) {
-      if (core.agendaRow || core.agendaStatus !== 'idle' || core.agendaKey !== null) resetAgenda(null);
+      if (core.agendaRows.length || core.agendaStatus !== 'idle' || core.agendaKey !== null) resetAgenda(null);
       return;
     }
     const key = String(core.machine.read().accountKey || '');
     if (core.agendaKey !== key) resetAgenda(key);
     if (shown && core.agendaStatus === 'idle') requestAgendaToday(false);
+  }
+
+  /* 카드에서 바로 적는 답. 가장 새 일정을 읽어 그 약속의 그 칸만 고친다. 적은 줄은 다시 읽기를 기다리지 않고 바로 걷는다 */
+  async function agendaAct({ copy, say = '', back = null, pass = false, ...input }, still) {
+    const no = note => ({ ok: false, note });
+    if (copy) return Promise.resolve(core.view?.copyText?.(copy)).catch(() => false).then(ok => (ok ? { ok: true, copied: true, note: '글을 복사했습니다. 붙여 넣어 보내 주세요.' } : no('복사하지 못했습니다. 글을 직접 골라 복사해 주세요.')));
+    const api = getAgendaApi(), ask = v => Promise.resolve().then(() => api.agenda({ compartment: 'company', ...v })).catch(() => null);
+    if (!api || !agendaAllowed()) return no('일정에 적지 못했습니다. 다시 눌러 주세요.');
+    // 읽고 적는 사이에 다른 자리가 일정을 고쳤으면 한 번만 다시 읽는다
+    let res = { code: 'STALE' };
+    for (let i = 0; i < 2 && res?.code === 'STALE'; i += 1) {
+      const seen = await ask({ action: 'list' });
+      if (!still()) return { stale: true };
+      res = seen?.ok === true ? await ask({ ...input, session: seen.session, revision: seen.revision }) : null;
+      if (!still()) return { stale: true };
+    }
+    // 적지 못했으면 줄을 그대로 두고 까닭을 말한다
+    if (res?.ok !== true) return no('일정에 적지 못했습니다. 다시 눌러 주세요.');
+    core.agendaRows = core.agendaRows.filter(x => x.id !== input.id || x.kind === 'go');
+    refreshAgendaToday();
+    return { ok: true, say, pass, ...(back ? { undo: back } : {}) };
   }
 
   function refreshAgendaToday() {
@@ -226,6 +254,6 @@ export function installOpsAgenda(core) {
   // 다른 조각이 부르는 이름
   Object.assign(core, {
     opsAllowed, getOpsApi, resetOps, requestOpsSnapshot, syncOpsScene, refreshOps, openWork, workSays, workSeat, getAgendaApi, agendaAllowed, resetAgenda,
-    syncAgendaScene, refreshAgendaToday,
+    syncAgendaScene, refreshAgendaToday, agendaAct,
   });
 }
