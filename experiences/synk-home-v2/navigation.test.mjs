@@ -25,7 +25,8 @@ test('「SYNK LEVEL」 단추는 한국어 앱(/level/)을 열고, 드라마로 
   assert.deepEqual(어긋남, []);
 });
 
-test('홈페이지 이동 준비', async t => {
+// 브라우저 하나로 여러 화면을 이어 보는 묶음이라 다 더하면 2분을 넘는다. 시험마다 거는 120초 제한에 걸리지 않게 묶음에 제 시간을 준다
+test('홈페이지 이동 준비', { timeout: 360_000 }, async t => {
   let browser;
   try { browser = await chromium.launch({ channel: 'chrome' }); }
   catch { try { browser = await chromium.launch(); }
