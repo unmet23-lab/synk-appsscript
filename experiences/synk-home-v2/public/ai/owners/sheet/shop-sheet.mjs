@@ -642,6 +642,37 @@ export async function unpackSheet(code) {
   } catch { return null; }
 }
 
+// 「확인 필요」라고 적은 말. 「확인 필요 없음」과 「예약 확인 필요한 분」은 그 표시가 아니다. OPENS는 그 말로 시작한 줄, LONE은 그 말만 적은 것
+const OPEN = /확인이? ?필요(?!한| ?[는가도]? ?없)/u, OPENS = /^[^\p{L}\p{N}]*(?:추가 ?)?확인이? ?필요(?!한| ?[는가도]? ?없)/u, LONE = /^[^\p{L}\p{N}]*(?:추가 ?)?확인이? ?필요(?:함|합니다|해요|하다)?[^\p{L}\p{N}]*$/u;
+// 그 뒤에 적은 할 일(「장부에서 세기」)과 어림(「200상자쯤」)도 아직 모르는 것이다
+const TASK = /(?:[세재묻찾보적하]기|볼 ?것|확인)[\s.!~)]*$|쯤|정도|것 같|대략|아마/u;
+// 한 줄을 마디로 나누는 자리. 천 단위 쉼표와 괄호 안은 나누지 않는다
+const PARTS = /((?:\s*[·ㆍ、;]\s*|\s+\/\s+|,(?!\d{3}(?!\d))\s*|[.!?]\s+)(?![^(（\n]*[)）]))/u;
+function settled(id, text) {
+  const out = []; let open = false;
+  // 괄호에 적은 표시는 앞말이 모르는 것이라는 뜻이다. 파는 것의 「지퍼 갈기(값 확인 필요)」는 괄호만 뗀다
+  for (const row of text.replace(/\s*[(（[][^()（）[\]\n]*[)）\]]/gu, said => !OPEN.test(said) ? said : id === 'goods' && !OPENS.test(said) ? '' : ' 확인 필요').split('\n')) {
+    if (OPENS.test(row)) {
+      if (LONE.test(row) && /[:：]\s*$/.test(out.pop() ?? '')) { open = true; continue; } // 「주차:」 아랫줄에 적은 것은 그 이름만 뺀다
+      break;
+    }
+    const bits = row.split(PARTS), kept = [];
+    for (let i = 0; i < bits.length; i += 2) {
+      if (OPEN.test(bits[i])) { open = true; if (LONE.test(bits[i])) kept.pop(); }
+      else if (!open || !TASK.test(bits[i])) kept.push(bits[i] + (bits[i + 1] || ''));
+    }
+    out.push(kept.join('').replace(/[\s,/·ㆍ、;]+$/u, ''));
+  }
+  return out.join('\n');
+}
+/** 확인이 끝난 말만 남긴 한 장. 적힌 글을 사실로 옮겨 쓰는 코드(광고의 특징과 값, 손님께 드리는 답)가 이것을 읽는다. 저장하거나 사람에게 보일 때는 적은 그대로 둔다.
+ * 「확인 필요」가 든 마디는 빼고, 그 말로 시작한 줄은 그 칸의 아랫줄까지 뺀다. 그 말만 따로 적었으면 바로 앞의 말이 모르는 것이다. 헷갈리면 뺀다: 모르는 것을 사실로 쓰느니 빈칸이 낫다 */
+export function sureSheet(sheet) {
+  const s = cleanSheet(sheet);
+  for (const id of Object.keys(s)) if (OPEN.test(s[id])) s[id] = settled(id, s[id]);
+  return cleanSheet(s);
+}
+
 /** 한 장을 제품의 칸으로 옮긴다. 같은 칸으로 가는 줄은 줄을 바꿔 잇는다. to: 'solio' | 'pulse' | 'desk' */
 export function sheetTo(to, sheet) {
   const s = cleanSheet(sheet), out = {};
