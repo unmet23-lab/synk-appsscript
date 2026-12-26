@@ -51,8 +51,8 @@ const CHAR_FILES = ['mongle', 'solio', 'noya', 'yuzu', 'bito', 'moru'].map((id) 
 // 오리지널 캐릭터 스튜디오 모션 루프(카드에 올리면 돌고 라이트박스에서도 돈다).
 // 모델 벽 영상(wall/*.mp4)과 같은 자리(wall/char-*.mp4)를 먼저 보고, 없으면 로컬 보관함(모션/웹)에서 옮긴다.
 // 셋(wall · 보관함 · 기존 site/video) 중 어디에도 없으면 빈 MOTION 배지가 나가지 않게 빌드를 멈춘다.
-// 유주와 비토의 12-08 영상은 옛 모습이고 모루는 영상이 없다. 새 모습 영상이 나오면 원고(data-video)와 app.js, i18n-en.json, 이 목록에 함께 더한다.
-const CHAR_VIDEOS = ['mongle', 'solio', 'noya'].map((id) => `char-${id}.mp4`);
+// 유주, 비토, 모루는 12-27에 새 모습의 3D로 만든 5초 영상(-3d)이다. 같은 자리에 남은 char-yuzu.mp4와 char-bito.mp4는 12-08의 옛 모습이라 싣지 않는다. 영상을 바꾸면 원고(data-video)와 app.js, i18n-en.json, 이 목록을 함께 고친다.
+const CHAR_VIDEOS = ['mongle', 'solio', 'noya', 'yuzu-3d', 'bito-3d', 'moru-3d'].map((id) => `char-${id}.mp4`);
 const charVideoArchiveDir = path.join(require('node:os').homedir(), 'Documents', 'SYNK-보관함', '캐릭터', '오리지널5종_정본_20261208', '모션', '웹');
 const EN_NAME = {
   F12: 'KARIN', F13: 'REA', F14: 'RUI', F15: 'BONNIE',
