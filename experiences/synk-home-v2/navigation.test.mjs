@@ -197,5 +197,44 @@ test('홈페이지 이동 준비', async t => {
       await put(400, true);
     }
   });
-});
 
+  await t.test('휴대폰 글자를 1.3배로 키운 손님에게도 홈의 큰 문장이 화면 안에 서고, 소개 한 줄이 말 고르기와 겹치지 않는다', async t => {
+    const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', woff2: 'font/woff2' };
+    for (const start of ['/', '/en/']) {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+      page.setDefaultTimeout(20000);
+      t.after(() => page.close());
+      // 안드로이드의 글자 크기 설정과 같은 일을 하는 규칙을 문서가 열리자마자 넣는다
+      await page.addInitScript(() => new MutationObserver((_, seen) => {
+        if (!document.documentElement) return;
+        seen.disconnect();
+        const style = document.createElement('style');
+        style.textContent = 'html{-webkit-text-size-adjust:130%!important;text-size-adjust:130%!important}';
+        document.documentElement.append(style);
+      }).observe(document, { childList: true }));
+      await page.route('**/*', route => {
+        const url = new URL(route.request().url()), name = url.pathname.slice(1) + (url.pathname.endsWith('/') ? 'index.html' : '');
+        const kind = type[name.split('.').pop()], file = new URL(name, root);
+        if (url.origin !== origin || !kind || (kind === 'text/javascript' && !name.endsWith('home-daynight.js')) || !fs.existsSync(file)) return route.abort();
+        return route.fulfill({ contentType: kind, body: fs.readFileSync(file) });
+      });
+      await page.goto(origin + start);
+      const seen = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const box = el => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); };
+        const body = document.querySelector('.won li'), probe = Object.assign(document.createElement('span'), { textContent: '가' });
+        probe.style.cssText = 'position:absolute;font:100px/1 sans-serif;letter-spacing:0';
+        document.body.append(probe);
+        const what = box(document.querySelector('.top .what')), lang = box(document.querySelector('.top .lang'));
+        return {
+          scale: probe.getBoundingClientRect().height / 100,
+          cut: [...document.querySelectorAll('.say i,.say b,.prize h2,.end .big,.end .mail,.pair .bk b,.top a'), body].filter(el => box(el).right > innerWidth + 1).map(el => el.textContent.trim().slice(0, 20)),
+          over: what.right > lang.left && what.bottom > lang.top && lang.bottom > what.top,
+        };
+      });
+      assert.ok(seen.scale > 1.2, '글자를 키운 화면이 흉내 나지 않았다: ' + seen.scale);
+      assert.deepEqual(seen.cut, [], start + ' 화면 밖으로 나간 글');
+      assert.equal(seen.over, false, start + ' 소개 한 줄이 말 고르기와 겹친다');
+    }
+  });
+});
