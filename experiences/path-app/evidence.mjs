@@ -15,6 +15,8 @@
 //  5. 어느 과정, 어느 비자(D-2인지 D-4인지 다른 비자인지, 새로 받는지 연장인지)의 이야기인지가 물음과 엇갈리면 깎거나 빼고, 지난 날짜는 뒤로 보낸다. PATH에 없는 대학, 대학원, 입학 학기를 물으면 없다고 먼저 말한다.
 //  6. 물음을 묻는 말과 앞에 적은 사정으로 나누고, 사정은 묻는 말에 없는 것만 채운다(asking, readAsk). 「전북대에 떨어졌어요. 원광대 등록금 얼마예요?」는 원광대를 묻는 말이다.
 //  7. 서류를 통째로 물으면(「무슨 서류 내요?」) 그 과정이나 그 비자의 서류 목록이 맨 앞이다.
+//  8. 비자, 기숙사, 토픽, 장학금처럼 대학 원서가 아닌 일(far)을 물으면 대학의 줄은 그 일을 적은 것만 답이다. 날짜를 물었으면 소식도 그렇다. 「비자 신청 언제까지」에 원서 접수일을 내지 않는다.
+//  9. 「유학 가고 싶은데 어떻게 해요?」 같은 첫마디(opening)에는 PATH가 다루는 과정과 이 앱이 하는 일을, 대학 이름을 대고 견주거나 준비만 물으면(versus) 그 과정의 소개를 보인다.
 // 물음마다 따로 맞추지 않는다. 틀린 답을 고칠 때는 갈래(사전의 한 칸이나 무게 하나)로 고치고 evidence.test.mjs의 물음 묶음으로 다시 잰다.
 import { allAskSources, buildAskSources } from './ask-sources.mjs';
 import { maskAsk, MASK_TOKEN } from './ask-shape.mjs';
@@ -30,7 +32,7 @@ const W = {
   line: 0.7, title: 0.45, titled: 0.75, label: 1.15, adjacent: 1.15, cover: 0.3, length: 0.2, // 같은 줄의 딴 문장, 제목, 주제를 모두 담은 글의 제목, 「면접:」 같은 이름표, 이어진 두 낱말, 덮은 몫, 긴 문장
   notList: 0.7, noShape: 0.45, noSureShape: 0.3, shapeLine: 0.7, // 묻는 꼴이 없는 문장, 걸리는 날을 물었는데 날수가 없는 문장, 꼴이 딴 문장에 있는 줄
   past: 0.7, ended: 0.95, pastPost: 0.7, closedPost: 0.85, noDate: 0.6, otherEvent: 0.6, otherPart: 0.75, otherLabel: 0.85, // 날짜를 물었을 때: 지난 문장, 「끝났어요」라고 알리는 문장, 다 지난 글, 끝난 접수 글, 그 과정에 날짜가 적힌 줄이 따로 있는데 날짜가 없는 줄, 딴 일의 날짜, 물은 일이 줄의 딴 문장에 있을 때, 「면접:」처럼 딴 일의 이름표가 붙은 문장
-  nameLine: 0.55, headLine: 0.65, originLine: 0.4, repeated: 0.7, order: 0.06, missing: 0.75, key: 0.7, // 서류 이름 줄, 글 제목 줄, 출처 줄, 되풀이 문장, 글의 뒤 줄, 같은 글의 딴 줄보다 주제어를 덜 담은 줄, 가장 드문 주제어(rare 이하)가 빠진 줄
+  eventLine: 0.85, nameLine: 0.55, headLine: 0.65, originLine: 0.4, repeated: 0.7, order: 0.06, missing: 0.75, key: 0.7, // 날짜를 묻지 않았을 때 소식의 날짜 줄(「…제출 마감: 12-29」), 서류 이름 줄, 글 제목 줄, 출처 줄, 되풀이 문장, 글의 뒤 줄, 같은 글의 딴 줄보다 주제어를 덜 담은 줄, 가장 드문 주제어(rare 이하)가 빠진 줄
   focus: 2, offShared: 0.7, chosen: 1.4, otherProgram: 0.4, grad: 0.85, otherLevel: 0.5, // 이름을 댄 과정(딴 과정의 줄은 아예 뺀다), 과정과 상관없는 글, 고른 과정, 고르지 않은 과정, 단계(어학당, 학부)가 다른 과정
   news: 0.8, help: 0.5, rule: 0.5, moneyRule: 1.2, myRule: 1.8, myVisaRule: 1.3, otherAreaRule: 0.8, noRegion: 0.8, noVisa: 0.95, // 소식, 도움말, 잔고 규칙(주제가 아닐 때, 과정을 안 골랐을 때, 고른 과정의 것, 같은 비자의 것, 딴 지역 것, 지역을 말하지 않았을 때 PATH 대학이 없는 지역 것, 비자를 말하지 않았을 때 D-4의 것)
   listed: 1.25, doc: 0.8, notPaper: 0.5, rare: 20, notVisa: 0.4, otherVisa: 0.6, otherScope: 0.65, noName: 0.5, blank: 0.6, // 서류 이름을 모은 줄, 이름을 대지 않은 서류, 서류 물음이 아닐 때의 서류(이만큼 드문 낱말로 그 비자 서류를 댔으면 깎지 않는다), 비자를 물었을 때 대학에 내는 서류, 딴 비자, 묻지 않은 갈래(GKS, F 계열), 콕 집은 이름이 없는 줄, 고르지 않은 과정의 「알 수 없어요」
@@ -47,72 +49,143 @@ const UNI_EN = 'seoul|korea|yonsei|hanyang|sogang|ewha|konkuk|sungkyunkwan|inha|
 //  failed, since, did: 앞에 적은 사정에서 떨어졌다는 말, 이미 온 때, 이미 한 연장(그 대학, 차수, 때는 묻는 말이 아니다) / wasGrade: 지난 급수
 //  branch, fresh, degree: 어느 과정인지를 말하는 낱말(학부, 어학당, 신입생). 대학 이름과 함께 적으면 주제로 세지 않는다
 //  asks: 묻는 꼴(ask)과 그 답이 되는 문장(is), 날짜 물음(day), 금액 물음(coin), 어디로 가는지 묻는 꼴(aim), 먼저 적은 사정에서도 읽는 꼴(all), 없으면 많이 깎는 꼴(sure), 그 줄에 없으면 답이 아닌 것(must)과 낱말(vital) / act, event, exam: 날짜가 붙는 일
-//  make: 만들거나 받는 법을 묻는 말 / copy: 사본 줄(만드는 법의 답이 아니다) / fraud, scam: 사기인지 묻는 말과 조심 글에 붙여 둘 말 / scholar: 장학금 물음 / forVisa: 비자에 내는 서류 물음 / whole: 서류를 통째로 묻는 말
+//  far, own: 대학 원서가 아닌 일과 대학의 일 / opening, opener: 첫마디라고 알려 주는 말과 첫마디에 쓰이는 낱말 / versus: 대학을 견주거나 고를 때 쓰는 낱말 / way: 하는 법만 묻는 꼴(주제가 없으면 답하지 않는다)
+//  make: 만들거나 받는 법을 묻는 말 / copy, copied: 사본 줄과 등록증, 여권 사본(만드는 법의 답이 아니다) / fraud, scam: 사기인지 묻는 말과 조심 글에 붙여 둘 말 / scholar: 장학금 물음 / forVisa: 비자에 내는 서류 물음 / whole: 서류를 통째로 묻는 말
 //  uni: 대학 이름(notUni, anyUni는 이름이 아닌 말) / place: PATH 대학이 없는 지역의 대학 / missing, track: PATH에 없는 단계와 전형 / scope: 묻지 않았으면 뒤로 보낼 갈래 / entity: 콕 집은 이름 / papers, docs: 서류 물음 / which: 무엇인지 묻는 말 / intake: 원서 접수 기간 줄 / paperDue: 서류 마감 줄 / contact, reach: 연락처 물음과 문의처 줄 / mail, sendTo: 보낼 주소 물음과 보낼 곳 줄 / blank: 값을 모른다는 문장
-// 학생이 흔히 쓰는 말을 자료의 말로 맞춘다. 「지원 언제까지 해요?」의 지원은 원서 접수이고, 「합격 통보」는 합격 발표다.
-// unless는 비자, 토픽, GKS처럼 딴 일의 신청이나 결과를 묻는 말이면 그대로 둔다. 내는방법, 학교위치, how-to-apply 같은 붙인 말은 syn에 짝이 있다
+// 학생이 흔히 쓰는 말을 자료의 말로 맞추는 표는 둘이다. ANY는 어느 물음에나 쓴다(정부 장학금, 비자 받는 법, 일하기, 대학 고르기).
+// APPLY는 대학 지원의 말이다. 「지원 언제까지 해요?」의 지원은 원서 접수이고 「합격 통보」는 합격 발표다. 「비자 신청」, 「기숙사 합격」, 「토픽 결과」처럼 딴 일(OTHER)을 말한 마디에는 쓰지 않고,
+// 「결과 언제 나와요?」처럼 무엇의 것인지 안 적은 마디는 앞 마디의 일을 따른다. OWN은 대학의 일이라고 알려 주는 말이다. 내는방법, 학교위치, how-to-apply 같은 붙인 말은 syn에 짝이 있다
 const unless = (re, change) => [/^[^]+$/, (s) => (re.test(s) ? s : change(s))];
 // 뒤 문장이 딴 일을 물으면(「GKS 떨어졌어요. 전주대 장학금 얼마예요?」) 그 말이 든 문장만 바꾼다
 const within = (other, change) => (s) => { const own = other.test(s) ? s.match(/^[^.?!]*/)[0] : s; return change(own) + s.slice(own.length); };
-const ELSE_KO = '장학|기숙사|생활관|비자|KVAC|알바|아르바이트|취업|토픽|TOPIK|GKS|지원금|외국인\\s*등록|보험|통장|예약|허가|연장', ELSE_EN = '\\b(visa|d-?\\d|kvac|dorm\\w*|housing|scholarships?|topik|gks|jobs?|work|part-time|permits?|permission|cards?|arc|insurance|passport|hikorea|exten\\w+|bank|account)\\b';
-const PLAIN_KO = [
-  // 대학에 매이지 않은 일: 정부 장학금, 대학 고르기, 졸업 뒤의 일
-  [/(한국\s*)?(국비|국가)\s*(장학|유학)(금|생)?|(한국\s*)?정부\s*장학(금|생)?/g, '정부 초청 장학금'],
-  [/[^.?!]*(GKS|정부\s*초청)[^]*/gi, within(/떨어|탈락|못\s*붙|[가-힣]대(학교)?(?!학?원)|어학당|기숙사|비자/, (s) => (/언제|기간|마감|몇\s*월|며칠|일정|날짜/.test(s) ? s.replace(/(신청|지원|모집)(을|를|은|는|이|가)?(?!서|자|금|대상|조건|자격)/g, '접수') : s).replace(/(혜택|(뭐|뭘|무엇을?)\s*(주|줘|받)|돈[^.?!]{0,8}얼마|얼마[^.?!]{0,8}(주|줘|받))[가-힣]*|(?<=(GKS|장학(금|생)))(이|가|은|는)?\s*(뭐|무엇|뭔|무슨\s*장학금)(예요|이에요|인가요|가요|죠|야)/g, ' 생활비 얼마 받아요').replace(/어떻게\s*(받|신청|지원|해|하)[가-힣]*|(신청|지원)\s*(어떻게|방법)[가-힣\s]*/g, '지원 조건').replace(/^(?![^]*(항공|비행기|생활비|등록금|보험|용돈))[^]*$/, (x) => x.replace(/(누가|외국인도|몽골\s*(사람|학생)도|저도|나도)?\s*(받을|지원할|신청할)\s*수\s*있[가-힣]*/g, ' 지원 조건')))],
-  // 비자를 받는 법은 신청하는 곳이나 내는 서류이고, 가게 이름은 아르바이트를 묻는 말이다
+// 딴 일의 첫 묶음(일자리, GKS)은 「지원」이라는 말도 함께 쓴다. 나머지는 「비자가 없는데 지원 언제까지 해요?」의 지원이 대학의 일이다(mine)
+const OTHER_KO = /(GKS|정부\s*초청|알바|아르바이트|시간제|취업|취직|구직|일자리|회사|인턴|교환\s*학생|봉사)|비자|사증|KVAC|체류|허가|연장|외국인\s*등록|등록증|(?:토픽|TOPIK|시험)(?!\s*(?:시험)?\s*(?:을|를|이|가|은|는|도)?\s*(?:[1-6일이삼사오육]\s*급|급수|점수|성적|없|있|안\s|못\s))|장학|기숙사|생활관|보험|통장|계좌|예약|여권|지원금|수강|휴학|복학|자퇴|전과|환불|유심|휴대폰|핸드폰/i;
+const OWN_KO = /원서|입학|모집|편입|대학|학부(?!모)|어학당|[가-힣]대(?=$|[^가-힣]|는|은|가|이|에|도|의|를|을|랑|로|학교)|등록금|학비|수업료|전형/;
+const OTHER_EN = /\b(?:(gks|jobs?|part-time|internships?|exchange|volunteer\w*|(?<!\b(?:does|do|it|process|applications?|that|this) )work(?:ing)?)|visas?|d-?\d+|kvac|dorm\w*|housing|scholarships?|topik(?! ?(?:level |grade )?\d)|permits?|permission|cards?|arc|insurance|passports?|hikorea|exten(?:d|sion)\w*|bank|accounts?|exams?|tests?|transfer\w*|(?:appl(?:y|ying|ied)|applications?)(?: (?:is|are))?(?: due)? for (?:an? |the |my |your |our |his |her |their )?(?!undergrad|bachelor|universit|college|school|program|course|class|degree|admission|enrol|intake|entry|semester|term|year|spring|summer|fall|autumn|winter|march|june|september|december|next|this|20\d\d|first|second|third|round|language|korean?|jbnu|jeonbuk|jeonju|wonkwang|wku|jj|it\b|both|two|three|more|another|other|any|all|one|many|several|different|multiple|private|national|public|foreign|international|freshm|new|stud|institute|major|master|ph|graduate|online|free|son|daughter|child|kid|brother|sister|friend|a\b)[a-z]+)\b/i;
+const OWN_EN = /\b(?:universit\w*|colleges?|schools?|undergrad\w*|admissions?|enrol\w*|jbnu|jeonbuk|jeonju|wonkwang|wku|jj|language (?:course|program|cent)\w*|korean (?:course|class|program)\w*|tuition|semester|intake|freshm\w+)\b/i;
+const onUni = (other, own, mine, rules, rest) => [/^[^]+$/, (text) => {
+  const runs = [];
+  let by = 0; // 0 대학 지원, 1 딴 일, 2 「지원」이라는 말도 쓰는 딴 일
+  for (const s of text.split(/(?<=[?？!\n]|\.(?!\d)|[가-힣]데,?\s|,\s)/)) {
+    const m = s.match(other);
+    by = m ? (m[1] ? 2 : 1) : own.test(s) || (by === 1 && mine.test(s)) ? 0 : by;
+    if (runs.length && !runs.at(-1)[0] === !by) runs.at(-1)[1] += s; else runs.push([by, s]);
+  }
+  return runs.map(([away, s]) => (away ? rest : rules).reduce((x, [re, to]) => x.replace(re, to), s)).join('');
+}];
+const ANY_KO = [
+  // 흔한 맞춤법: 「신청햇어요」, 「어떡해 준비해요」
+  [/(?<!무)[햇냇봣왓갓잇엇앗겟됫렷쳣졋](?=어|습|는|나|던|다)/g, (c) => String.fromCharCode(c.charCodeAt(0) + 1)], [/됬/g, '됐'], [/언재/g, '언제'], [/몇\s?칠|몇일/g, '며칠'], [/어떡해|어떻해|어떻케|어떠케|어떻개|어떡게/g, '어떻게'], [/어(떡|떻)하/g, '어떻게 하'], [/(?<![가-힣])머(?=\s|예요|에요|가\s|를\s|해|내)/g, '뭐'],
+  // 「아직 안 늦었나요?」, 「며칠 남았어요?」, 「기간 지났나요?」는 언제까지인지 묻는 말이다
+  unless(/비자[^.?!]*(결과|심사|발급|기간)|체류|유효|만료|여권|보험|(수업|학교|시험|면접|비행기)(에|시간에)?\s*늦|야\s*안\s*늦/, (s) => s
+    .replace(/((하|내)기(에|엔)?(는)?|해도|내도|넣어도|하면|내면)?\s*((이미|벌써|너무|아직|혹시|좀|많이)\s*)*(안\s*늦(었|은|나|겠|어)|늦지(는|도)?\s*않|늦었|늦은\s*(거|건|것|편)|늦나요|늦은가요)(?!는데|지만|으면|다면|고|으니|어서|어도)[가-힣]*(\s*(거|건|것)[가-힣]*)?/g, ' 언제까지예요 ')
+    .replace(/(며칠|얼마나?|몇\s*(주|달|개월))\s*((이나|정도|더)\s*)*남[가-힣]*/g, ' 언제까지예요 ')
+    .replace(/(날짜|기간|기한|마감일?)(이|가|은|는|을|를)?\s*((이미|벌써|혹시|아직)\s*)*(안\s*)?(지났|끝났|놓쳤)(?!는데|지만|으면|다면|고|으니|어서|어도)[가-힣]*/g, ' 언제까지예요 ')),
+  [/(어디(에다?|로|다)?|누구(에게|한테))\s*(물어|문의|연락|전화)[가-힣]*(\s*(봐|보|해|하|돼|되)[가-힣]*)?/g, '문의처 알려 주세요'],
+  [/한국어\s*능력\s*시험(\s*\(?\s*(TOPIK|토픽)\s*\)?)?/gi, '토픽'],
+  // 「기숙사 신청했는데 결과 언제 나와요?」는 기숙사의 결과를 묻는 말이다. 앞말에 적은 일을 묻는 말로 잇는다
+  [/((?:비자|체류기간|체류)\s*연장|비자|사증|외국인\s*등록증?|GKS|(?:정부\s*초청\s*)?장학금|기숙사|생활관|토픽|TOPIK|한국어능력시험|[가-힣]*보험|통장|여권|유심|휴학|환불|알바|아르바이트|인턴|취업|교환\s*학생|편입|대학원)(?:을|를|은|는|에)?\s*(?:[^.?!]{0,14}\s)?(?:신청|접수|지원|시험|응시|면접)?(?:을|를|은|는)?\s*(?:했|냈|넣었|봤|쳤|해\s*놨|해\s*뒀)(?:는데|어요|습니다|고|음)(?:요)?[,.!]*\s*(?=(?:그럼\s*|그런데\s*|혹시\s*|근데\s*)?(?:결과|발표|합격|승인|허가|(?:언제|며칠|얼마나)[^.?!]{0,8}(?:나와|나오|걸려|걸리|받)))/gi, '$1 '],
+  [/(한국\s*)?(국비|국가)\s*(장학|유학)(금|생)?|(한국\s*)?정부\s*장학(금|생)?/g, ' 정부 초청 장학금 '],
+  [/[^.?!]*(GKS|정부\s*초청)[^]*/gi, within(/떨어|탈락|못\s*붙|[가-힣]대(학교)?(?!학?원)|어학당|기숙사|비자/, (s) => (/언제|기간|마감|몇\s*월|며칠|일정|날짜/.test(s) ? s.replace(/(신청|지원|모집)(을|를|은|는|이|가)?(?!서|자|금|대상|조건|자격)/g, ' 접수 ') : s).replace(/(혜택|(뭐|뭘|무엇을?)\s*(주|줘|받)|돈[^.?!]{0,8}얼마|얼마[^.?!]{0,8}(주|줘|받))[가-힣]*|(?<=(GKS|장학(금|생)))(이|가|은|는)?\s*(뭐|무엇|뭔|무슨\s*장학금)([예에]요|이에요|인가요?|가요?|죠|지|야)/g, ' 생활비 얼마 받아요').replace(/어떻게\s*(받|신청|지원|해|하)[가-힣]*|(신청|지원)\s*(어떻게|방법)[가-힣\s]*/g, '지원 조건').replace(/^(?![^]*(항공|비행기|생활비|등록금|보험|용돈))[^]*$/, (x) => x.replace(/(누가|외국인도|몽골\s*(사람|학생)도|저도|나도)?\s*(받을|지원할|신청할)\s*수\s*있[가-힣]*/g, ' 지원 조건')))],
   unless(/연장|변경|바꾸|바꿔|갱신|거절|떨어|취업|구직|졸업|D-?10|[EFH]-?\d|관광|가족|초청|결혼/i, (s) => s.replace(/(유학|학생|어학연수|연수|한국)?\s*(D-?[24](?:-\d)?)?\s*비자(는|를|을|가)?\s*((신청|발급|받는|준비)(은|는|을)?\s*)?(어떻게(?!\s*(확인|조회|알|됐|되었|나오))|방법|절차|순서)\s*(신청|받|해|하|발급|내|준비|돼|되)?[가-힣\s]*/gi, (m, a, code) => (code ? ` ${code} 비자 신청 서류 뭐 내요` : /어학|연수/.test(a || '') ? ' D-4 비자 신청 서류 뭐 내요' : ' 비자 어디서 신청해요'))),
+  [/비자(를|을)?\s*(신청|발급|준비|받)[가-힣]*\s*(때|데|려면)(는|에)?\s*(뭐|뭘|무엇|무얼)[^.?!]*/g, '비자 신청할 때 무슨 서류 내요'],
   [/(식당|편의점|카페|커피숍|빵집|마트|가게|호텔)(에서|에)?\s*((알바|아르바이트)(를|을)?|일)(?=\s*(을|를|하|해|할|돼|되|가능|구))/g, '아르바이트 '],
-  unless(/장학|기숙사|생활관|학비|등록금|수업료/, (s) => s.replace(/((제일|가장|더)\s*)?(싼|저렴한|좋은|유명한|쉬운)\s*(대학교?|학교|어학당)[^.?!]*|학교\s*추천[가-힣\s]*|(어느|어떤)\s*(대학교?|학교)(가|이)\s*((제일|가장|더)\s*)?(좋|싸|쉬|저렴|유명)[가-힣]*/g, (m) => (/어학당/.test(m) ? '어학당 추천해 주세요' : '대학 추천해 주세요'))),
-  [/장학금(을|를)?\s*(제일|가장)?\s*많이\s*(주|줘)[가-힣]*\s*(대학교?|학교)[^.?!]*/g, '장학금 얼마예요'], [/(마감|접수)(이|가|은|는)?\s*(아직\s*)?안\s*(끝난|끝났|지난|된|닫힌)\s*(대학교?|학교|과정|어학당)?[^.?!]*/g, '접수 언제까지예요'],
+  unless(/장학|기숙사|생활관|학비|등록금|수업료/, (s) => s.replace(/(?<![가-힣])((제일|가장|더)\s*)?(싼|저렴한|좋은|유명한|쉬운)\s*(대학교?|학교|어학당)[^.?!]*|학교\s*추천[가-힣\s]*|(어느|어떤)\s*(대학교?|학교)(가|이)\s*((제일|가장|더)\s*)?(좋|싸|쉬|저렴|유명)[가-힣]*/g, (m) => (/어학당/.test(m) ? '어학당 추천해 주세요' : '대학 추천해 주세요'))),
+  // 「어디가 더 싸요?」, 「비싸요?」는 얼마인지 묻는 말이다
+  unless(/원룸|자취|보증금|월세|전세|(?<![가-힣])(방|집)(을|를|이|도|은)?\s|짐/, (s) => s.replace(/(?<![가-힣])((더|제일|가장|훨씬|좀|덜|많이|너무)\s*)*(비싸|비싼|싼|저렴|싸(?=요|나|지|죠|게|고|냐|\s|[?？]|$))[가-힣]*(\s*(데|곳|거|것|쪽|편)(?![가-힣]{3})[가-힣]*)?/g, ' 얼마예요 ')),
+  [/장학금(을|를)?\s*(제일|가장)?\s*많이\s*(주|줘)[가-힣]*\s*(대학교?|학교)[^.?!]*/g, '장학금 얼마예요'],
+  [/(마감|접수)(이|가|은|는)?\s*(아직\s*)?안\s*(끝난|끝났|지난|된|닫힌)\s*(대학교?|학교|과정|어학당)?[^.?!]*/g, '접수 언제까지예요'],
   unless(/알바|아르바이트|시간제|얼마나|최대|몇|기간/, (s) => s.replace(/졸업(하고\s*(나서)?|하면|한\s*(뒤|후|다음)(에)?|\s*(뒤|후)(에)?)?(?=[^.?!]{0,14}(취업|취직|일하|일할|일을|일자리|회사))|취업\s*비자(?=\s*(조건|자격|뭐|어떻|받|알려|$))/g, '졸업 뒤 구직 일자리 ')),
-  [/지원(을)?\s*(하고(\s*(나서|나면))?|한\s*(뒤|후|다음))(에|에는|로|부터)?(?=\s[^.?!]{0,24}(면접|발표|등록금|결과))|합격\s*(하고(\s*(나서|나면))?|하면|되면|한\s*(뒤|후|다음))(에|에는|로|부터)?(?=\s[^.?!]{0,10}(등록금|학비|수업료|(?<![가-힣])돈))/g, ' '],
-  [/합격\s*(통보|통지(?!서)|소식|연락)(이|가|은|는|을|를)?(\s*언제)?\s*(와요|오나요|올까요|받아요|받나요|받을)[가-힣\s]*/g, '합격 발표 언제예요'],
-  unless(new RegExp(ELSE_KO, 'i'), (s) => s.replace(/(원서|지원서?|접수|입학\s*신청)(을|를|은|는|이|도)?\s*(접수|신청|제출)?(을|를|은|는|이|도)?\s*(어떻게(?!\s*(돼|되|됐|생))|방법|온라인|인터넷|우편|직접\s*(가|내)|방문|어디(에다?|서|로|다)?(?=\s*(내|넣|접수|신청|제출|해|하|지원)))[가-힣]*|(어떻게|어디(에다?|서|로)?|온라인(으로)?|인터넷(으로)?|우편으로)\s*(원서|지원|접수|입학\s*신청)[가-힣]*|서류(를|을|는)?\s*(어떻게|온라인으로|인터넷으로|이메일로|메일로|우편으로|스캔해서)\s*(보내|내|제출|접수|부치)[가-힣]*/g, ' 내는방법 어떻게 ')),
-  unless(new RegExp(`${ELSE_KO}|서류|발표|결과|면접|인터뷰|등록금|학비|돈|전형료|개강|입학(해|하|할)|필요|무슨|무엇|뭘|뭐\\s*(내|필요|있|준비)|방법`, 'i'), (s) => (/언제|몇\s*월|며칠|몇일|기간|마감|일정|날짜|늦|(지금|아직)[^.?!데]{0,20}지원/.test(s) ? s.replace(/(입학\s*)?지원(서|원서)?(을|를|은|는|이)?(?!\s*(했|한\s|한지|해서|할\s*때|하는\s*데|자격|조건|요건|대상|동기|센터|사업|비))/g, '원서 접수 ') : s)),
-  [/(?<=(?:^|대|대학교?|학부|신입학|어학당|과정|센터|학교|학과|입학|유학|연수|학기)(?:에|의)?\s*)(입학\s*)?신청(을|를|은|는|이)?(?=[^]{0,12}(언제|몇\s*월|며칠|기간|마감|일정|날짜))/g, ' 원서 접수 '],
-  [/(원서\s*)?(접수|모집)(이|은|는|가|도)?\s*(벌써\s*|이미\s*|다\s*|아직\s*|안\s*)*(끝났|끝난|마감\s*(됐|되었|된|했)|닫혔|닫힌|지났)[가-힣]*/g, '접수 언제까지예요'], [/^(?=[^]*(언제|몇\s*월|까지|기간|마감))[^]+$/, (s) => s.replace(/원서(를|을)?\s*(써|쓰|작성)[가-힣]*/g, '원서 접수 해요')],
-  [/합격\s*(여부|통보|통지(?!서)|소식|결과|자\s*발표일?)|입학\s*결과/g, '합격 발표'], [/언제\s*(합격|붙었)(했는지|는지|을|를)?\s*(알|확인)[가-힣]*(\s*수\s*있[가-힣]*)?|(합격|붙었)(했는지|는지|을|를)?\s*언제\s*(알|확인)[가-힣]*(\s*수\s*있[가-힣]*)?/g, '합격 발표 언제'],
-  unless(/비자|KVAC|토픽|TOPIK|GKS|시험|성적|심사|건강|신체|검사|신청|허가|상담|연습|합격/i, (s) => s.replace(/(?<=(^|[.?!]|대|대학교|학부|신입학|어학당|센터|과정|최종|입학|면접|하고|나서|뒤에?|후에?|차)\s*)(결과(\s*발표)?|발표)/g, '합격 발표')), [/합격\s*(했는지\s*)?(여부\s*)?(를|을)?\s*(?=((어디|어떻)[^.?!]{0,6})?(확인|조회))/g, '합격 발표 '],
-  [/(토픽|TOPIK)(?![^]*(장학|깎|할인|면제|\d\s*급))[^.?!]{0,12}?(?<![가-힣])(돈|비용|시험비|접수비|응시비|가격|수수료|요금)(을|은|이|는|가)?/gi, '토픽 응시료'], [/(기숙사|생활관)\s*(돈|비용|비(?=\s|$|는|가|를)|요금)/g, '기숙사비'], [/보험\s*돈/g, '보험료'],
-  [/(학교|대학교?|어학당)(를|을)?\s*다니(는\s*데|려면)\s*(돈이?|비용이?)?\s*얼마[가-힣]*\s*(들|필요|있)[가-힣]*/g, '등록금 얼마예요'],
-  unless(new RegExp(`${ELSE_KO}|계좌|잔고|은행|시험|번역|공증|아포스티유|인증|비행기|유학원|원서|지원|접수|전형|서류|생활|교재|책|한\\s*달|벌`, 'i'), (s) => s.replace(/(?<![가-힣])돈(을|은|이)?\s*얼마(나|를)?\s*(내|들)[가-힣]*/g, '등록금 얼마예요').replace(/(?<![가-힣])돈(을|은)?\s*언제(까지|부터)?\s*(내|납부|보내|입금)[가-힣]*/g, '등록금 언제까지 내요')),
-  [/(등록금|학비|수업료|장학금|기숙사비)\s*(액수|총액)/g, '$1 얼마예요'], [/(등록금|학비|수업료|수강료)(을|를|은|는)?\s*(나눠|나누어|분할|할부)[가-힣]*(\s*(내|납부)[가-힣]*)?/g, '등록금 분할납부'],
-  [/(등록금|학비|수업료|수강료)(을|를|은|는)?\s*납부(?=\s*(일|기간|기한|마감|날짜|언제|시작|시기))일?|(?<!(외국인|토픽|TOPIK|시험|체류)[^]{0,6})(?<![가-힣])등록\s*(기간|마감일?|기한|날짜)/g, '등록금 언제 내요 '],
-  [/장학금\s*(종류|목록)/g, '장학금'], [/(학비|등록금|수업료)(를|을|이|가)?\s*(할인|감면|깎|면제)[가-힣]*/g, '장학금 '], [/어디(서|에서|에)\s*(살|지내|머물|자야|자요)[가-힣]*/g, '기숙사 있어요'],
-  [/입학식/g, '개강'], [/학교(는|를|에)?\s*언제(부터)?\s*(가|다니|다녀|시작)[가-힣]*|언제부터\s*학교(를|에)?\s*(가|다니|다녀)[가-힣]*/g, '수업 언제 시작해요'], [/인터뷰/g, '면접'],
-  [/한국어\s*(능력|실력)(이|은|도|가)?\s*(부족|낮|모자|없|안\s*좋)[가-힣]*/g, '한국어 못해도'], [/한국어\s*능력(?!\s*(시험|증명))(\s*(조건|자격|수준|기준))?|(필요한|최소|요구하는)\s*(한국어|토픽|TOPIK)\s*(급수|등급|점수|성적)/g, '토픽 몇 급 필요해요'], [/(입학|모집)\s*(조건|자격|요건)|지원\s*(조건|요건)/g, '지원 자격'],
-  [/(지원|입학|접수|신청|원서(를)?\s*(접수|넣|낼|쓸))\s*(할|하는|을)?\s*(때|데)\s*(뭐|뭘|무엇|무얼)(가|를|을|이)?\s*(내|필요|있어야|준비|제출|챙)[가-힣]*|(지원|입학|접수)\s*(하려면|할려면|하려고)\s*(뭐|뭘|무엇|무얼)(가|를|을|이)?\s*(내|필요|있어야|준비|제출|챙)[가-힣]*/g, '무슨 서류 내요'], [/서류\s*도착\s*(날짜|일|기한|마감)/g, '서류 언제까지 내요'],
-  [/^\s*(학교|대학교?|캠퍼스)?(는|가|이|은)?\s*(어디에?\s*(있어요|있나요|있죠|예요|인가요|이에요)|위치[가-힣]*|어느\s*(도시|지역|동네)[가-힣]*)[^가-힣]*$/, '이 대학 학교위치'], [/((?:[가-힣]{2,4}대(?:학교)?|어학당|센터)(?:\s*(?:학부|신입학|한국어학당|어학당|캠퍼스))*)(?:는|가|이|은)?\s*(?:학교\s*|캠퍼스\s*)?(?:어디에?\s*(?:있어요|있나요|있죠|예요|인가요|이에요)|위치[가-힣]*|어느\s*(?:도시|지역|동네)[가-힣]*)/g, '$1 학교위치'],
-  unless(new RegExp(ELSE_KO, 'i'), (s) => s.replace(/(어디(에다?|로|다)?|누구(에게|한테))\s*(물어|문의|연락|전화)[가-힣]*(\s*(봐|보|해|하|돼|되)[가-힣]*)?/g, '문의처 알려 주세요').replace(/^\s*(학교\s*|대학교?\s*)?(?=(전화\s*번호|연락처|문의처|이메일(\s*주소)?)(가|는|이|를|은|좀)?\s*(뭐|알려|어떻게|어디|좀|[?？.]|$))/, '이 대학 '))
+  [/(원서\s*)?(접수|모집)(이|은|는|가|도)?\s*(벌써\s*|이미\s*|다\s*|아직\s*|안\s*)*(끝났|끝난|마감\s*(됐|되었|된|했)|닫혔|닫힌|지났)[가-힣]*/g, '접수 언제까지예요'],
+  [/(토픽|TOPIK)(?![^]*(장학|깎|할인|면제|\d\s*급))[^.?!]{0,12}?((?<![가-힣])|(?<=[때면시]))(돈|비용|시험비|접수비|응시비|가격|수수료|요금)(을|은|이|는|가)?/gi, '토픽 응시료 '],
+  [/시간\s*제한(?=[^가-힣]*$|[^.?!]{0,6}(있|뭐|얼마|몇|어떻|알려))/g, '몇 시간까지'], [/(기숙사|생활관)\s*(돈|비용|비(?=\s|$|는|가|를)|요금)/g, '기숙사비'],
+  [/보험\s*돈/g, '보험료'],
+  [/(등록금|학비|수업료|장학금|기숙사비)\s*(액수|총액)/g, '$1 얼마예요'],
+  [/(등록금|학비|수업료|수강료)(을|를|은|는)?\s*(나눠|나누어|분할|할부)[가-힣]*(\s*(내|납부)[가-힣]*)?/g, '등록금 분할납부'],
+  [/장학금\s*(종류|목록)/g, '장학금'],
+  [/(학비|등록금|수업료)(를|을|이|가)?\s*(할인|감면|깎|면제)[가-힣]*/g, '장학금 '],
+  [/어디(서|에서|에)\s*(살|지내|머물|자야|자요)[가-힣]*/g, '기숙사 있어요'],
+  [/입학식/g, '개강'],
+  [/학교(는|를|에)?\s*언제(부터)?\s*(가|다니|다녀|시작)[가-힣]*|언제부터\s*학교(를|에)?\s*(가|다니|다녀)[가-힣]*/g, '수업 언제 시작해요'],
+  [/인터뷰/g, '면접'],
+  [/한국어\s*(능력|실력)(이|은|도|가)?\s*(부족|낮|모자|없|안\s*좋)[가-힣]*/g, '한국어 못해도'],
+  [/한국어\s*능력(?!\s*(시험|증명))(\s*(조건|자격|수준|기준))?|(필요한|최소|요구하는)\s*(한국어|토픽|TOPIK)\s*(급수|등급|점수|성적)/g, '토픽 몇 급 필요해요'],
+  [/(입학|모집)\s*(조건|자격|요건)|지원\s*(조건|요건)/g, '지원 자격'],
+  [/(등록금|학비|수업료|수강료)(을|를|은|는)?\s*납부(?=\s*(일|기간|기한|마감|날짜|언제|시작|시기))일?/g, '등록금 언제 내요 ']
 ];
-const PLAIN_EN = [
+const APPLY_KO = [
+  [/지원(을)?\s*(하고(\s*(나서|나면))?|한\s*(뒤|후|다음))(에는|에|로|부터)?(?=[^.?!]{0,24}(면접|발표|등록금|결과))|합격\s*(하고(\s*(나서|나면))?|하면|되면|한\s*(뒤|후|다음))(에는|에|로|부터)?(?=[^.?!]{0,10}(등록금|학비|수업료|((?<![가-힣])|(?<=[면고뒤후]))돈))/g, ' '],
+  [/합격\s*(통보|통지(?!서)|소식|연락)(이|가|은|는|을|를)?(\s*언제)?\s*(와요|오나요|올까요|받아요|받나요|받을)[가-힣\s]*/g, '합격 발표 언제예요'],
+  [/(?:(?<!신)입학\s*)?(?:원서|지원|접수|신청)(?:를|을|서)?\s*(?:접수|신청|지원|제출|쓰|쓸|내|낼|넣|넣을)?\s*(?:하는|하|할|는)?\s*(?:때|데|려면|면)(?:는|에|에는)?\s*(?:돈|비용)[^.?!]*/g, '전형료 얼마예요'],
+  [/^[^]+$/, (s) => s.replace(/(원서|지원서?|접수|입학\s*신청)(을|를|은|는|이|도)?\s*(접수|신청|제출)?(을|를|은|는|이|도)?\s*(어떻게(?!\s*(돼|되|됐|생))|방법|온라인|인터넷|우편|직접\s*(가|내)|방문|어디(에다?|서|로|다)?(?=\s*(내|넣|접수|신청|제출|해|하|지원)))[가-힣]*|(어떻게|어디(에다?|서|로)?|온라인(으로)?|인터넷(으로)?|우편으로)\s*(원서|지원|접수|입학\s*신청)[가-힣]*|서류(를|을|는)?\s*(어떻게|온라인으로|인터넷으로|이메일로|메일로|우편으로|스캔해서)\s*(보내|내|제출|접수|부치)[가-힣]*/g, ' 내는방법 어떻게 ')],
+  unless(new RegExp(`서류|발표|결과|면접|인터뷰|등록금|학비|돈|전형료|개강|입학(해|하|할)|필요|무슨|무엇|뭘|뭐\\s*(내|필요|있|준비)|방법`, 'i'), (s) => (/언제|몇\s*월|며칠|몇일|기간|마감|일정|날짜|늦|(지금|아직)[^.?!데]{0,20}지원/.test(s) ? s.replace(/지원(서|원서)?(을|를|은|는|이)?(?!\s*(했|한\s|한지|해서|할\s*때|하는\s*데|자격|조건|요건|대상|동기|센터|사업|비))/g, ' 원서 접수 ') : s)),
+  [/(?<=(?:^|대|대학교?|학부|신입학|어학당|과정|센터|학교|학과|입학|유학|연수|학기)(?:에|의)?\s*)신청(을|를|은|는|이)?(?=[^]{0,12}(언제|몇\s*월|며칠|기간|마감|일정|날짜))/g, ' 원서 접수 '],
+  [/^(?=[^]*(언제|몇\s*월|까지|기간|마감))[^]+$/, (s) => s.replace(/원서(를|을)?\s*(써|쓰|작성)[가-힣]*/g, '원서 접수 해요')],
+  [/합격\s*(여부|통보|통지(?!서)|소식|결과|자\s*발표일?)|입학\s*결과/g, '합격 발표'],
+  [/언제\s*(합격|붙었)(했는지|는지|을|를)?\s*(알|확인)[가-힣]*(\s*수\s*있[가-힣]*)?|(합격|붙었)(했는지|는지|을|를)?\s*언제\s*(알|확인)[가-힣]*(\s*수\s*있[가-힣]*)?/g, '합격 발표 언제'],
+  unless(/비자|KVAC|토픽|TOPIK|GKS|시험|성적|심사|건강|신체|검사|신청|허가|상담|연습|합격/i, (s) => s.replace(/(?<=(^|[.?!]|대|대학교|학부|신입학|어학당|센터|과정|최종|입학|면접|하고|나서|뒤에?|후에?|차)\s*)(결과(\s*발표)?|발표)/g, '합격 발표')),
+  [/합격\s*(했는지\s*)?(여부\s*)?(를|을)?\s*(?=((어디|어떻)[^.?!]{0,6})?(확인|조회))/g, '합격 발표 '],
+  [/(학교|대학교?|어학당)(를|을)?\s*다니(는\s*데|려면)\s*(돈이?|비용이?)?\s*얼마[가-힣]*\s*(들|필요|있)[가-힣]*/g, '등록금 얼마예요'],
+  unless(new RegExp(`계좌|잔고|은행|시험|번역|공증|아포스티유|인증|비행기|유학원|원서|지원|접수|전형|서류|생활|교재|책|한\\s*달|벌`, 'i'), (s) => s.replace(/(?<![가-힣])돈(을|은|이)?\s*얼마(나|를)?\s*(내|들)[가-힣]*/g, '등록금 얼마예요').replace(/(?<![가-힣])돈(을|은)?\s*언제(까지|부터)?\s*(내|납부|보내|입금)[가-힣]*/g, '등록금 언제까지 내요')),
+  [/(?<![가-힣])등록\s*(기간|마감일?|기한|날짜)/g, '등록금 언제 내요 '],
+  [/(지원|입학|접수|신청|원서(를)?\s*(접수|넣|낼|쓸))\s*(할|하는|을)?\s*(때|데)\s*(뭐|뭘|무엇|무얼)(가|를|을|이)?\s*(내|필요|있어야|준비|제출|챙)[가-힣]*|(지원|입학|접수)\s*(하려면|할려면|하려고)\s*(뭐|뭘|무엇|무얼)(가|를|을|이)?\s*(내|필요|있어야|준비|제출|챙)[가-힣]*/g, '무슨 서류 내요'],
+  [/서류\s*도착\s*(날짜|일|기한|마감)/g, '서류 언제까지 내요'],
+  [/^\s*(학교|대학교?|캠퍼스)?(는|가|이|은)?\s*(어디에?\s*(있어요?|있나요?|있죠|있지|[예에]요|인가요?|이에요|이야|야)|위치[가-힣]*|어느\s*(도시|지역|동네)[가-힣]*)[^가-힣]*$/, '이 대학 학교위치'],
+  [/((?:[가-힣]{2,4}대(?:학교)?|어학당|센터)(?:\s*(?:학부|신입학|한국어학당|어학당|캠퍼스))*)(?:는|가|이|은)?\s*(?:학교\s*|캠퍼스\s*)?(?:어디에?\s*(?:있어요?|있나요?|있죠|있지|[예에]요|인가요?|이에요|이야|야)(?![가-힣])|위치[가-힣]*|어느\s*(?:도시|지역|동네)[가-힣]*)/g, '$1 학교위치'],
+  [/^[^]+$/, (s) => s.replace(/^\s*(학교\s*|대학교?\s*)?(?=(전화\s*번호|연락처|문의처|이메일(\s*주소)?)(가|는|이|를|은|좀)?\s*(뭐|알려|어떻게|어디|좀|[?？.]|$))/, '이 대학 ')],
+  unless(/\d\s*(년|월)|전기|후기|봄|여름|가을|겨울|내년|올해|다음/, (s) => s.replace(/(?<![가-힣])입학\s+원서\s*접수/g, '원서 접수'))
+];
+const ANY_EN = [
+  ...Object.entries({ university: 'univer[cs]?i?ty|univer[ie]?s[ie]?ty|unversity', scholarship: 'schol[aeo]r?ship|scolarship|scholl?arship', dormitory: 'dorm[aei]t[aeo]?ry|domitory', tuition: 'tution|tuiton|tuision|tutition', document: 'doc[aeu]m[ae]nt|dokument', deadline: 'dead ?lin|dead line|dedline', application: 'aplication|applicaton|applycation', apply: 'aply|aplly', certificate: 'certificat|sertificate', registration: 'registeration|registretion', interview: 'interveiw|intervew', language: 'langauge|languge|lenguage' }).map(([to, re]) => [new RegExp(`\\b(?:${re})(?=s?\\b)`, 'gi'), to]),
+  [/\bhow (many|much) (more )?(days?|weeks?|months?|time) ((are |is )?(there )?(left|remain(s|ing)?)|do (i|we) (still )?have( left)?)\b( (for|until|till|before)\b)?/gi, 'what is the deadline for'],
+  [/\b((am i|are we|is it|it is|it's|is that) ((already|too|still|a bit) )*|(already |too ))late\b(?! ((to|for) (an? |the )?(apply|applying|applications?|admissions?)\b|fee|payment|june|july))( (to|for)\b)?|\b(did|have) (i|we) (already )?miss(ed)?\b( the| my)?/gi, 'what is the deadline for'],
+  [/\b(?:i|we)(?:['’]ve| have)? (?:just |already |also )?(?:applied|registered|signed up) for ([^.,?!\n]{2,40}?)(?: (?:last|yesterday|today|recently|two|a|three|few|\d+)\b[^.,?!\n]{0,16})?[.,!]*\s+(?:and |but |so |now )?((?:when|how long)\b[^.?!\n]*)/gi, '$2 for $1'],
+  [/\b(?:can|could|may) (?:i|we) still (apply|register|sign up) for\b/gi, 'what is the deadline to $1 for'],
+  [/\b(working |work )?hours? limits?\b|\blimits? (on|for|of) (working |work )?hours?\b/gi, 'how many hours work'],
   [/\b((south )?korean? )?(government|national|state)[- ](sponsored |funded )?scholarships?( program(me)?)?\b|\bglobal korea scholarships?( program(me)?)?\b/gi, 'gks'],
   [/[^.?!]*\bgks\b[^]*/gi, within(/\b(reject\w*|fail\w*|denied|refused|did ?n.?t (get|pass|make)|not (accepted|selected)|jbnu|jeonbuk|jeonju|wonkwang|dorm\w*|visa)\b/i, (s) => s.replace(/\b(requirements?|eligib\w+|criteria|qualif\w+|conditions?)\b|\bwho can (apply|get)\b|\bhow (do|can|should|to)( (i|we|you))? (apply|get|win|receive)\b/gi, 'age limit requirement').replace(/\b(final )?results?\b/gi, 'final results date').replace(/\b(what (does|do|is|will)|how much (does|do|is|will))\b(?=[^.?!]{0,24}\b(cover|pay|give|include|provide|gks\s*(scholarship\s*)?(\?|$)))|\bbenefits?\b/gi, 'stipend tuition airfare').replace(/\b(?:is|are)\b([^.?!]{0,20})\bstill open\b/gi, (m, name) => `${name.trim()} application deadline`))],
   [/\bwhat (should|do|must|to) (i |we |you )?(do |need to do |have to do )?(first )?(when|after|once|as soon as|upon) (i |we |you )?(arriv\w+|land\w*|get(ting)? (to|in)|com(e|ing) to|enter\w*)( (in|to))?( (south )?korea)?\b/gi, 'how do i get a residence card'],
-  [/\bhow (do|can|should|to)( (i|we|you))? (apply for|get|obtain) (a |an |the |my )?((korean?|student|study) )?((d-?[24](-\d)?) )?((korean?|student|study) )?visa\b(?! (exten|renew))/gi, (m, a, b, c, d, e, f, g, h, code) => (code ? `what documents for ${code} visa` : 'where do i apply for visa')], [/\b(get|buy|need|have) (a |an |my )?((korean|new|local|prepaid) )?(phone( number| plan)?|sim( card)?|mobile( phone)?)\b(?! (of|for|at)\b)/gi, 'sim-card'],
-  [/\b(at|in) (a |an |the )?((convenience|grocery|clothing) store|store|restaurant|cafe|coffee shop|shop|supermarket|hotel|bakery)s?\b(?<=\b(work\w*|job)\b[^]*)/gi, ' '], [/\bwhen (can|may|could) (i|we|he|she|students?|my \w+) (start )?(working|work|doing|have|get)( (a )?(part-time( (job|work))?|job))?\b(?<=\b(work\w*|job|part-time)\b)/gi, 'when can $2 part-time'],
+  [/\bhow (do|can|should|to)( (i|we|you))? (apply for|get|obtain) (a |an |the |my )?((korean?|student|study) )?((d-?[24](-\d)?) )?((korean?|student|study) )?visa\b(?! (exten|renew))/gi, (m, a, b, c, d, e, f, g, h, code) => (code ? `what documents for ${code} visa` : 'where do i apply for visa')],
+  [/\b(get|buy|need|have) (a |an |my )?((korean|new|local|prepaid) )?(phone( number| plan)?|sim( card)?|mobile( phone)?)\b(?! (of|for|at)\b)/gi, 'sim-card'],
+  [/\b(at|in) (a |an |the )?((convenience|grocery|clothing) store|store|restaurant|cafe|coffee shop|shop|supermarket|hotel|bakery)s?\b(?<=\b(work\w*|job)\b[^]*)/gi, ' '],
+  [/\bwhen (can|may|could) (i|we|he|she|students?|my \w+) (start )?(working|work|doing|have|get)( (a )?(part-time( (job|work))?|job))?\b(?<=\b(work\w*|job|part-time)\b)/gi, 'when can $2 part-time'],
   unless(/\b(how (many|long|much)|hours?|when|graduat\w*|after|d-?10|e-?7)\b/i, (s) => s.replace(/\b(can|may|could|am i allowed to|is it (ok|okay|possible|legal) to) ((i|we|students?|international students?) )?(also )?(legally )?(work|have a (part-time )?job|get a (part-time )?job|do a (part-time )?job)\b/gi, 'part-time work permit')),
   [/\b(universit(y|ies)|schools?|colleges?|programs?|courses?)( that (accept|take|allow)\w*)?( students| you| me)? without (a |any )?(topik|korean)\b( (score|test|level))?/gi, 'can i apply without a korean test score'],
   [/\b(which|what|any) (universit(y|ies)|schools?|colleges?|programs?|courses?) (is |are |can i |do )?(still )?(open|accepting|taking|apply)\b[^.?!]*/gi, 'when is the uni-application period'],
   unless(/scholarship|dorm|housing|tuition|gks/i, (s) => s.replace(/\b(which|what)( is the)? ((best|cheapest|good|top|easiest) )?(universit(y|ies)|schools?|colleges?) (is|are) (the )?(best|cheapest|good|easiest|better)\b|\b(the )?(best|cheapest|easiest|top) (universit(y|ies)|schools?|colleges?)\b/gi, 'which university')),
-  [/\b(is it |am i )?too late (to|for) (an? |the )?(apply(ing)?|applications?|admissions?)\b|\b(last day|final date|cut-?off)( date)? (to|for) (apply(ing)?|applications?|admissions?)\b|\bapplications? (is |are )?due\b|\bhow late (can|could|may) (i|we) (still )?apply\b/gi, 'when is the application deadline'],
-  [/\b(costs?|pay|paid|charges?) (to|for|when) (apply|applying|the application)\b/gi, 'apply-fee'], [/\bhow expensive (is|are)\b/gi, 'how much $1'], [/\b(cost of living|living (costs?|expenses?)|how much (is|does) it (cost )?to live|costs? to live)\b/gi, 'living-cost'],
-  [/\bhow much (is|does|are|do) (a |the )?topik( (test|exam))?( cost)?\b|\btopik( (test|exam))? (costs?|price)\b/gi, 'how much topik test-fee'], [/\b(proof of (funds|finances?)|bank balance|balance|deposit) amount\b/gi, 'how much $1'], [/\bpay(ing)? (for )?(the |my )?(?=dorm)/gi, ' '],
-  unless(new RegExp(ELSE_EN, 'i'), (s) => s.replace(/\bhow (do|can|should|to|must)( (i|we|you|one|students?))? (apply|(submit|send) (my |the |an? )?application)( (online|to|for)\b)?|\bwhere (do|can|should|to)( (i|we|you))? (apply|submit (my |the |an? )?application)|\b(can|may|do|must|should) (i|we) (apply|submit (my |the |an? )?application) (online|in person|by (post|mail|e-?mail))|\bapply (online|in person|by (post|mail|e-?mail))|\bapplication (method|process|procedure|steps?)\b|\bhow (do|can|should|to)( (i|we|you))? (send|submit|mail|deliver) (my |the )?documents?|\b(can|may) (i|we) (e-?mail|scan|post|mail) (my |the )?documents?|\b(can|may) (i|we) (send|submit) (my |the )?documents? (by (post|mail|e-?mail)|online)/gi, ' how-to-apply ')),
-  unless(new RegExp(`${ELSE_EN}|\\b(exchange|transfer|refund\\w*|fees?|costs?|documents?|certificates?|transcripts?|results?|interviews?|announce\\w*|letter|accept\\w*|change|cancel|withdraw|edit|how-to-apply|apply-fee)\\b`, 'i'), (s) => (/\b(when|deadline|until|dates?|period|schedule)\b|\b(still|now) (open|apply)\b|\b(apply|open) (now|today|still)\b|\b(applications?|admissions?) (is |are )?(still )?(open|start|begin)/i.test(s) ? s.replace(/\b(?<!when )(can|could|may) (i|we) (still )?apply( now| today)?\b/gi, 'when is the uni-application period').replace(/\b(?<!uni-)(submit(ting)? )?(my |the |an? )?(enroll?ment )?(applications?( form)?|(?<!graduate )admissions?|(?<!\bgraduate )admissions?(?= (period|dates?|schedule|deadline|open|start|begin)))( (period|dates?|schedule|deadline))?\b|\bapply(ing)?\b/gi, 'uni-application period') : s)),
-  [/\b(know|hear|find out|learn)\b[^?]{0,20}\b(if|whether) (i|we|he|she|my \w+) (got|get|gets|am|was|were|is) (in|accepted|admitted|selected)\b|\bacceptance (announcement|results?|news)\b|\badmission (announcement|decision)\b|\bhear back\b/gi, 'uni-results announced'], unless(/\b(visa|kvac|topik|gks|tests?|exams?|medical|health|scores?|practice)\b/i, (s) => s.replace(/\b(?<!uni-)((announce|publish|release) )?((admissions?|final|my|the) )*results?\b(?<!\b(match|game|election|search|blood|football|soccer|exam|test) results?)( (are|is|be|get|come|will be) (announced|released|published|out))?/gi, 'uni-results')),
-  [/\b(tuition|fee) (discount|reduction|waiver)s?\b/gi, 'scholarship'], [/\b(when (is|are) (the |my )?)?tuition( fees?)?( payment| payments)?( is| are)? (due( date)?|deadline|period|dates?|schedule)\b/gi, 'when do I pay tuition'],
-  [/\b(first day of (the )?(class(es)?|school|semester|term)|(start|beginning) of (the )?(semester|term|classes)|(semester|term|school year|classes|class) (starts?|begins?|starting|beginning)( date)?)\b/gi, 'classes start'], [/\binterview (done|held|conducted|like)\b/gi, 'interview'],
+  [/\bhow expensive (is|are)\b/gi, 'how much $1'], unless(/\b(apartment|rent|flight|ticket|housing off)/i, (s) => s.replace(/\b((is|are|be) )?(the )?((much|a lot|far) )?(cheap(er|est)|(less|more|most|too|very) expensive|pricier)\b/gi, ' how much ').replace(/\b(is|are) ([^.?!]{2,40}?) (expensive|pricey)\b/gi, 'how much $1 $2')),
+  [/\b(cost of living|living (costs?|expenses?)|how much (is|does) it (cost )?to live|costs? to live)\b/gi, 'living-cost'],
+  [/\bhow much (is|does|are|do) (a |the )?topik( (test|exam))?( cost)?\b|\btopik( (test|exam))? (costs?|price)\b/gi, 'how much topik test-fee'],
+  [/\b(proof of (funds|finances?)|bank balance|balance|deposit) amount\b/gi, 'how much $1'],
+  [/\bpay(ing)? (for )?(the |my )?(?=dorm)/gi, ' '],
+  [/\b(tuition|fee) (discount|reduction|waiver)s?\b/gi, 'scholarship'],
+  [/\b(when (is|are) (the |my )?)?tuition( fees?)?( payment| payments)?( is| are)? (due( date)?|deadline|period|dates?|schedule)\b/gi, 'when do I pay tuition'],
+  [/\b(first day of (the )?(class(es)?|school|semester|term)|(start|beginning) of (the )?(semester|term|classes)|(semester|term|school year|classes|class) (starts?|begins?|starting|beginning)( date)?)\b/gi, 'classes start'],
+  [/\binterview (done|held|conducted|like)\b/gi, 'interview'],
   unless(/\bwhen\b/i, (s) => s.replace(/\bvisa (requirements?|eligibility|conditions?|checklist|papers?|paperwork)\b|\bwhat (do|will|would|should) (i|we) need (for|to get) (an? |the |my )?visa\b/gi, 'what documents for visa').replace(/\b(requirements?|eligibility) for (an? |the )?(d-?\d(-\d)?) visa\b|\bwhat (do|will|would|should) (i|we) need (for|to get) (an? |the |my )?(d-?\d(-\d)?) visa\b/gi, 'what documents for $3$9 visa')),
   [/\bgks\b([^.?!]{0,16}?)\bapplications?( period)? (start|open|begin)(s|ing)?\b/gi, 'gks$1application deadline'],
   [/\b(is |are )?(a |the )?topik( (score|level|test|certificate))? (is |are )?(required|needed|necessary|mandatory)\b|\b(what|which) (topik|korean)( language)? (level|score) (is |are )?(required|needed|necessary)\b|\brequires? (a |the )?topik\b/gi, 'need korean-level'],
   [/\b(eligibility|(admission|entry|entrance) (requirement|condition|criteria|criterion)s?|requirements? (for|to) (admission|entry|enter|enrol\w*|apply)|(topik|korean( language)?) (requirement|criteria)s?)\b/gi, 'need korean-level'],
-  [/\bwhat (do|will|would|should) (i|we) need (to apply|for (the |my |an? )?(?=((undergraduate|university|language\w*|institute|course|program) )*(application|admission)s?\b))/gi, 'what documents do i need '], [/(?<!\bvisa )\bpaper ?work\b/gi, 'required documents'], [/\b(?<!visa [^?]{0,20})(when are (the |my )?)?(documents?|papers?) (are |is )?due( date)?\b/gi, 'when is the document deadline'],
-  [/\bwhere is (the |this |your |my )?(school|university|campus|institute|it)( located)?\b|\b(what|which) (city|town|region)\b[^?]*|(?<=^|: )\s*location\b/gi, 'this university school-location'], [/(?<=^|: )\s*(who|where) (can|should|do) (i|we) (ask|contact|call)\b/gi, 'contact'], [/^\s*(phone( number)?|contact( (info|information|details|number))?|e-?mail( address)?)\s*[?.]?\s*$/gi, 'this university $1']
+  [/(?<!\bvisa )\bpaper ?work\b/gi, 'required documents']
+];
+const APPLY_EN = [
+  [/\b(apply|applying|applications?|admissions?|deadline)\b([^.?!]{0,30}?)\bfor (?:the )?(?:(?:next|this|coming|upcoming) )?(march|june|september|december)\b(?! (?:intake|entry|semester|term|admission|enrol|20\d\d|\d))/gi, '$1$2for $3 intake'],
+  [/\b((is it |am i )(too )?|too )late (to|for) (an? |the )?(apply(ing)?|applications?|admissions?)\b|\b(last day|final date|cut-?off)( date)? (to|for) (apply(ing)?|applications?|admissions?)\b|\bapplications? (is |are )?due\b|\bhow late (can|could|may) (i|we) (still )?apply\b/gi, 'when is the application deadline'],
+  [/\b(costs?|pay|paid|charges?) (to|for|when)( (i|we))? (apply|applying|the application)\b/gi, 'apply-fee'],
+  [/^[^]+$/, (s) => s.replace(/\bhow (do|can|should|to|must)( (i|we|you|one|students?))? (apply|(submit|send) (my |the |an? )?application)( (online|to|for)\b)?|\bwhere (do|can|should|to)( (i|we|you))? (apply|submit (my |the |an? )?application)|\b(can|may|do|must|should) (i|we) (apply|submit (my |the |an? )?application) (online|in person|by (post|mail|e-?mail))|\bapply (online|in person|by (post|mail|e-?mail))|\bapplication (method|process|procedure|steps?)\b|\bhow (do|can|should|to)( (i|we|you))? (send|submit|mail|deliver) (my |the )?documents?|\b(can|may) (i|we) (e-?mail|scan|post|mail) (my |the )?documents?|\b(can|may) (i|we) (send|submit) (my |the )?documents? (by (post|mail|e-?mail)|online)/gi, ' how-to-apply ')],
+  unless(new RegExp(`\\b(refund\\w*|fees?|costs?|documents?|certificates?|transcripts?|results?|interviews?|announce\\w*|letter|accept\\w*|change|cancel|withdraw|edit|how-to-apply|apply-fee)\\b`, 'i'), (s) => (/\b(when|deadline|until|dates?|period|schedule)\b|\b(still|now) (open|apply)\b|\b(apply|open) (now|today|still)\b|\b(applications?|admissions?) (is |are )?(still )?(open|start|begin)/i.test(s) ? s.replace(/\b(?<!when )(can|could|may) (i|we) (still )?apply( now| today)?\b/gi, 'when is the uni-application period').replace(/\b(?<!uni-)(submit(ting)? )?(my |the |an? )?(enroll?ment )?(applications?( form)?|(?<!graduate )admissions?|(?<!\bgraduate )admissions?(?= (period|dates?|schedule|deadline|open|start|begin)))( (period|dates?|schedule|deadline))?\b|\bapply(ing)?\b/gi, 'uni-application period') : s)),
+  [/\b(know|hear|find out|learn)\b[^?]{0,20}\b(if|whether) (i|we|he|she|my \w+) (got|get|gets|am|was|were|is) (in|accepted|admitted|selected)\b|\bacceptance (announcement|results?|news)\b|\badmission (announcement|decision)\b|\bhear back\b/gi, 'uni-results announced'],
+  unless(/\b(visa|kvac|topik|gks|tests?|exams?|medical|health|scores?|practice)\b/i, (s) => s.replace(/\b(?<!uni-)((announce|publish|release) )?((admissions?|final|my|the) )*results?\b(?<!\b(match|game|election|search|blood|football|soccer|exam|test) results?)( (are|is|be|get|come|will be) (announced|released|published|out))?/gi, 'uni-results')),
+  [/\bwhat (do|will|would|should) (i|we) need (to apply|for (the |my |an? )?(?=((undergraduate|university|language\w*|institute|course|program) )*(application|admission)s?\b))/gi, 'what documents do i need '],
+  [/\b(?<!visa [^?]{0,20})(when are (the |my )?)?(documents?|papers?) (are |is )?due( date)?\b/gi, 'when is the document deadline'],
+  [/\bwhere is (the |this |your |my )?(school|university|campus|institute|it)( located)?\b(?! of)|\b(in )?(what|which) (city|town|region|province|area)( of korea)? (is|are) (the |this |your |my )?(school|university|campus|college|institute|it)\b(?! of)[^?.!]*|(?<=^|: )\s*location\b/gi, 'this university school-location'],
+  [/\b(?:in )?(?:what|which) (?:city|town|region|province|area)(?: of korea)? (?:is|are) ([^?.!]+?)(?:\s+(?:located|situated|based|in|at)\b[^?.!]*)?(?=[?.!]|$)/gi, '$1 school-location'],
+  [/(?<=^|: )\s*(who|where) (can|should|do) (i|we) (ask|contact|call)\b/gi, 'contact'],
+  [/^\s*(phone( number)?|contact( (info|information|details|number))?|e-?mail( address)?)\s*[?.]?\s*$/gi, 'this university $1']
 ];
 const KO = {
-  stop: new Set(['이', '그', '저', '이거', '과정', '대학', '좀', '제가', '저는', '내가', '나는', '저희', '우리', '수', '할', '하는', '되는', '뭐', '무엇', '방법', '다음', '꼭', '지금', '현재', '날짜', '일정', '기간', '기한', '몇', '안내', '정보', '내용', '관련', '설명', '조건', '정도', '보통', '혹시', '제일', '가장', '미리', '먼저', '바로', '따로', '같이', '그냥', '진짜', '정말', '최대', '최소', '올해', '내년', '작년', '이번', '경우', '사람', '가능', '시기', '아들', '딸', '아이', '자녀', '동생', '친구', '엄마', '아빠', '학기', '때', '같은', '자격', '무슨', '어느', '아니', '아니면', '아닌', '근데', '그런데', '그럼', '그러면', '그리고', '만약', '만약에', '얼마나', '오래', '동안', '총', '총액', '합계', '모두', '전부', '전체', '이제', '아직', '이미', '일단', '여기', '거기', '뭐뭐', '전공']),
-  verb: /^(내는|가져|가지고|챙겨|챙기|들고|하는|하고|해서|되는|되요|됩|될|보는|보고(?!서)|인가|이에|예요|이예|에요|입니|합니|에서|으로|까지|부터|가고|가서|그래|그러|걸려|걸리|걸릴|기다려|기다리|기다릴|알려|알고|알아|싶|가요|가야|가면|가나|가려|가는|가서|하나요|하려|하러|해야|해도|해요|했|할까|될까|되나|되면|돼|있어|있나|있는|있을|있다|써야|써도|쓰나|주세요|주나|주는|준다|줘|궁금|부탁|가능|언제|며칠|몇|얼마|어디|어떤|어떻|나와|나오|나온|나올|나서|받|봐|보나|보려|볼|보낼|보내|내야|내나|내려|내면|내도|내요|낼|만들|만드|끝나|바꾸|바꿀|바꿔|바뀌|맞는|맞나|올라가|들어가|들어갈|들어갔|살다|살고|떼|때면|넣|괜찮|모르)/,
+  stop: new Set(['이', '그', '저', '이거', '과정', '대학', '좀', '제가', '저는', '내가', '나는', '저희', '우리', '수', '할', '하는', '되는', '뭐', '무엇', '방법', '다음', '꼭', '지금', '현재', '날짜', '일정', '기간', '기한', '몇', '안내', '정보', '내용', '관련', '설명', '조건', '정도', '보통', '혹시', '제일', '가장', '미리', '먼저', '바로', '따로', '같이', '그냥', '진짜', '정말', '최대', '최소', '올해', '내년', '작년', '이번', '경우', '사람', '가능', '시기', '아들', '딸', '아이', '자녀', '동생', '친구', '엄마', '아빠', '학기', '때', '같은', '자격', '무슨', '어느', '중에', '좀요', '아니', '아니면', '아닌', '근데', '그런데', '그럼', '그러면', '그리고', '만약', '만약에', '얼마나', '오래', '동안', '총', '총액', '합계', '모두', '전부', '전체', '이제', '아직', '이미', '일단', '여기', '거기', '뭐뭐', '전공']),
+  verb: /^(뭐(야|임|니|냐|지|죠|에요)|뭔가|뭔데|내는|가져|가지고|챙겨|챙기|들고|하는|하고|해서|되는|되요|됩|될|보는|보고(?!서)|인가|이에|예요|이예|에요|입니|합니|에서|으로|까지|부터|가고|가서|그래|그러|걸려|걸리|걸릴|기다려|기다리|기다릴|알려|알고|알아|싶|가요|가야|가면|가나|가려|가는|가서|하나요|하려|하러|해야|해도|해요|했|할까|될까|되나|되면|돼|있어|있나|있는|있을|있다|써야|써도|쓰나|주세요|주나|주는|준다|줘|궁금|부탁|가능|언제|며칠|몇|얼마|어디|어떤|어떻|나와|나오|나온|나올|나서|받|봐|보나|보려|볼|보낼|보내|내야|내나|내려|내면|내도|내요|낼|만들|만드|끝나|바꾸|바꿀|바꿔|바뀌|맞는|맞나|올라가|들어가|들어갈|들어갔|살다|살고|떼|때면|넣|괜찮|모르)/,
   soft: /^앱$|^붙음$|^처음$|^\d급$|^(신청|접수|확인|제출|발급|취소|시작|조회|준비|필요|사용|문의|등록|지원|방문|신고)(?=$|하|해|받|되|돼|할|했)|^(한국|몽골|유학|유학생|학생|외국인|국내|학교|울란바토르|외국|해외)$/,
   syn: {
     내는방법: ['온라인으로 접수', '접수 방법은', '온라인 원서', '우편이나 방문으로 내'], 학교위치: [/^학교: /],
@@ -125,7 +198,7 @@ const KO = {
     비자센터: ['비자센터', '비자신청센터', 'KVAC'], 울란바토르: ['울란바토르', '몽골'], 도착: ['도착', '입국'], 입국: ['입국', '도착'], 일주일: ['일주일', '한 주', '주당', '주중'], 도장: ['도장', '허가'], 유학원: ['유학원', '등록한 업체'], 브로커: ['유학원', '등록한 업체', '제3자'], 사기: ['사기', '믿지', '보장할 수 없'],
   },
   // 대학 이름과 「말고」를 읽기 전에 바꿀 말
-  early: [...PLAIN_KO, [/(접수|모집|원서)(를|은|는|이|가)?\s*(언제)?(부터)?\s*(시작|열리|열려|열렸|개시)[가-힣]*/g, '접수 언제부터예요'], [/(?<!비자[^]*)((다시|또|재차)\s*(지원|접수|원서\s*접수)|재지원)(?![^]*비자)/g, '접수'], [/(?<=[1-9]차)(에|로|도)?\s*지원/g, ' 접수'], [/(전북|전주|원광)\s?((?:의|한의|치|치의|약|수의|간호|공|공과|인문|사범|법|농|상|경상|경영|예술|체육|자연과학|사회과학|생활과학|농업생명과학|의과|한의과|치과|수의과)대)(?!학교)/g, '$1대 $2'], [/학부모(님)?\s*(입니다|이에요|예요|인데요?|이고요?|로서)/g, ' '], [/학부모/g, '부모'], [/어학\s*(성적|점수|능력|자격|시험)/g, '한국어 $1'], [/수도권\s*(이|은|는)?\s*(아닌|아니|이외|외|밖|말고|빼고|제외)[가-힣]*/g, '비수도권']],
+  early: [...ANY_KO, onUni(OTHER_KO, OWN_KO, /지원(?!금)/, APPLY_KO, [[/합격\s*(여부|통보|통지(?!서)|소식|연락|발표)|(합격|붙었|붙은)(했)?(는지|지)(를|을)?/g, '결과']]), [/학부모집/g, '학부 모집'], [/(접수|모집|원서)(를|은|는|이|가)?\s*(언제)?(부터)?\s*(시작|열리|열려|열렸|개시)[가-힣]*/g, '접수 언제부터예요'], [/(?<!비자[^]*)((다시|또|재차)\s*(지원|접수|원서\s*접수)|재지원)(?![^]*비자)/g, '접수'], [/(?<=[1-9]차)(에|로|도)?\s*지원/g, ' 접수'], [/(전북|전주|원광)\s?((?:의|한의|치|치의|약|수의|간호|공|공과|인문|사범|법|농|상|경상|경영|예술|체육|자연과학|사회과학|생활과학|농업생명과학|의과|한의과|치과|수의과)대)(?!학교)/g, '$1대 $2'], [/학부모(님)?\s*(입니다|이에요|예요|인데요?|이고요?|로서)/g, ' '], [/학부모/g, '부모'], [/어학\s*(성적|점수|능력|자격|시험)/g, '한국어 $1'], [/수도권\s*(이|은|는)?\s*(아닌|아니|이외|외|밖|말고|빼고|제외)[가-힣]*/g, '비수도권']],
   phrase: [
     [/(주소|체류지|사는\s*곳)(를|을|이|가|지)?\s*(변경|바꾸|바꿨|바꿀|바뀌|바뀐|바뀔|옮기|옮겼|이전)[가-힣]*|이사(했|하|한|갔|간|가)[^?]{0,40}?신고|여권(번호)?(을|를|이|가)?\s*(새로|바꾸|바꿨|바뀌|바뀐|갱신|재발급|변경)[^?]{0,30}?신고/g, ' 변경신고 '],
     [/아직(도)?\s*(원서\s*)?(지원|접수|신청)\s*(할\s?수|가능|돼|되)[^\s]*/g, ' 접수 언제까지 '], [/(?<=GKS[^.?!]{0,60})(비행기\s?(표|값|티켓)|항공권)|(비행기\s?(표|값|티켓)|항공권)(?=[^.?!]{0,60}GKS)/g, '항공료'],
@@ -150,7 +223,7 @@ const KO = {
     { ask: /얼마나?\s*(더\s*)?(오래|있을|머|동안)|몇\s*(년|개월|달|주)/, is: /\d+\s?(년|개월|달|주|시간)(?!\s?\d)|\d+일 (안|이상|동안|이내|넘게)/ },
     { ask: /어디|곳/, aim: true, is: /에서만|[^월]에서 .{0,14}(접수|신청|받|구|내|이체|볼|봐|발급)|누리집|KVAC(에|로)|관서|창구|topik\.mn|@|병원|보낼 곳|구하는 곳|온라인으로|우편|방문(과|으로)|대학에 내/ },
     { ask: /필요|급수|조건|자격/, is: /필요|필수|없어도|이상|미만|조건은 없|받아야/ }, { ask: /조건|자격/, is: /조건|기준: / },
-    { ask: /어떻게|방법|하려면/, is: /직접|온라인|방문|이메일로|누리집|통해|로그인|누르|눌러|올려|올린|동영상|전화|없이/ },
+    { ask: /어떻게|방법|하려면/, way: true, is: /직접|온라인|방문|이메일로|누리집|통해|로그인|누르|눌러|올려|올린|동영상|전화|없이/ },
   ],
   event: /접수|시험|발표|개강|면접/, eventEnd: /(접수|시험|발표|개강|면접)(은|는|이|요|일|날)*$/, vital: /^(분실|재발급|가족동반|병원비?|약국|환불|삭제|탈퇴|대리신청|차이|다른점|유심|휴대폰|핸드폰|원룸|월세|전세|자취방?|운전면허|면허증?|택시|버스|지하철|택배|와이파이|환전|송금|감기|치과|수술|중고|이사|거절|거부|불허|반려|통장개설|분할납부|구급차|경찰서?|영주권?|귀화|지역특화[가-힣]*|변경신고)$/,
   monthly: /(?<!\d)\d{1,2}월(?!\s*입학)/, past: /(이었|였|지났)어요/, done: /끝났어요/, blank: /알 수 없/, none: /급수 장학금이 없어요|장학금은 요강에 없어요/,
@@ -164,14 +237,14 @@ const KO = {
   loose: /.{2,}(요|까|죠|데|서|고|면|자|(하|되|있|없|려|가|오|보|주|쓰|내|던)(는|은)|던|냐고|래요|다고|라고|해도|지만|거나|다가|도록|네|면서|때|한지|는지)$/, count: /^\d+[.\d]*(%|점|살|년|월|일|명|번|시간|개월|학년|만원|원|주)/, least: (n) => Math.max(2, Math.ceil(n / 2)),
   fresh: /신입(생|학)/g, branch: /^(한국어)?학당$|^학부|^신입학?$|^신입생$|^어학$|^어학당$|^(한국)?어학?연수$|^한국어연수|^석사$|^박사$/,
   lang: /어학|학당|연수(?!비)|교육센터|한국어(만|를|을|부터)?\s*(배우(러|려|고\s*싶)|공부(하러|하려|하고\s*싶))|한국어\s*(과정|코스|프로그램)|한국어를?\s*배우는\s*(과정|곳|데)|(언어|한국어)\s*교육원/, course: /한국어(만|를|을|부터)?\s*(배우(러|려|고)|공부(하러|하려|하고\s*싶))[가-힣]*|한국어\s*(과정|코스|프로그램)|한국어를?\s*배우는\s*(과정|곳|데)|(언어|한국어)\s*교육원/g, ug: /학부|신입|대학교? (입학|졸업)/, degreeOnly: /학부|대학교? (입학|졸업)/, gr: /대학원|석사|박사/, missing: /대학원|석사|박사/, track: /편입|교환\s?학생/, campus: /모집|입학|원서|학비|등록금|기숙사|장학금|면접/, failed: /떨어졌|떨어져서|불합격|탈락/, since: /왔|입국했|다녔|졸업했|시작했/, did: /(연장|변경)\s?했|바꿨/, gks: /GKS|정부\s?초청/i,
-  d2: /D-?2(?!\d)|유학\s?비자|학부|대학원|석사|박사/i, d4: /D-?4(?!\d|-[2-9])|어학|학당|연수(?!비)|한국어\s*(과정|코스|프로그램)/i, not: () => /[^\s]+\s*(말고|아니고|아니라|아닌|빼고|제외하고)/,
+  d2: /D-?2(?!\d|-[5-9])|유학\s?비자|학부|대학원|석사|박사/i, d4: /D-?4(?!\d|-[2-9])|어학|학당|연수(?!비)|한국어\s*(과정|코스|프로그램)/i, not: () => /[^\s]+\s*(말고|아니고|아니라|아닌|빼고|제외하고)/,
   left: (k) => new RegExp(`(?:${k})[^.?!\\n]{0,18}?(?:대신|안\\s*가|못\\s*가|떨어|탈락|불합격|마치|마쳤|끝나|끝내|끝냈|졸업(?!\\s*(?:증명|예정|장|식))|수료(?!증)|다니|다녀|다녔|놓치|놓쳐|놓쳤|포기|그만)[^\\s.?!]*\\s+(?=[^.?!\\n]*(?:${k}))`, 'g'),
   self: /이\s*(과정|대학|학교)|여기/, retry: /다시|재지원|재도전|또\s/, selfUni: /(?<![가-힣])(이\s*(대학|학교)|여기)/, across: /(과정|대학|학교|곳|데|어학당)(은|이|가|도|들)?\s*(있|어디|뭐|몇)|어느\s*(과정|대학|학교|곳|쪽|데|어학당)|어떤\s*(과정|대학|학교)|어디가/,
   uni: new RegExp(`(?:(?:${UNI_KO}|(?<![가-힣])(?:전북|전주|원광)(?!대|지역|지방|소재|시내|도내|근처)[가-힣]{1,6})\\s?대(?:학교?)?|(?<![가-힣])[고연이홍건외성]대)(?=$|[^가-힣]|은|는|이|가|을|를|에|의|도|만|과|와|랑|나|입학|어학|한국어|학부|신입|국제|기숙|등록|장학|원서|접수|합격|면접|서류|비자|전화|외국|대학원|석사|박사)|[가-힣]{2,}대학교|카이스트|포스텍|유니스트|지스트|한예종`, 'g'),
   notUni: /^(몽골|울란바토르)|^(한국|외국|해외|국립|사립|공립|지방|일반|전문|종합|명문|유명|거점|수도권|여자|년제|우리|저희|다른|같은|어느|어떤|무슨|모든|좋은|원하는|지원한|합격한|목표|희망|인증|우수|협약)+대학교?$/,
   place: /(서울|인천|경기도?|(?<!비\s?)수도권(?!\s*(밖|외))|부산|대구|대전|광주|울산|제주도?|강원도?|충청도?|경상도?)[가-힣]{0,2}\s*(있는\s*)?((국립|사립|좋은|유명한|4년제)\s*)?(대학(?!로)|어학당|학교)/,
   // 비자: 물은 비자가 D-2, D-4가 아닌가(code, otherVisa), 한국 안에서 하는 연장(extend)이나 변경(change)인가. 몽골 비자센터의 신규 신청(abroad)과 섞이면 안 된다
-  code: /(?<![A-Za-z])([C-H])-?(\d{1,2}(?!\d)(?:(?<=D-?4)-[2-9](?!\d))?)/gi, otherVisa: /관광\s*비자|단기\s*방문|방문\s*비자|부모님?.{0,4}(방문|초청)|가족.{0,3}(초청|동반)|동반\s*비자|배우자|결혼\s*비자|취업\s*비자|초청\s*비자|워킹\s*홀리데이/, series: /F 계열/,
+  code: /(?<![A-Za-z])([C-H])-?(\d{1,2}(?!\d)(?:(?:(?<=D-?4)-[2-9]|(?<=D-?2)-[5-9])(?!\d))?)/gi, otherVisa: /관광\s*비자|단기\s*방문|방문\s*비자|부모님?.{0,4}(방문|초청)|가족.{0,3}(초청|동반)|동반\s*비자|배우자|결혼\s*비자|취업\s*비자|초청\s*비자|워킹\s*홀리데이/, series: /F 계열/,
   extend: /연장|갱신|체류\s?기간.{0,6}(늘|더)/, change: /(체류\s?자격|비자|D-?\d+).{0,14}(변경|전환|바꾸|바꿔|바꿀)/i, abroad: /KVAC|비자센터|비자신청센터|몽골에서(?!\s*(왔|온|오|살다))/i, balance: /잔고|통장|예치|재정/,
   // 급수: 「TOPIK 4급 이상 기준」 줄은 물은 급수가 채우는 것 가운데 가장 높은 것이 그 학생의 값이다. 급수가 없으면 「모든 신입생 기준」 줄이다
   atLeast: /TOPIK (\d)급 이상 기준|(모든) 신입생 기준/, grade: /(?<![\d.~-])([1-6])\s?급/g, notGrade: /(토픽|TOPIK)?\s*(?<![\d.~-])[1-6]\s?급(까지)?(은|는|을|를|이|가|도|에|에서)?\s*(떨어|탈락|불합격|실패|못|안\s*(되|돼|나왔|나와))[^\s]*(\s*(땄|따|했|하|봤)[^\s]*)?/g, aimGrade: /(?<![\d.~-])[1-6]\s?급(을|를)?\s*(준비|공부|목표|도전)[^\s]*/g, wasGrade: /(?<![\d.~-])[1-6]\s?급\s*(보다|에서|이었|였|인데|이지만|있는데|있지만|[은이도]\s*안)/g, noGrade: /(토픽|TOPIK|급수|한국어\s?성적)(이|가|은|도)?\s*(없|아직)[^\s]*/i, scholar: /장학/, gradeWord: /^\d급$/,
@@ -189,7 +262,7 @@ const KO = {
     area: { when: /잔고|통장|은행|재정|예치|돈|금액|비자|얼마/, is: { local: [/비\s?수도권|수도권\s*(밖|외)|지방/], metro: [/(?<!비\s?)수도권(?!\s*(밖|외))|서울|인천|경기도?/] } },
     intake: { is: { spring: [/봄|3월(에)?\s*(신?학기|입학|개강|모집)|전기\s*(모집|입학|전형)/, /봄학기|3월 입학/], summer: [/여름\s*학기|6월(에)?\s*(신?학기|입학|개강|모집)/, /여름학기/], fall: [/가을|9월(에)?\s*(신?학기|입학|개강|모집)|후기\s*(모집|입학|전형)/, /가을학기|9월 입학/], winter: [/겨울\s*학기|12월(에)?\s*(신?학기|입학|개강|모집)/, /겨울학기/] } },
     who: { keep: true, is: { lang: [/어학당|어학\s?연수|어학원|D-?4(?!\d)/i, /(?<!유학생(과|이나|,)\s?)어학연수생/], degree: [/학부|학위|대학생|대학교?에?\s*(다니|재학)|D-?2(?!\d)/i, /학위과정 학생/] } },
-    entry: { keep: true, ask: /(20\d\d)\s*(?:년|학년도)?\s*(?:\d{1,2}월\s*)?(?=봄|가을|여름|겨울|전기|후기|신?입학|학기|입시|학년도)/g, line: /$^/g },
+    entry: { keep: true, ask: /(20\d\d)\s*(?:년|학년도)?\s*(?:\d{1,2}월\s*)?(?=봄|가을|여름|겨울|전기|후기|신?입학|학기|입시|학년도)|(?<!(?:토픽|topik|시험|gks|장학)[^.?!]{0,12})(20\d\d)\s*년도?(?:에|에는)?\s*(?=원서|접수|지원|모집|합격|등록금)/gi, line: /$^/g },
     year: { keep: true, ask: /(20\d\d)/g, line: /(20\d\d)년/g },
     country: { keep: true, when: /토픽|TOPIK|시험|\d회/i, is: { kr: [/한국에\s*(와\s*)?(있(어|습|는데|고|지만|음)|살(고|아)|사는데|거주|체류)|한국에서.{0,10}(다니|다녀|재학|공부(하고|해요))|한국에서\s*(보|봐|볼|본|시험|응시)|한국(에서(?!\s*(공부|유학|대학|배우|한국어|일하|살|취업|알바|생활))|\s?국내)[^.?!]{0,14}(토픽|TOPIK|시험|접수|신청|\d회)|한국(?!어)\s*(토픽|TOPIK|시험|접수|\d회)|국내.{0,6}(토픽|TOPIK|시험|접수)/i, /한국(?!어)|국내/], mn: [/몽골(에서|의)?.{0,14}(토픽|TOPIK|시험|접수|신청|\d회)|몽골에서\s*(보|봐|볼|본|시험|응시)|(토픽|TOPIK).{0,12}몽골/i, /몽골/] } }
   },
@@ -198,15 +271,17 @@ const KO = {
   words: ['언제', '얼마', '얼마나', '어디', '며칠', '무슨', '무엇', '어떻게', '조건', '필요', '가능', '서류', '까지', '부터', '한국', '몽골', '유학생', '학부', '어학당', '원서', '접수', '신청', '합격', '발표', '날짜', '일정'],
   act: /^(접수|발표|결과|면접|개강|성적)$/, exam: /^시험$/, degree: /^(학부|대학원|석사|박사)$/,
   docs: /서류|준비물|준비할 것|챙길 것/, which: /무슨|무엇|뭐|뭘|어떤|목록/, whole: /^((유학|입학|어학|연수)?(비자|서류)|입학|원서|지원|모집|유학|필요한?|제출|신청|접수|목록|어학연수|KVAC|비자센터|D-?[24].*)$/i, forVisa: /비자|D-?[24](?!\d)|KVAC/i, intake: /원서 접수: \d/, paperDue: /서류.{0,14}(기한|마감).{0,40}: \d{4}/, paperIn: /서류\s*(접수|제출|도착)/, taking: /^(접수|원서)$/, opens: /원서|접수|모집|지원|신청|입학(?!\s?허가)|마감/, who: '해당자: ', group: (s) => s.replace(/내요\.$/, '내는 서류'), someone: (s) => `${s} 내는 서류`, again: '확인한 지 90일이 지나 다시 확인하고 있는 서류', list: '서류 신청 지원 접수 준비 제출 필요 서류 목록',
-  canI: /(접수|시험|면접|발표|개강)(이|을|도)?\s*(되|돼|해도|안\s*(하|해|봐)|있|없|못)/, age: /^나이$/, fraud: /^사기$/, make: /만들|만드|발급|재발급|신청|처음/, copy: /사본/,
-  tuition: '등록금', place0: /^(한국|유학|공부|추천(?!서|인)[가-힣]*)$/, anyCourse: /(어떤|어느|무슨|대학|학교|과정).{0,8}(있|알려|추천|다뤄|나와)|추천|유학.{0,8}(가고|하고)\s*싶/, span: /몇\s*(개월|달|주|년|학기)|기간|얼마나\s*(오래|길|걸|돼|되)/, selfWord: '이 과정', masked: '[가린 번호]', name: /^서류: /, avg: 45, gap: 6, visa: '비자', contact: /(전화|연락처|문의처|이메일|메일)(\s*(번호|주소))?(은|는|이|가|을|를|도|좀)?\s*(뭐|무엇|몇|알려|알고|어디|어떻|주세|있|찾|궁금|$)|문의.{0,4}(어디|어떻|누구)/, office: /입학|원서|국제|모집|행정실/, reach: ['문의처:'], mail: /(보낼|보내는|부칠|부치는|제출할|우편)\s*(주소|곳|데)|(?<!메일\s*)주소(는|가|를|좀)?\s*(알려|뭐|무엇|어디|어떻|있|$)|어디로\s*(보내|부치|부쳐)|주소.{0,14}(보내|부치|부쳐|제출)|(보내|부치|부쳐|제출).{0,14}주소/, sendTo: ['서류 보낼 곳:'], tail: ' · ',
+  canI: /(접수|시험|면접|발표|개강)(이|을|도)?\s*(되|돼|해도|안\s*(하|해|봐)|있|없|못)/, age: /^나이$/, fraud: /^사기$/, make: /만들|만드|발급|재발급|신청|처음|외국인\s*등록(?!증)|등록증\s*(서류|하려)/,
+  far: /^(비자|사증|kvac|비자센터|체류.*|연장|외국인등록증?|등록증|토픽|topik|기숙사비?|생활관비?|.*장학금?|gks|알바|아르바이트|시간제|취업|구직|일자리|인턴|.*보험료?|통장.*|계좌|여권|휴학|복학|자퇴|편입|교환학생|대학원|석사|박사|유심|휴대폰)$/i, own: /원서|입학|모집|등록금|학비|수업료|수강료|전형료|합격\s*발표/, copy: /사본/, copied: /(외국인등록증|여권)\s*(앞뒤\s*)?사본/,
+  versus: /^(중에서?|둘|둘중에?|어디|어디가|어디로|어느|어떤|쪽이?|데가?|곳이?|더|제일|가장|좋[가-힣]*|나을[가-힣]*|나아[가-힣]*|나은[가-힣]*|낫[가-힣]*|괜찮[가-힣]*|추천[가-힣]*|비교[가-힣]*|고민[가-힣]*|차이[가-힣]*|달라[가-힣]*|다른[가-힣]*|뭐가|뭐를|갈까요?|갈지|가는|가면|선택[가-힣]*|골라[가-힣]*|고를[가-힣]*|아니면|또는|이랑|랑|하고|어때요?|어떤가요|소개[가-힣]*)$/, opening: /안녕|유학|한국|대학|공부|앱|도와|도움|부터|처음|시작|막막|모르겠|할\s*수/, opener: /^(안녕|안녕하세요|저|저[는도]|나|나[는도]|제가|우리|아들|딸|아이|동생|학생|고등학생|고[1-3](인데)?|몽골|몽골인(데)?|사람|한국|한국(에서|에|으로|의)|유학(을|은|이|도)?|유학생|대학교?(에|를|을|로|도)?|공부(를|는|하러|하고|하려면|하려고|할래요)?|[가하오]고|다니고|들어가고|싶[가-힣]*|[가하]려(면|고|는데)?|들어가려(면|고)?|갈려면|갈래요?|가요?|가나요|들어가요|들어가나요|갈|할|수|있[가-힣]*|어떻게|[뭐무엇]+부터|뭐|뭘|무엇(을|이)?|뭐(가|예요|에요|야)|어디서?부터|먼저|처음(이에요|인데|이라|이라서|으로)?|시작[가-힣]*|준비(를|는|해요?|해야|하나요|할까요|하고|하는)?|필요(한|해요?|한가요|하나요)|해요?|하나요|해야|하면|하죠|할까요|할지|[돼되]요?|되나요|될까요|방법(이|은|을)?|조건(이|은)?|알려|알려줘요?|주세요|줘요?|궁금해요|도와[가-힣]*|도움|줄|해줄|좀|이|앱|앱은|이앱|모르겠어요|잘|그런데|근데|것|게|거|처음부터|막막해요)$/,
+  tuition: '등록금', place0: /^(한국|유학|공부|추천(?!서|인)[가-힣]*)$/, anyCourse: /(어떤|어느|무슨|대학|학교|과정).{0,8}(있|알려|추천|다뤄|나와)|추천|유학.{0,8}(가고|하고)\s*싶/, span: /몇\s*(개월|달|주|년|학기)|기간|얼마나\s*(오래|길|걸|돼|되)/, selfWord: '이 과정', masked: '[가린 번호]', name: /^서류: /, avg: 45, gap: 6, visa: '비자', contact: /(전화|연락처|문의처|이메일|메일)(\s*(번호|주소))?(은|는|이|가|을|를|도|좀)?\s*(뭐|무엇|몇|알려|알고|어디|어떻|주세|있|찾|궁금|$)|문의.{0,4}(어디|어떻|누구)/, office: /^(?!.*GKS).*(입학|원서|국제|모집|행정실|기숙사|생활관|장학|등록금|학비)/, reach: ['문의처:'], mail: /(보낼|보내는|부칠|부치는|제출할|우편)\s*(주소|곳|데)|(?<!메일\s*)주소(는|가|를|좀)?\s*(알려|뭐|무엇|어디|어떻|있|$)|어디로\s*(보내|부치|부쳐)|주소.{0,14}(보내|부치|부쳐|제출)|(보내|부치|부쳐|제출).{0,14}주소/, sendTo: ['서류 보낼 곳:'], tail: ' · ',
 };
 const EN = {
   en: true,
   stop: new Set(['the', 'a', 'an', 'wait', 'waiting', 'is', 'are', 'am', 'was', 'were', 'do', 'does', 'did', 'i', 'my', 'me', 'to', 'of', 'for', 'in', 'on', 'at', 'how', 'what', 'when', 'where', 'which', 'who',
     'can', 'could', 'need', 'needs', 'this', 'that', 'it', 'its', 'with', 'and', 'or', 'be', 'have', 'has', 'much', 'many', 'about', 'should', 'there', 'any', 'will', 'would', 'if', 'from',
     'by', 'as', 'get', 'getting', 'your', 'you', 'program', 'programme', 'course', 'school', 'university', 'uni', 'college', 'please', 'national', 'take', 'taking', 'come', 'comes', 'out', 'go', 'make', 'find', 'know', 'want', 'wants', 'send', 'next', 'long', 'date', 'dates', 'period', 'open', 'trust', 'announced', 'must', 'not',
-    'son', 'daughter', 'child', 'someone', 'enter', 'new', 'one', 'two', 'last', 'first', 'time', 'year', 'years', 'month', 'months', 'ago', 'before', 'after', 'during', 'right', 'away', 'just', 'still', 'also', 'so', 'he', 'she', 'they', 'their', 'our', 'we', 'us', 'into', 'up', 'happens', 'give', 'having', 'be', 'fall', 'spring', 'accepted', 'got', 'lives', 'live', 'keep', 'him', 'his', 'her', 'them', 'recent', 'already', 'some', 'every', 'all', 'most', 'best', 'cheap', 'hard', 'like', 'days', 'weeks', 'hours', 'use', 'using', 'monthly', 'max', 'maximum', 'total', 'limit', 'why', 'again', 'ask', 'asks', 'asked', 'hi', 'hello', 'hey', 'dear', 'sir', 'pls', 'plz', 'thanks', 'thank', 'info', 'information', 'details', 'tell', 'told', 'said', 'say', 'says', 'heard', 'true', 'same', 'correct', 'possible', 'allowed', 'able', 'let', 'help', 'really', 'okay', 'ok']),
+    'son', 'daughter', 'child', 'someone', 'enter', 'new', 'one', 'two', 'last', 'first', 'time', 'year', 'years', 'month', 'months', 'ago', 'before', 'after', 'during', 'right', 'away', 'just', 'still', 'also', 'so', 'he', 'she', 'they', 'their', 'our', 'we', 'us', 'into', 'up', 'happens', 'give', 'having', 'be', 'fall', 'spring', 'accepted', 'got', 'lives', 'live', 'keep', 'him', 'his', 'her', 'them', 'recent', 'already', 'some', 'every', 'all', 'most', 'best', 'cheap', 'hard', 'like', 'days', 'weeks', 'hours', 'use', 'using', 'monthly', 'max', 'maximum', 'total', 'limit', 'why', 'again', 'ask', 'asks', 'asked', 'hi', 'hello', 'hey', 'dear', 'sir', 'pls', 'plz', 'thanks', 'thank', 'info', 'information', 'details', 'tell', 'told', 'said', 'say', 'says', 'heard', 'true', 'same', 'correct', 'possible', 'allowed', 'able', 'late', 'left', 'let', 'help', 'really', 'okay', 'ok']),
   verb: /^(ca|could|do|does|did|has|have|had|is|are|was|were|wo|would|should|must|need)n't$|^cannot$|^(i|you|we|they|he|she|it|that|there)'(m|ve|ll|d|re)$/,
   soft: /^(apply|application|check|submit|register|registration|issue|start|cancel|contact|app|outside|deadline|requirement|require|required|korea|mongolia|mongolian|student|study|international|abroad|visit|ulaanbaatar|level-\d)$/,
   syn: {
@@ -221,7 +296,7 @@ const EN = {
     'uni-application': ['apply online', 'ways to submit', 'by post or in person', /round \d (applications|runs)/, /^applications?:/, /\bapplications (for|opened)/], 'part-time': ['part-time', 'may work', 'can work'],
     ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`level-${n}`, [new RegExp(`level ${n}\\b`)]])),
   },
-  early: [...PLAIN_EN, [/\buniv\b\.?/gi, 'university'], [/\b(outside( of)?|not (in|at)|other than|except( for)?) (the )?(seoul|capital|metropolitan)( (metropolitan )?(area|region|city))?\b/gi, 'non-capital area']],
+  early: [...ANY_EN, onUni(OTHER_EN, OWN_EN, /$^/, APPLY_EN, []), [/\buniv\b\.?/gi, 'university'], [/\b(outside( of)?|not (in|at)|other than|except( for)?) (the )?(seoul|capital|metropolitan)( (metropolitan )?(area|region|city))?\b/gi, 'non-capital area']],
   phrase: [[/\bvisa( application| issuance| processing)? (fees?|costs?|price)\b/gi, 'visa service-fee'], [/\bhow much (do|does|is|are|will)\b(.{0,20}?)\bvisa (cost|charge)s?\b/gi, 'how much $2 visa service-fee'], [/\b(chang(e|ed|ing) (of |my |the )?address|address change|new address|(moved|moving) (house|home|out|to (a |my )?(new|another|different)))\b|\b(new|renewed|changed) (my )?passport\b[^?]{0,40}?\b(report|notify)\b/gi, ' change-report '], [/\b(can|could|may) i still apply( (to|for|at)\b)?/gi, ' can i application deadline '], [/(?<=\bgks\b[^.?!]{0,60})\b(flight|plane|air) ?(tickets?|fares?|cost)?\b/gi, 'airfare'], [/어학당/g, ' language institute '], [/학부/g, ' undergraduate '], [/\b(forg[oe]t|lost|reset|recover|change|remember)( \w+){0,2} password\b/gi, 'login password reset'], [/\b(my |the |an? |some |one )?(agency|agent|broker|friend|teacher|someone|somebody|people) (told|tell|tells|said|say|says)( (me|us))?( that)?\b(?!.{0,60}\b(pay|password|guarantee|promise|passport|bank ?book)\b)/gi, ' '], [/\b(bring|carry)\b(?=.{0,30}\b(test|exam|topik)\b)|\btake(?= to (the )?(\w+ )?(test|exam|topik))/gi, '$& ID'], [/\b(for|to) study(ing)? in korea\b/gi, ' '], [/\blose my\b|\blost\b/gi, 'lost'], [/\bi (stay|stayed|live|lived)( in)? (here|korea)\b/gi, 'i in korea'], [/\bwhat (else )?(should|do|must|can) (i|we) (need to |have to )?(bring|prepare|submit|hand in|take(?= (to|with)))\b(?!.*\b(interview|test|exam|topik)\b)/gi, 'what documents $2 $3 $5'], [/\b(bring|take|invite) (my |the )?(whole )?(family|parents?|mother|father|wife|husband|spouse|kids?|child(ren)?|brother|sister)\b|\b(family|parents?|wife|husband|spouse) (can |could )?(come|live|stay|go) with me\b/gi, 'bring-family'], [/\b(agency|agent|broker)s?\b(?=.{0,60}\b(ask(s|ed|ing)? (me|us|for|my)|pay (first|before)|password|guarantee|promise|trust))/gi, '$1 scam'], [/\bopen(ing)? (an? |my |the )?(korean? )?(bank )?accounts?\b|\bbank(ing)? apps?\b|\b(which|what|best) banks?\b(?!.*\b(balance|certificate|statement|proof|deposit)\b)/gi, 'bank-app'], [/\b(first|1st)[ -]round\b/gi, 'round 1'], [/\b(second|2nd)[ -]round\b/gi, 'round 2'], [/\b(third|3rd)[ -]round\b/gi, 'round 3'], [/\b(level|grade)[ -]?([1-6])\b/gi, 'level-$2'], [/\btopik[ -]([1-6])\b/gi, 'topik level-$1'], [/\b(global korea|korean? government|kgsp) scholarships?( program)?( \(?gks\)?)?/gi, 'gks'], [/\bgks([^.?!]{0,30}?) scholarships?\b/gi, 'gks$1'], [/\bgks graduate\b/gi, 'gks master'], [/\b(topik |test |exam )+fees?\b/gi, 'topik test-fee'], [/\b(application|admission|applying|entrance) fees?\b/gi, 'apply-fee'], [/university track/gi, 'university-track'], [/\bage (limit|restriction|requirement)s?\b/gi, 'age'], [/\b(instead of|on behalf of) (him|her|them|me|my \w+)\b/gi, 'proxy'], [/\b(2nd|second|next) (semester|term)\b/gi, 'next-semester'], [/(?<!(visa|gks|topik|test|exam|scholarship|master|graduate|track|permit) |uni-)\bapplication (deadline|period|dates?)/gi, 'uni-application $2'], [/\bgraduate (school|program|degree)/gi, 'master'], [/\bwork permit/gi, 'permission'], [/(graduation|school leaving) (certificate|diploma)|school diploma/gi, 'graduation-certificate'], [/visa (application )?status/gi, 'visa result'],  [/\bappl(y|ying|ication)\s+(to|for)\s+(an? |the |my )?admissions?\b/gi, 'uni-application'],
     [/\bappl(y|ying|ication)\s+(to|for)\s+(an? |the |my |your |this )?(?=(universit|school|college|program|course|jeon|jbnu|wonk|wku|jj))(?!.{0,40}(dorm|scholar|visa|housing))/gi, 'uni-application '], [/\baccept(s|ing)? applications?|(?<!\b(gks|topik|visa|dorm\w*|scholarship)\b[^.?!]*)\b(uni-)?applications?( period)? (start|open|begin)(s|ing)?\b/gi, 'uni-application period'], [/\badmission application\b|(?<!\bvisa\b[^]*)\b(re-?apply(ing)?|apply(ing)? again)\b(?![^]*\bvisa\b)/gi, 'uni-application'], [/(phone|telephone) number/gi, 'phone-number'], [/e-?mail address/gi, 'email-address'], [/need (a |any )?topik/gi, 'need korean-level'], [/without (a |any )?topik( (score|level|test|certificate))?/gi, 'without korean-level'], [/\b(what|which) topik (level|score)|\btopik level (is |do |does )/gi, ' korean-level '], [/\b(certificate of admission|(standard )?admission (letter|certificate)|letter of (admission|acceptance)|acceptance letter)\b/gi, 'admission-letter'], [/\b(log|sign)(ging|ing)? ?in(to)?\b/gi, 'login'], [/\bsim cards?\b/gi, 'sim-card'], [/\b(study|studying|learn|learning)( korean)? in korea\b/gi, '$1$2'], [/\b(education|study|school|course)(al)? (fees?|costs?|expenses?)\b/gi, 'tuition'], [/\bpart[- ]time( (jobs?|work(ing)?))?\b/gi, 'part-time'], [/alien registration/gi, 'residence card'], [/\bproof of (funds|finances?)\b/gi, 'balance']],
   asks: [
@@ -237,7 +312,7 @@ const EN = {
     { ask: /what time|(opening|working|office|business|operating) hours/, is: /\d{1,2}:\d{2}|\d ?(am|pm)\b/, must: /\d{1,2}:\d{2}|\d ?(am|pm)\b/ },
     { ask: /\bwhere\b/, aim: true, is: /only at|\bat (the|kvac|topik)|website|log in|by email|center|\boffice\b|kvac|topik\.mn|@|hospital|online/ },
     { ask: /(?<!when (do|should) (i|we|you|they) )\bneeds?\b|\brequire|\bmust\b|\beligib/, is: /needed|required|\bmust\b|without/ },
-    { ask: /how (do|can|to|should|will)\b/, is: /\b(apply|check|by email|on the (university )?website|log in|book|online|in person|write to|call|upload|submit|click|go to|press|delete[ds]?|use|yourself|no interview)\b/ },
+    { ask: /how (do|can|to|should|will)\b/, way: true, is: /\b(apply|check|by email|on the (university )?website|log in|book|online|in person|write to|call|upload|submit|click|go to|press|delete[ds]?|use|yourself|no interview)\b/ },
   ],
   event: /registration|test|results|interview/, eventEnd: /^(registration|tests?|(uni-)?results?|interviews?)$/, vital: /^(lost|stolen|reissue|bring-family|hospital|clinic|doctor|medicine|refund|delete|proxy|difference|compare|sim|sim-card|apartment|rent|driver|driving|taxi|bus|subway|wifi|wi-fi|exchange-money|remittance|dentist|restaurant|furniture|reject(ed|ion)?|denied|refus(ed|al)|bank-app|instal?lments?|ambulance|police|citizenship|permanent|change-report)$/,
   monthly: new RegExp(`\\b${MONTH}\\b(?! (entry|intake))`), past: /\b(were|was)\b/, done: /\b(has closed|have closed|closed (at|on))\b/, blank: /not known/, none: /no korean-level scholarship|lists no scholarship/,
@@ -247,12 +322,12 @@ const EN = {
   fresh: /\bfreshm[ae]n\b/gi, branch: /^(language|institute|undergraduate|freshm[ae]n|bachelor|degree)$/,
   course: /\b(korean )?language (cent(er|re)s?|institutes?|schools?|courses?|program(me)?s?|training|class(es)?)\b|\bkorean (courses?|class(es)?|program(me)?s?)\b|\b(learn|study)(ing)? korean( language)?\b/gi, city: /\b(from .{2,20} to|in|near|around|visit|travel to|go to|move to|live in) jeonju\b(?!\s*(univ|undergrad))/gi, not: (keys) => new RegExp(`\\b(instead of|rather than|except( for)?|other than|not) (a |an |the |at |for |in )*(d-?\\d+( visa)?|(${keys.join('|')})( national)?( univ\\w*)?|undergrad\\w*|language (course|program|institute)\\w*)`, 'i'),
   left: (k) => new RegExp(`\\b(?:finish\\w*|complet\\w*|graduat\\w*|leav\\w*|left|quit|miss\\w*|fail\\w*|reject\\w*|stud(?:y|ying|ies)|goes|attend\\w*)\\b[^.?!]{0,30}?(?:${k})[^.?!]{0,30}?(?:,|\\b(?:and|but|so|then|now)\\b)(?=[^.?!]*(?:${k}))`, 'gi'),
-  lang: /\b(learn|study)(ing)? korean\b|language (institute|cent|school|course|program|training|class)|\binstitute\b|korean (course|class|program|language cent)/, bareLang: /\blanguage\b(?! (requirement|score|test|level|skill))/, ug: /undergrad|bachelor|freshm[ae]n|(?<!(master|masters|master's|doctor|doctoral|doctorate|ph\.?d\.?) )degree/, degreeOnly: /undergrad|bachelor|degree/, gr: /\bgraduate (school|scholar|program|student|guideline)|\bmaster|\bph\.?\s?d\b|doctora/, missing: /\b(post)?graduate (school|program|student|course|degree|admission|application|tuition)|\bpostgrad|\bmaster|\bph\.?\s?d\b|doctora/, track: /\btransfer (admission|student|application|uni-application)|\bexchange (student|program)/, campus: /admission|tuition|dorm|scholarship|interview|intake/, failed: /\b(fail(ed)?|reject(ed)?|not (accepted|admitted|selected)|didn'?t (pass|get in))\b/, since: /\b(came|arrived|entered|moved|graduated|started|since)\b/, did: /\b(extended|changed)\b/, gks: /gks|government scholar/, d2: /d-?2(?!\d)|undergrad|bachelor|master/, d4: /d-?4(?!\d|-[2-9])|language (institute|cent|school|course|program|training)|korean (course|class|program)/,
+  lang: /\b(learn|study)(ing)? korean\b|language (institute|cent|school|course|program|training|class)|\binstitute\b|korean (course|class|program|language cent)/, bareLang: /\blanguage\b(?! (requirement|score|test|level|skill))/, ug: /undergrad|bachelor|freshm[ae]n|(?<!(master|masters|master's|doctor|doctoral|doctorate|ph\.?d\.?) )degree/, degreeOnly: /undergrad|bachelor|degree/, gr: /\bgraduate (school|scholar|program|student|guideline)|\bmaster|\bph\.?\s?d\b|doctora/, missing: /\b(post)?graduate (school|program|student|course|degree|admission|application|tuition)|\bpostgrad|\bmaster|\bph\.?\s?d\b|doctora/, track: /\btransfer (admission|student|application|uni-application)|\bexchange (student|program)/, campus: /admission|tuition|dorm|scholarship|interview|intake/, failed: /\b(fail(ed)?|reject(ed)?|not (accepted|admitted|selected)|didn'?t (pass|get in))\b/, since: /\b(came|arrived|entered|moved|graduated|started|since)\b/, did: /\b(extended|changed)\b/, gks: /gks|government scholar/, d2: /d-?2(?!\d|-[5-9])|undergrad|bachelor|master/, d4: /d-?4(?!\d|-[2-9])|language (institute|cent|school|course|program|training)|korean (course|class|program)/,
   self: /\bthis (program|programme|course|school|university)\b|\bhere\b/, retry: /\bagain\b|\bre-?appl/i, selfUni: /\bthis (school|university)\b/, across: /\bwhich (program|course|school|universit|college|one|institute|of)|\bany (program|course|school|universit)/,
   uni: new RegExp(`\\buniversity of (?:the )?(?!korea\\b)(?:${UNI_EN}|science|arts)\\b(?: and technology)?|\\b(?:${UNI_EN})(?: (?:national|womans?|women'?s|foreign studies|metropolitan|city|global|cyber|catholic))* (?:university|univ\\b\\.?|uni\\b|college)|\\b(?:kaist|postech|snu|skku|gist|unist|knu|cnu|cbnu|pnu|jnu|hufs|hyu|khu|yonsei|hanyang|sogang|ewha|konkuk|sungkyunkwan|inha|ajou|dongguk|hongik|kookmin|kyungpook|chonnam|chungnam|chungbuk|sunmoon|woosuk|woosong|keimyung|yeungnam|soongsil|dankook|hankuk)\\b|\\b(?:wonkwang|jeonju|jeonbuk) (?:health|digital|vision|kijeon|science|education)(?: (?:science|health|digital))*(?: (?:university|univ\\b\\.?|college))?|\\bjeonju national university(?: of education)?`, 'gi'), uniCase: /\bUniversity of (?!Mongolia)[A-Z][a-z'’]+(?:(?: and| of)? [A-Z][a-z'’]+)*|\b(?:[A-Z][a-z'’]+ ){1,4}(?:University|College)\b|\b(?!(?:YOU|MENU|THRU|EDU|EU|MNU)\b)[A-Z]{1,4}U\b/g,
   anyUni: /^(university|univ\.?|uni|college|the|a|an|my|your|our|this|that|which|what|any|each|every|other|another|is|are|was|does|do|did|can|could|should|will|would|how|when|where|who|why|at|in|for|to|of|from|by|with|and|or|if|korean|national|private|public|state|foreign|international|mongolian|local|regional|top|best|good|new|first|second|apply|applying|application|admissions?|tuition|fees?|scholarships?|dormitory|visa|i|we|he|she|they|please|tell|about|path|certified|accredited|target|chosen|language)$/,
   place: /\b(universit\w*|colleges?|schools?|institutes?|programs?) (located )?(in|near|around) (the )?(seoul|busan|incheon|daegu|daejeon|gwangju|ulsan|jeju|gyeonggi|capital)|(?<!outside (the )?)\b(seoul|busan|incheon|daegu|daejeon|gwangju|ulsan|jeju|gyeonggi)('s)? (area )?(universit\w*|colleges?|schools?|language)/,
-  code: /(?<![a-z])([c-h])-?(\d{1,2}(?!\d)(?:(?<=d-?4)-[2-9](?!\d))?)/gi, otherVisa: /\b(tourist|visitor|short[- ]term|spouse|dependent|family|marriage|parents?'?s?|work|working holiday|employment)\b.{0,12}\bvisa|visa for (my )?(parents|mother|father|family|wife|husband|spouse)/, series: /f-series/,
+  code: /(?<![a-z])([c-h])-?(\d{1,2}(?!\d)(?:(?:(?<=d-?4)-[2-9]|(?<=d-?2)-[5-9])(?!\d))?)/gi, otherVisa: /\b(tourist|visitor|short[- ]term|spouse|dependent|family|marriage|parents?'?s?|work|working holiday|employment)\b.{0,12}\bvisa|visa for (my )?(parents|mother|father|family|wife|husband|spouse)/, series: /f-series/,
   extend: /\bexten(d|sion)|\brenew/, change: /status change|\b(chang(e|ing)|switch(ing)?) .{0,30}(visa|status|d-?\d)/, abroad: /\bkvac\b|visa (application )?cent(er|re)|\b(in|at|inside) (mongolia|ulaanbaatar)\b/, balance: /balance|proof of funds|bank/,
   atLeast: /with topik level (\d) or higher, the|for (all) freshmen, the/, grade: /\blevel-([1-6])\b/g, notGrade: /\b(fail(ed)?|did(n't| not) (get|pass|reach)|could(n't| not) (get|pass)|ca(n't|nnot) (get|pass))( the| my| a)?( topik)?( test| exam)? level-[1-6]\b/gi, aimGrade: /\b(prepar\w*|study\w*|aim\w*)( for)?( the| my)?( topik)? level-[1-6]\b/gi, wasGrade: /\b(after|from|had|was|than|not|have|has)( an?)?( topik)? level-[1-6]\b/g, noGrade: /\b(no|without( a| any)?|don'?t have( a| any)?) (topik|korean-level)( level| score)?/i, scholar: /scholar/, gradeWord: /^level-\d$/,
   after: '(?: (?:semester|term|intake|entry|admission|department|major|college|faculty|school|science|sciences|engineering|administration|area|region))*',
@@ -266,7 +341,7 @@ const EN = {
     area: { when: /balance|bank|fund|money|visa|how much/, is: { local: [/outside (the )?(seoul|capital)|non-capital|\bregional\b|\bprovinc\w+|countryside/], metro: [/(?<!outside (the )?|non-)\b(seoul|incheon|gyeonggi|capital(?= (area|region)))/] } },
     intake: { is: { spring: [/\bspring\b|\bmarch( \d{4})? (semester|term|intake|entry|admission|enrol\w*|start|(uni-)?application)|\b(start|enter|go|come|begin|study)(ing)?\b.{0,40}\b(in|from) march\b/, /spring|march 20\d\d|march (entry|intake)/], summer: [/\bsummer (semester|term|intake|entry)|\bjune( \d{4})? (semester|term|intake|entry|admission|enrol\w*|start|(uni-)?application)|\b(start|enter|go|come|begin|study)(ing)?\b.{0,40}\b(in|from) june\b/, /summer/], fall: [/\b(fall|autumn)\b|\bsep(t|tember)?( \d{4})? (semester|term|intake|entry|admission|enrol\w*|start|(uni-)?application)|\b(start|enter|go|come|begin|study)(ing)?\b.{0,40}\b(in|from) sep(t|tember)?\b|\b(intake|entry|admission|start|enrol\w*)( in)? sep(t|tember)?\b/, /\bfall\b|autumn|september (entry|intake)/], winter: [/\bwinter (semester|term|intake|entry)|\bdecember( \d{4})? (semester|term|intake|entry|admission|enrol\w*|start)/, /winter/] } },
     who: { keep: true, is: { lang: [/language (school|institute|cent(er|re)|training|trainee|student)|d-?4(?!\d)/, /(?<!students and )language trainees/], degree: [/undergrad|bachelor|degree|universit(y|ies) student|d-?2(?!\d)/, /degree students/] } },
-    entry: { keep: true, ask: /\b(20\d\d)\b(?=.{0,12}\b(?:intake|entry|admission|enrol|semester|spring|fall|autumn|academic))|(?<=\b(?:spring|fall|autumn|intake|entry|academic year) (?:of )?)(20\d\d)\b/g, line: /$^/g },
+    entry: { keep: true, ask: /\b(20\d\d)\b(?=.{0,12}\b(?:intake|entry|admission|enrol|semester|spring|fall|autumn|academic|uni-(?:application|results)))|(?<=\b(?:spring|fall|autumn|intake|entry|academic year|uni-application period|uni-results(?: announced)?) (?:of |for |in )?(?:the )?)(20\d\d)\b|(?<=\b(?:start|enter|enrol|begin|go|come|study|join)\w*\b[^.?!]{0,30}\b(?:in|from) )(20\d\d)\b/g, line: /$^/g },
     year: { keep: true, ask: /\b(20\d\d)\b/g, line: /\b(20\d\d)\b/g },
     country: { keep: true, when: /topik|test|exam|round/, is: { kr: [/\bi( am|'m)?( now| currently| already| still)? in korea\b|(topik|test|exam|round).{0,44}(?<!(study|studying|study korean|learn korean|learning korean|university|universities|live|work) )\b(in|for) korea\b|\bkorea (topik|test|exam)|topik korea/, /(?<!study in )\bkorea\b/], mn: [/mongolia|ulaanbaatar|ulan bator/, /mongolia/] } }
   },
@@ -274,8 +349,10 @@ const EN = {
   papers: /document|certificate|transcript|diploma|passport|cop(y|ies)|photo|translat|notar|apostille|balance|deposit|statement|\bform\b|letter|submit/,
   words: [], act: /^(registration|register|result|interview|announce|deadline)$/, exam: /^(test|exam)$/, degree: /^(undergraduate|bachelor|master)$/,
   docs: /document|\bdocs?\b|paperwork|\bpapers\b/, which: /\b(what|which|list)\b/, whole: /^(visa|kvac|d-?[24]\S*|uni-application|application|apply|admission|admissions|document|paperwork|paper|list|enrollment|student|submit|required?|need|bring|prepare)$/, forVisa: /\bvisa\b|\bd-?[24](?!\d)|\bkvac\b/, intake: /applications?: \d/, paperIn: /documents? (submission|registration|application)/, taking: /^(registration|register|application|uni-application)$/, paperDue: /documents?( (deadline|must arrive)|.{0,20} due).{0,70}: \d{4}/, opens: /appl|deadline|intake|(?<!certificate of )admission|enrol/, who: 'Who: ', group: (s) => s.replace(/\.$/, ''), someone: (s) => s, again: 'Documents being checked again (last checked over 90 days ago)', list: 'documents apply application required needed submit prepare document list',
-  canI: /\b(can|could|do|does|is|are|should|must) (i|we|they|there|it|my)\b/, age: /^age$/, fraud: /^scam$/, make: /\b(make|get|getting|obtain|issue|apply for|renew|first)\b/, copy: /\bcop(y|ies)\b/,
-  tuition: 'tuition', place0: /^(korea|study|studying|abroad|recommend\w*)$/, anyCourse: /\b(which|what|list|recommend|best|cheapest|easiest|top)\b.{0,24}\b(universit|school|college|program|course)|\bstudy (in korea|abroad)\b/i, span: /how (long|many (weeks|months|terms|years))|duration/, selfWord: 'this program', masked: '[hidden number]', name: /^document: /, avg: 90, gap: 12, visa: 'visa', contact: /\b(phone-number|phone|email-address|e-?mail|contact)( details?| info(rmation)?)?( of\b| for\b| to\b|$)|how (can|do|to|should) .{0,8}contact/, office: /admission|appl(y|ication)|international|enrol/, reach: ['contact in the guide:'], mail: /\b(mailing|postal|shipping|street) address|\baddress (for|to) .{0,24}(document|mail|send)|(?<!e-?mail |email-)\baddress of\b|\bwhere .{0,24}\b(send|mail|post)\b/, sendTo: ['send documents to:'], tail: ': ',
+  canI: /\b(can|could|do|does|is|are|should|must) (i|we|they|there|it|my)\b/, age: /^age$/, fraud: /^scam$/, make: /\b(make|get|getting|obtain|issue|apply for|renew|first|for (a|an|the|my) (new )?(residence card|arc|alien registration))\b/,
+  far: /^(visa|kvac|d-\d+|extension|extend|card|arc|topik|dorm\w*|housing|scholarships?|gks|jobs?|part-time|work(ing)?|permission|permits?|internships?|insurance|bank-app|accounts?|passports?|transfer|exchange|master|leave|loan|sim-card)$/i, own: /\buni-(application|results)|admission|tuition|enrol|intake|apply-fee/i, copy: /\bcop(y|ies)\b/, copied: /(residence card|passport) cop(y|ies)/,
+  versus: /^(or|vs|versus|which|one|better|best|good|compare|comparing|comparison|differences?|between|choose|choosing|choice|pick|select|recommend\w*|national|both|two|the|program|programs|course|courses|school|schools|me|think|more|than|introduce|introduction)$/, opening: /korea|abroad|universit|college|hello|^\s*(hi|hey)\b|help|\bapp\b|start|begin|can you/i, opener: /^(hello|hi|hey|i|i'm|im|i'd|am|we|he|she|you|me|my|our|son|daughter|child|student|a|an|the|this|app|want|wants|would|like|love|hope|to|study|studying|in|at|south|korea|korean|abroad|go|going|come|attend|enter|get|getting|into|university|universities|college|how|can|could|do|does|should|where|what|start|started|starting|begin|first|new|here|help|please|from|mongolia|mongolian|is|are|it|possible|for|tell|about|know|more|need|prepare|preparing|planning|plan|thinking|of|steps?|there|and|but|so|don't|not|sure|with)$/,
+  tuition: 'tuition', place0: /^(korea|study|studying|abroad|recommend\w*)$/, anyCourse: /\b(which|what|list|recommend|best|cheapest|easiest|top)\b.{0,24}\b(universit|school|college|program|course)|\bstudy (in korea|abroad)\b/i, span: /how (long|many (weeks|months|terms|years))|duration/, selfWord: 'this program', masked: '[hidden number]', name: /^document: /, avg: 90, gap: 12, visa: 'visa', contact: /\b(phone-number|phone|email-address|e-?mail|contact)( details?| info(rmation)?)?( of\b| for\b| to\b|$)|how (can|do|to|should) .{0,8}contact|\bwho (can|do|should|to) .{0,6}(contact|ask|call|e-?mail)\b/, office: /^(?!.*\bgks\b).*(admission|appl(y|ication)|international|enrol|dorm|scholarship|tuition)/, reach: ['contact in the guide:'], mail: /\b(mailing|postal|shipping|street) address|\baddress (for|to) .{0,24}(document|mail|send)|(?<!e-?mail |email-)\baddress of\b|\bwhere .{0,24}\b(send|mail|post)\b/, sendTo: ['send documents to:'], tail: ': ',
 };
 
 const uniKo = (p) => splitProgramName(p).uni.ko;
@@ -464,7 +541,7 @@ function readAsk(q, { L, en, programs, p, data }) {
   const places = [AWAY, ...keys.map(esc)].join('|');
   ask = ask.replace(L.left(places), ' ');
   if (!en) ask = spread(ask, L, data, programs.flatMap((x) => [uniKo(x), uniKey(x, en)]));
-  ask = ask.replace(/(?<![a-z\d-])([c-h])-?(\d{1,2}(?:(?<=d-?4)-[2-9])?)(?![\d.%])/gi, (m, a, n) => `${a.toUpperCase()}-${n}${en ? '' : ' '}`);
+  ask = ask.replace(/(?<![a-z\d-])([c-h])-?(\d{1,2}(?:(?<=d-?4)-[2-9]|(?<=d-?2)-[5-9])?)(?![\d.%])/gi, (m, a, n) => `${a.toUpperCase()}-${n}${en ? '' : ' '}`);
   for (const [from, to] of L.phrase) ask = ask.replace(from, to);
   if (L.scholar.test(ask)) ask = ask.replace(L.notGrade, ' ');
   // 묻는 말이 먼저이고, 먼저 적은 사정(같은 문장, 딴 문장)은 묻는 말에 없는 것만 채운다. 「전북대에 합격했어요. 원광대 등록금 얼마예요?」는 원광대를,
@@ -502,7 +579,8 @@ function readAsk(q, { L, en, programs, p, data }) {
   const uni = told((s) => { const own = programs.filter((x) => s.includes(uniKey(x, en))); return own.length ? own : s.includes(AWAY) ? [AWAY] : []; }), away = uni[0] === AWAY, lean = subject && !namesUni(head), named = away || lean ? [] : uni;
   // 신입생은 어학당에도 있다. 단계를 말로 안 적었으면 비자 번호가 단계다(「원광대 D-2 등록금」은 학부의 것)
   // 사정에 적은 단계는 물은 대학에 그 단계가 있을 때만 읽는다(「어학당 다녀요. 전주대 등록금은요?」, 전주대에는 어학당 과정이 없다)
-  const there = (s, v) => v.filter((x) => s === head || !named.length || named.some((y) => (y.level === 'language') === (x === 'language' || x === 'D-4')));
+  const paired = (s) => !namesUni(head) && s.split(/(?<=[.。!?？])\s+/).some((x) => namesUni(x) && (L.lang.test(x) || L.ug.test(x)));
+  const there = (s, v) => v.filter((x) => s === head || !named.length || paired(s) || named.some((y) => (y.level === 'language') === (x === 'language' || x === 'D-4')));
   const said = told((s) => there(s, L.lang.test(s) || (named.length && L.bareLang?.test(s)) ? [L.degreeOnly.test(s) ? 'both' : 'language'] : L.ug.test(s) || valuesOf(L.conds.field, s, 0).length ? ['ug'] : []))[0], level = said === 'both' ? '' : said || '';
   const code = told((s) => { const a = L.d2.test(s), b = L.d4.test(s); return there(s, a && b ? ['both'] : a ? ['D-2'] : b ? ['D-4'] : []); })[0], studyVisa = code === 'both' ? '' : code || { ug: 'D-2', language: 'D-4' }[level] || '';
   const stage = level || (said ? '' : { 'D-2': 'ug', 'D-4': 'language' }[studyVisa] || ''), fits = (x) => !stage || (x.level === 'language') === (stage === 'language');
@@ -515,7 +593,7 @@ function readAsk(q, { L, en, programs, p, data }) {
   const mail = L.mail.test(low) && !L.forVisa.test(low) && !L.gks.test(low);
   let focus = null, absent = away ? 'name' : (noLevel && named.length) ? 'level' : noLevel || noPlace ? 'kind' : '';
   if (named.length && !absent) {
-    focus = (whole.length ? whole : named.filter(fits)).map((x) => x.id);
+    focus = named.filter((x) => (whole.some((y) => uniKey(y, en) === uniKey(x, en)) ? whole.includes(x) : fits(x))).map((x) => x.id);
     if (!focus.length) { absent = 'level'; focus = null; }
   } else if (p && !absent && (L.self.test(low) || ((mail || (L.contact.test(clean) && L.office.test(clean))) && !L.across.test(low) && fits(p)))) { // 보낼 곳과 문의처는 고른 과정의 것만 답이다
     // 「이 대학 어학당」은 그 대학의 다른 과정을 묻는 말이다
@@ -549,7 +627,10 @@ function readAsk(q, { L, en, programs, p, data }) {
   if (!ts.length && forms.some((f) => f.coin) && !wants.some(([k]) => k === 'topik' || k === 'country')) ts = terms(L.tuition, L, { keys, branch: () => false }, all);
   // 어느 과정에 갈지만 말했으면 그 단계의 과정을(「한국어 배우고 싶은데 어디가 좋아요?」), 어학당이 몇 주인지 물으면 그 길이를, 단계도 없이 유학 가고 싶다거나 어느 대학이 있는지 물으면 PATH가 다루는 과정을 보인다
   const vague = (more) => ts.every((t) => L.degree.test(t.w) || L.place0.test(t.w) || (more && L.count.test(`1${t.w}`))), free = !named.length && wants.every(([k]) => k === 'who') && !L.gks.test(low) && !L.scholar.test(low);
-  const overview = !free ? '' : level === 'language' && L.span.test(low) && vague(true) ? 'span' : !forms.every((f) => f.aim) || !vague(false) ? '' : level ? 'list' : (ts.length ? !p : L.anyCourse.test(q)) ? 'path' : '';
+  const each = text.toLowerCase().split(/[\s?？!.,~()]+/).filter(Boolean), about = named.length > 0 && each.every((w) => keys.some((k) => w.startsWith(k)) || [L.opener, L.versus, L.branch, L.lang, L.ug].some((re) => re.test(w) || re.test(L.trim(w))));
+  if (about) { ts = []; forms = []; } // 「전북대 유학 어떻게 준비해요?」, 「전북대랑 전주대 중에 어디가 좋아요?」
+  const said0 = q.toLowerCase().split(/[\s?？!.,~()]+/).filter(Boolean), start = L.opening.test(q) && said0.every((w) => L.opener.test(w)); // 첫마디: 「유학 가고 싶은데 어떻게 해요?」, 「뭘 도와줄 수 있어요?」
+  const overview = start ? 'start' : !free ? '' : level === 'language' && L.span.test(low) && vague(true) ? 'span' : !forms.every((f) => f.aim) || !vague(false) ? '' : level ? 'list' : (ts.length ? !p : L.anyCourse.test(q)) ? 'path' : '';
   if (!ts.length && level && !named.length) ts = words(() => false);
   // 서류를 언제까지 내는지 물으면 원서 접수 기간도 답이다. 원서와 함께 받는 과정은 서류 마감을 따로 적지 않는다. 따로 적은 과정은 그 줄만 답이다
   const turn = wants.find(([k]) => k === 'round'), due = (l) => (focus || (p ? [p.id] : [])).includes(l.it.program) && l.season && L.paperDue.test(l.low) && (!turn || valuesOf(turn[1], l.low, 1).some((x) => turn[2].includes(x)));
@@ -566,8 +647,8 @@ function readAsk(q, { L, en, programs, p, data }) {
   const deskOnly = Boolean((mail || atDesk) && all.some(desk));
   if (deskOnly) ts = only(reach); else if (atDesk && focus) ts = [];
   // 「얼마예요?」처럼 꼴만 있는 물음은 그 꼴의 줄을, 「111회」처럼 조건만 있는 물음은 그 조건이 적힌 줄을 찾는다
-  const shapeOnly = !ts.length && forms.length > 0 && !atDesk, number = wants.find(([, c]) => c.line);
-  if (shapeOnly) ts = only([forms[0].is]); else if (!ts.length && !forms.length && number) ts = only([{ test: (s) => valuesOf(number[1], s, 1).some((x) => number[2].includes(x)) }]);
+  const shape = forms.find((f) => !f.way), shapeOnly = !ts.length && Boolean(shape) && !atDesk, number = wants.find(([, c]) => c.line);
+  if (shapeOnly) ts = only([shape.is]); else if (!ts.length && !forms.length && number) ts = only([{ test: (s) => valuesOf(number[1], s, 1).some((x) => number[2].includes(x)) }]);
   ts = ts.map((t) => (/^f-\d/i.test(t.w) ? { ...t, set: [...t.set, L.series], n: all.filter((l) => hit(l.low, [...t.set, L.series])).length } : t));
   const coded = (t) => /^d-[24]$/i.test(t.w);
   if (!head.includes(L.visa) && focus && ts.some((t) => t.n && !t.soft && !coded(t))) ts = ts.filter((t) => !coded(t));
@@ -583,6 +664,9 @@ function readAsk(q, { L, en, programs, p, data }) {
   const visa = told((s) => { const c = [...s.matchAll(L.code)].map((m) => [m[1].toUpperCase(), m[2]]); return c.length || L.otherVisa.test(s) ? [c] : []; })[0] || null, codes = visa || [];
   const other = visa && !codes.some(([a, n]) => a === 'D' && /^[24]$/.test(n)) ? codes : null;
   // 「비자 연장했어요. 등록금 언제 내요?」는 연장을 묻는 말이 아니다. 딴 문장의 연장은 묻는 말이 비자나 서류일 때만 본다
+  // 어학연수생과 학위과정 학생을 갈라 적은 글은, 어느 쪽인지 말로 안 적었으면 물은 과정이나 고른 과정으로 읽는다
+  const kinds = new Set(stage ? [stage] : programs.filter((x) => (focus || (p ? [p.id] : [])).includes(x.id)).map((x) => x.level));
+  if (!other && kinds.size === 1 && !wants.some(([k]) => k === 'who')) wants.push(['who', L.conds.who, [kinds.has('language') ? 'lang' : 'degree']]);
   const staying = (s) => [L.extend, L.change].find((re) => re.test(s)), onVisa = ts.every((t) => t.soft || t.aside || L.docs.test(t.w) || L.whole.test(t.w) || L.balance.test(t.w));
   const stay = L.abroad.test(low) ? null : staying(head) || (onVisa && staying(low)) || null;
   // 급수: 「3급이었는데」, 「3급에서」처럼 지난 급수는 빼고 읽는다. 그래도 둘이면 어느 것인지 모르니 급수별 기준을 적은 줄에 맡긴다
@@ -590,7 +674,8 @@ function readAsk(q, { L, en, programs, p, data }) {
   // 서류를 통째로 묻는가. 번역, 아포스티유, 장학금처럼 딴 주제가 함께 있으면 아니다
   const listAsk = L.docs.test(low) && (!dated || L.which.test(low)), papers = listAsk && !other && !L.gks.test(low) && !forms.some((f) => f.aim) && ts.every((t) => t.soft || L.docs.test(t.w) || L.whole.test(t.w)) ? (L.forVisa.test(low) ? 'visa' : 'school') : '';
   const entries = dated || L.opens.test(low) ? wants.filter(([k]) => k === 'intake' || k === 'entry') : [];
-  return { low, forms, dated, focus, near, absent, fits, overview: absent ? '' : overview, across: !focus && L.across.test(low), ts, shapeOnly, desk: deskOnly ? desk : null, wants, entry: entries, due: papersDue ? due : null, codes, other, stay, studyVisa, grade: grades.length === 1 ? Number(grades[0]) : NaN, listAsk, papers };
+  const far = absent || L.own.test(head) ? [] : ts.filter((t) => !t.aside && L.far.test(t.w));
+  return { low, far, forms, dated, mixed: said === 'both' || new Set((focus || []).map((id) => id.split('-')[0])).size > 1, focus, near, absent, fits, overview: absent ? '' : overview, across: !focus && L.across.test(low), ts, shapeOnly, desk: deskOnly ? desk : null, wants, entry: entries, due: papersDue ? due : null, codes, other, stay, studyVisa, grade: grades.length === 1 ? Number(grades[0]) : NaN, listAsk, papers };
 }
 
 /** 근거 항목을 앱 안에서 어디로 여는가. 화면 이름은 ask-sources의 screen(univDetail/id, post/id, path/id)이다. */
@@ -658,7 +743,10 @@ function scorer(ask, { L, programs, p, rules, all }) {
     const { it, low: ll, lowTitle, about } = l;
     if (making && L.name.test(ll) && L.copy.test(ll)) return 0;
     if (!focus && p && it.program && it.program !== p.id && !across && fits(p) && PART.test(it.id)) return 0;
-    if ((desk && !desk(l)) || (l.i === 'all' && !listAsk) || (focus && it.program && !focus.includes(it.program)) || ((focus || ts.some((t) => L.age.test(t.w))) && !gks && !L.scholar.test(low) && L.gks.test(lowTitle))) return 0;
+    if ((desk && !desk(l)) || (l.i === 'all' && !listAsk) || (focus && it.program && !focus.includes(it.program)) || ((focus || ts.some((t) => L.age.test(t.w))) && !gks && (dated || !L.scholar.test(low)) && L.gks.test(lowTitle))) return 0;
+    // 비자, 기숙사, 토픽 같은 딴 일을 물었으면 대학의 줄은 그 일을 적은 것만 답이다. 그 일을 하는 법을 물을 때는 대학에 내는 등록증, 여권 사본도 답이 아니다
+    if (ask.far.length && (it.program || (dated && it.kind === 'channel')) && !ask.far.some((t) => hit(ll, t.set) || hit(lowTitle, t.set) || (L.scholar.test(t.w) && L.gks.test(lowTitle)))) return 0;
+    if (making && ask.far.length && it.id.startsWith('doc-') && L.copied.test(lowTitle)) return 0;
     if ((musts.length && !musts.every((f) => f.must.test(ll)) && !orDay(ll)) || (vital && !vital(l))) return 0;
     if (l.rounds && turn.length && ![...l.rounds, ...valuesOf(L.conds.round, ll, 1)].some((x) => turn.includes(x))) return 0;
     if ((other && visaLine(it)) || (strict && !ofOther(ll) && !ofOther(lowTitle)) || (stay && (visaLine(it) || !stay.test(ll) || scope.some((re) => re.test(lowTitle)) || !codes.every((c) => ofCode(c, ll))))) return 0;
@@ -680,7 +768,7 @@ function scorer(ask, { L, programs, p, rules, all }) {
       if (scope.some((re) => re.test(part.s) && !re.test(lowTitle))) v *= W.otherScope;
       s = Math.max(s, v / (1 - W.length + W.length * (Math.max(part.len, L.avg) / L.avg)));
     }
-    s *= W.cover + (1 - W.cover) * cover;
+    s *= (W.cover + (1 - W.cover) * cover) * (l.event && !dated && it.kind === 'channel' ? W.eventLine : 1);
     for (const x of l.head ? [ll] : [ll, about]) if (pairs.some(([a, b]) => near(x, a, b, L.gap))) s *= W.adjacent;
     if (l.i === 'all') s *= W.listed * (ask.papers ? 1 : W.notList); else if (L.name.test(ll)) s *= W.nameLine; else if (l.head) s *= W.headLine; else if (l.origin) s *= W.originLine;
 
@@ -735,12 +823,13 @@ export function findEvidence(raw, o = {}) {
   const ask = readAsk(q, { L, en, programs, p: chosen, data }), { focus, ts } = ask, p = ask.near || chosen;
   // PATH가 다루는 과정을 알리는 줄. 없는 대학을 물으면 이 줄이 먼저다
   const outside = all.find((l) => l.it.id === 'help-programs' && l.i === 1), guide = ask.absent ? outside : null;
-  if (ask.overview) return reply((ask.overview === 'path' ? [all.find((l) => l.it.id === 'help-programs' && l.i === 0)]
+  const line = (id, i) => all.find((l) => l.it.id === id && l.i === i);
+  if (ask.overview) return reply((ask.overview === 'start' ? [line('help-programs', 0), line('help-app-what', 0), line('help-app-what', 1)] : ask.overview === 'path' ? [line('help-programs', 0)]
     : programs.filter(ask.fits).sort((a, b) => (b.id === p?.id) - (a.id === p?.id)).slice(0, 4).map((x) => all.find((l) => l.it.id === `prog-${x.id}` && l.i === (ask.overview === 'span' ? 1 : 0)))).filter(Boolean).map((l) => show(l, 1)));
   if (!ts.some((t) => t.n)) {
     if (!focus || ts.length) return reply(guide ? [show(guide, 1)] : []);
     // 대학 이름만 쳤으면 그 과정이 어떤 과정인지 보인다
-    return reply(all.filter((l) => focus.some((id) => l.it.id === `prog-${id}`) && l.i > 0 && l.i < 5).slice(0, 4).map((l) => show(l, 1)), focus);
+    return reply(all.filter((l) => focus.some((id) => l.it.id === `prog-${id}`) && l.i > 0 && l.i < 5).sort((a, b) => (ask.mixed ? a.i - b.i : 0)).slice(0, 4).map((l) => show(l, 1)), focus);
   }
   // 물은 토픽 회차가 자료에 아예 없으면 다른 회차의 날짜를 답으로 내지 않는다
   const round = ask.wants.find(([k]) => k === 'topik');

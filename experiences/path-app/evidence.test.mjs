@@ -768,6 +768,95 @@ test('정부 장학금, 비자, 아르바이트, 졸업 뒤의 일, 대학 고�
   assert.deepEqual(wrongOf(rows), []);
 });
 
+test('비자, 토픽, 기숙사처럼 대학 원서가 아닌 일을 물으면 원서의 날짜, 합격 발표, 전형료, 대학 서류로 답하지 않는다', () => {
+  // [일의 이름들(한, 영), 그 일을 적은 줄(한, 영)]. 대학의 줄이 첫 답이면 그 줄이나 제목에 물은 일이 적혀 있어야 한다. 대학에 내는 등록증 사본은 등록증을 만드는 일이 아니다
+  const THINGS = [
+    [['비자', '유학 비자', '비자센터', '학생 비자'], ['a visa', 'a student visa', 'a D-2 visa'], /비자|D-[24]|KVAC/, /visa|D-[24]|KVAC/i],
+    [['외국인등록', '외국인등록증'], ['a residence card', 'an ARC'], /외국인등록(?!증 (앞뒤 )?사본)/, /residence card(?! cop)|registration/i],
+    [['토픽', 'TOPIK', '한국어능력시험'], ['TOPIK', 'the TOPIK test'], /TOPIK|토픽/, /TOPIK/i],
+    [['기숙사', '생활관'], ['a dorm room', 'housing'], /기숙사|생활관/, /dorm|housing/i],
+    [['장학금', 'GKS'], ['a scholarship', 'GKS'], /장학|GKS/, /scholarship|GKS/i],
+    [['아르바이트 허가', '알바'], ['a work permit', 'a part-time job'], /아르바이트|취업|일자리/, /work|job/i],
+    [['건강보험'], ['health insurance'], /보험/, /insurance/i], [['휴학'], ['a loan'], /휴학/, /loan/i]
+  ];
+  const ko = ['신청 언제 해요?', '신청 마감일', '지원 언제까지 해요?', '접수 언제 시작해요?', '합격 통보 언제 와요?', '붙었는지 언제 알아요?', '신청했는데 결과 언제 나와요?', '신청했어요. 결과 언제 나와요?', '신청할 때 돈 얼마 내요?', '신청할 때 뭐 내요?', '신청 어떻게 해요?'];
+  const en = ['When can I apply for {}?', 'What is the deadline to apply for {}?', 'Is it too late to apply for {}?', 'When are applications due for {}?', 'Can I still apply for {}?', 'I applied for {}. When are the results?', 'How much does it cost to apply for {}?', 'What do I need to apply for {}?', 'How do I apply for {}?'];
+  const rows = [], some = () => programs[rows.length % programs.length]; // 과정은 물음마다 돌아가며 하나씩 고른다
+  for (const [names, things, line, lineEn] of THINGS) {
+    const about = (re) => (h) => !h?.program || re.test(h.line) || re.test(h.title);
+    for (const name of names) for (const a of ko) { rows.push([`${name} ${a}`, 'ko', null, about(line)]); rows.push([`${name} ${a}`, 'ko', some().id, about(line)]); rows.push([`${uniOf(some())} ${name} ${a}`, 'ko', null, about(line)]); }
+    for (const name of things) for (const a of en) { rows.push([a.replace('{}', name), 'en', null, about(lineEn)]); rows.push([a.replace('{}', name), 'en', some().id, about(lineEn)]); }
+  }
+  assert.ok(rows.length > 700);
+  assert.deepEqual(wrongOf(rows), []);
+});
+
+test('입학 연도, 붙여 쓴 학부모집, 도시, 원서 낼 때 내는 돈, 앞 문장에 댄 과정을 놓치지 않는다', () => {
+  const rows = [], dates = (h) => /(원서 접수|applications?): \d{4}-/i.test(h?.line || ''), later = NOW.getFullYear() + 2;
+  const twin = (p) => programs.find((x) => uniOf(x) === uniOf(p) && x.id !== p.id), hours = (start) => items.some((it) => rowsOf(it.id).some((s) => s.startsWith(start)));
+  for (const p of programs) {
+    const own = items.filter((it) => it.program === p.id).flatMap((it) => rowsOf(it.id)), name = nameOf(p.id), uni = uniOf(p);
+    for (const q of [`${name} ${later}년 입학 지원 기간 언제예요?`, `${name} ${later}년 3월 입학 지원 언제 해요?`]) rows.push([q, 'ko', null, (h) => !dates(h)]);
+    for (const q of [`When is the ${later} admission deadline?`, `When can I apply for ${later} admission?`, `Can I still apply for ${later} admission?`]) rows.push([q, 'en', p.id, (h) => !dates(h)]);
+    if (own.some((s) => /3월 입학/.test(s) && /^과정: /.test(s)) && own.some((s) => /원서 접수: \d/.test(s))) rows.push([`${name} 3월 입학 지원 마감일`, 'ko', null, (h) => h?.program === p.id && /접수/.test(h.line)]);
+    if (own.some((s) => /전형료/.test(s))) for (const q of ['원서 접수할 때 돈 얼마 내요?', '입학 신청할 때 돈 얼마 내요?', '원서 쓸 때 돈 얼마 들어요?']) rows.push([q, 'ko', p.id, (h) => h?.program === p.id && /전형료/.test(h.line)]);
+    rows.push([`Which city is ${uniOf(p, 'en')} in?`, 'en', otherOf(p).id, (h) => /^School: /.test(h?.line || '') && h.program.split('-')[0] === p.id.split('-')[0]]);
+    if (p.level !== 'language' && twin(p)) for (const q of ['등록금 얼마예요?', '원서 접수 언제예요?']) rows.push([`${uni} 학부모집 ${q}`, 'ko', twin(p).id, (h) => h?.program === p.id]);
+    if (p.level !== 'language' && !twin(p)) for (const q of ['어학당 가고 싶어요. 언제 지원해요?', '한국어 과정에 관심 있어요. 어떻게 지원해요?']) rows.push([`${uni} ${q}`, 'ko', otherOf(p).id, (h) => !h?.program]);
+    const mine = p.level === 'language' ? '어학연수생' : '학위과정 학생';
+    if (hours(mine)) for (const q of ['알바 몇 시간까지 가능해요?', '알바 시간 제한']) rows.push([q, 'ko', p.id, (h) => (h?.line || '').startsWith(mine)]);
+  }
+  for (const q of ['Which city is Seoul National University in?', 'What city is Korea University in?']) rows.push([q, 'en', programs[0].id, (h) => !h?.program]);
+  assert.deepEqual(wrongOf(rows), []);
+  // 비자센터의 D-2 목록은 D-2-1부터 D-2-4까지의 것이다
+  for (const [q, lang] of [['D-2-6 비자 신청할 때 뭐 내요?', 'ko'], ['How do I get a D-2-8 visa?', 'en'], ['D-2-6 visa requirements', 'en']]) assert.ok(!find(q, lang).hits.some((h) => h.item === 'docs-visa-d2' && h.papers), q);
+});
+
+test('첫마디에는 PATH가 다루는 과정과 이 앱이 하는 일을, 문의할 곳에는 그 대학의 문의처를 보이고, 붙여 쓴 말도 같은 답에 닿는다', () => {
+  const rows = [], start = (h) => /^help-/.test(h?.item || '') && /자료를 갖춘 과정|has data for/.test(h.line);
+  for (const target of targets) {
+    for (const q of ['유학 가고 싶은데 어떻게 해요?', '한국 유학 어떻게 가요?', '유학 뭐부터 해요?', '저도 유학 갈 수 있어요?', '안녕하세요', '뭘 도와줄 수 있어요?', '한국 가려면 뭐 필요해요?']) rows.push([q, 'ko', target, start]);
+    for (const q of ['How can I study in Korea?', 'I want to go to a Korean university', 'Where do I start?', 'What can you do?', 'What do I need to study in Korea?']) rows.push([q, 'en', target, start]);
+  }
+  for (const p of programs) {
+    if (rowsOf(`docs-${p.id}`).some((s) => /문의처: /.test(s))) for (const q of ['기숙사 어디에 물어봐요?', '장학금 문의 어디로 해요?']) rows.push([q, 'ko', p.id, (h) => h?.program === p.id && /문의처: /.test(h.line)]);
+    for (const [apart, joined] of [['지원 언제까지 해요?', '지원언제까지해요?'], ['원서 접수 언제예요?', '원서접수언제에요'], ['등록금 얼마예요?', '등록금얼마야'], ['무슨 서류 내요?', '무슨서류내요?'], ['기숙사비 얼마예요?', '기숙사비얼마에요?']]) rows.push([joined, 'ko', p.id, (h) => h?.key === first(apart, 'ko', p.id)?.key]);
+  }
+  assert.deepEqual(wrongOf(rows), []);
+});
+
+test('늦었는지, 며칠 남았는지로 물어도 언제까지인지 물은 것과 같은 답이고, 흔한 맞춤법 실수도 같은 답이다', () => {
+  const rows = [], like = (apart, q, lang, target) => rows.push([q, lang, target, (h) => h?.item === first(apart, lang, target)?.item]);
+  for (const target of targets) {
+    for (const thing of ['원서 접수', '지원', '등록금 납부', '토픽 접수']) for (const late of ['늦었나요?', '아직 안 늦었나요?', '며칠 남았어요?', '얼마나 남았어요?', '기간 지났나요?']) like(`${thing} 언제까지예요?`, `${thing} ${late}`, 'ko', target);
+    for (const late of ['Am I late for the application?', 'Is it too late for the application?', 'How many days left for the application?', 'How much time do I have for the application?', 'Did I miss the application?']) like('What is the deadline for the application?', late, 'en', target);
+    for (const [right, wrong] of [['등록금 냈는데 표준입학허가서 언제 나와요?', '등록금 냇는데 표준입학허가서 언재 나와요?'], ['지금 지원할 수 있어요?', '지금 지원할 수 잇어요?'], ['비자 신청 어떻게 해요?', '비자 신청 어떡해 해요?'], ['원서 접수 며칠 남았어요?', '원서 접수 몇칠 남앗어요?']]) like(right, wrong, 'ko', target);
+    for (const [right, wrong] of [['tuition fee', 'tution fee'], ['documents for visa', 'documants for visa'], ['university application date', 'univercity aplication date'], ['scholarship', 'scholership']]) like(right, wrong, 'en', target);
+  }
+  // 늦었다는 말이 날짜를 묻는 말이 아닌 때는 그대로 둔다
+  rows.push(['등록금 늦게 내도 돼요?', 'ko', null, (h) => !h || /늦|기간/.test(h.line)], ['떨어지면 어떡해요?', 'ko', null, (h) => !h], ['I was rejected. What should I do?', 'en', null, (h) => !h || !/^help-/.test(h.item)]);
+  assert.deepEqual(wrongOf(rows), []);
+});
+
+test('두 대학을 견주면 두 대학의 줄을 함께 보이고, 대학 이름을 대고 물은 장학금에 정부 장학금의 날짜를 답하지 않는다', () => {
+  const rows = [], has = (p, re) => (h, hits) => hits.some((x) => x.program?.split('-')[0] === p.id.split('-')[0] && re.test(x.line)), named = programs.filter((p, i) => programs.findIndex((x) => uniOf(x) === uniOf(p)) === i);
+  for (const a of named) for (const b of named.filter((x) => x !== a)) {
+    const both = (re) => (h, hits) => [a, b].every((p) => has(p, re)(h, hits));
+    for (const q of [`${uniOf(a)}랑 ${uniOf(b)} 중에 어디가 좋아요?`, `${uniOf(a)} ${uniOf(b)} 비교해 주세요`]) rows.push([q, 'ko', null, both(/^과정: /)]);
+    for (const q of [`${uniOf(a)}랑 ${uniOf(b)} 중에 등록금 어디가 더 싸요?`, `${uniOf(a)}랑 ${uniOf(b)} 어디가 더 싸요?`]) rows.push([q, 'ko', null, both(/등록금|수업료/)]);
+    rows.push([`${uniOf(a, 'en')} or ${uniOf(b, 'en')}, which is better?`, 'en', null, both(/^Program: /)], [`Which is cheaper, ${uniOf(a, 'en')} or ${uniOf(b, 'en')}?`, 'en', null, both(/tuition/i)]);
+  }
+  // 한쪽은 어학당 이름을 끝까지, 한쪽은 「어학당」이라고만 적어도 둘 다 본다
+  const lang = programs.filter((p) => p.level === 'language');
+  for (const a of lang) for (const b of lang.filter((x) => x !== a)) rows.push([`${uniOf(a)} 어학당이랑 ${nameOf(b.id)} 중에 어디가 학비 싸요?`, 'ko', null, (h, hits) => [a, b].every((p) => hits.some((x) => x.program === p.id))]);
+  for (const p of programs) {
+    for (const q of [`${uniOf(p)} 장학금 결과 언제 나와요?`, `${uniOf(p)} 장학금 신청 언제 해요?`]) rows.push([q, 'ko', null, (h, hits) => !hits.some((x) => /gks|topik/.test(x.item))]);
+    rows.push([`When will ${uniOf(p, 'en')} scholarship results come out?`, 'en', null, (h, hits) => !hits.some((x) => /gks|topik/.test(x.item))]);
+    for (const q of [`${nameOf(p.id)} 가고 싶은데 어떻게 해요?`, `${nameOf(p.id)} 유학 어떻게 준비해요?`]) rows.push([q, 'ko', null, (h) => h?.item === `prog-${p.id}`]);
+  }
+  assert.deepEqual(wrongOf(rows), []);
+});
+
 test('아주 긴 글이나 기호뿐인 글을 넣어도 멈추지 않고 답한다', () => {
   for (const lang of ['ko', 'en']) for (const q of ['a'.repeat(80000), '가'.repeat(80000), '1'.repeat(5000), '[.*+?^$(){}|\\]', '( ( ( (', `${'토픽 '.repeat(400)}접수 언제예요?`]) {
     const from = performance.now();
