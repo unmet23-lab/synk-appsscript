@@ -1,7 +1,7 @@
 // 검수자를 옛 흠으로 잰다. 문제 하나는 { 바탕, 흠이 든 판, 고쳐서 닫힌 판 }이고, 검수자는 앞의 둘만 본다.
 // 검수자가 쓴 시험이 흠이 든 판에서 빨갛고 고친 판에서 초록이면 실제로 고쳐야 했던 흠을 찾은 것이다. 사람이나 모델이 채점하지 않는다.
 //   node tools/검수.mjs 채점 [문제 이름…] --누가 gpt|fable|opus [--관점 하루|상태표]
-// 문제집은 기록 폴더의 문제집.json이고(판은 refs/synk/problem에 있다), 닫힌 검수가 쌓이면 더한다. 모델이나 지시문을 바꾸기 전과 뒤에 같은 문제로 견준다.
+// 문제집은 기록 폴더의 문제집/에 문제마다 파일 하나로 있고(판은 refs/synk/problem에 있다), 닫힌 검수가 저마다 제 것을 더한다. 모델이나 지시문을 바꾸기 전과 뒤에 같은 문제로 견준다.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -30,8 +30,13 @@ export async function 한문제({ 뿌리, 문제, 누가, 관점, 띄우기, 도
   } finally { try { 사본닫기(자리); } catch { /* 낡은것치우기가 다음에 치운다 */ } }
 }
 
+/** 쌓인 문제들. 문제집.json은 2026-12-26까지 한 파일에 쌓던 것이다. */
+export function 문제들(자리) {
+  return fs.globSync(['문제집.json', '문제집/*.json'], { cwd: 자리 }).flatMap((p) => JSON.parse(fs.readFileSync(path.join(자리, p), 'utf8')));
+}
+
 export async function 채점(뿌리, o, { 띄우기, 도구 }) {
-  const 자리 = 도구.기록뿌리(뿌리), 문제집 = JSON.parse(fs.readFileSync(path.join(자리, '문제집.json'), 'utf8'));
+  const 자리 = 도구.기록뿌리(뿌리), 문제집 = 문제들(자리);
   const 볼것 = o.남은.length ? 문제집.filter((x) => o.남은.includes(x.이름)) : 문제집, 누가 = o.누가 || 'gpt', 관점 = o.관점 || '하루';
   let 막힘 = 0;
   for (const 문제 of 볼것) {
