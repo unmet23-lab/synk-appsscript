@@ -11,10 +11,11 @@
 //     완료 표시는 초보 수집(회차 + 원천 해시) · 수요 스캔(기획인계 해시) · 게시 · 스레드(날짜)가 읽는다. 원천이 바뀌면 표시는 무효다.
 //     원천이 있는 작업의 완료 표시는 시작 인계를 대야 한다: --인계해시 <시작인계해시> 또는 --실행토큰 <실행토큰>(둘 다 판정 JSON에 있다).
 //     둘 다 없으면 그 회차의 시작 기록이 모두 같은 인계일 때만 받는다.
-//     공모 감시는 3시간마다 새로 보는 감시라 완료 표시를 받지 않는다(끝 코드 2).
+//     공모 감시와 SNS 최종 확인은 3시간마다 새로 보는 감시라 완료 표시를 받지 않는다(끝 코드 2).
 //
 // 작업: contest-stall-watch(= synk-contest-stall-watch) · synk-beginner-collect · synk-monday-trend-scan-2 · synk-daily-publish · synk-daily-threads
 //   · ledger-drain(tools/원장드레인.mjs --드라이런 --json, --실드레인이면 실제 드레인)
+//   그리고 synk-sns-final-check(tools/최종확인.js 대기 --json으로 볼 편을 센다)
 // 판정: l0_completed(완결 — 워커 불필요) · escalate(워커 필요). 기록은 <저장소>/.tmp/L0편성/<날짜>/<id>[_<회차>].json(--드라이런이면 쓰지 않음).
 // 끝 코드: 0 완결 · 4 에스컬레이션(워커 필요) · 3 완료 표시 거절(시작 뒤 인계가 바뀜) · 2 쓰는 법 · 1 오류. --json이면 마지막 줄에 판정 JSON 한 줄.
 // 클로드예약(tools/클로드예약/실행.js)은 목록.json의 l0Runner가 있는 작업에서 이 실행기를 먼저 부르고, 완결이면 워크트리와 워커를 건너뛴다.
@@ -30,7 +31,7 @@ const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CODE_ROOT = path.resolve(HERE, '..');
 
-export const JOBS = Object.freeze(['contest-stall-watch', 'synk-beginner-collect', 'synk-monday-trend-scan-2', 'synk-daily-publish', 'synk-daily-threads', 'ledger-drain']);
+export const JOBS = Object.freeze(['contest-stall-watch', 'synk-beginner-collect', 'synk-monday-trend-scan-2', 'synk-daily-publish', 'synk-daily-threads', 'ledger-drain', 'synk-sns-final-check']);
 const ALIAS = Object.freeze({ 'synk-contest-stall-watch': 'contest-stall-watch' });
 
 export const kstDate = (ms = Date.now()) => formatKstDate(new Date(ms).getTime());
@@ -57,7 +58,7 @@ export function paths(repo, date) {
   };
 }
 
-// 완료 표시를 읽는 작업 — 여기 없는 작업(공모 감시)은 --완료표시를 받지 않는다
+// 완료 표시를 읽는 작업 — 여기 없는 작업(공모 감시, SNS 최종 확인)은 --완료표시를 받지 않는다
 export const MARKABLE_JOBS = Object.freeze(['synk-beginner-collect', 'synk-monday-trend-scan-2', 'synk-daily-publish', 'synk-daily-threads']);
 
 export function doneMarkerPath(repo, job, date, round = null) {
@@ -241,6 +242,18 @@ export function judgePublishLike({ repo, date, job }) {
   return escalate(job, date, '오늘 게시 · 받침이 아직이다 — 브라우저 게시는 워커가 한다', 점검);
 }
 
+/** SNS 최종 확인. 다시 볼 편과 등록할 편이 없으면 AI를 열지 않는다. 21시 40분 몫만 하루 한 번 늘 연다. 밀려서 늦게 시작해도 다음 회차인 0시 40분 앞이면 21시 40분 몫이다. */
+export function judgeFinalCheck({ date, nowMs, waiting }) {
+  const job = 'synk-sns-final-check';
+  if (!waiting || !Array.isArray(waiting.다시볼편) || !Array.isArray(waiting.등록할편)) return escalate(job, date, '최종확인.js 대기를 읽지 못함. 워커가 직접 본다', [], { 원천상태: '읽기 실패' });
+  const 볼편 = waiting.다시볼편.filter((x) => !x.맡음).length, 등록 = waiting.등록할편.length;
+  const 점검 = [{ 항목: '다시 볼 편', 수: 볼편 }, { 항목: '등록할 편', 수: 등록 }, { 항목: '못 읽은 편', 수: (waiting.못읽은편 || []).length }];
+  if (볼편 + 등록) return escalate(job, date, `볼 편 ${볼편}, 등록할 편 ${등록}`, 점검);
+  const 분 = Math.floor((nowMs + KST_OFFSET_MS) / 60_000) % 1440;
+  if (분 >= 21 * 60 + 40 || 분 < 40) return escalate(job, date, '볼 편은 없지만 하루 한 번 하는 게시 대조 차례다', 점검);
+  return completed(job, date, '다시 볼 편도 등록할 편도 없다', 점검);
+}
+
 /**
  * 도구 출력의 JSON(GA13 · A1 · r3 GA7) — ① 전체(여러 줄 pretty JSON 포함) → ② 뒤에서부터 줄 하나씩(줄 첫 칸이 { 이고 끝이 } 인 줄,
  * 그래서 `{"drained":1}` 다음 줄에 `완료 {ok}`가 와도 첫 줄을 푼다. 들여 쓴 줄은 pretty JSON의 안쪽이라 건너뛴다) → ③ 마지막 {…} 여러 줄 덩어리 순으로 푼다.
@@ -317,8 +330,14 @@ function defaultContestRunner(repo) {
   try { return JSON.parse(r.stdout); } catch { return null; }
 }
 
+// 볼 편은 이 코드가 있는 사본(예약에서는 운영 사본)에서 센다. 회차가 작업 폴더를 따로 받았으면 AI도 거기서 보니 그 폴더를 센다.
+// 영상은 도구가 공용 작업본에서 찾는다.
+// 바쁜 PC에서는 2분을 넘겨 9분까지 기다린다. 실행기 한도(10분)보다 짧아야 넘겼을 때 도구가 혼자 남지 않는다.
+const defaultFinalCheckRunner = (repo) => runRepoTool(CODE_ROOT, 'tools/최종확인.js',
+  ['대기', '--json', ...(path.relative(defaultRepo(), repo) ? ['--폴더', path.join(repo, 'docs', '마케팅')] : [])], { timeout: 540_000 });
+
 /** 판정 하나. 부수효과 없음(contestRunner 제외). */
-export function decide({ job, repo, date, round, contestRunner = defaultContestRunner, env = process.env, live = false, drainRunner }) {
+export function decide({ job, repo, date, round, nowMs, contestRunner = defaultContestRunner, finalCheckRunner = defaultFinalCheckRunner, env = process.env, live = false, drainRunner }) {
   switch (job) {
     case 'contest-stall-watch': return judgeContestStall({ date, contestJson: contestRunner(repo) });
     case 'synk-beginner-collect': return judgeBeginnerCollect({ repo, date, round });
@@ -326,6 +345,7 @@ export function decide({ job, repo, date, round, contestRunner = defaultContestR
     case 'synk-daily-publish':
     case 'synk-daily-threads': return judgePublishLike({ repo, date, job });
     case 'ledger-drain': return judgeLedgerDrain({ date, env, repo, live, ...(drainRunner ? { drainRunner } : {}) });
+    case 'synk-sns-final-check': { const r = finalCheckRunner(repo); return judgeFinalCheck({ date, nowMs, waiting: r.code === 0 ? r.json : null }); }
     default: throw new Error(`모르는 작업: ${job}`);
   }
 }
@@ -350,11 +370,11 @@ export function parseArgs(argv) {
 }
 
 /** CLI 본체 — { code, result }. 시험은 nowMs · contestRunner를 넘긴다. */
-export function run(argv, { nowMs = Date.now(), contestRunner, drainRunner, env = process.env, log = console.log } = {}) {
+export function run(argv, { nowMs = Date.now(), contestRunner, drainRunner, finalCheckRunner, env = process.env, log = console.log } = {}) {
   let o;
   try { o = parseArgs(argv); } catch (e) { log(e.message); return { code: 2 }; }
   if (o.help || !o.job) {
-    log('사용: node tools/단순편성실행.mjs --작업 <contest-stall-watch|synk-beginner-collect|synk-monday-trend-scan-2|synk-daily-publish|synk-daily-threads|ledger-drain> [--저장소 <경로>] [--날짜 YYYY-MM-DD] [--회차 08|14] [--드라이런] [--json] [--실행토큰 <토큰>] [--완료표시 [--인계해시 <시작 때 sha256>]] [--실드레인(ledger-drain만)]');
+    log('사용: node tools/단순편성실행.mjs --작업 <contest-stall-watch|synk-beginner-collect|synk-monday-trend-scan-2|synk-daily-publish|synk-daily-threads|ledger-drain|synk-sns-final-check> [--저장소 <경로>] [--날짜 YYYY-MM-DD] [--회차 08|14] [--드라이런] [--json] [--실행토큰 <토큰>] [--완료표시 [--인계해시 <시작 때 sha256>]] [--실드레인(ledger-drain만)]');
     return { code: o.help ? 0 : 2 };
   }
   const job = normalizeJob(o.job);
@@ -415,7 +435,7 @@ export function run(argv, { nowMs = Date.now(), contestRunner, drainRunner, env 
 
   // GA49 — 원천이 있는 작업은 판정 시점의 인계 해시를 함께 남긴다(뒤의 --완료표시가 --인계해시 없이도 대조한다)
   const 시작인계해시 = sourceFilesOf(job, repo, date, round).length ? sourceHash(job, repo, date, round) : null;
-  const result = { ...decide({ job, repo, date, round, env, live: !!o.liveDrain, ...(contestRunner ? { contestRunner } : {}), ...(drainRunner ? { drainRunner } : {}) }), ...(시작인계해시 ? { 시작인계해시 } : {}), 드라이런: !!o.dryRun };
+  const result = { ...decide({ job, repo, date, round, nowMs, env, live: !!o.liveDrain, ...(contestRunner ? { contestRunner } : {}), ...(drainRunner ? { drainRunner } : {}), ...(finalCheckRunner ? { finalCheckRunner } : {}) }), ...(시작인계해시 ? { 시작인계해시 } : {}), 드라이런: !!o.dryRun };
   if (!o.dryRun) {
     if (MARKABLE_JOBS.includes(job) && !result.완결) {
       result.실행토큰 = o.token || `${nowMs}-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;

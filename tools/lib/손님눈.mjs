@@ -75,6 +75,23 @@ export function 심기() {
     const m = /rgba?\([^)]*?([\d.]+)\)$/.exec(cs.backgroundColor);
     return cs.backgroundImage.includes('url(') || (/^rgba\(/.test(cs.backgroundColor) ? Number(m?.[1]) > 0.6 : cs.backgroundColor !== 'transparent');
   };
+  /**
+   * 열린 창이 제 그림자를 화면 끝까지 퍼뜨려 뒤를 어둡게 하나(box-shadow: 0 0 0 100vmax). 그림자는 짚어도 걸리지 않아 뒤에 깔린 글이 앞에 있는 글처럼 보인다.
+   * 붙박이 창의 것만 친다. 흐르는 칸은 같은 그림자를 바탕색을 옆으로 넓히는 데 쓴다.
+   */
+  function 그늘창(el) {
+    const cs = getComputedStyle(el);
+    if (cs.boxShadow === 'none' || cs.clipPath !== 'none') return null;
+    const 창 = [...조상들(el)].find((p) => getComputedStyle(p).position === 'fixed');
+    if (!창 || !보이나(el)) return null;
+    const 칸 = el.getBoundingClientRect();
+    const 덮나 = cs.boxShadow.split(/,(?![^(]*\))/).some((한겹) => {
+      const [색] = /[\w-]+\([^)]*\)/.exec(한겹) || [''], 짙음 = /^rgba|\//.test(색) ? Number(/([\d.]+)\)$/.exec(색)?.[1]) : 1;
+      const [옆, 밑, 흐림, 퍼짐] = (한겹.replace(색, '').match(/-?[\d.]+(?=px)/g) || []).map(Number), 끝 = 퍼짐 - 흐림;
+      return !한겹.includes('inset') && 짙음 >= 0.2 && 칸.left + 옆 - 끝 <= 0 && 칸.top + 밑 - 끝 <= 0 && 칸.right + 옆 + 끝 >= innerWidth && 칸.bottom + 밑 + 끝 >= innerHeight;
+    });
+    return 덮나 ? { 창, 칸 } : null;
+  }
   /** 이 요소 위로 여러 화면을 넘기는 띠(캐러셀, 흐르는 글)인가. 옆 칸이 살짝 잘려 보이는 것이 제 모양이다. */
   const 넘기는띠 = (el, 끝) => {
     for (const p of 조상들(el)) {
@@ -206,6 +223,12 @@ export function 심기() {
     const 띠들 = [...document.querySelectorAll('body *')].filter((el) => 띠인가(el) && 보이나(el)).map((el) => [el, el.getBoundingClientRect()]).filter(([, r]) => 창안(r) && r.height < innerHeight * 0.4);
     // 눌러서 펼친 판(검색 결과, 차림표)은 아래 글을 덮는 것이 제 모양이다
     const 펼친판 = (t) => 연뒤 && [...조상들(t)].some((p) => { const cs = getComputedStyle(p); return cs.position === 'absolute' && cs.zIndex !== 'auto'; });
+    // 열린 창의 그림자에 덮여 일부러 어두워진 뒤엣글. 그 창 안의 글과, 창보다 위에 뜬 알림은 그대로 잰다
+    const 그늘들 = [...document.querySelectorAll('body *')].map(그늘창).filter(Boolean), 높이 = (p) => Number(getComputedStyle(p).zIndex) || 0;
+    const 그늘밑 = (el, r) => 그늘들.some(({ 창, 칸 }) => {
+      const 제창 = 붙박이(el), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return !창.contains(el) && !(제창 && 높이(제창) > 높이(창)) && (x < 칸.left || x > 칸.right || y < 칸.top || y > 칸.bottom);
+    });
     const 띠밑 = (el, r) => 띠들.some(([띠, b]) => !띠.contains(el) && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top);
     for (const x of 마디들) {
       const { el, 글, 줄 } = x;
@@ -225,7 +248,7 @@ export function 심기() {
         const 남것 = 짚힘 ? 점들.map(([a, b]) => document.elementFromPoint(a, b)).filter((t) => t && !el.contains(t) && !t.contains(el)) : [];
         const 덮은 = 남것.filter((t) => !붙박이(t) && !펼친판(t) && 막힌바탕(t));
         if (r.width > 24 && 덮은.length && 덮은.length < 점들.length) { 흠('글이 가림', `「${보일글}」 위에 ${이름(덮은[0])}`, r, el); break; }
-        if (!남것.length && !띠밑(el, r)) 줄들.push(잴줄(x, { ...줄값, 남은: r })); // 머리줄 같은 띠 밑에 들어간 글은 대비를 재지 않는다
+        if (!남것.length && !띠밑(el, r) && !그늘밑(el, r)) 줄들.push(잴줄(x, { ...줄값, 남은: r })); // 머리줄 같은 띠 밑이나 열린 창의 그늘에 들어간 글은 대비를 재지 않는다
       }
       if (/\b(undefined|NaN|TODO|FIXME)\b|\[object Object\]|\{\{\s*[\w.]+\s*\}\}|\$\{[\w.]+\}|[Ll]orem ipsum/.test(글)) 흠('덜 된 글', `「${보일글}」`, 첫줄);
       if (/^(en|mn)$/.test(언어) && !한글내용 && /[가-힣]{2,}/.test(글) && !/^(한국어|한글)$/.test(글) && !el.closest('[lang|=ko],[translate=no]')) 흠('다른 언어 글', `「${보일글}」`, 첫줄);

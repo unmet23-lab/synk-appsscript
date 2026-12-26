@@ -125,23 +125,30 @@ void main() {
 const VIEW_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uTop, uLight, uMoon, uWordA, uWordB, uLit, uAir, uBed;
-uniform vec2 uHalf, uDom, uMoonAt, uLean, uWordFade, uWordLoose;
+uniform vec2 uHalf, uDom, uMoonAt, uLean, uWordFade, uWordLoose, uWordRide;
 uniform float uPx, uMoonR, uDawn, uTime, uLook, uLens, uSky, uCloud, uRough, uGlow;
 in vec2 v; out vec4 o;
 ${NOISE}${TWIG}
 const vec3 MOON = vec3(1.0, 0.985, 0.94);
 const vec3 L = vec3(0.300, 0.370, 0.879);
 
-// 바닥에 새긴 글. 풀릴 때(loose)는 물살에 더 크게 밀리며 흐려진다. 흐린 그림을 네 번 엇갈려 읽어 네모지게 뭉개지지 않는다
-float word(sampler2D t, vec2 p, vec2 push, float loose) {
+// 숨을 따라 글에 빛이 드는 정도. at은 읽는 차례(첫 글자 0, 끝 글자 1)다. ride가 0~1이면 들숨이 간 만큼 첫 글자부터 차고, 2~3이면 날숨이 간 만큼 첫 글자부터 빠진다. 음수면 다 밝다
+float lit(float at, float ride) {
+  if (ride < 0.0) return 1.0;
+  float away = step(1.5, ride), k = clamp(((ride - 2.0 * away) * 1.30 - at) / 0.30, 0.0, 1.0);
+  return mix(0.26, 1.0, mix(k, 1.0 - k, away));
+}
+// 바닥에 새긴 글(R은 글자, G는 읽는 차례). 풀릴 때(loose)는 물살에 더 크게 밀리며 흐려진다. 흐린 그림을 네 번 엇갈려 읽어 네모지게 뭉개지지 않는다
+float word(sampler2D t, vec2 p, vec2 push, float loose, float ride) {
   vec2 u = (p + push * loose * 2.6) / uHalf * 0.5 + 0.5;
-  if (loose < 0.02) return textureLod(t, u, 0.0).r;
+  if (loose < 0.02) { vec2 w = textureLod(t, u, 0.0).rg; return w.r * lit(w.g, ride); }
   float l = loose * 3.0; vec2 e = exp2(l) * 0.75 / vec2(textureSize(t, 0));
-  return 0.25 * (textureLod(t, u + e * vec2(0.4, 0.9), l).r + textureLod(t, u + e * vec2(-0.9, 0.4), l).r + textureLod(t, u + e * vec2(-0.4, -0.9), l).r + textureLod(t, u + e * vec2(0.9, -0.4), l).r);
+  vec2 w = 0.25 * (textureLod(t, u + e * vec2(0.4, 0.9), l).rg + textureLod(t, u + e * vec2(-0.9, 0.4), l).rg + textureLod(t, u + e * vec2(-0.4, -0.9), l).rg + textureLod(t, u + e * vec2(0.9, -0.4), l).rg);
+  return w.r * lit(w.g, ride);
 }
 float words(vec2 p, vec2 push) {
-  float a = uWordFade.x > 0.0 ? word(uWordA, p, push, uWordLoose.x) * uWordFade.x : 0.0;
-  float b = uWordFade.y > 0.0 ? word(uWordB, p, push, uWordLoose.y) * uWordFade.y : 0.0;
+  float a = uWordFade.x > 0.0 ? word(uWordA, p, push, uWordLoose.x, uWordRide.x) * uWordFade.x : 0.0;
+  float b = uWordFade.y > 0.0 ? word(uWordB, p, push, uWordLoose.y, uWordRide.y) * uWordFade.y : 0.0;
   return clamp(a + b, 0.0, 1.0);
 }
 // 하늘: 달과, 얇은 구름에 번진 달빛, 그 앞을 지나는 가지. 가지는 물가의 말려 오른 물낯을 빼고 비춘다(k0). 그대로 비추면 물가에서 가지가 되꺾여 갈고리처럼 보인다
@@ -273,7 +280,7 @@ export class Picture {
     return t;
   }
 
-  /** 그림 하나를 올린다. kind: moon(색과 투명), twig(밝기), a와 b(글 두 벌) */
+  /** 그림 하나를 올린다. kind: moon(색과 투명), twig(밝기), a와 b(글 두 벌. 글자와 읽는 차례) */
   put(kind, source) {
     const gl = this.gl;
     const old = this.pics[kind];
@@ -281,7 +288,8 @@ export class Picture {
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     if (kind === 'moon') gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
-    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, source);
+    else if (kind === 'twig') gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, source);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, source);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -342,7 +350,7 @@ export class Picture {
 
   bind(unit, tex, loc) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(loc, unit); }
 
-  /** s: { dawn 0~1, lean [x,y], fade [a,b], loose [a,b], time } */
+  /** s: { dawn 0~1, lean [x,y], fade [a,b], loose [a,b], ride [a,b], wave [셈한 물결, 잔물결], time } */
   draw(s) {
     const { gl, water, shape, canvas } = this;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sim);
@@ -355,7 +363,7 @@ export class Picture {
     gl.useProgram(this.top.p); this.bind(0, this.sim, this.top.at.uSim); this.bind(1, this.floors[2], this.top.at.uBed);
     gl.uniform2f(this.top.at.uCells, water.nx, water.ny); gl.uniform1f(this.top.at.uStep, water.d);
     gl.uniform2f(this.top.at.uMean, water.meanX, water.meanY); gl.uniform2f(this.top.at.uDom, shape.dx, shape.dy);
-    gl.uniform1f(this.top.at.uTime, s.time % 600); gl.uniform2f(this.top.at.uRun, ...s.run); gl.uniform2f(this.top.at.uWave, ...LOOK.wave);
+    gl.uniform1f(this.top.at.uTime, s.time % 600); gl.uniform2f(this.top.at.uRun, ...s.run); gl.uniform2f(this.top.at.uWave, ...s.wave);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.lightFb); gl.viewport(0, 0, ...this.lightSize);
@@ -378,7 +386,7 @@ export class Picture {
     gl.uniform2f(at.uHalf, shape.hx, shape.hy); gl.uniform2f(at.uDom, shape.dx, shape.dy);
     gl.uniform2f(at.uMoonAt, LOOK.moon[0], LOOK.moon[1]); gl.uniform1f(at.uMoonR, LOOK.moon[2]);
     gl.uniform4f(at.uTwigAt, ...LOOK.twig);
-    gl.uniform2f(at.uLean, ...s.lean); gl.uniform2f(at.uWordFade, ...s.fade); gl.uniform2f(at.uWordLoose, ...s.loose);
+    gl.uniform2f(at.uLean, ...s.lean); gl.uniform2f(at.uWordFade, ...s.fade); gl.uniform2f(at.uWordLoose, ...s.loose); gl.uniform2f(at.uWordRide, ...s.ride);
     gl.uniform1f(at.uPx, 2 * shape.hx / canvas.width); gl.uniform1f(at.uDawn, s.dawn); gl.uniform1f(at.uTime, s.time % 64);
     gl.uniform1f(at.uLook, LOOK.look); gl.uniform1f(at.uLens, LOOK.lens); gl.uniform1f(at.uSky, LOOK.sky); gl.uniform1f(at.uCloud, LOOK.cloud); gl.uniform1f(at.uRough, s.rough); gl.uniform1f(at.uGlow, LOOK.glow);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

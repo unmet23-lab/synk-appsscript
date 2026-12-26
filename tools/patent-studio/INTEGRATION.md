@@ -44,7 +44,7 @@ const result = await transcribe({ bytes: Buffer.from(audioBytes), mimeType: reco
 | `SYNK_PATENT_STT_PROVIDER=manual` | 자동 전사 unavailable. 저장한 원음을 들은 사람이 청취 전사를 입력 |
 | 알 수 없는 설정·자격 누락 | unavailable. 다른 계정이나 모델로 자동 이동하지 않음 |
 
-기존 `tools/음성실측.js:295`에는 실제 WAV를 Gemini `inlineData`로 보내는 역듣기 경로가 있다. 새 어댑터는 인증·URL·모델 선택을 복사하지 않고 정본 함수를 사용한다. 인증 없는 통로 상태 조회와 실제 전사 실행을 분리한다.
+지운 `tools/음성실측.js`(`git show d116a20c82:tools/음성실측.js`)에는 실제 WAV를 Gemini `inlineData`로 보내는 역듣기 경로가 있다. 새 어댑터는 인증·URL·모델 선택을 복사하지 않고 정본 함수를 사용한다. 인증 없는 통로 상태 조회와 실제 전사 실행을 분리한다.
 
 지원 입력은 WAV, MP3/MPEG, AIFF, AAC, OGG, FLAC, M4A/MP4 오디오, WebM이다. `audio/webm;codecs=opus`는 동일 컨테이너의 `audio/webm`으로 보낸다. 바이트를 재인코딩하거나 WebM을 WAV로 가장하지 않는다. 14 MiB 상한은 base64와 프롬프트를 포함한 전체 요청을 20 MB 아래로 유지하기 위한 로컬 제한이다. 서버의 원음 저장 상한과 자동 전사 상한은 별개다.
 

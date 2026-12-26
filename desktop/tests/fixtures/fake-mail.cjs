@@ -75,7 +75,7 @@ function fakeSmtp({ user = USER, password = PASSWORD, on = {}, secure = true, ch
 
 /* 읽는 서버. model은 {user, password, folders: [{raw, attrs, uidvalidity, messages: [{uid, raw, date, flags}]}]}이고, before는 명령을 받을 때마다 불린다 */
 function fakeImap(model, { secure = true, chunk = 7, before } = {}) {
-  const log = [];
+  const log = [], socks = [];
   let connections = 0;
   const folderOf = raw => model.folders.find(f => f.raw === raw && !f.attrs.includes('\\Noselect'));
   const unquote = s => s.replace(/^"|"$/g, '').replace(/\\(.)/g, '$1');
@@ -83,6 +83,7 @@ function fakeImap(model, { secure = true, chunk = 7, before } = {}) {
     assert.equal(host, 'imap.naver.com'); assert.equal(port, 993); assert.equal(servername, 'imap.naver.com');
     connections++;
     const sock = socketOf({ secure, chunk }), send = sock.feed;
+    socks.push(sock);
     let pending = '';
     sock.write = data => {
       pending += data;
@@ -137,7 +138,8 @@ function fakeImap(model, { secure = true, chunk = 7, before } = {}) {
     setImmediate(() => send('* OK IMAP ready\r\n'));
     return sock;
   }
-  return { connect, log, get connections() { return connections; } };
+  // open은 아직 닫히지 않은 연결의 수다
+  return { connect, log, get connections() { return connections; }, get open() { return socks.filter(s => !s.destroyed).length; } };
 }
 
 const word = text => (/^[\x20-\x7e]*$/.test(text) ? text : '=?UTF-8?B?' + Buffer.from(text, 'utf8').toString('base64') + '?=');

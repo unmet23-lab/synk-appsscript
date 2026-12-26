@@ -30,12 +30,14 @@
     // @include ui/handoff.js
     // @include ui/view-helpers.js
     // @include ui/commands-and-keys.js
+    // @include ui/own-copies.js
 
     renderBoxConnectHeaderAndButtons();
     renderBoxConnectBody();
     renderJobForm();
     renderDataRegions();
     document.addEventListener('keydown', onGlobalKey);
+    if (hasLiveApi) noteOwnCopies();
     // 단추에 초점을 둔 채 Enter를 길게 누르면 다시 그려진 같은 자리 단추가 거듭 눌리므로, 단추에서는 자동 반복 Enter를 받지 않는다
     document.addEventListener('keydown', function (e) {
       if (e.repeat && e.key === 'Enter' && e.target && e.target.closest && e.target.closest('button')) e.preventDefault();

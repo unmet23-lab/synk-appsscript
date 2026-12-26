@@ -196,3 +196,39 @@ test('the deploy tool reads the billing account from the project instead of nami
   assert.match(source, /projects\/\$\{PROJECT\}\/billingInfo/);
   assert.match(source, /environmentVariables: \{ BUCKET, BILLING \}/, 'the function is told which account to hear');
 });
+
+test('the deploy tool stops on an argument it does not know, and reads before it deploys', async () => {
+  const { spawnSync } = await import('node:child_process'), { readFileSync } = await import('node:fs'), { fileURLToPath } = await import('node:url');
+  const tool = fileURLToPath(new URL('../tools/path-media-cap/deploy.mjs', import.meta.url));
+  for (const wrong of [[''], ['--amount 9000'], ['--최건'], ['--amount', '9000', '최근'], ['--amount', '10,000'], ['--amount', '0'], ['--amount', '--최근'], ['--amount'], ['--amount', '9000', '--amount']]) {
+    const r = spawnSync(process.execPath, [tool, ...wrong], { encoding: 'utf8', env: { ...process.env, HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9' }, timeout: 60_000 });
+    assert.equal(r.status, 1); assert.match(r.stderr, /unknown argument, nothing was deployed/);
+  }
+  const source = readFileSync(tool, 'utf8');
+  assert.ok(source.indexOf("includes('--최근')) {") > 0 && source.indexOf("includes('--최근')) {") < source.indexOf('/billingInfo'), 'the read-only branch ends the run before the first deploy step');
+});
+
+test('the cap that has read 0 won for longer than the log is kept still reads as late', async () => {
+  const { spawnSync } = await import('node:child_process'), { readFileSync } = await import('node:fs'), { fileURLToPath } = await import('node:url');
+  const { 자료셈 } = await import('../tools/결과감시.mjs');
+  const file = (p) => fileURLToPath(new URL(p, import.meta.url)), policy = file('../tools/모델정책.js'), now = Date.now(), day = 86_400_000;
+  const watched = JSON.parse(readFileSync(file('../tools/결과감시.json'), 'utf8')).볼것.find((x) => x.명령?.includes('tools/path-media-cap/deploy.mjs'));
+  const said = async (...logs) => {
+    // 로그 서버 대역: 거르개의 시각보다 뒤에 남은 줄 가운데 거르개가 빼지 않은 것만 주고, 첫 답은 덜 찾은 빈 쪽이다
+    const fake = `import { createRequire } from 'node:module';
+      createRequire(${JSON.stringify(policy)})(${JSON.stringify(policy)}).벌텍스토큰 = async () => 'fake';
+      globalThis.fetch = async (url, o) => {
+        const { filter, pageToken } = JSON.parse(o.body), since = Date.parse(/timestamp>="([^"]+)"/.exec(filter)[1]);
+        const entries = ${JSON.stringify(logs.map(([daysAgo, action = 'none']) => ({ timestamp: new Date(now - daysAgo * day).toISOString(), jsonPayload: { action, cost: 312, budget: 10000 } })))}
+          .filter((e) => Date.parse(e.timestamp) >= since && !(filter.includes('jsonPayload.action!="ignored"') && e.jsonPayload.action === 'ignored'));
+        return new Response(JSON.stringify(pageToken ? { entries: entries.slice(0, 1) } : { nextPageToken: 'next' }));
+      };`;
+    const r = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(fake)}`, ...watched.명령.slice(1)], { cwd: file('..'), encoding: 'utf8', timeout: 60_000 });
+    assert.equal(r.status, 0, r.stderr);
+    return (await 자료셈(watched, now, async () => r.stdout)).문제;
+  };
+  const [fresh, late, lastMonth, never] = await Promise.all([said([2]), said([10]), said([1, 'ignored'], [10]), said([60])]);
+  assert.equal(fresh, null, 'the first page may come back empty before the search is done');
+  for (const line of [late, lastMonth]) assert.ok(line.startsWith(watched.늦으면) && line.endsWith(', 10일 전)'), 'a notice the cap threw away is not a cost it read');
+  assert.equal(never, `${watched.늦으면}(지난 30일 내내)`, 'the first day searched is not told as the last day it worked');
+});

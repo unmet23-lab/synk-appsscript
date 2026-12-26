@@ -160,6 +160,11 @@ ${p(33, 574, 500, 'f', T.p10.링크이름[0], 'font-size:22px')}
 <div class="ab lg" style="right:32px;top:528px;width:220px">${로고('흰')}</div>
 `, '시작하기'));
 
-내기('A3', 'SYNK PULSE 소개서', css + `.값{display:grid;grid-template-columns:300px 1fr 420px;align-items:center;height:122px;border-top:1px solid #0a0a0a}.t{font:500 20px/1.4 'Inter Tight','SUIT';letter-spacing:-.02em;color:#c6c6c6}
-a{color:inherit;text-decoration:none}.의견{display:grid;grid-template-columns:188px 1fr;align-items:center;height:124px;border-top:1px solid #3a3a3a}.의견:last-child{border-bottom:1px solid #3a3a3a}.때{font:300 60px/1 'Inter Tight';letter-spacing:-.05em;color:#8d8d8d}.말{font:600 30px/1.3 'Inter Tight','SUIT';letter-spacing:-.045em;color:#8d8d8d}.켬 .때,.켬 .말{color:#fff}`, s);
-console.log('A3 지음', s.length + '쪽');
+const 판css = css + `.값{display:grid;grid-template-columns:300px 1fr 420px;align-items:center;height:122px;border-top:1px solid #0a0a0a}.t{font:500 20px/1.4 'Inter Tight','SUIT';letter-spacing:-.02em;color:#c6c6c6}
+a{color:inherit;text-decoration:none}.의견{display:grid;grid-template-columns:188px 1fr;align-items:center;height:124px;border-top:1px solid #3a3a3a}.의견:last-child{border-bottom:1px solid #3a3a3a}.때{font:300 60px/1 'Inter Tight';letter-spacing:-.05em;color:#8d8d8d}.말{font:600 30px/1.3 'Inter Tight','SUIT';letter-spacing:-.045em;color:#8d8d8d}.켬 .때,.켬 .말{color:#fff}`;
+내기('A3', 'SYNK PULSE 소개서', 판css, s);
+// 가게용 네 쪽: 문의하신 가게에 그날 바로 붙여 보내는 판이다. 위 열 쪽에서 골라 묶기만 하니 글과 값은 늘 열 쪽 판과 같다
+const 가게 = ['제품과 모델', '맡길 일과 값', '세 번 확인', '시작하기'].map((n) => s.find((x) => x.includes(`aria-label="${n}"`)));
+if (가게.some((x) => !x)) throw new Error('가게용 판의 쪽 이름이 바뀌었다');
+내기('A3_가게', 'SYNK PULSE 소개서, 가게', 판css, 가게);
+console.log('A3 지음', s.length + '쪽, 가게용', 가게.length + '쪽');

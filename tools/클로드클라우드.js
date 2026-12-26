@@ -30,7 +30,6 @@ const 모델 = 'claude-opus-5-6';
 const 저장소표 = Object.freeze({
   'synk-appsscript': { url: 'https://github.com/unmet23-lab/synk-appsscript' },
   'SYNK-talk': { url: 'https://github.com/unmet23-lab/SYNK-talk' },
-  'SYNK-website': { url: 'https://github.com/unmet23-lab/SYNK-website' },
 });
 
 const 시스템 = `너는 SYNK 저장소 작업을 클라우드 작업 PC에서 하는 Claude다. 한국어로 일하고 보고한다.
