@@ -65,6 +65,7 @@ export const 비밀빼기 = (env = process.env) => Object.fromEntries(Object.ent
 /** 시험이 실제 사용자 자료나 비밀값에 닿지 않게 집 폴더를 버리는 자리로 돌리고, 비밀 이름의 환경 변수를 뺀다. */
 export function 시험환경(자리, env = process.env, 집 = path.join(자리, '검수자료', '집')) {
   const 새 = 비밀빼기(env);
+  delete 새.NODE_OPTIONS; // 부모가 건 훅(넓은 시험의 읽기 기록기)이 오류 자취의 첫 줄에 끼면, 없는 파일을 부른 시험을 제품이 죽은 것으로 읽는다(12-26)
   fs.mkdirSync(path.join(집, 'AppData', 'Local'), { recursive: true }); // 집에 이 폴더가 없으면 설치된 크롬이 뜨자마자 죽는다(12-26, 검수자 예순 가운데 스물여덟이 여기서 헤맸다)
   const 원집 = os.homedir(), 원앱 = env.LOCALAPPDATA || path.join(원집, '.cache');
   Object.assign(새, { HOME: 집, USERPROFILE: 집, APPDATA: 집, LOCALAPPDATA: 집, TEMP: 집, TMP: 집, TMPDIR: 집,
