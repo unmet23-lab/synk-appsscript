@@ -33,7 +33,7 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
   /* ── 탭 파일이 쓰는 손잡이 ── */
   const c = {
     get s() { return s; }, get forms() { return forms; }, get w() { return w; }, get data() { return line.data; }, get sel() { return s.sel[s.tab]; }, get narrow() { return narrow; }, get shown() { return shown; },
-    get panel() { return s.panel?.at === here() ? s.panel.name : ''; },
+    get panel() { return s.panel?.at === here() ? s.panel.name : ''; }, here: () => here(),
     now, draw, say, toast, run, quiet, copy: copyText, later, focusField, focusPanel, showPanel, dropPhoto,
     studio: (cmd, value, o) => line.studio(cmd, value, o), daily: (section, input, o) => line.studio('daily', { section, input }, o), ops: (action, extra, o) => line.ops(action, extra, o), reload: () => line.reload(), pair: value => line.pair(value),
     form: (name, init) => (forms[name] ??= init ? init() : {}),
@@ -88,13 +88,18 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
   }
   /* 체크처럼 바로 켜지는 일. 여러 개를 잇달아 눌러도 차례대로 보낸다 */
   async function quiet(fn, done) { const mine = s; try { await fn(); } catch (e) { if (!dead && mine === s) fail(e); } finally { if (!dead && mine === s) { done?.(); draw(); } } }
-  /* 복사가 막히면 복사하려던 글 전체를 그 자리에 보이고 미리 골라 둔다. 견적 글은 손님이 답할 주소까지 들어 있어야 쓸 수 있다 */
-  async function copyText(text) {
-    const mine = s;
+  /* 복사가 막히면 복사하려던 글 전체를 그 자리에 보이고 미리 골라 둔다. 견적 글은 손님이 답할 주소까지 들어 있어야 쓸 수 있다.
+     still(w)은 그 글이 아직 맞는지다. 그사이 금액이나 조건이 바뀌면 낡은 글을 거둔다. at은 누르신 자리다(글에 넣을 주소를 받아 온 뒤에 복사하면 누르실 때의 자리를 준다).
+     기다리는 사이 다른 주문을 여셨거나 그 글이 달라졌으면 지금 보시는 일의 것이 아니다. 복사하기 전이면 멈추고, 복사가 됐든 막혔든 다시 복사해 달라고 한다 */
+  async function copyText(text, still = null, at = here()) {
+    const mine = s, moved = () => at !== here() || !!still && !still(w), stale = () => { say('그사이 화면이 바뀌었습니다. 보낼 글을 다시 복사해 주세요.', 'bad'); return false; };
+    s.note = null;
+    if (moved()) return stale();
     let ok = false;
     try { ok = copy ? await copy(text) !== false : (await win.navigator.clipboard.writeText(text), true); } catch { ok = false; }
     if (dead || mine !== s) return false;
-    s.hand = ok ? null : { at: here(), text };
+    if (moved()) return stale();
+    s.hand = ok ? null : { at, text, still };
     draw();
     if (ok) return true;
     const box = root.querySelector('[data-hand] [data-draft]');
@@ -118,6 +123,7 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
       }
       lastModel = model;
       w = readWork(model);
+      if (s.hand?.still && !s.hand.still(w)) s.hand = null;
     }
     if (w.ready) s.error = '';
     const came = ensure();
@@ -267,11 +273,16 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
     s.toast = null;
     if (await run(() => c.daily('ledger', { op: 'undo', token }), '되돌렸습니다.') && id && s.tab === 'orders' && w.rows.some(r => r.id === id)) c.pick(id);
   }
+  /* 같은 자리를 이어 누르신 둘째 누름이 그사이 바뀐 단추에 닿으면 받지 않는다. 「글 복사」를 두 번 누르신 손이 그 자리에 선 「보냈어요」까지 적는다. 이름이 그대로인 단추(달 넘기기)는 이어 눌러도 된다 */
+  let pressed = '';
   function onClick(e) {
     for (let n = e.target; n && n !== root; n = n.parentNode) {
       const a = actOf(n);
       if (!a) continue;
       if (n.getAttribute('aria-disabled') === 'true' || n.disabled) return;
+      const name = n.getAttribute('aria-label') || n.textContent;
+      if (e.detail > 1 && name !== pressed) return;
+      pressed = name;
       const rowClick = a.do === 'select';
       Promise.resolve(act(a, e)).then(() => { if (!rowClick) keepFocus(); }).catch(fail);
       if (!rowClick) keepFocus();

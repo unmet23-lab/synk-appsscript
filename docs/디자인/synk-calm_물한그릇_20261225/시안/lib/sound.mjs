@@ -1,8 +1,11 @@
 // 물소리. 작은 잔을 손에 들고 기울인 소리에서 한 번 일었다 저절로 잦아드는 출렁임을 여럿 떼어 두고, 화면 속 물이 한쪽으로 쏠릴 때마다 하나를 들려준다.
 // 물이 벽으로 달리는 동안 여리게 일어 벽에 닿을 때 가장 크고, 달린 만큼 커진다. 한 번에 하나만 내고 사이를 비운다. 겹쳐 내면 작은 그릇이 아니라 통에 담긴 많은 물로 들린다.
 // 끝없이 도는 소리, 셈으로 지어낸 소리, 압축기, 띠 거르개는 쓰지 않는다(SYNK Calm의 소리 규칙).
+// 숨을 따라갈 때는 그릇이 물가가 된다. 들숨에는 밀려오는 물결 하나, 날숨에는 빠져나가는 물결 하나를 그 숨의 길이에 맞춰 들려준다.
 const LAPS = 6, SLOT = 1.9, PEAK = 0.62, LEAD = 0.35, LEAST = 0.10;      // slosh.mp3: 1.9초마다 하나씩, 가장 센 때가 0.62초에 온다. 앞의 것이 더 좋게 들린다
+const TIDE = { slot: 14, n: 4, peak: 5, fall: 6.5, low: -13, slow: 0.62, long: 4.2 };      // tide.mp3: 물결 하나마다 14초. 넷 다 0초에 low(dB)만큼 낮고 5초에 가장 차오르고 11.5초에 다시 낮아진다. 긴 숨에는 slow배까지 느리게 튼다. long초가 넘는 들숨에 물결이 다 커진다
 const NOTES = [1, 9 / 8, 5 / 4, 3 / 4, 5 / 6, 1];     // 잔잔해질 때마다 하나씩 나는 음. 여섯 번이면 처음 음으로 돌아와 가락 하나가 끝난다
+const swell = (at) => TIDE.low * (0.5 + 0.5 * Math.cos(Math.PI * (at < TIDE.peak ? clamp(at / TIDE.peak, 0, 1) : 1 - clamp((at - TIDE.peak) / TIDE.fall, 0, 1)))), much = (db) => Math.pow(10, db / 20);      // 물결의 at초 자리가 물마루보다 얼마나 여린지(dB)
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), pause = (ms) => new Promise((k) => setTimeout(k, ms));
 
 /** 물이 벽에 닿을 때를 미리 읽는다. 한쪽으로 달리는 물살은 둥근 언덕처럼 일었다 잦아든다. 꼭대기에서 얼마나 내려왔고 얼마나 빨리 내려오는지를 보면
@@ -28,18 +31,20 @@ export class Knock {
 }
 
 export class Sound {
-  constructor(base = './art/') { Object.assign(this, { base, on: false, ac: null, ready: false, broke: false, run: null, last: [], played: 0, feel: { rest: 0.44, loud: 0.95 } }); }
+  constructor(base = './art/') { Object.assign(this, { base, on: false, ac: null, ready: false, broke: false, run: null, last: [], played: 0, wave: null, tides: 0, clock: null, ticked: 0, feel: { rest: 0.44, loud: 0.95 } }); }
 
   /** 파일은 화면이 열릴 때 미리 받아 둔다. 첫 손끝에서는 풀기만 하면 되어 곧바로 들린다 */
   fetch() {
-    this.files ??= Promise.all(['slosh', 'bell'].map(async (n) => { const r = await fetch(`${this.base}${n}.mp3`); if (!r.ok) throw new Error(`${n} ${r.status}`); return r.arrayBuffer(); })).catch((e) => { this.files = null; throw e; });
+    this.files ??= Promise.all(['slosh', 'bell'].map((n) => this.get(n))).catch((e) => { this.files = null; throw e; });
     return this.files;
   }
+  async get(n) { const r = await fetch(`${this.base}${n}.mp3`); if (!r.ok) throw new Error(`${n} ${r.status}`); return r.arrayBuffer(); }
+  decode(d) { return new Promise((ok, no) => { const p = this.ac.decodeAudioData(d.slice(0), ok, no); p?.catch?.(no); }); }
 
   /** 첫 손끝에서 부른다. 브라우저는 손이 닿아야 소리를 내준다 */
   async open() {
     this.on = true;
-    if (this.ac) { this.ac.resume(); if (this.ready) this.turn(true); else await this.wire(this.ac); return; }   // 앞에서 파일을 못 받았으면 다시 받아 잇는다
+    if (this.ac) { this.revive(); if (this.ready) this.turn(true); else await this.wire(this.ac); return; }   // 앞에서 파일을 못 받았으면 다시 받아 잇는다
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* 아이폰의 무음 단추와 상관없이 들리게 하는 자리. 없으면 그대로 간다 */ }
@@ -53,19 +58,27 @@ export class Sound {
     this.ac = ac; this.on = true; this.broke = false;
     if (!this.out) { this.out = ac.createGain(); this.out.gain.value = 0; this.out.connect(ac.destination); }
     try {
-      const [slosh, bell] = await Promise.all((await this.fetch()).map((d) => new Promise((ok, no) => { const p = ac.decodeAudioData(d.slice(0), ok, no); p?.catch?.(no); })));
+      const [slosh, bell] = await Promise.all((await this.fetch()).map((d) => this.decode(d)));
       Object.assign(this, { slosh, bellTake: bell, ready: true });
     } catch (e) { this.files = null; this.broke = true; throw e; }      // 잘못 온 파일은 버리고 다음 손길에서 새로 받는다
     this.turn(this.on);                                      // 받는 사이에 손님이 껐으면 끈 채로 둔다
   }
 
-  /** 정말 소리가 흐르나. 켜졌다고 하면서 시계가 멈춰 있는 때가 있어(가상 아이폰 26에서 보았다), 그러면 한 번 재웠다 다시 깨운다 */
+  /** 지금 정말 소리가 흐르나. 켜져 있다면서 시계가 서 있는 아이폰이 있다. 처음 켤 때(가상 아이폰 26)와, 재웠다 다시 깨울 때(아이폰 18. SYNK Calm 앱에서 보았다)다. 그래서 상태가 아니라 시계를 본다 */
+  get flowing() {
+    const t = performance.now(), c = this.ac?.currentTime;
+    if (c !== this.clock) Object.assign(this, { clock: c, ticked: t });
+    return this.ac?.state === 'running' && t - this.ticked < 900;
+  }
+  /** 시계가 가는지 조금 지켜보고, 서 있으면 한 번 재웠다 다시 깨운다 */
   async flows() {
-    const goes = async (ms) => { for (let t = 0; t < ms && !(this.ac?.currentTime > 0); t += 60) await pause(60); return this.ac?.currentTime > 0; };
-    if (await goes(1500) || this.ac?.state !== 'running') return this.ac?.currentTime > 0;
+    const from = this.ac?.currentTime ?? 0, goes = async (ms) => { for (let t = 0; t < ms && !(this.ac?.currentTime > from); t += 60) await pause(60); return this.ac?.currentTime > from; };
+    if (await goes(1500) || this.ac?.state !== 'running' || document.hidden) return this.ac?.currentTime > from;
     await Promise.race([this.ac.suspend().then(() => this.ac.resume()), pause(1500)]);
     return goes(1000);
   }
+  /** 전화나 다른 앱이 끊어 놓은 소리를 잇는다. 막 돌아온 때에는 켜진 척하는 것과 정말 켜진 것을 가를 수 없으니 늘 지켜본다 */
+  revive() { if (!this.ac) return; this.ac.resume()?.catch(() => { /* 다음 손길에서 다시 깨운다 */ }); this.flows(); }
 
   now() { return this.ac.currentTime; }
   turn(on) { this.on = on; if (this.out) this.out.gain.setTargetAtTime(on ? 1 : 0, this.now(), on ? 0.25 : 0.12); }
@@ -111,4 +124,47 @@ export class Sound {
     this.run?.sleep.setTargetAtTime(0, t, 0.05);
     src.connect(g); g.connect(hush); hush.connect(this.out); src.start(t);
   }
+
+  /** 물결 소리는 크다. 첫 10초가 다 열린 뒤에 받아 두고, 못 받았으면 숨이 갈릴 때 다시 받는다 */
+  sea() {
+    if (this.tideTake || !this.ac) return;
+    this.coming ??= this.get('tide').then((d) => this.decode(d)).then((b) => { this.tideTake = b; }, () => pause(4000).then(() => { this.coming = null; }));
+    return this.coming;
+  }
+
+  /** 숨이 갈렸다. sec초 동안 물결 하나가 밀려오거나(rising) 빠져나간다. rising이 null이면 재우기만 한다.
+   *  물마루까지 온 숨이면 밀려온 바로 그 물결이 이어서 빠지고, 그 전에 돌아섰으면 지금 들리는 만큼에서 빠지는 쪽으로 넘어간다.
+   *  다음 들숨은 새 물결이 받는다. 앞 물결의 꼬리가 다 사라지기 전에 겹쳐 일어나, 고요를 깨고 덮치는 일이 없다.
+   *  짧은 숨에는 작은 물결이, 긴 숨에는 큰 물결이 온다. 커지는 빠르기가 숨의 길이와 상관없이 비슷해서 짧은 숨에서도 물이 세차게 들리지 않는다 */
+  tide(rising, sec) {
+    const w = this.wave, t = this.ac ? this.now() : 0;
+    if (w && rising === false && w.rising && w.at(t) > TIDE.peak - 0.6) { this.ebb(w, t, sec); return; }
+    if (w) { w.sleep.setTargetAtTime(0, t + (rising ? 0.5 : 0), rising === null ? 1.4 : rising ? 1.1 : 0.35); this.wave = null; }
+    if (rising === null || !this.ready || !this.on) return;
+    if (!this.tideTake) { this.sea(); return; }
+    if (!rising && !w) return;                               // 소리를 막 받았거나 막 켰다. 물결은 들숨부터 시작한다
+    let k = this.lastWave; while (k === this.lastWave) k = Math.floor(Math.random() * TIDE.n);
+    this.lastWave = k;
+    const { ac } = this, src = ac.createBufferSource(), [come, feel, sleep] = [0, 1, 2].map(() => ac.createGain()), big = clamp(sec / TIDE.long, 0.55, 1);
+    const rate = rising ? clamp(TIDE.peak / sec, TIDE.slow, 1) : 1, from = rising ? TIDE.peak - Math.min(TIDE.peak, sec * rate) : TIDE.peak + 0.3, top = rising ? much(-9 * (1 - big)) : Math.min(1, w.loud(t) * 1.25), low = TIDE.low * big;
+    src.buffer = this.tideTake; src.playbackRate.value = rate; come.gain.setValueAtTime(0, t);
+    const dip = rising ? top * much(low - swell(from)) : top, mid = t + (rising ? sec * (w ? 0.2 : 0.7) : 0.45), full = t + (rising ? sec : 0.45);      // 짧은 숨은 물결의 도중에서 시작하므로, 거기서도 낮은 데서부터 일게 한다. 맨 처음 물결은 고요에서 더 천천히 든다
+    come.gain.linearRampToValueAtTime(dip, mid); if (rising) come.gain.linearRampToValueAtTime(top, full);
+    const came = (now) => (now < mid ? dip * (now - t) / (mid - t) : now < full ? dip + (top - dip) * (now - mid) / (full - mid) : top);
+    [src, come, feel, sleep].reduce((a, b) => (a.connect(b), b)).connect(this.out);
+    src.start(t, k * TIDE.slot + from, TIDE.slot - from - 0.05);
+    if (rising) src.playbackRate.setTargetAtTime(TIDE.slow, full, 0.4);      // 손이 어림보다 오래 들어오면 물마루에 머문다. 들이쉬는 동안 물소리가 먼저 빠지지 않는다
+    this.wave = { rising, src, feel: feel.gain, sleep: sleep.gain, rate, from, since: t, full: rising ? sec : 1e9,
+      at(now) { const e = now - this.since; return this.from + Math.min(e, this.full) * this.rate + Math.max(0, e - this.full) * TIDE.slow; },      // 물결의 몇 초 자리를 틀고 있나
+      loud(now) { return came(now) * much(swell(this.at(now))); } }; this.tides++;      // 지금 얼마나 크게 들리나
+    if (!rising) this.ebb(this.wave, t, sec);
+  }
+  /** 물결이 sec초에 걸쳐 빠져나간다. 숨이 길수록 물결도 느리고 낮아진다 */
+  ebb(w, t, sec) {
+    const from = w.at(t), rate = clamp((TIDE.peak + TIDE.fall - from) / sec, TIDE.slow, 1.1); Object.assign(w, { from, since: t, rate, full: 1e9, rising: false });
+    w.src.playbackRate.cancelScheduledValues(t); w.src.playbackRate.setTargetAtTime(rate, t, 0.7);
+  }
+
+  /** 손이 빨리 가면 물도 아주 조금 세게 온다. fast는 손의 빠르기(0~1). 크게 두면 손이 느려지는 물마루에서 물이 꺼지고 오르막이 가팔라진다 */
+  press(fast) { this.wave?.feel.setTargetAtTime(0.86 + 0.18 * fast, this.now(), 0.4); }
 }

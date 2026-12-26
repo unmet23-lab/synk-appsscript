@@ -1,5 +1,6 @@
 # 물 한 그릇의 소리 후보를 받는다(일레븐랩스 효과음, 월정액 안). 음악은 만들지 않는다
-#   python -X utf8 소리받기.py <받을 폴더> [이름,이름…] [판 수]
+#   python -X utf8 소리받기.py <받을 폴더> [이름,이름…] [판 수] [글을 따르는 세기 0~1] [첫 번호]
+#   물결은 세기 0.35에서 한 번만 길게 밀려왔다 빠지는 판이 잘 나왔다. 더 세게 따르게 하면 한 판에 물결이 둘씩 든다(2026-12-26)
 # 열쇠는 PC의 보안 폴더에서만 읽고 어디에도 적지 않는다
 import sys, os, json, time, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
@@ -7,6 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 OUT = sys.argv[1]
 ONLY = sys.argv[2].split(',') if len(sys.argv) > 2 and sys.argv[2] != '-' else None
 N = int(sys.argv[3]) if len(sys.argv) > 3 else 4
+HOW = float(sys.argv[4]) if len(sys.argv) > 4 else None
+FROM = int(sys.argv[5]) if len(sys.argv) > 5 else 0
 KEY = open(os.path.expanduser('~/SYNK_보안/elevenlabs.txt'), encoding='utf-8').read().strip().split()[-1]
 API = 'https://api.elevenlabs.io/v1/'
 DRY = ', extremely close microphone, quiet room, dry, no reverb, no music, no voice, no splashing, no dripping'
@@ -23,6 +26,18 @@ ASK = {   # 이름: (글, 초, 반복)
     'pungyeong': ('A single small temple wind bell ringing once very softly in still night air, natural metal tone, gentle long decay, realistic field recording, one note only, no music, no wind', 6, False),
     'jal': ('Jaltarang, a single soft note on a porcelain bowl filled with water struck by a thin bamboo stick, real acoustic recording, clear sweet ceramic ring with a long natural decay, quiet room, one note only, no melody', 5, False),
     'yugi': ('A single gentle strike with a wooden mallet on a thick handmade brass rice bowl, real acoustic recording, deep warm hum that slowly fades, quiet wooden room, one note only, no melody', 6, False),
+    # 숨 따라가기: 눈을 감으면 그릇의 물이 물가가 된다. 세찬 바다가 아니라 발치에 닿는 잔물결 하나
+    'pado': ('One single small gentle wave at the edge of a calm sea at night, recorded very close to the ground: the water slowly swells in for five seconds, softly slides up over smooth sand and tiny pebbles, then slowly draws back for seven seconds and fades into silence. Natural field recording, intimate, no crashing, no wind, no birds, no voices, no music', 14, False),
+    'deul': ('Shallow water slowly gliding up over smooth wet sand toward the microphone, one long soft swelling rush that grows out of silence and gently arrives, very quiet and intimate, close natural field recording at night, no crash, no splash, no wind, no birds, no music', 7, False),
+    'nal': ('Shallow water slowly sliding back down through small smooth pebbles after a gentle wave, one long soft receding hush with a few tiny pebbles trickling, fading away into silence, close natural field recording at night, no crash, no wind, no birds, no music', 9, False),
+    'ung': ('Sea water slowly breathing in and out of a small rock pool on a calm night, long soft swells that rise and drain away about once every ten seconds, close intimate natural field recording, no crashing, no wind, no birds, no voices, no music', 22, False),
+    'gil': ('One extremely slow gentle ocean wave heard from very close to the sand on a calm night. For six seconds the water rises as one long smooth soft whoosh, growing gradually. Then for eight seconds it draws back as one long smooth fading hush over wet sand. Only one wave, slow, seamless, silky, relaxing sleep sound, natural recording, no bubbles, no crash, no splash, no wind, no birds, no music', 15, False),
+    'mil': ('A single long slow swell of sea water and soft foam washing up a flat sandy beach, six seconds long, beginning from silence and growing smoothly and gradually to its fullest at the very end, silky continuous wash, relaxing sleep sound, natural recording, no bubbles, no crash, no splash, no wind, no birds, no music', 7, False),
+    'ssa': ('A single long slow retreat of sea water and soft foam sliding back down a flat sandy beach, eight seconds long, beginning full and fading smoothly and gradually into complete silence, silky soft fizzing hush, relaxing sleep sound, natural recording, no bubbles, no crash, no wind, no birds, no music', 9, False),
+    'bam': ('Night beach with very slow gentle waves on flat sand, each wave takes ten seconds, a long slow smooth rise and then a long slow smooth fall, deep quiet between the waves, close intimate relaxing sleep sound, natural field recording, no crash, no wind, no birds, no voices, no music', 22, False),
+    'jan': ('Soft calm ocean swell on a warm still night heard from an open window some distance away, slow warm waves that rise and fall like quiet breathing, one long smooth low whoosh about every ten seconds, never fully silent between waves, velvety, gentle, muffled, deep relaxation sleep sound, no crash, no foam crackle, no bubbles, no splashing, no wind, no birds, no music', 22, False),
+    'sum': ('Very gentle ocean waves breathing slowly, each wave swells in smoothly for five seconds and drifts out smoothly for six seconds, soft rounded airy whoosh, warm and close, even and steady, no sharp attack, no crackling foam, no bubbles, no splashing, no crash, no wind, no birds, no music, sleep meditation sound', 22, False),
+    'hosu': ('Calm wide sheltered bay at night, long slow soft swells sliding far up over fine flat sand and slowly sinking back, silky smooth hush, very soft and even, no crash, no crackle, no bubbles, no drips, no wind, no birds, no music, relaxing sleep sound', 22, False),
     'bell': ('One single soft strike on the rim of a small porcelain bowl half filled with water, one pure clear warm tone, long gentle decay, close microphone, quiet room, no music, no voice, one note only', 5, False),
 }
 
@@ -39,7 +54,7 @@ def one(job):
     if os.path.exists(p):
         return f'{name}_{i} 있음'
     text, sec, loop = ASK[name]
-    body = dict(text=text, duration_seconds=sec, prompt_influence=[0.45, 0.6, 0.35, 0.7][i % 4], model_id='eleven_text_to_sound_v2')
+    body = dict(text=text, duration_seconds=sec, prompt_influence=[0.45, 0.6, 0.35, 0.7][i % 4] if HOW is None else HOW, model_id='eleven_text_to_sound_v2')
     if loop:
         body['loop'] = True
     for k in range(4):
@@ -59,7 +74,7 @@ if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     d = json.loads(call('user/subscription')[0])
     print('쓴 크레딧', d['character_count'], '/', d['character_limit'], flush=True)
-    jobs = [(n, i) for n in ASK if not ONLY or n in ONLY for i in range(N)]
+    jobs = [(n, i) for n in ASK if not ONLY or n in ONLY for i in range(FROM, FROM + N)]
     with ThreadPoolExecutor(3) as ex:
         for r in ex.map(one, jobs):
             print(r, flush=True)

@@ -230,7 +230,15 @@ test('a gate joins an already-opening background install and does not request a 
 test('verified rollback release stays deferred after opening the current version until an explicit new gate',async t=>{
   let gate;const f=await fixture(t,{onChange:value=>gate?.observe(value)});
   gate=createStartupUpdateGate({updater:f.updater,recoveryCode:'UPDATE_RECOVERED',recoveryReleaseId:'platform-preview-0.4.5'});await gate.start();gate.openCurrent();await f.updater.checkInBackground();assert.equal(f.quits(),0);assert.equal(f.requests.length,1);assert.equal(f.updater.snapshot().state,'available');
-  gate=createStartupUpdateGate({updater:f.updater});await gate.start();assert.equal(f.quits(),1);
+  gate=createStartupUpdateGate({updater:f.updater});let behind;const again=f.updater.checkInBackground;f.updater.checkInBackground=()=>behind=again();await gate.start();assert.equal(gate.isBlocking(),false);await behind;assert.equal(f.quits(),1);
+});
+
+test('hasDownloaded answers only for a complete file of the newer version',async t=>{
+  const f=await fixture(t);assert.equal(await f.updater.hasDownloaded(),false,'before a check');await f.updater.checkForUpdate();assert.equal(await f.updater.hasDownloaded(),false,'nothing received');
+  await f.updater.downloadUpdate();assert.equal(await f.updater.hasDownloaded(),true);
+  const [name]=(await fsp.readdir(f.cacheRoot)).filter(value=>value.endsWith('.exe')),again=createPlatformUpdater({enabled:true,config:{manifestUrl:MANIFEST_URL,channel:'preview',releaseId:'platform-preview-0.4.4',buildId:'20261014.1'},currentVersion:'0.4.4',platform:'win32',arch:'x64',cacheRoot:f.cacheRoot,request:async()=>response(manifest()),now:()=>now,requestQuit(){},openInstaller:async()=>{},trustedKeys});
+  t.after(()=>again.dispose());await again.checkForUpdate();assert.equal(await again.hasDownloaded(),true,'a file kept by the previous run');
+  await fsp.writeFile(path.join(f.cacheRoot,name),'part');assert.equal(await again.hasDownloaded(),false,'a file of another size');
 });
 
 test('Mac background tick downloads a verified DMG without quitting or opening it automatically',async t=>{

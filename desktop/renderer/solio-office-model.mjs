@@ -102,7 +102,7 @@ export function opsBot(kind, id) {
   return Object.hasOwn(OPS_KIND_BOT, kind) ? OPS_KIND_BOT[kind] : undefined;
 }
 /* 처음 할 일 줄: 점검 줄이 넘긴 설정은 그 점검 줄의 봇이고, 나머지는 열쇠로 정한다 */
-const SETUP_BOT = Object.freeze({ collect: 'grant', canon: 'grant', 'bot-plan': 'grant', 'ops-folder': null, firstrun: null });
+const SETUP_BOT = Object.freeze({ collect: 'grant', canon: 'grant', 'bot-plan': 'grant', mail: 'guest', copy: 'guest', 'ops-folder': null, firstrun: null });
 export function setupBot(key, row = null) {
   if (row) return checkBot(row);
   return Object.hasOwn(SETUP_BOT, key) ? SETUP_BOT[key] : undefined;

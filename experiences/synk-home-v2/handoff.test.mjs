@@ -561,12 +561,12 @@ test('Wave 4B 허브 바로가기: 탭마다 정해진 주소 그대로, 바깥 
     '/entertainment/artist/': [
       ['/pulse/casting/#g-RIVET', ...rivetLinks],
       ['/pulse/casting/#g-NOCTIN', ...noctinLinks],
-      ['/pulse/casting/#solo', '/pulse/casting/#character', 'https://www.youtube.com/@synkoriginals', 'https://www.youtube.com/shorts/YiGj2c9YRok', 'https://www.instagram.com/synk.mn/', '/world/'],
+      ['/pulse/casting/#solo', '/pulse/casting/#character', 'https://www.youtube.com/@synkoriginals', 'https://www.youtube.com/shorts/YiGj2c9YRok', 'https://www.instagram.com/synk.mn/', '/level/'],
     ],
     '/en/entertainment/artist/': [
       ['/en/pulse/casting/#g-RIVET', ...rivetLinks],
       ['/en/pulse/casting/#g-NOCTIN', ...noctinLinks],
-      ['/en/pulse/casting/#solo', '/en/pulse/casting/#character', 'https://www.instagram.com/synk.mn/', '/world/?lang=en'],
+      ['/en/pulse/casting/#solo', '/en/pulse/casting/#character', 'https://www.instagram.com/synk.mn/', '/level/?lang=en'],
     ],
     '/entertainment/contents/': [
       ['/korean/idioms/', 'https://www.instagram.com/synk.mn/', 'https://www.facebook.com/synkworld'],
@@ -662,7 +662,7 @@ test('예전 LIFE 주소와 작품별 바로가기가 한영 화면에서 알맞
       assert.equal(targets.get(name), artist + '#' + id);
       assert.ok(page(artist).includes('id="' + id + '"'));
     }
-    assert.equal(targets.get(base === '/' ? 'SYNK LEVEL' : 'SYNK LEVEL'), base === '/' ? '/world/' : '/world/?lang=en');
+    assert.equal(targets.get('SYNK LEVEL'), base === '/' ? '/level/' : '/level/?lang=en');
     assert.ok(page(base + 'entertainment/marketing/').includes('href="' + base + 'pulse/casting/"'));
   }
 });

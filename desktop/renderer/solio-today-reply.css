@@ -1,0 +1,116 @@
+/* 솔리오 「오늘」의 메일 답장(2026-12-24). 받은 글, 답하지 않은 말, 견적 한 줄, 고쳐 적는 글 칸의 겉이다(solio-today-reply-view.mjs).
+   색 이름과 글 상자는 solio-today-list.css와 solio-today-deck.css의 것을 쓴다. 같은 세기의 규칙(.tk-text)을 덮으므로 그 둘 뒤에 부른다.
+   받은 글과 답장은 같은 모양의 상자에 넣지 않는다. 받은 글은 왼쪽 줄 하나로, 적는 글은 칸으로 갈린다.
+   복사하거나 붙여 넣으신 문의의 답장 카드(.tk, solio-today-ask-view.mjs)도 받은 글, 답하지 않은 말, 견적 한 줄에 같은 겉을 쓴다 */
+
+/* ── 받은 글: 길면 이 안에서만 굴린다. 답장과 보내기가 화면 밖으로 밀리지 않는다 ── */
+#portal-entry .room-list .r-said{flex:none;max-height:172px;overflow-y:auto;overflow-wrap:anywhere;outline:none}
+#portal-entry .room-list .r-said:focus-visible{border-left-color:var(--td-ink)}
+#portal-entry .room-list .r-said p.gap{margin-top:10px}
+#portal-entry .room-list .r-said p.r-sub{font-weight:700;color:var(--td-ink)}
+#portal-entry .room-list .tk .r-said p{display:block;overflow:visible}
+#portal-entry .room-list :is(.r-said,.r-text)::-webkit-scrollbar{width:10px;background:transparent}
+#portal-entry .room-list :is(.r-said,.r-text)::-webkit-scrollbar-track{background:transparent}
+#portal-entry .room-list :is(.r-said,.r-text)::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:var(--td-line) content-box}
+#portal-entry .room-list :is(.r-said,.r-text)::-webkit-scrollbar-thumb:hover{background:var(--td-ring) content-box}
+#portal-entry .room-list :is(.r-said,.r-text)::-webkit-scrollbar-button{display:none}
+
+/* ── 새 글이 왔다는 말, 아직 답하지 않은 말, 이렇게 읽었다는 말 ── */
+#portal-entry .room-list .r-late{margin:16px 0 0;max-width:34em;font-size:15px;font-weight:700;line-height:1.55;letter-spacing:-.02em;color:var(--td-ink);text-wrap:pretty}
+#portal-entry .room-list :is(.r-open,.r-why){list-style:none;margin:0;padding:0;overflow-wrap:anywhere}
+#portal-entry .room-list .r-open{margin-top:4px}
+#portal-entry .room-list .r-open li{padding:8px 0;border-bottom:1px solid var(--tl-line2);font-size:15px;font-weight:600;line-height:1.5;color:var(--td-ink)}
+#portal-entry .room-list .r-why{margin-top:12px}
+#portal-entry .room-list .r-why li{font-size:13.5px;line-height:1.6;color:var(--td-mute)}
+
+/* ── 견적 한 줄과 값 칸 ── */
+#portal-entry .room-list .tl .r-quote{grid-template-columns:minmax(0,1fr) auto;margin-top:18px}
+#portal-entry .room-list .r-quote dt{padding-right:16px;white-space:normal}
+#portal-entry .room-list .r-quote dd{font-family:var(--tl-num);font-weight:700;color:var(--td-ink);white-space:nowrap}
+#portal-entry .room-list .r-price{margin-top:18px}
+
+/* ── 답장: 적은 만큼 칸이 자란다. 목록에서는 320px까지 자라고 그 안에서 굴린다. 한 장씩 보기에서는 카드가 굴러 다 보인다 ── */
+#portal-entry .room-list .r-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 14px;margin-top:20px}
+#portal-entry .room-list .tl .r-head .d-lb{margin:0}
+#portal-entry .room-list .r-to{font-size:13px;line-height:1.5;color:var(--td-mute);overflow-wrap:anywhere}
+#portal-entry .room-list .r-text{flex:none;height:auto;min-height:132px;max-height:320px;margin-top:8px;field-sizing:content;overflow-wrap:anywhere}
+#portal-entry .room-list .r-text[readonly]{border-color:var(--tl-line2);color:var(--tl-soft)}
+#portal-entry .room-list .r-tip{margin:12px 0 0;max-width:34em;font-size:13.5px;line-height:1.55;color:var(--td-mute);text-wrap:pretty}
+#portal-entry .room-list .tl[data-look="deck"] .r-head{margin-top:18px}
+#portal-entry .room-list .tl[data-look="deck"] .r-text{max-height:none;font-size:15px;line-height:1.7}
+/* 적는 줄이 카드 머리와 아래의 큰 단추에 가리지 않는다 */
+#portal-entry .room-list .tl-detail:has(.r-text){scroll-padding:24px 0}
+#portal-entry .room-list .tl[data-look="deck"] .tl-detail:has(.r-text){scroll-padding:68px 0 140px}
+
+/* 금액을 맞춰 보낸다는 말처럼 누르기 전에 읽으셔야 하는 글이라 흐리게 적지 않는다. 이어서 열어 드릴 문의가 있다는 말도 같다 */
+#portal-entry .room-list .tl .d-end .d-note,#portal-entry .room-list .tl[data-look="deck"] .tk-wait{color:var(--td-ink)}
+
+/* 처음 보내는 주소를 확인하는 동안에는 이 문의만 보인다. 다음 문의의 자리는 확인이 끝나면 다시 선다 */
+#portal-entry .room-list .tl[data-look="deck"] .d-wrap:has(.r-text):has(.d-consent) .d-sec:has(.d-q){display:none}
+
+/* ── 단추와 누른 결과의 말: 한 장씩 보기에서는 카드의 단추 줄이 그대로 맡고, 목록에서는 판 아래에 붙는다. 문의가 길어도 보내기를 찾아 내려가지 않는다.
+   붙는 자리는 판의 아래 여백(solio-today-list.css의 .tl-detail)을 뺀 데서 세므로 그만큼 내려야 끝에 닿는다 ── */
+#portal-entry .room-list{--r-ground:#000}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .room-list{--r-ground:#f4f5f7}
+#portal-entry .room-list .tl[data-look="deck"] .d-end{display:contents}
+#portal-entry .room-list .tl:not([data-look="deck"]) .d-end{position:sticky;bottom:-56px;z-index:1;display:flex;flex-direction:column;margin-top:20px;padding:4px 0 16px;background:var(--r-ground)}
+#portal-entry .room-list .tl:not([data-look="deck"]) .d-end::before{content:'';position:absolute;inset:auto 0 100%;height:20px;background:linear-gradient(0deg,var(--r-ground),transparent);pointer-events:none}
+#portal-entry .room-list .tl:not([data-look="deck"]) .d-end>:is(.d-btns,.d-consent){margin-top:0}
+#portal-entry .room-list .tl:not([data-look="deck"]) .d-end>.d-note{order:-1;margin:0 0 12px}
+#portal-entry .room-list .tl:not([data-look="deck"]) .tl-detail:has(.d-end){scroll-padding:24px 0 96px}
+/* 답장과 상관없는 둘(답하지 않고 끝내기, 오늘은 넘기기)은 붙은 줄 뒤에 조용히 선다 */
+#portal-entry .room-list .d-aside:empty{display:none}
+#portal-entry .room-list .tl:not([data-look="deck"]) .d-aside{gap:4px;margin:0 0 0 -12px}
+#portal-entry .room-list .tl:not([data-look="deck"]) .d-aside .btn{height:36px;padding:0 12px;font-size:14px;font-weight:600;color:var(--td-mute);box-shadow:none}
+#portal-entry .room-list .tl:not([data-look="deck"]) .d-aside .btn:hover{color:var(--td-ink)}
+/* 방금 보냈다는 알림이 다음 문의의 보내기를 덮지 않는다 */
+#portal-entry .room-list .tl:not([data-look="deck"]):has(.d-end) .tl-toast{bottom:132px}
+/* 답장의 단추 셋이 좁은 두 칸 목록에서도 한 줄에 선다 */
+@container tl (max-width:1179px){
+  #portal-entry .room-list .tl:not([data-look="deck"]) .d-end .d-btns{gap:8px}
+  #portal-entry .room-list .tl:not([data-look="deck"]) .d-end .btn{padding:0 14px}
+}
+@container tl (max-width:860px){
+  #portal-entry .room-list .tl[data-open] .tl-detail{--r-ground:var(--tl-bg)}
+  #portal-entry .room-list .tl[data-open]:not([data-look="deck"]) .d-end{bottom:-40px}
+  #portal-entry .room-list .tl[data-open]:not([data-look="deck"]):has(.d-end) .tl-toast{bottom:134px}
+}
+
+/* ── 좁은 판의 카드: 이렇게 읽었다는 말은 답장 아래로 내려, 답장의 첫 줄이 먼저 보인다 ── */
+@container tl (max-width:920px){
+  #portal-entry .room-list .tl[data-look="deck"] .d-wrap:has(.r-text,.r-said~.d-draft) .r-why{order:1}
+  #portal-entry .room-list .tl[data-look="deck"] .d-wrap:has(.r-text,.r-said~.d-draft) .d-note{order:2}
+  #portal-entry .room-list .tl[data-look="deck"] .d-wrap:has(.r-text) .d-sec:has(.d-q){order:3}
+}
+
+/* ── 낮은 판과 세로로 긴 좁은 판: 카드에서 이름과 때가 한 줄에 서고, 받은 글은 제목 없이 세 줄만 보인다. 답장의 첫머리가 단추 위로 올라온다 ── */
+@container tl ((max-height:520px) and (min-aspect-ratio:1/1)) or ((max-width:860px) and (max-aspect-ratio:1/1) and (max-height:780px)){
+  #portal-entry .room-list .tl[data-look="deck"] .d-wrap:has(.r-text) .d-sec.plain>.d-s{display:flex;flex-wrap:nowrap;align-items:baseline;gap:12px}
+  #portal-entry .room-list .tl[data-look="deck"] .d-wrap:has(.r-text) .d-sec.plain>.d-s>b{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #portal-entry .room-list .tl[data-look="deck"] .d-wrap:has(.r-text) .d-sec.plain>.d-s>span{flex:none;margin:0}
+  #portal-entry .room-list .tl[data-look="deck"] .r-said{max-height:72px}
+  #portal-entry .room-list .tl[data-look="deck"] .r-said p.r-sub:not(:only-child){display:none}
+  #portal-entry .room-list .tl[data-look="deck"] .r-said p.r-sub+p.gap{margin-top:0}
+}
+/* ── 낮은 판(solio-today-deck.css와 같은 때): 받은 글을 두 줄로 더 줄인다 ── */
+@container tl ((max-height:520px) and (min-aspect-ratio:1/1)) or ((max-width:860px) and (max-aspect-ratio:1/1) and (max-height:700px)){
+  #portal-entry .room-list .r-text{min-height:104px}
+  #portal-entry .room-list .tl[data-look="deck"] .r-said{max-height:48px;margin-top:10px}
+  #portal-entry .room-list .tl[data-look="deck"] :is(.d-sec>.d-lb,.r-said~.d-lb,.r-head,.r-quote){margin-top:12px}
+  /* 품목과 때와 금액은 답장에도 적혀 있다. 견적 한 줄은 답장 아래로 내린다 */
+  #portal-entry .room-list .tl[data-look="deck"] .d-wrap:has(.r-text,.r-said~.d-draft) .r-quote{order:1}
+}
+@container tl (max-height:420px) and (min-aspect-ratio:1/1){
+  #portal-entry .room-list .r-text{min-height:84px}
+  #portal-entry .room-list .tl[data-look="deck"] .tl-detail:has(.r-text){scroll-padding:52px 0 104px}
+}
+/* 목록의 판은 높이를 재지 않으므로(container-type:inline-size) 창의 높이를 본다 */
+@media (max-height:620px){
+  #portal-entry .room-list .tl:not([data-look="deck"]) .r-said{max-height:104px}
+  #portal-entry .room-list .tl:not([data-look="deck"]) .r-text{min-height:104px}
+  #portal-entry .room-list .tl:not([data-look="deck"]) .d-end .btn.go{flex:0 1 auto}
+}
+@media (max-height:520px){
+  #portal-entry .room-list .tl:not([data-look="deck"]) .r-said{max-height:78px}
+  #portal-entry .room-list .tl:not([data-look="deck"]) .r-text{min-height:84px}
+}

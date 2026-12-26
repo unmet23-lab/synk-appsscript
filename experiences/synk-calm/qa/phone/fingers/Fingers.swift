@@ -134,6 +134,8 @@ final class Fingers: XCTestCase {
     let t = Date(); tap(room, 45) { text("view") == "room" }; guard opened(room) else { return false }
     say(String(format: "%@ 방이 열리기까지 %.1f초", room, Date().timeIntervalSince(t))); return true
   }
+  /// 소리 장치가 서 있는가. 아이폰은 드물게 멎은 장치를 running이라고 알려서 장치의 시계로 본다
+  private func still() -> Bool { if text("audio") != "running" { return true }; let c = number("clock"), w = number("wall"); until(12) { number("wall") > w + 1500 }; return number("clock") == c }
   private func visit(_ room: String) {
     guard enter(room) else { return }
     judge("\(room) 손대기 전에 소리 길이 열려 있다") { until(20) { text("audio") == "running" } && text("flat") == "0" }
@@ -146,8 +148,8 @@ final class Fingers: XCTestCase {
     say(String(format: "%@ 1초에 그린 장 %.1f, 결 %@", room, (number("frames") - f) / max(0.1, (number("wall") - w) / 1000), text("quality")))
     judge("\(room) 글자가 골라지지 않는다") { text("picked") == "-" }
     peek(); shot("\(room)-3-lead"); fits("\(room) 이끄는 화면")
-    tap("pause") { text("status") == "paused" }; judge("\(room) 멈추면 숨과 소리가 함께 선다") { until(45) { text("status") == "paused" && text("audio") != "running" } }
-    tap("pause") { text("status") == "running" }; judge("\(room) 이어 가면 함께 이어진다") { until(12) { text("status") == "running" && text("audio") == "running" } }
+    tap("pause") { text("status") == "paused" }; judge("\(room) 멈추면 숨과 소리가 함께 선다") { until(45) { text("status") == "paused" && still() } }
+    tap("pause") { text("status") == "running" }; judge("\(room) 이어 가면 함께 이어진다") { until(12) { text("status") == "running" && text("audio") == "running" && !still() } }
     until(90) { number("sec") > 32 }; peek()
     tap("stop") { text("view") == "done" }; judge("\(room) 그만하면 끝 화면이다") { text("view") == "done" }; rest(2); shot("\(room)-4-end"); fits("\(room) 끝 화면")
     if let all = page()["at"] as? [String: Any], let p = all["answer"] as? [NSNumber], p.count == 4 { coord(CGPoint(x: p[0].doubleValue + p[2].doubleValue * 0.26, y: p[1].doubleValue)).tap(); judge("\(room) 물음에 톡 눌러 답한다") { until(100) { text("answer") == "차분해짐" } } }

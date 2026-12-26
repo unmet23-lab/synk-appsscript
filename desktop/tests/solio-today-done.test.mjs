@@ -14,7 +14,7 @@ const TODAY = '2026-12-22';
 const key = o => ({ id: o.id, version: o.version, approved: true }), COND = { terms: '', image: '', rush: false, rate: 0, leadMinutes: null, source: '대화 입력', approved: true, checkedDifference: '' };
 
 /* 진짜 가게에 이은 오늘 화면. 앱(renderer/orb-face/state.mjs, room-scene.mjs)과 같은 꼴로 잇는다 */
-async function rig(t, build = async () => {}) {
+async function rig(t, build = async () => {}, hour = 9) {
   const s = shop('done', {}), known = new Set(), m = new Map(), timers = new Map(), h = { s, src: {}, seq: 0 };
   t.after(() => s.done());
   h.edit = (o, v) => s.daily('ledger', { ...key(o), ...v });
@@ -26,7 +26,7 @@ async function rig(t, build = async () => {}) {
   s.on('2026-12-16', 10);
   await s.studio('open');
   h.o = await build(h);
-  s.to(22, 9);
+  s.to(22, hour);
   const core = h.core = {
     view: { copyText: async () => true }, now: () => +s.clock.at, disposed: false, render: () => h.draw(), prefersReducedMotion: () => false, extraAccount: () => 'a1',
     setTimer: (fn, ms) => { const id = ++h.seq; timers.set(id, { fn, at: +s.clock.at + ms }); return id; }, clearTimer: id => { timers.delete(id); },
@@ -65,6 +65,7 @@ async function rig(t, build = async () => {}) {
 }
 /* 오늘 건넬 주문 하나와, 그 뒤에 남을 정해 둔 일 하나 */
 const HAND = async h => { const o = await h.book(await h.make('딸기 케이크 1호', 42000, 1, TODAY, '15:00'), 42000); await CHORE(h); return o; };
+const EVE = async h => { const o = await h.book(await h.make('딸기 케이크 1호', 42000, 1, '2026-12-23', '15:00'), 42000); await CHORE(h); return o; };
 const CHORE = h => h.s.daily('routine', { op: 'add', industry: '공방', title: '크림과 과일 발주', steps: ['남은 재료 세기', '수량 보내기'], every: 7, date: TODAY });
 const chore = async h => (await h.s.studio('open')).model.daily.routine.jobs[0];
 const amend = async (h, o, date, time = '15:00') => {
@@ -74,28 +75,31 @@ const amend = async (h, o, date, time = '15:00') => {
   await h.s.studio('accept', { id: o.id, version: next.pending.version, approved: true, manual: true, paymentChecked: true });
 };
 
-/* 끝낸 것이 아닌 일들: [이름, 심기, 카드, 그 방에서 한 일] */
+/* 그 일의 방을 여는 단추 */
+const OPEN = { 'day-job': '할 일 보기', 'day-eve': '바꾸거나 취소한대요' };
+/* 끝낸 것이 아닌 일들: [이름, 심기, 카드, 그 방에서 한 일, 돌아온 시각(적지 않으면 9시)] */
 const NOT = [
   ['주문을 취소했다', HAND, 'day-hand', h => h.edit(h.o, { op: 'cancel', refundChecked: true, refund: 42000 })],
   ['주문을 지웠다', async h => { const o = await h.book(await h.make('딸기 케이크 1호', 42000, 1, TODAY, '15:00')); await CHORE(h); return o; }, 'day-hand', h => h.drop(h.o, true)],
   ['받을 날을 옮겨 확정했다', HAND, 'day-hand', h => amend(h, h.o, '2026-12-26')],
   ['보내지 않은 견적을 지웠다', async h => { const o = await h.make('치즈 케이크 1호', 39000, 1, '2026-12-26', '13:00'); await CHORE(h); return o; }, 'day-send', h => h.drop(h.o, false)],
+  ['내일 건넬 주문을 취소했다', EVE, 'day-eve', h => h.edit(h.o, { op: 'cancel', refundChecked: true, refund: 42000 }), 13],
   ['잔금 받을 날을 미뤘다', async h => { const o = await h.book(await h.make('딸기 케이크 1호', 42000, 1, '2026-12-26', '15:00'), 20000, TODAY); await CHORE(h); return o; }, 'day-money', h => h.edit(h.o, { op: 'payment', paid: 20000, due: '2026-12-25' })],
   ['답이 없는 견적을 그대로 두기로 했다', async h => { const o = await h.make('치즈 케이크 1호', 39000, 1, '2026-12-26', '13:00'); await h.edit(o, { op: 'sent' }); await CHORE(h); return o; }, 'day-quiet', h => h.edit(h.o, { op: 'follow', result: 'skip' })],
   ['정해 둔 일을 쉬기로 했다', async h => { await CHORE(h); await h.make('치즈 케이크 1호', 39000, 1, '2026-12-26', '13:00'); return chore(h); }, 'day-job', h => h.s.daily('routine', { op: 'pause', id: h.o.id, next: h.o.next })],
   ['정해 둔 일을 지웠다', async h => { await CHORE(h); await h.make('치즈 케이크 1호', 39000, 1, '2026-12-26', '13:00'); return chore(h); }, 'day-job', h => h.s.daily('routine', { op: 'remove', id: h.o.id, next: h.o.next, approved: true })],
 ];
-for (const [name, build, card, work] of NOT) test(`다른 방에서 ${name}. 끝냈다고 말하지 않고, 오늘 끝낸 일에도 적지 않고, 남은 카드로 간다`, async t => {
-  const h = await rig(t, build);
+for (const [name, build, card, work, hour] of NOT) test(`다른 방에서 ${name}. 끝냈다고 말하지 않고, 오늘 끝낸 일에도 적지 않고, 남은 카드로 간다`, async t => {
+  const h = await rig(t, build, hour);
   assert.deepEqual(h.at(), [1, 2]);
   h.go(card);
-  await h.tap(card === 'day-job' ? '할 일 보기' : '주문 보기');
+  await h.tap(OPEN[card] || '주문 보기');
   await h.away(work);
   assert.deepEqual([h.deck.phase, h.deck.cheer, h.done(), h.at()], ['card', null, [], [1, 1]]);
   assert.ok(!h.deck.card.id.includes(card));
 });
 
-/* 정말 끝낸 일들: [이름, 심기, 카드, 그 방에서 한 일, 적히는 이름, 친구의 말, 이어 서는 일]. 확정한 견적은 받은 돈을 적는 일로 이어지고, 그 일이 바로 다음 카드다 */
+/* 정말 끝낸 일들: [이름, 심기, 카드, 그 방에서 한 일, 적히는 이름, 친구의 말, 이어 서는 일, 돌아온 시각]. 확정한 견적은 받은 돈을 적는 일로 이어지고, 그 일이 바로 다음 카드다 */
 const DONE = [
   ['주문을 건넸다', HAND, 'day-hand', h => h.edit(h.o, { op: 'deliver', date: TODAY }), '딸기 케이크 1호 건네기', /^건넸다!|^우와, 무사히 건넸다!/],
   ['남은 돈까지 받고 건넸다', async h => { const o = await h.book(await h.make('딸기 케이크 1호', 42000, 1, TODAY, '15:00'), 20000, '2026-12-28'); await CHORE(h); return o; }, 'day-hand', h => h.edit(h.o, { op: 'deliver', date: TODAY, rest: true }), '딸기 케이크 1호 건네기', /돈/],
@@ -105,12 +109,14 @@ const DONE = [
   ['답이 없던 견적에 다시 연락했다', async h => { const o = await h.make('치즈 케이크 1호', 39000, 1, '2026-12-26', '13:00'); await h.edit(o, { op: 'sent' }); await CHORE(h); return o; }, 'day-quiet', h => h.edit(h.o, { op: 'follow', result: 'done' }), '치즈 케이크 1호 다시 연락하기', /다시 연락|챙겼다/],
   ['답이 없던 견적이 예약으로 확정됐다', async h => { const o = await h.make('치즈 케이크 1호', 39000, 1, '2026-12-26', '13:00'); await h.edit(o, { op: 'sent' }); await CHORE(h); return o; }, 'day-quiet', h => h.accept(h.o), '치즈 케이크 1호 예약 확정하기', /확정|하기로/, 'day-money'],
   ['잔금을 받았다', async h => { const o = await h.book(await h.make('딸기 케이크 1호', 42000, 1, '2026-12-26', '15:00'), 20000, TODAY); await CHORE(h); return o; }, 'day-money', h => h.edit(h.o, { op: 'deposit', amount: 22000, due: '', received: '2026-12-21' }), '딸기 케이크 1호 받은 돈 적기', /받았어요|들어왔어요/],
+  ['내일 건넬 손님과 약속을 확인했다', EVE, 'day-eve', h => h.edit(h.o, { op: 'eve' }), '딸기 케이크 1호 확인 글 보내기', /안 잊으실|확인 끝/, '', 13],
+  ['내일 건넬 주문의 받는 날을 옮겨 다시 확정했다', EVE, 'day-eve', h => amend(h, h.o, '2026-12-26'), '딸기 케이크 1호 예약 확정하기', /확정|하기로/, '', 13],
   ['정해 둔 일을 마쳤다', async h => { await CHORE(h); await h.make('치즈 케이크 1호', 39000, 1, '2026-12-26', '13:00'); return chore(h); }, 'day-job', h => h.s.daily('routine', { op: 'complete', id: h.o.id, next: h.o.next, all: true }), '크림과 과일 발주 끝내기', /.+/],
 ];
-for (const [name, build, card, work, title, say, more] of DONE) test(`다른 방에서 ${name}. 함께 기뻐하고, 한 일의 이름으로 적고, 카드 번호를 이어 간다`, async t => {
-  const h = await rig(t, build);
+for (const [name, build, card, work, title, say, more, hour] of DONE) test(`다른 방에서 ${name}. 함께 기뻐하고, 한 일의 이름으로 적고, 카드 번호를 이어 간다`, async t => {
+  const h = await rig(t, build, hour);
   h.go(card);
-  await h.tap(card === 'day-job' ? '할 일 보기' : '주문 보기');
+  await h.tap(OPEN[card] || '주문 보기');
   await h.away(work);
   assert.deepEqual([h.deck.phase, h.deck.cheer?.title, h.done()], ['cheer', title, [title]]);
   assert.match(h.deck.room.rows.find(r => r.bot === h.deck.room.act.bot).say, say);
@@ -246,13 +252,17 @@ const ROOMS = [
   ['업무 폴더를 골랐다', 'setup:ops-folder', { setup: setup({ opsNoFolder: true }) }, { setup: setup({ opsNoFolder: false }) }, true],
   ['가게 정보를 채웠다', 'setup:canon', { check: CHECK(BIZ), setup: setup({ canon: canon('') }) }, { check: CHECK(['biz', 'ok']), setup: setup({ canon: canon('망원동 케이크 가게') }) }, true],
   ['가게 정보를 비워 둔 채 줄만 빠졌다', 'setup:canon', { check: CHECK(BIZ), setup: setup({ canon: canon('') }) }, { check: CHECK(['biz', 'ok']), setup: setup({ canon: canon('') }) }, false],
+  ['메일 문의 먼저 읽어 두기를 켰다', 'setup:mail', { setup: setup({ mailOff: true }) }, { setup: setup({}) }, true, { on: true }],
+  ['메일 문의를 켜지 못한 채 줄만 빠졌다', 'setup:mail', { setup: setup({ mailOff: true }) }, { setup: setup({}) }, false, { on: false }],
 ];
-for (const [name, card, was, next, fine] of ROOMS) test(`다른 방에 다녀왔더니 ${name}. ${fine ? '끝낸 것이다' : '끝냈다고 하지 않는다'}`, async t => {
+for (const [name, card, was, next, fine, mail] of ROOMS) test(`다른 방에 다녀왔더니 ${name}. ${fine ? '끝낸 것이다' : '끝냈다고 하지 않는다'}`, async t => {
   const h = await rig(t, async h => { h.src = was; await CHORE(h); });
   h.go(card);
   const title = h.today.bands.now.rows.concat(h.today.bands.setup.rows).find(r => r.id === card).title;
   h.core.todayHandle({ act: 'c', id: 'act:' + h.today.detail.acts[0].id });
-  await h.away(() => { h.src = next; });
+  // 메일 줄은 가게 자료의 mail에서 서고 빠지므로 둘을 함께 바꾼다
+  const read = h.s.api.snapshot, put = data => ({ ...data, mail: { reading: false, ...mail } });
+  await h.away(() => { h.src = next; if (mail) { h.core.opsData = put(h.core.opsData); h.s.api.snapshot = async () => { const r = await read(); return { ...r, data: put(r.data) }; }; } });
   assert.ok(![...h.today.bands.now.rows, ...h.today.bands.setup.rows].some(r => r.id === card), '줄은 없어졌다');
   assert.deepEqual([h.deck.phase, h.deck.cheer?.title || '', h.done()], fine ? ['cheer', title, [title]] : ['card', '', []]);
   h.rest();

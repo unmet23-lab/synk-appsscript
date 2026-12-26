@@ -1,10 +1,10 @@
 /* 받은 문의 하나로 답장과 견적의 카드 그리기(2026-12-23). 장면은 solio-today-ask.mjs가 짓고, 한 장씩 보기의 뷰(solio-today-deck-view.mjs)가 이 카드를 방 옆에 세운다.
-   카드의 모양과 글자는 한 장씩 보기의 카드(.tl-detail)와 같다. 단추는 data-ask, 칸은 data-af 하나로만 짓고, 누르거나 적으면 send({ act: 'ask', do, value })를 보낸다.
+   카드의 모양과 글자는 한 장씩 보기의 카드(.tl-detail)와 같고, 써 둔 답장을 바로 내미는 차례(ready)의 받은 글과 답하지 않은 말과 견적 한 줄은 메일 답장과 같다(solio-today-reply.css). 단추는 data-ask, 칸은 data-af 하나로만 짓고, 누르거나 적으면 send({ act: 'ask', do, value })를 보낸다.
    차례나 여쭐 칸이 바뀔 때만 다시 짓고, 그 밖에는 달라진 글만 바꾼다. 적던 칸과 글자 자리는 그대로 남는다 */
 import { ASK_IMAGE_MAX } from './solio-today-ask.mjs';
+import { settle, shown, tidy } from './solio-num-field.mjs';
 
 const HOLD_MS = 600;   // 큰 단추가 다음 일로 막 바뀌었거나 못 하는 까닭을 막 말한 때에는 잇달아 누른 손을 받지 않는다
-const comma = v => { const s = String(v ?? '').normalize('NFKC').replace(/[^\d]/g, '').replace(/^0+(?=\d)/, ''); return s.replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
 
 export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = () => false, reveal = () => {} }) {
   const win = doc.defaultView, ask = (what, value) => send({ act: 'ask', do: what, value });
@@ -22,17 +22,6 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
   /* 일하는 동안에는 단추를 잠그지 않고 받지만 않는다. 누른 단추가 잠기면 초점이 달아나 키보드로 이어 갈 수 없다 */
   const lock = (b, off) => { b.disabled = !!off && !sc.busy; b.setAttribute('aria-disabled', String(!!off)); };
 
-  /* 숫자 칸은 세 자리마다 쉼표를 찍는다. 커서는 뒤에서 센 자리에 두고, 쉼표에 닿으면 그 앞에 둔다(뒤쪽을 지우던 중이면 뒤에). 그래야 쉼표를 넘어 계속 지워진다 */
-  function tidy(input, how) {
-    const raw = input.value, next = comma(raw);
-    if (raw === next) return;
-    const back = raw.slice(input.selectionStart ?? raw.length).replace(/[^\d]/g, '').length;
-    input.value = next;
-    let i = next.length;
-    for (let left = back; left > 0 && i > 0; i--) if (/\d/.test(next[i - 1])) left--;
-    if (next[i - 1] === ',' && how !== 'deleteContentForward') i--;
-    try { input.setSelectionRange(i, i); } catch { /* 커서를 옮기지 못하는 칸이면 끝에 둔다 */ }
-  }
   function fieldOf(f) {
     const lab = mk('label', `d-f tk-${f.key}`), input = mk('input');
     input.type = f.kind === 'date' ? 'date' : f.kind === 'time' ? 'time' : 'text';
@@ -40,13 +29,27 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
     if (f.max) input.maxLength = f.kind === 'num' ? f.max + 4 : f.max;
     if (f.hint) input.placeholder = f.hint;
     if (f.min) input.min = f.min;
+    // 끝나는 날이 없으면 「20261226」처럼 이어 치실 때 연도 칸이 여섯 자리까지 받아 엉뚱한 날이 된다
+    if (f.kind === 'date') input.max = '9999-12-31';
     input.autocomplete = 'off'; input.spellcheck = false;
     input.dataset.af = f.key;
-    input.value = f.kind === 'num' ? comma(f.value) : f.value;
+    input.value = f.kind === 'num' ? shown(f.value) : f.value;
     if (f.unit) { const box = mk('span', 'tk-num'); box.append(input, mk('i', '', f.unit)); lab.append(mk('span', '', f.label), box); } else lab.append(mk('span', '', f.label), input);
     return lab;
   }
-  const quoteBox = lines => { const q = mk('div', 'd-quote'); for (const t of lines) q.append(mk('p', '', t)); return q; };
+  /* 써 둔 답장 위의 받은 글(whole)은 온 그대로 다 보이고, 길면 그 안에서 굴린다 */
+  function quoteBox(lines, whole = false) {
+    const q = mk('div', whole ? 'd-quote r-said' : 'd-quote');
+    for (const t of lines) q.append(mk('p', '', t));
+    if (whole) { q.tabIndex = 0; q.setAttribute('role', 'group'); q.setAttribute('aria-label', '받은 글'); }
+    return q;
+  }
+  /* 달라졌을 때만 다시 짓고, 비었으면 감춘다 */
+  function fillIn(n, rows, make) {
+    const k = JSON.stringify(rows);
+    if (n.dataset.k !== k) { n.dataset.k = k; n.replaceChildren(...rows.flatMap(make)); }
+    n.hidden = !rows.length;
+  }
 
   function build(s) {
     const box = mk('div', 'd-wrap enter'), h = mk('h2', 'd-h', s.title), out = [h];
@@ -62,7 +65,12 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
       out.push(area, row);
       now.area = area; now.links = [...row.children];
     } else {
-      out.push(quoteBox(s.quote));
+      const ready = s.step === 'ready';
+      out.push(quoteBox(s.quote, ready));
+      if (ready) {
+        now.openTitle = mk('p', 'd-lb', s.openTitle); now.open = mk('ul', 'r-open'); now.why = mk('ul', 'r-why'); now.facts = mk('dl', 'd-tab r-quote');
+        out.push(now.openTitle, now.open, now.why, now.facts);
+      }
       if (s.step === 'fill') {
         now.facts = mk('dl', 'd-tab');
         if (s.facts.length) out.push(now.facts);
@@ -75,11 +83,12 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
         out.push(mk('p', 'd-lb', s.draft.label), d);
       }
     }
-    now.tip = mk('p', 'd-note'); now.note = mk('p', 'd-note');
+    now.wait = mk('p', 'd-note tk-wait'); now.tip = mk('p', 'd-note'); now.note = mk('p', 'd-note');
+    now.wait.setAttribute('role', 'status');
     now.bar = mk('div', 'd-btns dk-bar');
     now.go = button('', 'btn big'); now.rest = mk('div', 'tk-rest');
     now.bar.append(now.go, now.rest);
-    box.append(...out, now.tip, now.note, now.bar);
+    box.append(...out, now.wait, now.tip, now.note, now.bar);
     return box;
   }
   /* 받는 날을 고치자 여쭐 칸이 늘었으면(요일마다 값이 다른 가게) 카드를 다시 짓지 않고 그 칸만 제자리에 더한다. 적던 칸에서 커서가 떠나지 않는다 */
@@ -94,12 +103,10 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
   function patch(s) {
     setText(now.h, s.title);
     if (now.area && doc.activeElement !== now.area && now.area.value !== s.text) now.area.value = s.text;
-    if (now.facts) {
-      const k = JSON.stringify(s.facts);
-      if (now.facts.dataset.k !== k) { now.facts.dataset.k = k; now.facts.replaceChildren(...s.facts.flatMap(([a, b]) => [mk('dt', '', a), num(mk('dd'), b)])); }
-    }
+    if (now.facts) fillIn(now.facts, s.facts, ([a, b]) => [mk('dt', '', a), num(mk('dd'), b)]);
+    if (now.open) { fillIn(now.open, s.open, t => [num(mk('li'), t)]); now.openTitle.hidden = !s.open.length; fillIn(now.why, s.why, t => [num(mk('li'), t)]); }
     for (const f of s.fields) {
-      const input = wrap.querySelector(`[data-af="${f.key}"]`), v = f.kind === 'num' ? comma(f.value) : f.value;
+      const input = wrap.querySelector(`[data-af="${f.key}"]`), v = f.kind === 'num' ? shown(f.value) : f.value;
       if (!input) continue;
       if (doc.activeElement !== input && input.value !== v) input.value = v;
       // 품목을 고치면 세는 말도 달라진다(「한 장 가격」, 「10장」)
@@ -108,20 +115,21 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
       if (unit) setText(unit, f.unit);
     }
     if (now.sheet) {
-      const k = JSON.stringify(s.sheet);
-      now.sheet.hidden = !s.sheet.length;
+      const sheet = s.sheet || [], k = JSON.stringify(sheet);
+      now.sheet.hidden = !sheet.length;
       // 긴 가격표면 지금 품목이 적힌 줄부터 보인다
-      if (now.seen !== k) { now.seen = k; now.paper.replaceChildren(...s.sheet.map(([t, bold]) => mk(bold ? 'b' : 'span', '', t))); const at = now.paper.querySelector('b'); now.paper.scrollTop = at ? at.offsetTop - now.paper.offsetTop - 25 : 0; }
+      if (now.seen !== k) { now.seen = k; now.paper.replaceChildren(...sheet.map(([t, bold]) => mk(bold ? 'b' : 'span', '', t))); const at = now.paper.querySelector('b'); now.paper.scrollTop = at ? at.offsetTop - now.paper.offsetTop - 25 : 0; }
     }
     if (now.total) { num(now.total, s.total); now.total.hidden = !s.total; }
     if (now.draft && now.draft.textContent !== s.draft.text) now.draft.textContent = s.draft.text;
+    num(now.wait, s.wait || ''); now.wait.hidden = !s.wait;
     // 읽은 내용에 딸린 말(「퀵 15,000원은 넣지 않았습니다」)은 다른 안내가 떠도 가리지 않는다
     setText(now.tip, s.tip); now.tip.hidden = !s.tip || (!!s.note && s.step !== 'fill');
     setText(now.note, s.note); now.note.hidden = !s.note;
     now.note.classList.toggle('fail', s.fail);
     now.note.setAttribute('role', s.fail ? 'alert' : 'status');
     for (const n of wrap.querySelectorAll('input,textarea')) n.readOnly = !!s.busy;
-    if (now.links) s.links.forEach((l, i) => lock(now.links[i], l.disabled));
+    if (now.links) s.links.forEach((l, i) => { setText(now.links[i], l.label); lock(now.links[i], l.disabled); });
     const go = s.acts.find(a => a.go), rest = [...s.acts.filter(a => !a.go), ...(s.step === 'fill' && s.more && s.facts.length ? [{ id: 'fix', label: '읽은 내용 고치기', disabled: s.busy }] : [])];
     if (main !== go.id) { main = go.id; turned = clock(); }
     now.go.dataset.ask = go.id;
@@ -191,8 +199,11 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
     if (!k) return;
     e.stopPropagation();
     if (e.target.inputMode === 'numeric' && !e.isComposing) tidy(e.target, e.inputType);
+    // 숫자로 읽는 일(「4만5천」은 45,000)은 조정기가 한다. 읽지 못한 글도 그대로 넘겨야 다시 그릴 때 남는다
     ask(k === 'text' ? 'text' : `field:${k}`, e.target.value);
   };
+  /* 숫자 칸을 떠나시면 적으신 말을 우리가 읽은 숫자로 바꿔 보인다. 견적에 들어갈 값과 눈에 보이는 값이 같아야 한다 */
+  const onLeave = e => { if (e.target?.dataset?.af && e.target.inputMode === 'numeric') settle(e.target); };
   const onFile = () => { const f = file.files?.[0]; file.value = ''; image(f); };
   const onPaste = e => { const f = [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type)); if (f && sc?.step === 'paste') { e.preventDefault(); image(f); } };
   /* 칸에서 Enter는 큰 단추다. 여러 줄을 적는 글 칸에서는 Ctrl Enter다. 한글을 짓는 중의 Enter는 글자의 것이다 */
@@ -205,6 +216,7 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
   };
   el.addEventListener('click', onClick);
   el.addEventListener('input', onInput);
+  el.addEventListener('focusout', onLeave);
   el.addEventListener('paste', onPaste);
   el.addEventListener('keydown', onKey);
   file.addEventListener('change', onFile);

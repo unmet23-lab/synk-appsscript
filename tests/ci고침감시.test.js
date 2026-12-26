@@ -214,7 +214,7 @@ test('GitHub를 못 읽으면 AI를 부르지 않고 세기만 하며, 다시 �
   assert.match(한쪽.새상태.못읽음.까닭, /run 12/);
 });
 
-test('읽은 실행의 로그는 다시 받지 않고, 실행기 한도(120초)가 오기 전에 스스로 멈춘다', () => {
+test('읽은 실행의 로그는 다시 받지 않고, 실행기 한도(10분)가 오기 전에 스스로 멈춘다', () => {
   const s = 돌기(빈(), 빨강둘(), 3).새상태;
   const 둘째 = 가짜(빨강둘());
   감시.깃허브읽기({ sh: 둘째.sh, 앞실행: s.실행 });
@@ -445,6 +445,28 @@ test('사람 없이 올려도 되는 변경: 작은 고침만 되고 관문 · �
     assert.match(약한.막힘[0], /약하게.*skip_added/);
     assert.equal((await 보기([['a.js']], { 약화: { ran: false, weakened: false, truncated: false, findings: [] } })).되나, false, '점검을 못 했으면 막는다');
     await assert.rejects(보기([['a.js']], { 막힘: true }), /git/);
+  } finally { fs.rmSync(뿌리, { recursive: true, force: true }); }
+});
+
+test('사람 없이 올려도 되는 변경: 새로 더한 시험이 이웃 시험의 건너뜀 줄을 그대로 쓴 것은 되고, 있던 시험을 건너뛰게 하거나 줄이면 막는다', async () => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'ci고침-약화-'));
+  const sh = (cmd, args) => { const r = spawnSync(cmd, args, { cwd: 뿌리, encoding: 'utf8', windowsHide: true }); return r.status === 0 ? { ok: true, out: r.stdout } : { ok: false, 사유: `${cmd} 종료 ${r.status}` }; };
+  const git = (...args) => assert.ok(sh('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', ...args]).ok, args.join(' '));
+  const 줄 = 'if (브라우저없음) return t.skip(브라우저없음);', 하나 = 'assert.equal(셈(1), 1);', 둘 = 'assert.equal(셈(2), 2);';
+  const 덩이 = (선언) => (...몸) => `${선언}async (t) => {\r\n${몸.map((x) => `  ${x}\r\n`).join('')}});\r\n`;
+  const 화면 = 덩이("test('화면', ")(줄, 하나), 셈 = 덩이("test('셈', "), 반복 = 덩이('for (const n of [1, 2]) test(`셈 ${n}`, '), 새것 = 덩이("test('새 화면', { timeout: 9 }, ");
+  const 파일 = path.join(뿌리, 'tests', '화면.test.js'), 불러옴 = "import { 셈 } from '../셈.js';\r\n";
+  const 막힌것 = async (...들) => { fs.writeFileSync(파일, 들.join('')); return (await 감시.고쳐도되나({ 뿌리, sh })).막힘; };
+  try {
+    fs.mkdirSync(path.join(뿌리, 'tests'));
+    fs.writeFileSync(파일, 불러옴 + 화면 + 셈(하나, 둘) + 반복(하나));
+    git('init', '-q'); git('add', '.'); git('commit', '-qm', '바탕'); git('update-ref', 'refs/remotes/origin/master', 'HEAD');
+    assert.deepEqual(await 막힌것("import { 셈, 화면 } from '../셈.js';\r\n", 화면, 새것(줄, 하나), 셈(하나, 둘), 반복(하나)), []);
+    for (const [까닭, ...들] of [
+      ['있던 시험에 붙였다', 화면, 셈(줄, 하나, 둘), 반복(하나)], ['있던 시험의 이름을 바꿔 붙였다', 화면, 새것(줄, 하나, 둘), 반복(하나)],
+      ['새 시험에 더하며 있던 시험에도 붙였다', 화면, 새것(줄, 하나), 셈(줄, 하나, 둘), 반복(하나)], ['새 시험 바로 뒤의 반복 시험에 붙였다', 화면, 셈(하나, 둘), 새것(줄, 하나), 반복(줄, 하나)],
+      ['있던 단언을 건너뛰는 새 시험으로 옮겼다', 화면, 셈(하나), 새것(줄, 둘), 반복(하나)], ['처음 보는 건너뜀이다', 화면, 셈(하나, 둘), 반복(하나), 새것("t.skip('나중에');")],
+    ]) assert.match((await 막힌것(불러옴, ...들))[0] || '', /약하게.*skip_added/, 까닭);
   } finally { fs.rmSync(뿌리, { recursive: true, force: true }); }
 });
 

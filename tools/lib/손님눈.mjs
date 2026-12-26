@@ -75,6 +75,23 @@ export function 심기() {
     const m = /rgba?\([^)]*?([\d.]+)\)$/.exec(cs.backgroundColor);
     return cs.backgroundImage.includes('url(') || (/^rgba\(/.test(cs.backgroundColor) ? Number(m?.[1]) > 0.6 : cs.backgroundColor !== 'transparent');
   };
+  /**
+   * 열린 창이 제 그림자를 화면 끝까지 퍼뜨려 뒤를 어둡게 하나(box-shadow: 0 0 0 100vmax). 그림자는 짚어도 걸리지 않아 뒤에 깔린 글이 앞에 있는 글처럼 보인다.
+   * 붙박이 창의 것만 친다. 흐르는 칸은 같은 그림자를 바탕색을 옆으로 넓히는 데 쓴다.
+   */
+  function 그늘창(el) {
+    const cs = getComputedStyle(el);
+    if (cs.boxShadow === 'none' || cs.clipPath !== 'none') return null;
+    const 창 = [...조상들(el)].find((p) => getComputedStyle(p).position === 'fixed');
+    if (!창 || !보이나(el)) return null;
+    const 칸 = el.getBoundingClientRect();
+    const 덮나 = cs.boxShadow.split(/,(?![^(]*\))/).some((한겹) => {
+      const [색] = /[\w-]+\([^)]*\)/.exec(한겹) || [''], 짙음 = /^rgba|\//.test(색) ? Number(/([\d.]+)\)$/.exec(색)?.[1]) : 1;
+      const [옆, 밑, 흐림, 퍼짐] = (한겹.replace(색, '').match(/-?[\d.]+(?=px)/g) || []).map(Number), 끝 = 퍼짐 - 흐림;
+      return !한겹.includes('inset') && 짙음 >= 0.2 && 칸.left + 옆 - 끝 <= 0 && 칸.top + 밑 - 끝 <= 0 && 칸.right + 옆 + 끝 >= innerWidth && 칸.bottom + 밑 + 끝 >= innerHeight;
+    });
+    return 덮나 ? { 창, 칸 } : null;
+  }
   /** 이 요소 위로 여러 화면을 넘기는 띠(캐러셀, 흐르는 글)인가. 옆 칸이 살짝 잘려 보이는 것이 제 모양이다. */
   const 넘기는띠 = (el, 끝) => {
     for (const p of 조상들(el)) {
@@ -148,8 +165,10 @@ export function 심기() {
   const 번호들 = new WeakMap(), 번호차례 = [];
   const 번호 = (el) => { if (!번호들.has(el)) 번호들.set(el, 번호차례.push(new WeakRef(el)) - 1); return 번호들.get(el); };
   const 남아있나 = (번) => Boolean(번호차례[번]?.deref()?.isConnected);
+  /** 바탕과 섞어 그리는 글인가(mix-blend-mode). 눈에 보이는 색이 적힌 색과 다르고, 무엇과 섞이는지는 칸의 층에 따라 갈린다. */
+  const 섞나 = (el) => [...조상들(el)].some((p) => getComputedStyle(p).mixBlendMode !== 'normal');
   /** 대비를 잴 줄 하나 */
-  const 잴줄 = ({ el, 글 }, 줄) => { const cs = getComputedStyle(el); return { ...네모(줄.남은), 색: cs.webkitTextFillColor, 짙기: 짙기(el), 그림자: cs.textShadow !== 'none', 글: 줄임(글), 꼴: 꼴(el), 번호: 번호(el), 붙박이: Boolean(붙박이(el)) }; };
+  const 잴줄 = ({ el, 글 }, 줄) => { const cs = getComputedStyle(el); return { ...네모(줄.남은), 색: cs.webkitTextFillColor, 짙기: 짙기(el), 그림자: cs.textShadow !== 'none', 섞음: 섞나(el), 글: 줄임(글), 꼴: 꼴(el), 번호: 번호(el), 붙박이: Boolean(붙박이(el)) }; };
   /** 글자와 바탕의 색을 정하는 겉모양. 마우스를 올리기 전과 뒤를 견준다. */
   const 겉 = (자리) => { const el = document.querySelector(자리); return el ? [el, ...el.querySelectorAll('*')].slice(0, 30).map((x) => { const cs = getComputedStyle(x); return [cs.color, cs.backgroundColor, cs.backgroundImage, cs.opacity, cs.filter, x.getAnimations().length]; }).join() : ''; };
   /** 그 요소와 부모, 할아버지의 옆 칸들이 제 부모 안에서 차지한 자리. 올린 칸이 커지며 옆 칸을 줄이거나 밀어내는 화면을 알아본다. */
@@ -204,6 +223,12 @@ export function 심기() {
     const 띠들 = [...document.querySelectorAll('body *')].filter((el) => 띠인가(el) && 보이나(el)).map((el) => [el, el.getBoundingClientRect()]).filter(([, r]) => 창안(r) && r.height < innerHeight * 0.4);
     // 눌러서 펼친 판(검색 결과, 차림표)은 아래 글을 덮는 것이 제 모양이다
     const 펼친판 = (t) => 연뒤 && [...조상들(t)].some((p) => { const cs = getComputedStyle(p); return cs.position === 'absolute' && cs.zIndex !== 'auto'; });
+    // 열린 창의 그림자에 덮여 일부러 어두워진 뒤엣글. 그 창 안의 글과, 창보다 위에 뜬 알림은 그대로 잰다
+    const 그늘들 = [...document.querySelectorAll('body *')].map(그늘창).filter(Boolean), 높이 = (p) => Number(getComputedStyle(p).zIndex) || 0;
+    const 그늘밑 = (el, r) => 그늘들.some(({ 창, 칸 }) => {
+      const 제창 = 붙박이(el), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return !창.contains(el) && !(제창 && 높이(제창) > 높이(창)) && (x < 칸.left || x > 칸.right || y < 칸.top || y > 칸.bottom);
+    });
     const 띠밑 = (el, r) => 띠들.some(([띠, b]) => !띠.contains(el) && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top);
     for (const x of 마디들) {
       const { el, 글, 줄 } = x;
@@ -223,7 +248,7 @@ export function 심기() {
         const 남것 = 짚힘 ? 점들.map(([a, b]) => document.elementFromPoint(a, b)).filter((t) => t && !el.contains(t) && !t.contains(el)) : [];
         const 덮은 = 남것.filter((t) => !붙박이(t) && !펼친판(t) && 막힌바탕(t));
         if (r.width > 24 && 덮은.length && 덮은.length < 점들.length) { 흠('글이 가림', `「${보일글}」 위에 ${이름(덮은[0])}`, r, el); break; }
-        if (!남것.length && !띠밑(el, r)) 줄들.push(잴줄(x, { ...줄값, 남은: r })); // 머리줄 같은 띠 밑에 들어간 글은 대비를 재지 않는다
+        if (!남것.length && !띠밑(el, r) && !그늘밑(el, r)) 줄들.push(잴줄(x, { ...줄값, 남은: r })); // 머리줄 같은 띠 밑이나 열린 창의 그늘에 들어간 글은 대비를 재지 않는다
       }
       if (/\b(undefined|NaN|TODO|FIXME)\b|\[object Object\]|\{\{\s*[\w.]+\s*\}\}|\$\{[\w.]+\}|[Ll]orem ipsum/.test(글)) 흠('덜 된 글', `「${보일글}」`, 첫줄);
       if (/^(en|mn)$/.test(언어) && !한글내용 && /[가-힣]{2,}/.test(글) && !/^(한국어|한글)$/.test(글) && !el.closest('[lang|=ko],[translate=no]')) 흠('다른 언어 글', `「${보일글}」`, 첫줄);
@@ -530,18 +555,20 @@ export async function 대비재기([그림, 줄들]) {
     const [r, g, b, a] = 색풀기(줄.색);
     const 짙기 = a * 줄.짙기;
     if (w < 8 || h < 8 || 짙기 < 0.5) return 0;
-    const 조각 = Math.max(12, h), { data } = 판.getImageData(x, y, w, h);
+    const 조각 = Math.max(12, h), 속 = 줄.섞음 ? Math.round(h / 4) : 0, { data } = 판.getImageData(x, y, w, h); // 줄의 칸은 글자보다 커서 위아래 옆줄의 바탕이 낀다. 획이 보이는지는 가운데만 본다
     let 묻힘 = 0, 모두 = 0;
     for (let 왼 = 0; 왼 + 조각 / 2 < w; 왼 += 조각) {
       const 값 = [];
-      for (let i = 왼; i < Math.min(w, 왼 + 조각); i += 2) for (let j = 0; j < h; j += 2) {
+      for (let i = 왼; i < Math.min(w, 왼 + 조각); i += 2) for (let j = 속; j < h - 속; j += 2) {
         const k = (j * w + i) * 4, [p, q, s] = [data[k], data[k + 1], data[k + 2]];
         const 글밝기 = 밝기(r * 짙기 + p * (1 - 짙기), g * 짙기 + q * (1 - 짙기), b * 짙기 + s * (1 - 짙기)), 바탕밝기 = 밝기(p, q, s);
-        값.push((Math.max(글밝기, 바탕밝기) + 0.05) / (Math.min(글밝기, 바탕밝기) + 0.05));
+        값.push(줄.섞음 ? 바탕밝기 + 0.05 : (Math.max(글밝기, 바탕밝기) + 0.05) / (Math.min(글밝기, 바탕밝기) + 0.05));
       }
       값.sort((m, n) => m - n);
       모두 += 1;
-      if (값[Math.floor(값.length * (줄.그림자 ? 0.95 : 0.8))] < 1.5) 묻힘 += 1; // 글자 획이 덮은 화소를 빼고 바탕만 본다
+      const 끝 = Math.floor(값.length * 0.03);
+      // 글자 획이 덮은 화소를 빼고 바탕만 본다. 섞어 그리는 글은 거기에 획이 보이는지, 곧 가장 밝은 화소와 어두운 화소가 다른지 본다
+      if ((줄.섞음 ? 값.at(-1 - 끝) / 값[끝] : 값[Math.floor(값.length * (줄.그림자 ? 0.95 : 0.8))]) < 1.5) 묻힘 += 1;
     }
     return 모두 ? 묻힘 / 모두 : 0;
   });

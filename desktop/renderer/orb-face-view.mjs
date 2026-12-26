@@ -242,6 +242,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     workflowBoardBottom: core.workflowBoardBottom,
     /* 팔레트나 커뮤니티 방이 서 있어 네이티브 화면을 내려야 하나(GPT 검수 GA3) */
     coversNative: () => core.pkView.isOpen() || core.cmRoom.isOpen(),
+    typing: core.typing,
     focusBackupBack() { try { app.bakDoorBack?.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ } },
     /* 설치 명령과 로그인 주소 복사(옛 구독 판처럼 렌더러의 클립보드를 쓴다). 복사했으면 true */
     copyText(text) {
@@ -281,7 +282,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       core.officeFloor.dispose();
       try { rtSubsWatch?.disconnect?.(); } catch { /* 이미 끊겼다 */ }
       core.cmRoom.close(); core.cmView.dispose();
-      core.dkView.dispose(); core.ocView.dispose(); core.cuView.dispose(); core.pkView.close({ restore: false }); core.pkView.dispose();
+      core.copyNotes(); core.dkView.dispose(); core.ocView.dispose(); core.cuView.dispose(); core.pkView.close({ restore: false }); core.pkView.dispose();
       core.ideaView?.dispose();
       core.officeTasks.dispose();
       core.dropBizplan();

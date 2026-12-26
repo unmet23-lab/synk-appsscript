@@ -4,7 +4,7 @@ SYNK는 버추얼 아티스트와 브랜드 필름, 업무용 AI 앱 솔리오, 
 
 ## 이 저장소
 
-Google Apps Script 코드와 회사 작업 저장소다. Apps Script에는 `Code.js`(웹 입구·메뉴·트리거)와 `엔진_synkbrief.js`(@synkbrief 자료 DM)만 올라간다. 몽골 오프라인 학원 운영 시스템은 2026-10-02에 지웠다([정리 목록](docs/_ops/옛시스템_정리목록_20261002.md)). Strata의 한국어 문법은 [문법 뱅크](strata/grammar-bank.json)에서 수정한다. 옛 `엔진_콘텐츠AI.js`는 회귀 시험이 사용한다. Atlas 엔진은 `atlas/`·`strata/`, 체험은 `experiences/`, 로컬 도구는 `tools/`에 있다.
+Google Apps Script 코드와 회사 작업 저장소다. Apps Script에는 `Code.js`(웹 입구·메뉴·트리거)와 `엔진_synkbrief.js`(@synkbrief 자료 DM)만 올라간다. 몽골 오프라인 학원 운영 시스템은 2026-10-02에 지웠다([정리 목록](docs/_ops/옛시스템_정리목록_20261002.md)). Strata의 한국어 문법은 [문법 뱅크](strata/grammar-bank.json)에서 수정한다. Atlas 엔진은 `atlas/`·`strata/`, 체험은 `experiences/`, 로컬 도구는 `tools/`에 있다.
 
 - 작업 안내: [AGENTS](AGENTS.md)
 - 역할과 작업 방식: [AI 운영 원칙](docs/AI_운영원칙.md)

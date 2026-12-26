@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import * as C from '../experiences/synk-home-v2/public/shift/ai-homework/core.mjs';
 import { COPY } from '../experiences/synk-home-v2/public/shift/ai-homework/data.mjs';
 import { ROLES, TASKS } from '../experiences/ai-one-task/data.mjs';
+import { readSheetText } from '../packages/shop-sheet/shop-sheet.mjs';
 
 const read = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 
@@ -349,4 +350,12 @@ test('화면 글: 고정 문구가 장과 같고, 시작 쪽 원문(index.html)�
   for (const s of [COPY.start.kicker, COPY.start.lead, COPY.start.calendar_head, COPY.start.calendar_help, COPY.start.gets_head, ...COPY.start.gets, COPY.start.privacy, COPY.common.noscript]) {
     assert.ok(html.includes(s), s);
   }
+});
+
+test('둘째 날에 적은 가게 한 장을 「우리 가게 한 장」의 붙이기가 읽는다', () => {
+  const { template, example } = COPY.days[1], left = [], got = readSheetText(example, left);
+  assert.deepEqual(Object.keys(got).sort(), ['goods', 'line', 'name', 'price', 'terms', 'way', 'who']);
+  assert.equal(got.name, COPY.example_shop);
+  assert.deepEqual(left, [example.split('\n')[2]], '열여섯 줄에 없는 「지금 가장 모자란 손」만 남은 글이다');
+  assert.deepEqual(readSheetText(template), {}, '빈 틀');
 });

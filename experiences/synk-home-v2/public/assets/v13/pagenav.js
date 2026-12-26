@@ -7,7 +7,13 @@
   document.body.append(s); c.font = '100px sans-serif';
   const z = s.getBoundingClientRect().width / c.measureText(s.textContent).width;
   s.remove();
-  if (z > 1.02) { document.documentElement.style.setProperty('--tz', z.toFixed(3)); document.documentElement.classList.add('big'); }
+  if (z <= 1.02) return;
+  document.documentElement.style.setProperty('--tz', z.toFixed(3)); document.documentElement.classList.add('big'); if (z > 1.55) document.documentElement.classList.add('huge');
+  // 글자가 커진 만큼 화면은 좁아진 셈이다. 눕힌 태블릿도 그 배율이면 눕힌 휴대폰의 배치로 바꿔, 큰 글자가 옆 칸을 덮지 않게 한다
+  for (const f of document.styleSheets) {
+    let rules = []; try { rules = f.cssRules; } catch { /* 다른 곳의 스타일은 읽을 수 없다 */ }
+    for (const r of rules) if (r.media && !/portrait/.test(r.media.mediaText)) r.media.mediaText = r.media.mediaText.replace(/(m(?:in|ax)-width: ?)(1[0-4]\d\d)px/g, (m, k, n) => `${k}${Math.round(n * z)}px`);
+  }
 })();
 
 (() => {

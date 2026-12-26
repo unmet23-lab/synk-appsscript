@@ -145,10 +145,13 @@ test('표 — 줄을 바꾼 계정은 그때 줄로 센다(11-21 @synkkorean 영
   assert.equal(by.LAB_못넘음_mn_20261102, undefined);
 });
 
-test('게시성과 요약 — 관문 절은 편 색인이 없거나 읽다 막혀도 요약을 멈추지 않는다', () => {
-  const text = 도구.summarize({ ledger: [], now: NOW, index: null });
-  assert.match(text, /## 훅 이름표별/);
+test('게시성과 요약 — 시험 점수와 반응을 맞대던 표는 싣지 않고(12-26), 편 색인이 없거나 읽다 막혀도 멈추지 않는다', t => {
+  const { root } = tempMarketing(t);
+  const ledger = [{ kind: '판정', brand: 'LAB', verdict: '보통', ...j('instagram:b', 'LAB_못넘음_mn_20261102', 'lab-instagram', '72h', 41.5, 5, { views: 8300 }) }];
+  const text = 도구.summarize({ ledger, now: NOW, index: 편.buildIndex(root) });
+  assert.match(text, /LAB_못넘음_mn_20261102/, '편은 요약에 나온다');
   assert.doesNotMatch(text, /## 관문과 실제 반응/);
+  assert.match(도구.summarize({ ledger: [], now: NOW, index: null }), /## 훅 이름표별/);
   const broken = { folders: new Map([['LAB_가_mn_20261101', { folder: 'LAB_가_mn_20261101' }]]), resolve: () => null };
   assert.match(도구.summarize({ ledger: [], now: NOW, index: broken }), /## 훅 이름표별/);
 });

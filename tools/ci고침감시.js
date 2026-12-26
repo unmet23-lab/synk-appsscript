@@ -67,7 +67,7 @@ const 걷기 = Object.freeze({ 머리: '걷기:', 이름: '손님 걷기', 못�
 const 고침한도 = Object.freeze({ 파일: 6, 줄: 400, 바이트: 200e3 });
 const 발췌줄 = 30;
 const 발췌글자 = 2500;
-// L0는 실행기가 120초에 끊고, 끊기면 AI 회차를 부른다(tools/클로드예약/실행.js runL0Gate). 바쁜 PC에서도 그 안에 스스로 끝내고 못 읽었다고 적는다
+// L0는 실행기가 10분에 끊고, 끊기면 AI 회차를 부른다(tools/클로드예약/실행.js runL0Gate). 바쁜 PC에서도 그 안에 스스로 끝내고 못 읽었다고 적는다
 const 읽기한도ms = 100e3;
 const 목록한도ms = 40e3;
 const 다시볼결과 = new Set(['고침', '이미 풀림', '맡은 곳 있음', '공개 남음']);
@@ -469,6 +469,23 @@ function 글인가(속) {
   try { new TextDecoder('utf-8', { fatal: true }).decode(속); return true; } catch { return false; }
 }
 
+/**
+ * 새로 더한 시험만, 그 파일의 다른 시험이 이미 쓰는 건너뜀 줄(브라우저가 없는 PC에서 건너뛰는 것 같은)을 그대로 썼나.
+ * 새 시험을 덩어리째 뺀 나머지에 앞 판의 줄이 차례대로 다 남아 있고 건너뜀 줄이 늘지 않았을 때만 그렇다. 불러오는 줄만은 새 시험에 쓸 것을 더하느라 바뀌어도 된다.
+ */
+function 새시험의건너뜀(앞글, 새글, 줄) {
+  const 줄들 = (글) => 글.split('\n').map((x) => x.trimEnd()).filter((x) => x && !/^(?:import\b|const\b.*\brequire\()/.test(x));
+  const 셈 = (들) => 들.filter((x) => x.trim().slice(0, 200) === 줄).length;
+  const 앞 = 줄들(앞글), 있던 = new Set(앞), 남은 = [];
+  let 닫는줄 = null;
+  for (const x of 줄들(새글)) {
+    if (닫는줄 !== null) { if (x === 닫는줄) 닫는줄 = null; continue; }
+    if (/^\s*(?:test|it)(?:\.\w+)?\s*\(.*\{$/.test(x) && !있던.has(x)) 닫는줄 = `${/^\s*/.exec(x)[0]}});`;
+    else 남은.push(x);
+  }
+  return 셈(앞) > 0 && 셈(남은) <= 셈(앞) && 남은.reduce((i, x) => i + (x === 앞[i] ? 1 : 0), 0) === 앞.length;
+}
+
 /** 작업본의 변경(커밋하지 않은 것과 origin/master에 없는 커밋)을 사람 없이 올려도 되나 → { 되나, 막힘: [까닭], 파일들, 줄 }. 못 읽으면 막는다. */
 async function 고쳐도되나({ 뿌리, sh, 약화점검 = require('./lib/시험약화점검.js').inspectTestWeakening }) {
   const 막힘 = [];
@@ -505,8 +522,13 @@ async function 고쳐도되나({ 뿌리, sh, 약화점검 = require('./lib/시�
   const { 관문인가 } = require('./lib/올리기전좁히기.cjs');
   for (const f of 파일들) if (핵심승격경로인가(f) || 관문인가(f)) 막힘.push(`사람 없이 고치지 않는 파일이다: ${f}`);
   const 약화 = 약화점검({ workDir: 뿌리, baseRef: 바탕, timeoutMs: 60_000 });
-  if (약화.ran !== true || 약화.weakened !== false || 약화.truncated) { // 이 점검은 못 돌면 ran: false로 통과시킨다 — 여기서는 막는다
-    막힘.push(`시험을 약하게 바꿨거나 다 못 봤다: ${(약화.findings || []).slice(0, 3).map((x) => `${x.file} ${x.kind}`).join(', ') || (약화.ran ? '일부만 봤다' : '점검이 돌지 못했다')}`);
+  const 괜찮나 = ({ file, kind, detail }) => {
+    const 앞판 = kind === 'skip_added' && detail && sh('git', ['-c', 'core.quotepath=off', 'show', `${바탕}:${file}`], { timeout: 60e3 });
+    return Boolean(앞판?.ok && 새시험의건너뜀(앞판.out, fs.readFileSync(path.join(뿌리, file), 'utf8'), detail));
+  };
+  const 찾은것 = 약화.findings || [], 약해짐 = 찾은것.filter((x) => !괜찮나(x));
+  if (약화.ran !== true || 약해짐.length || (약화.weakened !== false && !찾은것.length) || 약화.truncated) { // 이 점검은 못 돌면 ran: false로 통과시킨다 — 여기서는 막는다
+    막힘.push(`시험을 약하게 바꿨거나 다 못 봤다: ${약해짐.slice(0, 3).map((x) => `${x.file} ${x.kind}`).join(', ') || (약화.ran ? '일부만 봤다' : '점검이 돌지 못했다')}`);
   }
   return { 되나: 막힘.length === 0, 막힘, 파일들, 줄 };
 }

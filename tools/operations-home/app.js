@@ -460,7 +460,7 @@ function gallery(p){
     const SW=[['ink','흑','#0A0A0A'],['paper','백','#FFFFFF'],['line-l','밝은 바탕의 선','rgba(10,10,10,.14)'],['line-d','어두운 바탕의 선','rgba(255,255,255,.14)'],['yel','노랑, 핵심에만','#FED027']];
     return `<section class="d-sec"><div class="sec-h"><h2>승인 로고</h2><span class="sec-note">12월 9일 통합 로고, 누르면 원본 SVG</span></div><div class="logos">${L.map(([id,name])=>tile(id,name,'ink')).join('')}${L.map(([id,name])=>tile(id,name,'paper')).join('')}</div></section>`
       +`<section class="d-sec"><div class="sec-h"><h2>바닥선 색</h2><span class="sec-note">누르면 값을 복사합니다</span></div><div class="swatches">${SW.map(([c,name,v])=>`<button class="sw sw-${c}" type="button" data-act="copy" data-arg="${esc(v)}" data-msg="${esc(name)} 값을 복사했습니다"><i></i><b>${esc(name)}</b><code>${esc(v)}</code></button>`).join('')}</div></section>`
-      +`<section class="d-sec"><div class="sec-h"><h2>서체</h2><span class="sec-note">가는 300과 굵은 700, 800을 맞세웁니다</span></div><div class="type"><div><span class="tl">SUIT</span><p class="t-a">두 줄기, 여섯 부서</p><p class="t-b">두 줄기, 여섯 부서</p></div><div><span class="tl">Inter Tight</span><p class="t-c">0123456789</p><p class="t-d">SYNK SHIFT</p></div></div></section>`;
+      +`<section class="d-sec"><div class="sec-h"><h2>서체</h2><span class="sec-note">가는 300과 굵은 700, 800을 맞세웁니다</span></div><div class="type"><div><span class="tl">SUIT</span><p class="t-a">두 줄기, 일곱 부서</p><p class="t-b">두 줄기, 일곱 부서</p></div><div><span class="tl">Inter Tight</span><p class="t-c">0123456789</p><p class="t-d">SYNK SHIFT</p></div></div></section>`;
   }
   return '';
 }

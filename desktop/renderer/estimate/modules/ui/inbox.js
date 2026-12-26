@@ -184,7 +184,7 @@ function appendMore(R) {
 function buildFirstRun(R) {
   R.appendChild(el('p', 't-k', '처음 쓰는 날'));
   sayLines(R, '아직 연결된 메일함이 없습니다.', '메일함 하나만 연결하면 됩니다.');
-  R.appendChild(el('p', 't-tail', '연결하면 솔리오가 답장할 메일과 견적 문의를 먼저 골라 둡니다. 원본 메일은 읽기만 하고 바꾸지 않습니다.'));
+  R.appendChild(el('p', 't-tail', '연결하면 솔리오가 답장할 메일과 견적 문의를 먼저 골라 답장까지 써 둡니다. 받은 메일은 바꾸거나 지우지 않습니다.'));
   var narrowRow = el('div', 't-tools only-narrow');
   var narrowBtn = el('button', 'primary', '메일함 연결하기');
   narrowBtn.type = 'button';
@@ -195,7 +195,7 @@ function buildFirstRun(R) {
   [
     ['01', '메일함 연결', '쓰고 있는 메일함 하나를 고릅니다.'],
     ['02', '솔리오가 읽기', '답장할 메일과 견적 문의를 먼저 골라 둡니다.'],
-    ['03', '답장과 견적', '초안을 다듬어 메일함에서 보내면 끝납니다.']
+    ['03', '답장과 견적', '써 둔 답장을 솔리오의 「오늘」에서 보냅니다.']
   ].forEach(function (s) {
     var li = el('li');
     li.appendChild(el('small', 'n', s[0]));
@@ -259,12 +259,35 @@ function mailEmpty() {
   return w;
 }
 
+// 이 창에 보이는 답장 글. 솔리오에서는 견적을 셈해 저장했을 때만 여기 서고, 그 밖의 답장은 「오늘」이 써 둔다
 function draftFor(t) {
   if (!t || t.sentQuoteReply === true) return '';
   var b = getThreadBucket(t);
   if (b !== 'action' && b !== 'review') return '';
   var q = currentThreadQuote(t);
-  return String((q && q.replyDraft) || t.replyDraft || '');
+  return String((q && q.replyDraft) || (isDemoMode() ? t.replyDraft : '') || '');
+}
+
+// 「오늘」을 열어 이 문의의 답장을 펼친다. 셈하던 견적을 아직 저장하지 않았으면 그 견적부터 저장하시게 한다
+function todayButton(threadId, cls) {
+  var btn = el('button', cls, '오늘에서 보내기');
+  btn.type = 'button';
+  btn.setAttribute('data-fk', 'today');
+  btn.addEventListener('click', function () {
+    var form = state.quoteForms[threadId], open = quoteUnsaved(form);
+    if (open) {
+      openQuoteForThread(findThread(threadId));
+      setNotice('적으신 견적을 먼저 저장해 주세요. 저장한 견적이 답장에 들어갑니다.', false);
+      return;
+    }
+    // 다른 문의에 적던 칸이 있으면 창을 닫지 않고 감춰 둔다
+    var keep = Object.keys(state.quoteForms).some(function (id) { return quoteUnsaved(state.quoteForms[id]); }) ||
+      Object.keys(state.handoffForms).some(function (id) { return hasHandoffUserEdits(state.handoffForms[id]); });
+    api.action('today', { threadId: threadId, keep: keep }).then(function (res) {
+      if (!res || res.ok === false) setNotice((res && res.message) || '「오늘」을 열지 못했습니다. 솔리오 창에서 열어 주세요.', true, btn);
+    }, function () { setNotice('「오늘」을 열지 못했습니다. 솔리오 창에서 열어 주세요.', true, btn); });
+  });
+  return btn;
 }
 
 function buildMailDetail(t, entering) {
@@ -323,11 +346,12 @@ function buildMailDetail(t, entering) {
   var latestQuote = work ? currentThreadQuote(t) : null;
   if ((isAction || (isReview && shownDraft)) && t.sentQuoteReply !== true) {
     var draftSec = el('section', 'd-sec');
-    draftSec.appendChild(secHead('답장 초안', latestQuote && latestQuote.replyDraft ? '저장한 견적 기준' : ''));
+    draftSec.appendChild(secHead(shownDraft ? '답장 초안' : '답장', latestQuote && latestQuote.replyDraft ? '저장한 견적 기준' : ''));
     var box = el('div', 'd-draft');
-    box.appendChild(el('div', shownDraft ? 'd-txt' : 'd-txt muted', shownDraft || '아직 준비된 답장 초안이 없습니다.'));
+    box.appendChild(el('div', shownDraft ? 'd-txt' : 'd-txt muted', shownDraft || (isDemoMode() ? '아직 준비된 답장 초안이 없습니다.' : '답장은 솔리오의 「오늘」에서 읽어 보고 보냅니다.')));
     var bar = el('div', 'd-bar');
-    bar.appendChild(el('span', 'd-hint', '보내기는 메일함에서 직접 합니다.'));
+    var sends = isAction && !isDemoMode();
+    bar.appendChild(el('span', 'd-hint', shownDraft && sends ? '보내기는 솔리오의 「오늘」에서 합니다.' : ''));
     if (shownDraft) {
       var copyBtn = el('button', 'btn s');
       copyBtn.type = 'button';
@@ -336,6 +360,7 @@ function buildMailDetail(t, entering) {
       copyBtn.addEventListener('click', function () { copyText(shownDraft, copyBtn, '초안을 복사했습니다.'); });
       bar.appendChild(copyBtn);
     }
+    if (sends) bar.appendChild(todayButton(t.id, 'btn s'));
     box.appendChild(bar);
     draftSec.appendChild(box);
     w.appendChild(draftSec);

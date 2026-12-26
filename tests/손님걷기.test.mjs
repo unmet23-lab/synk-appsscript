@@ -6,8 +6,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
-import { 달라진점수, 심기 } from '../tools/lib/손님눈.mjs';
-import { main, 걷는회차, 견주기, 기록폴더, 다시본뒤, 바뀐길들, 살아있나, 영수증, 인자읽기, 차례, 칸들, 칸몫초, 흠줄 } from '../tools/손님걷기.mjs';
+import { 달라진점수, 대비재기, 심기 } from '../tools/lib/손님눈.mjs';
+import { main, 걷는회차, 견주기, 기록폴더, 다시본뒤, 바뀐길들, 바뀐쪽시간, 살아있나, 새벽칸들, 영수증, 인자읽기, 지도읽기, 차례, 칸들, 칸몫초, 흠줄 } from '../tools/손님걷기.mjs';
 import { 브라우저열기 } from '../tools/체험스모크.mjs';
 
 const 글 = '손님이 읽는 안내 글입니다. 이 화면에서는 무엇을 얻는지 한눈에 보입니다. ';
@@ -154,6 +154,7 @@ before(async () => {
     if (길 === '/자주' && Date.now() < 서버.풀릴때) { r.writeHead(429).end(); return; }
     if (길 === '/늘막힘') { r.writeHead(429).end(); return; }
     if (길 === '/시험글꼴') { r.writeHead(200, { 'content-type': 'font/otf' }).end(글꼴); return; }
+    if (길 === '/느린모양') { setTimeout(() => r.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'no-store' }).end(), Number(new URL(q.url, 'http://x').searchParams.get('ms'))).unref(); return; }
     const 몸 = 서버.한번?.[길] || 쪽들.get(길 === '/잠깐503' ? '/다음' : 길);
     delete 서버.한번?.[길];
     r.writeHead(몸 ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }).end(몸 || '없음');
@@ -225,6 +226,7 @@ test('새 흠은 한 번 더 걸어 또 나올 때만 믿고, 이튿날 고쳐�
   서버.한번 = { '/가끔': 깨진것 }; 쪽들.set('/가끔', 고친것); // 처음 열 때만 깨져 있다
   const 첫날 = await 하루(길('두번양식', { 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true, 나와: '#됨' }] }));
   assert.deepEqual([첫날.새것.map((x) => x.종류).sort(), 첫날.한번만보임.length], [['글자 잘림', '두 번 보내짐', '빈 화면', '죽은 링크'], 2]);
+  assert.deepEqual(['', '다시'].map((덧) => fs.readdirSync(첫날.방).some((f) => new RegExp(`_390_${덧}\\d+\\.png$`).test(f))), [true, true], '확인하느라 다시 걸은 캡처가 첫 캡처를 덮는다');
   const 둘째 = await 하루(); // 「가끔」에서는 죽은 링크가 빠졌지만 「날마다」에는 남아 있다
   assert.deepEqual([둘째.새것, 둘째.풀린것], [[], []]);
   쪽들.set('/날마다', 고친것);
@@ -278,11 +280,13 @@ test('이 PC에서 띄운 화면은 날마다 견주는 기록에 남기지 않�
   fs.writeFileSync(상태, '{}');
   assert.equal(await main(['--지금']), 0);
   if (브라우저없음) return t.skip(브라우저없음);
-  assert.equal(await main(['--바뀐쪽', ...['꺼진그림', '틀속이야기'].map((x) => `${바탕}/${encodeURIComponent(x)}`), '--폭', '390', '--시간', '90']), 0);
+  assert.equal(await main(['--바뀐쪽', ...['꺼진그림', '틀속이야기', '덜된글', '꺼짐'].map((x) => `${바탕}/${encodeURIComponent(x)}`), '--폭', '390', '--시간', '90']), 1);
   const 줄들 = 말.mock.calls.map((c) => c.arguments[0]);
+  assert.ok(fs.existsSync(/^처음 걸어 찾음 \[덜 된 글\] .*\n {3}(\S.*\.png)$/m.exec(줄들.join('\n'))[1]), '흠 아래에 열어 볼 캡처가 없다');
   assert.match(줄들.join('\n'), /목록에 없는 주소라 첫 화면과 누르기만 봤어요: 127\.0\.0\.1/);
   assert.match(decodeURI(줄들.filter((x) => x.startsWith('하나도 눌러 보지 못한 곳')).join('\n')), /^[^:]+: 127\.0\.0\.1:\d+\/틀속이야기 폭 390$/);
-  assert.match(줄들.filter((x) => x.startsWith('서버 사정')).join('\n'), /^\S+ \S+ \S+ http\S+ HTTP 503 외 같은 서버 2곳$/);
+  assert.match(줄들.filter((x) => x.startsWith('서버 사정')).join('\n'), /^서버 사정\(흠이 아님\): http\S+ .+ 외 같은 서버 3곳$/);
+  assert.match(줄들.at(-1), /^걸은 칸 3, 서버가 답하지 않아 못 연 칸 1, 링크 /, '열지도 못한 칸을 걸었다고 세지 않는다');
   assert.equal(fs.readFileSync(상태, 'utf8'), '{}');
   const [방] = fs.readdirSync(기록폴더()).filter((d) => d !== '상태.json');
   assert.ok(Math.abs(Date.parse(방.replace(/^(\d+-\d+-\d+)-(\d+)-(\d+)-(\d+)$/, '$1T$2:$3:$4+09:00')) - Date.now()) < 200_000, `한국 시각으로 짓지 않은 기록 폴더 ${방}`);
@@ -323,6 +327,12 @@ test('서버가 답을 못 했거나 사이트맵을 못 받은 새벽에는, �
   assert.deepEqual(await 하루(), 모두.filter((x) => x !== '/200'));
 });
 
+test('사이트맵에 틀린 줄이 섞여도 맞는 주소는 모두 걷고, 틀린 줄은 따로 알린다', async () => {
+  const 답 = (들) => 지도읽기('https://x.test/sitemap.xml', async () => new Response(들.map((x) => `<url><loc>${x}</loc></url>`).join('')));
+  assert.deepEqual(await 답([' https://x.test/a/ ', '/b/', '   ', 'https://', 'https://x.test:칸/', 'https://x.test/?a=1&amp;b=2']), { 주소들: ['https://x.test/a/', 'https://x.test/?a=1&b=2'], 못받음: '틀린 주소 4줄: /b/, , https://, https://x.test:칸/' });
+  assert.deepEqual(await 답(['https://x.test/a/']), { 주소들: ['https://x.test/a/'] });
+});
+
 test('화면에 남은 여는 중 알림은 알아보고 안내 문장은 알림이라 하지 않으며, 점 하나의 밝기가 한 눈금 다른 것은 달라진 화면이 아니다', { timeout: 60_000 }, async (t) => {
   if (브라우저없음) return t.skip(브라우저없음);
   const { browser } = await 브라우저열기((await import('playwright')).chromium);
@@ -338,6 +348,69 @@ test('화면에 남은 여는 중 알림은 알아보고 안내 문장은 알림
     return 판.toDataURL().split(',')[1];
   }));
   assert.deepEqual([await page.evaluate(달라진점수, [처음, 한점]), await page.evaluate(달라진점수, [처음, 단추])], [0, 64]);
+});
+
+test('바탕과 섞어 그리는 글(mix-blend-mode)은 적힌 색이 아니라 화면에 획이 보이는지로 재고, 섞이지 않는 층에 갇혀 안 보이는 글도 찾는다', { timeout: 60_000 }, async (t) => {
+  if (브라우저없음) return t.skip(브라우저없음);
+  const { browser } = await 브라우저열기((await import('playwright')).chromium);
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 820, height: 600 } });
+  await page.goto(`${바탕}/${encodeURIComponent('멀쩡')}`);
+  await page.evaluate(심기);
+  // 획이 가늘고 사이가 넓어, 글자 획이 덮은 화소가 다섯에 하나가 안 되는 글이다
+  const 줄 = (이름, 바탕색, 글색, 덧 = '', 속칸 = '') => `<div style="isolation:isolate;background:${바탕색}"><div style="${속칸}"><span id="${이름}" style="display:inline-block;font:300 34px/40px 시험글꼴,sans-serif;letter-spacing:14px;color:${글색};${덧}">${이름}</span></div></div>`;
+  const 섞음 = 'mix-blend-mode:difference', 제층 = 'transform:translateZ(0)';
+  await page.evaluate((몸) => { document.body.innerHTML = 몸; }, [
+    줄('흰바탕에뒤집은흰글', '#fff', '#fff', 섞음), 줄('검은바탕에뒤집은흰글', '#0a0a0a', '#fff', 섞음), 줄('흰바탕의검은글', '#fff', '#111'),
+    줄('흰바탕에뒤집은검은글', '#fff', '#000', 섞음), 줄('회색바탕에뒤집은흰글', '#808080', '#fff', 섞음), 줄('흰바탕의흰글', '#fff', '#fff'), 줄('제바탕을깐칸의흰글', '#000', '#fff', `${섞음};background:#fff`),
+    줄('제층에갇힌흰글', '#fff', '#fff', 섞음, 제층), 줄('제층에갇힌검은글', '#fff', '#111', 섞음, 제층), 줄('곱해진검은글', '#fff', '#111', 'mix-blend-mode:multiply'),
+  ].join(''));
+  await page.evaluate(() => document.fonts.ready.then(() => 0));
+  const { 줄들 } = await page.evaluate(() => window.__손님눈.둘러보기({ 언어: 'ko' }));
+  const 몫들 = await (await browser.newPage()).evaluate(대비재기, [(await page.screenshot()).toString('base64'), 줄들]);
+  assert.equal(줄들.length, 10);
+  assert.deepEqual(줄들.filter((_, i) => 몫들[i] >= 0.5).map((x) => x.글), ['흰바탕에뒤집은검은글', '회색바탕에뒤집은흰글', '흰바탕의흰글', '제바탕을깐칸의흰글', '제층에갇힌흰글']);
+});
+
+test('열린 창이 그림자를 퍼뜨려 어둡게 한 뒤엣글은 흠이 아니고, 그 창 안의 글과 창 위의 알림과 바탕을 넓힌 칸 둘레의 안 읽히는 글은 찾는다', { timeout: 60_000 }, async (t) => {
+  if (브라우저없음) return t.skip(브라우저없음);
+  const { browser } = await 브라우저열기((await import('playwright')).chromium);
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }), 재는쪽 = await browser.newPage();
+  await page.goto(`${바탕}/${encodeURIComponent('멀쩡')}`);
+  await page.evaluate(심기);
+  const 묻힌것 = async (몸) => {
+    await page.evaluate((x) => { document.body.innerHTML = x; }, 몸);
+    const { 줄들 } = await page.evaluate(() => window.__손님눈.둘러보기({ 언어: 'ko' }));
+    const 몫들 = await 재는쪽.evaluate(대비재기, [(await page.screenshot()).toString('base64'), 줄들]);
+    return 줄들.filter((_, i) => 몫들[i] >= 0.5).map((x) => x.글);
+  };
+  const 뒤 = '<p style="position:absolute;left:800px;top:820px;margin:0;color:#111">화질과 답변 저장 안내</p>', 그늘 = 'box-shadow:0 0 0 100vmax rgba(6,7,9,.8),0 40px 120px rgba(0,0,0,.6)';
+  const 창 = (덧, 속 = '') => `<div style="position:fixed;left:100px;top:90px;width:1240px;height:700px;z-index:100;background:#0c0d10;${덧}"><p style="color:#fff">방을 둘러봅니다</p>${속}</div>`;
+  const 흰글 = (글, 덧 = '') => `<p style="background:#fff;color:#fff;${덧}">${글}</p>`;
+  assert.deepEqual(await 묻힌것(뒤 + 창(그늘)), []);
+  assert.deepEqual(await 묻힌것(뒤 + 창(그늘, 흰글('창 안의 흰 글')) + 흰글('창 위에 뜬 알림', 'position:fixed;left:20px;bottom:10px;margin:0;z-index:200')), ['창 안의 흰 글', '창 위에 뜬 알림']);
+  // 뒤를 덮지 않는 그림자 옆의 글과, 바탕색을 옆으로 넓히려고 같은 그림자를 쓴 칸 둘레의 글은 손님이 읽는 글이다
+  assert.deepEqual(await 묻힌것(흰글('그림자 옆의 흰 글', 'position:absolute;left:800px;top:820px;margin:0') + 창('box-shadow:0 8px 20px rgba(0,0,0,.6)')), ['그림자 옆의 흰 글']);
+  assert.deepEqual(await 묻힌것(`<section style="width:600px;margin:0 auto;background:#0c0d10;color:#fff;box-shadow:0 0 0 100vmax #0c0d10;clip-path:inset(0 -100vmax)">넓힌 바탕</section>${흰글('그 아래의 흰 글')}`), ['그 아래의 흰 글']);
+});
+
+test('무거운 쪽을 드나드느라 10초 넘게 여는 중인 화면은 비었다고 하지 않고, 끝내 못 본 것은 덜 본 칸으로 남기며, 정말 빈 화면은 찾는다', { timeout: 200_000 }, async (t) => {
+  if (브라우저없음) return t.skip(브라우저없음);
+  // 모양 파일을 기다리는 동안에는 글이 한 줄도 없다
+  const 느린모양 = (ms) => `<link rel="stylesheet" href="/느린모양?ms=${ms}"><script>1</script>`;
+  const 돌아올때 = (할일) => `<script>if(performance.getEntriesByType('navigation')[0].type==='back_forward'){${할일}}</script><script>1</script>`;
+  const 화면 = (갈곳, 머리 = '', 끝 = '') => 틀(`<p>${글.repeat(3)}</p><a href="${갈곳}">내 홈</a>${끝}`, 머리);
+  const 늦게 = (ms) => 돌아올때(`document.write('<link rel="stylesheet" href="/느린모양?ms=${ms}">')`);
+  쪽들.set('/느린쪽', 틀(`<p>${글}</p>`, 느린모양(13_000)));
+  쪽들.set('/느린쪽에감', 화면('/느린쪽'));
+  쪽들.set('/늦게돌아옴', 화면('/다음', 늦게(13_000)));
+  쪽들.set('/못돌아옴', 화면('/다음', 늦게(90_000)));
+  쪽들.set('/돌아오면빔', 화면('/다음', '', 돌아올때("document.body.innerHTML=''")));
+  const r = await 걷기(t, ['느린쪽에감', '늦게돌아옴', '못돌아옴', '돌아오면빔'].map((x) => 길(x)), [1440], { 칸한도초: 26 });
+  const 칸 = Object.fromEntries(r.칸.map((x) => [x.길, x]));
+  assert.deepEqual(Object.fromEntries(Object.entries(칸).map(([이름, x]) => [이름, x.흠.map((v) => v.종류)])), { 느린쪽에감: [], 늦게돌아옴: [], 못돌아옴: [], 돌아오면빔: ['뒤로 오면 빔'] });
+  assert.deepEqual([칸.못돌아옴.덜봄.includes('눌러 보기'), 칸.돌아오면빔.덜봄, r.도구오류], [true, [], []]);
 });
 
 test('다시 걷다가 시간이 끝나거나 쪽이 안 열리면, 처음에 본 흠을 없던 일로 하지 않고 덜 본 칸으로 남긴다', () => {
@@ -381,9 +454,10 @@ test('영수증의 흠 목록은 새것과 남은 것을 모두 싣고, 이번�
   const 링크 = (...쪽들) => ({ 열쇠: `https://a.example/${쪽들}|링크|죽은 링크`, 종류: '죽은 링크', 글: `${쪽들}`, 폭들: [], 쪽들 });
   const 옛 = 'synk.im/없어진길/', 들 = [링크('synk.im/|ko'), 링크(`${옛}|ko`), 링크(`${옛}|ko`, '손님길.json'), ...['synk.im/', 옛].map((쪽) => ({ ...흠(쪽), 폭들: [390] }))];
   for (const 칸 of ['새것', '그대로']) {
-    const v = 영수증({ ...r, 새것: [], 그대로: [], [칸]: 들 });
+    const v = 영수증({ ...r, 새것: [], 그대로: [], [칸]: 들 }, new Set(['손님길.json', 'synk.im/|ko']));
     assert.deepEqual([v.흠.map((x) => x.글), v.summary.failed + v.summary.known, v.failures.length + v.still.length], [['synk.im/|ko', `${옛}|ko,손님길.json`, '「synk.im/」'], 3, 3]);
   }
+  assert.equal(영수증({ ...r, 새것: [], 그대로: 들 }, null).흠.length, 들.length, '사이트맵을 못 받아 무엇을 걷는지 모르는 밤에 남은 흠을 빼면 고침 회차가 다 나은 것으로 닫는다');
 });
 
 test('링크: 404와 지운 유튜브 영상은 죽은 것, 403은 모름, 503은 세 번 다시 보고 서버 사정이다', async () => {
@@ -415,6 +489,9 @@ test('바뀐 쪽: 목록에 있는 쪽은 그 길의 걸음까지, 없는 쪽은
   // 질의를 안 적으면 그 쪽의 언어와 길을 모두 걷고, 끝 빗금과 index.html과 광고 꼬리표가 달라도 같은 쪽으로 본다
   for (const 쪽 of ['https://x.test/r/', 'https://x.test/r', 'https://x.test/r/index.html', 'https://x.test/r/?utm_source=ig&igsh=1']) assert.deepEqual(찾기(쪽), ['사전예약 ko,en 걸음', '예약 영화 ko'], 쪽);
   assert.deepEqual(찾기('https://x.test/r/?lang=en&utm_source=ig', 'https://x.test/s'), ['사전예약 en 걸음', '소개 ko,mn']);
+  // 새벽에는 목록의 길을 여섯 폭으로, 사이트맵에만 있는 쪽을 두 폭으로 걷는다. 목록에 있는 쪽을 사이트맵 때문에 또 걷지 않는다
+  const 새벽 = 새벽칸들([{ 이름: '소개', 주소: { ko: 'https://x.test/s/' } }], ['https://x.test/s/', 'https://x.test/mn/new/']).map((k) => k.이름);
+  assert.deepEqual(새벽.sort(), ['x.test/mn/new/|mn|1440', 'x.test/mn/new/|mn|390', ...[1024, 1366, 1440, 320, 390, 820].map((폭) => `x.test/s/|ko|${폭}`)]);
   assert.throws(() => 인자읽기([]));
   assert.throws(() => 인자읽기(['--전부', '--폭', '777']));
   assert.deepEqual(인자읽기(['--바뀐쪽', 'https://a/', 'https://b/', '--폭', '390']).바뀐쪽, ['https://a/', 'https://b/']);
@@ -423,6 +500,10 @@ test('바뀐 쪽: 목록에 있는 쪽은 그 길의 걸음까지, 없는 쪽은
 test('바뀐 쪽을 볼 때 칸이 일꾼보다 많아도, 앞 차례는 눌러 볼 만큼 쓰고 마지막 차례도 걸을 시간이 남는다', () => {
   assert.equal(칸몫초(115, 6, 4), 칸몫초(115, 4, 4)); // 여섯 칸이라고 반씩 나누면 어느 칸도 눌러 보기까지 가지 못했다
   for (const 칸수 of [6, 8, 12, 16]) assert.ok((Math.ceil(칸수 / 4) - 1) * 칸몫초(115, 칸수, 4) <= 115 - 12 - 40, `${칸수}칸`);
+  // 시간을 안 적으면 칸 수로 정한다. 열두 쪽(스물네 칸)까지 한 칸에 1분쯤 돌아가고, 아무리 많아도 십 분을 넘지 않는다
+  assert.deepEqual([1, 8, 16, 24, 400].map((칸수) => 바뀐쪽시간(칸수, 4)), [115, 115, 312, 512, 600]);
+  for (const 칸수 of [2, 8, 16, 24]) assert.ok(칸몫초(바뀐쪽시간(칸수, 4), 칸수, 4) >= 60, `${칸수}칸`);
+  assert.deepEqual([인자읽기(['--바뀐쪽', 'https://a/']).시간, 인자읽기(['--바뀐쪽', 'https://a/', '--시간', '30']).시간, 인자읽기(['--전부']).시간], [null, 30, 3000]);
 });
 
 test('길 목록: 이름이 겹치지 않고, 주소마다 언어가 맞고, 걸음에는 이름과 누를 것이나 적을 것이 있다', () => {
