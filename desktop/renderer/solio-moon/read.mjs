@@ -71,6 +71,8 @@ const JOBS = '미팅|회의|상담|배달|배송|납품|발주|촬영|면접|면
 const ACT = new RegExp(`${NOUN.source}|보재|보자|만나|뵙|오신|오기로|오겠|온대|온다|올 수|가기로|간다|찾으러|찾아가|미루|미뤄|옮기|옮겨|바꾸|바꿔|야 ?(?:해|한|돼|된|하|겠)|기로 ?(?:했|하|함)|까지|잡았|잡아|잡혔`);
 const HAPPENS = /(?<!(?:시간|여유|자신|걱정|고민|생각|수|재미)(?:이|가|은|는|도)? ?)있(?:다|어|어요|음|대|대요|습니다|고|는데|네)[\s.!]*$/;
 const NOTE = /단가|가격|금액|할인|깎|알레르기|알러지|수량|추가|빼 ?달|넣어 ?달|달라|달래|원하|원한|좋아하|싫어하|부탁|못 ?드|안 ?드|선물|생일/;
+/* 사장님 본인이나 식구의 알레르기. 앞에서 부른 손님의 것이 아니다 */
+const OWN = /(?<![가-힣])(?:나는|난|나도|내가|저는|저도|제가|우리 ?(?:애|아이|아들|딸|가족|식구|남편|아내|직원|알바)\S*) [^.]*(?:알레르기|알러지)/;
 const MOVE = /미루|미뤄|미뤘|옮기|옮겨|옮겼|바꾸|바꿔|바꿨|바뀌|당기|당겨|당겼/;
 /* 남의 말을 옮기는 말투. 앞 문장에서 부른 손님이 이어서 하는 말로 본다 */
 const SAID = /(?:[보하루꾸기]재|온대|오신대|오겠대|간대|가신대|한대|하신대|된대|싶대|있대|없대|준대|주신대|달래|달라|볼래)/;
@@ -178,7 +180,7 @@ export function read(text, { today, names = [] }) {
     if (!to && time && act && !move && prev?.to && (prev.row === c.row || prev.cal)) to = prev.to;
     const keep = !to && time && move && !!(mine || what), lend = !!to && !!n && !act && more?.row === c.row && ACT.test(more.say); if (lend) what = whatOf(more.say);
     const bare = !t.replace(DAY, '').replace(TIME, '').replace(LOOSE, '').replace(n?.n ?? '\0', '').replace(/사장|대표|원장|고객|손|님|은|는|이|가|에|도|[,.\s]/g, '');
-    const cal = !!(to || keep) && !over && !wild && !(MAYBE.test(t) && !FIXED.test(t)) && !(CROWD.test(t) && at === null) && (act || lend || (bare && (!!n || at !== null)) || (at !== null && sky === t)), key = mine ?? (who && !other && NOTE.test(t) && !over ? who : null);
+    const cal = !!(to || keep) && !over && !wild && !(MAYBE.test(t) && !FIXED.test(t)) && !(CROWD.test(t) && at === null) && (act || lend || (bare && (!!n || at !== null)) || (at !== null && sky === t)), key = OWN.test(t) ? null : mine ?? (who && !other && NOTE.test(t) && !over ? who : null);
     const kind = cal ? 'cal' : key && (NOTE.test(t) || (n && !over)) ? 'note' : 'day', last = out.at(-1), missed = prev?.wild && prev.to && !n && mine ? prev.to : null, gone = wild && !!(n || what);    // 「정신이 없었다」는 없어진 약속이 아니라 하루 이야기다
     prev = { to, cal, wild, row: c.row }; if (other && cal) who = null;
     if (last && !gone && !last.off && last.kind === kind && !cal && (kind === 'day' || last.key === key.n)) { last.say += ` ${t}`; return; }

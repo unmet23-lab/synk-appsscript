@@ -75,8 +75,9 @@ async function open(url, {request, signal, headers, alive}) {
   throw failed('OFFLINE');
 }
 
-/* 받아쓰기 파일 셋. prepare()는 'ready' | 'offline'(받지 못함) | 'space'(저장 공간) | 'setup'(이 PC에 놓지 못함) | 'cancelled' */
-function createKit({dir, kit = KIT, request = requestHttps, check = createChecker(), tries = TRIES, againMs = AGAIN_MS}) {
+/* 받아쓰기 파일 셋. prepare()는 'ready' | 'offline'(받지 못함) | 'space'(저장 공간) | 'setup'(이 PC에 놓지 못함) | 'cancelled'.
+   keep이면 남의 폴더를 읽기만 한다. 지문만 맞춰 보고, 다르면 지우거나 받지 않고 'setup'이다 */
+function createKit({dir, kit = KIT, request = requestHttps, check = createChecker(), tries = TRIES, againMs = AGAIN_MS, keep = false}) {
   const total = kit.files.reduce((n, f) => n + f.bytes, 0);
   let gate = Promise.resolve(); // 받기와 지우기는 하나씩 한다
   const serial = fn => { const p = gate.then(fn, fn); gate = p.then(() => {}, () => {}); return p; };
@@ -130,25 +131,25 @@ function createKit({dir, kit = KIT, request = requestHttps, check = createChecke
   }
   async function fill({alive, onGet}) {
     try {
-      await fsp.mkdir(dir, {recursive: true, mode: 0o700});
+      if (!keep) await fsp.mkdir(dir, {recursive: true, mode: 0o700});
       const st = await fsp.lstat(dir);
       if (!st.isDirectory() || st.isSymbolicLink()) return 'setup';
       let before = 0;
       for (const file of kit.files) {
         if (!alive()) return 'cancelled';
         const target = path.join(dir, file.name);
-        if (!(await check(target, file, alive))) { await fsp.rm(target, {force: true, recursive: true}); await get(file, before, {alive, onGet}); }
+        if (!(await check(target, file, alive))) { if (keep) return alive() ? 'setup' : 'cancelled'; await fsp.rm(target, {force: true, recursive: true}); await get(file, before, {alive, onGet}); }
         before += file.bytes;
       }
       return alive() ? 'ready' : 'cancelled';
     } catch (e) {
       if (e?.code === 'CANCELLED' || !alive()) return 'cancelled';
       if (e?.code === 'ENOSPC' || e?.code === 'EDQUOT') return 'space';
-      return LOCAL.has(e?.code) ? 'setup' : 'offline';
+      return keep || LOCAL.has(e?.code) ? 'setup' : 'offline';
     }
   }
   /* 막 끈 실행기가 아직 닫히는 중이면 Windows가 지우기를 거절한다. 몇 번 다시 해 보고, 그래도 남으면 다음에 켤 때 그대로 다시 쓴다 */
-  const clear = () => serial(() => fsp.rm(dir, {recursive: true, force: true, maxRetries: 8, retryDelay: 500}).catch(() => {}));
+  const clear = () => serial(async () => keep ? undefined : fsp.rm(dir, {recursive: true, force: true, maxRetries: 8, retryDelay: 500}).catch(() => {}));
   return {dir, files: kit.files.map(f => f.name), prepare: ({alive = () => true, onGet = () => {}} = {}) => serial(() => fill({alive, onGet})), clear};
 }
 

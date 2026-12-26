@@ -78,7 +78,7 @@ const NIGHTS = ['오늘 딸기가 달았다. 손님들이 먼저 알아봤다.',
 let moonHome = null, moonAt = 0;
 function realEar() {
   const dir = process.env.SYNK_MOON_KIT; if (!dir) return null;
-  const { createKit, createTranscriber } = require('../src/solio-call-stt.cjs'), kit = createKit({ dir: path.resolve(dir), request: async () => { throw Object.assign(new Error('OFFLINE'), { code: 'OFFLINE' }); }, tries: 1 }), t = createTranscriber({ kit, ffmpeg: null, topics: () => null });
+  const { createKit, createTranscriber } = require('../src/solio-call-stt.cjs'), kit = createKit({ dir: path.resolve(dir), keep: true }), t = createTranscriber({ kit, ffmpeg: null, topics: () => null });
   return { ready: async how => { const why = await kit.prepare(how); return why === 'ready' ? true : { why }; }, dictate: t.dictate };
 }
 async function moonHost(at) {
@@ -161,7 +161,7 @@ function before(day, at) {
   const passed=new Set(),bots=(what,p)=>{if(what!=='snapshot'){if(p&&p.type==='skip')passed.add(p.no);if(p&&p.type==='unskip')passed.delete(p.no);return {ok:true};}
     return {ok:true,key:'day-bots',open:true,on:true,consent:9,consentNow:9,known:true,want:2,top:3,place:{sido:'서울특별시',sigungu:''},ready:true,level:2,next:new Date(${at + 14 * 36e5}).toISOString(),running:false,later:'',failed:false,
       lastAt:new Date(${at - 10 * 36e5}).toISOString(),posted:2,rows:${JSON.stringify(D0.notices || [])}.filter(r=>!passed.has(r.no))};};
-  const invoke=async(ch,...a)=>{if(ch==='orb-qa-moon'){const {pcm,...v}=a[1]||{};return ask('moon',{to:a[0],v,pcm:pcm?.byteLength||0});}if(ch==='orb-qa-work')return ask(a[0],a[1]);if(ch==='orb-qa-bots')return bots(a[0],a[1]);if(ch==='orb-qa-std')return std('call',a);if(ch==='orb-qa-std-set')return std('set',a);return {ok:false};};
+  const invoke=async(ch,...a)=>{if(ch==='orb-qa-moon'){const {pcm,...v}=a[1]||{};let b='';if(pcm){const u=new Uint8Array(pcm);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode(...u.subarray(i,i+32768));}return ask('moon',{to:a[0],v,pcm:btoa(b)});}if(ch==='orb-qa-work')return ask(a[0],a[1]);if(ch==='orb-qa-bots')return bots(a[0],a[1]);if(ch==='orb-qa-std')return std('call',a);if(ch==='orb-qa-std-set')return std('set',a);return {ok:false};};
   window.__dayArgv=${JSON.stringify(['--orb-qa-deck', '--orb-qa-moon', ...D0.args])};
   window.__dayRequire=name=>{if(name==='electron')return {contextBridge:{exposeInMainWorld:(k,v)=>{window[k]=v;}},ipcRenderer:{invoke,on:hear,removeListener(_ch,fn){heard.delete(fn);},send(){}}};throw Error(name);};
 })();`;
@@ -183,7 +183,7 @@ async function page(day, hour = 0) {
   const put = `<script>${before(day, at)}</script>\n<script>${fixture.replace(/<\/script/g, '<\\/script')}</script>\n<script>${after(day, at)}</script>\n`;
   return html.replace('<head>', '<head>\n  <base href="/">').replace('<script src="/assets/launcher/engine.js"></script>', put + '<script src="/assets/launcher/engine.js"></script>').replace('<title>솔리오</title>', `<title>솔리오, ${DAYS[day].title}</title>`);
 }
-const body = req => new Promise((ok, no) => { const c = []; let n = 0; req.on('data', b => { n += b.length; if (n > 2e6) { req.destroy(); no(Error('TOO_BIG')); } else c.push(b); }); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); req.on('error', no); });
+const body = req => new Promise((ok, no) => { const c = []; let n = 0; req.on('data', b => { n += b.length; if (n > 6e6) { req.destroy(); no(Error('TOO_BIG')); } else c.push(b); }); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); req.on('error', no); });
 const FREE = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; media-src 'self'; frame-src 'none'; object-src 'none'";
 
 http.createServer(async (req, res) => {
@@ -192,7 +192,7 @@ http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
     if (req.method === 'POST' && u.pathname === '/__day/ops') {
       const { day, what, input } = JSON.parse(await body(req));
-      if (what === 'moon') { const h = await moonHost(); return send(200, 'application/json; charset=utf-8', JSON.stringify(await h[input.to === 'moon' ? 'moon' : 'agenda'].invoke({ ...input.v, ...(input.pcm ? { pcm: new ArrayBuffer(input.pcm) } : {}) }))); }
+      if (what === 'moon') { const h = await moonHost(); return send(200, 'application/json; charset=utf-8', JSON.stringify(await h[input.to === 'moon' ? 'moon' : 'agenda'].invoke({ ...input.v, ...(typeof input.pcm === 'string' && input.pcm ? { pcm: Buffer.from(input.pcm, 'base64') } : {}) }))); }
       if (!DAYS[day]) return send(404, 'application/json', '{"ok":false}');
       const s = await host(day);
       return send(200, 'application/json; charset=utf-8', JSON.stringify(await (what === 'run' ? s.api.run(input) : s.api.snapshot())));

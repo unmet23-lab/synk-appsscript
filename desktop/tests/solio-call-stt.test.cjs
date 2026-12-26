@@ -118,6 +118,21 @@ test('꺼지거나 계정이 바뀌면 받기를 멈추고 조각은 남긴다. 
   assert.equal(await createKit({dir: file, kit: kitOf(), tries: 1, request: s.request}).prepare(), 'setup');
 });
 
+test('읽기만 하는 폴더는 다른 판이 들어 있어도 지우거나 새로 받지 않는다', async () => {
+  const dir = temp(), s = server(), ask = () => createKit({dir, kit: kitOf(), request: s.request, keep: true});
+  fs.writeFileSync(path.join(dir, 'run.exe'), '다른 판');
+  assert.equal(await ask().prepare(), 'setup');
+  await ask().clear();
+  assert.equal(fs.readFileSync(path.join(dir, 'run.exe'), 'utf8'), '다른 판');
+  assert.deepEqual(fs.readdirSync(dir), ['run.exe']);
+  for (const [name, b] of Object.entries(BODY)) fs.writeFileSync(path.join(dir, name), b);
+  assert.equal(await ask().prepare(), 'ready');
+  const none = path.join(dir, '없는 곳');
+  assert.equal(await createKit({dir: none, kit: kitOf(), request: s.request, keep: true}).prepare(), 'setup');
+  assert.equal(fs.existsSync(none), false);
+  assert.equal(s.asked.length, 0);
+});
+
 test('받기 직전에 꺼지면 요청을 하나도 보내지 않고, 다른 주소로 넘어가기 전에 꺼지면 그 주소에 닿지 않는다', async () => {
   let alive = true;
   const s = server();
