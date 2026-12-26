@@ -207,7 +207,9 @@ const units=ctx=>{const told=sheetOf(ctx.canon)?.told;return told?.length?tallie
 const loosely=(ctx,{rows=[],names=[]})=>{
   // 한 상품에 다른 값을 둘 적었으면(「티셔츠 12,000원/장, 티셔츠 2만원」) 어느 것인지 몰라 고르지 않는다
   const base=item=>same(eachOf(item)?.name||item),torn=item=>new Set(rows.filter(r=>base(r.item)===base(item)).map(r=>r.price)).size>1;
-  const list=offers(ctx,rows).filter(row=>!torn(row.raw||row.item)),none=[...names,...rows.map(row=>row.item).filter(item=>!list.some(row=>same(row.raw||row.item)===same(item)))],off=new Set(none.map(same));return [...list.filter(row=>!off.has(same(row.item))&&!by(row.item)),...none.map(item=>({item,price:null}))];};
+  const list=offers(ctx,rows).filter(row=>!torn(row.raw||row.item)),none=[...names,...rows.map(row=>row.item).filter(item=>!list.some(row=>same(row.raw||row.item)===same(item)))],off=new Set(none.map(same));
+  // 함께 물은 배송비나 출장비는 상품이 아니라, 둘을 말한 것으로 치지 않는다
+  return [...list.filter(row=>!off.has(same(row.item))),...none.map(item=>({item,price:null}))].filter(row=>!by(row.item));};
 function parse(ctx,raw,previous,cycleDate){
   if(typeof raw!=='string'||!raw.trim()||raw.length>12000)fail('고객이 요청한 부분을 12,000자 안에서 선택하세요.');
   // 「다름이 아니라 쿠키 20개 될까요」의 다름이 아니라는 말을 꺼내는 인사다. 바꿔 달라는 말로 읽지 않게 걷는다
