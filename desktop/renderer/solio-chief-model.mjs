@@ -58,8 +58,6 @@ export const CHIEF_TEXT = Object.freeze({
   edited: '수정 후 사용',
   adopted: '그대로 쓰는 것으로 기록했습니다.',
   editedDone: '고쳐서 쓰는 것으로 기록했습니다.',
-  exportLabel: '성능 측정 초안 저장',
-  exported: '성능 측정 초안을 저장했습니다.',
   failedTitle: '일부 단계를 마치지 못했습니다',
   failedLead: '마친 단계의 결과는 그대로 남아 있습니다.',
   cancelledTitle: '취소했습니다',
@@ -302,7 +300,7 @@ export function buildChiefScene(st = {}) {
     runId: run?.runId || null, planVersion: run?.planVersion ?? null, steps, card, brief, partial,
     caution: run?.caution === true, sensitivity: run ? sensitivityLabel(run.sensitivity) : '', thirdParty: run?.thirdParty === true,
     unknownTitle: unknown?.title || '', unknownLead: unknown?.lead || '',
-    canAcknowledge: run?.canAcknowledge === true, canExport: run?.canExport === true, canCancel: !!run && ['plan', 'progress', 'approval'].includes(state),
+    canAcknowledge: run?.canAcknowledge === true, canCancel: !!run && ['plan', 'progress', 'approval'].includes(state),
     // 끝난 단계가 하나라도 있어야 쓸 결과물이 있다(맡기기만 한 실행은 쓰기를 묻지 않는다: 6회차 GA5)
     hasResult: (run?.steps || []).some(s => s.status === 'completed'),
     recorded: edited ? CHIEF_TEXT.editedDone : run?.metrics?.adopted === true ? CHIEF_TEXT.adopted : '',

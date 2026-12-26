@@ -2,7 +2,6 @@
 const {createHash}=require('node:crypto');
 const path=require('node:path');
 const {installDraftExitGuard,WORKSPACE_EXIT_TEXT}=require('./draft-exit.cjs');
-const {createDownloadHandler}=require('./downloads.cjs');
 
 // Workspace를 플랫폼 창 안의 뷰로 연다(검정 구 4단계 구현 설계 3.2). PULSE 관리자(pulse-app.cjs)의 창 관리와 계정 결속을 따른다.
 // - 로그인 길은 플랫폼의 SYNK ID 하나다(설계 2절). 뷰의 preload(workspace-view-preload.cjs)가 Workspace 앱과 같은 native 연결을 준다.
@@ -11,7 +10,7 @@ const {createDownloadHandler}=require('./downloads.cjs');
 //   뷰를 묻지 않고 닫고 앞 계정의 통을 지운다. 지워도 다음 로그인에서 native 연결이 회사 세션을 다시 받는다.
 // - 직원 초대는 회사 입구(company-entry.cjs)가 surfaceForInvite로 받은 이 계정의 겉에 싣는다. 회사 입구 preload는 이 통에 세션 preload로 건다.
 //   그 preload는 고정 두 문서(https://workspace.synk.im/, /entry/)에서만 움직여 평소의 /?tab=messenger에서는 아무것도 하지 않는다.
-// - 권한은 Windows의 마이크(소리만)와 화면 공유만, 지금 Workspace 겉의 회사 출처 프레임에만 연다(설계 4절). 그 밖은 Workspace 앱처럼 거절한다.
+// - 권한은 Windows의 마이크(소리만)와 화면 공유만, 지금 Workspace 겉의 회사 출처 프레임에만 연다(설계 4절). 글을 쓰는 복사는 macOS에서도 연다. 그 밖은 거절한다.
 const WORKSPACE_ORIGIN='https://workspace.synk.im';
 const WORKSPACE_ENTRY=WORKSPACE_ORIGIN+'/?tab=messenger';
 const WORKSPACE_VIEW_PRELOAD=path.join(__dirname,'workspace-view-preload.cjs');
@@ -31,6 +30,26 @@ const SHARE_TICKET_MS=10000;
 
 function parsed(value){try{if(typeof value!=='string'||value.length>4096)return null;const url=new URL(value);return url.username||url.password?null:url;}catch{return null;}}
 const originOf=value=>parsed(value)?.origin||null;
+/*
+  회사 화면에서 받는 파일. 이 창의 문서는 회사 문서뿐이라 회사 출처의 파일(https), 화면이 만든 파일(blob), 화면에 적힌 표(data)를 받는다. 처음 청한 주소로 본다.
+  11-21에는 옛 메신저 앱의 규칙대로 연습 기록(TXT) 하나만 받아, 메신저 첨부와 견적, 자막, 게시 묶음, 표가 웹에서는 되고 이 창에서만 거절됐다(12-26).
+  바로 실행되거나 설치되는 파일은 받지 않는다. 손님과 대화 상대가 올린 것도 이 길로 온다. 받지 않을 때는 까닭(denied)을 돌려줘 그대로 말한다
+*/
+const RUNNABLE=/\.(?:exe|com|scr|pif|cpl|msc|msi|msp|mst|msu|msix|msixbundle|appx|appxbundle|appinstaller|application|appref-ms|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|chm|scf|jar|lnk|url|reg|inf|dll|sys|iso|img|vhdx?|dmg|pkg|app|command|sh)[. ]*$/i;
+function workspaceFile(item){
+  try{
+    const url=item.getURLChain?.()[0]||item.getURL(),name=path.basename(item.getFilename()||'')||'파일';
+    const ours=url.startsWith('data:')||/^(?:blob:)?https:/.test(url)&&originOf(url)===WORKSPACE_ORIGIN;
+    if(!ours)return {denied:'outside'};
+    if(RUNNABLE.test(name))return {denied:'runnable'};
+    const ext=/\.([a-z0-9]{1,10})$/i.exec(name)?.[1].toLowerCase(),all={name:'모든 파일',extensions:['*']};
+    return {name,filters:ext?[{name:ext.toUpperCase()+' 파일',extensions:[ext]},all]:[all]};
+  }catch{return {denied:'outside'};}
+}
+const DENIED={
+  outside:['업무실 밖에서 온 파일은 앱에서 저장할 수 없어요.','꼭 필요한 파일이면 인터넷 브라우저에서 업무실을 열어 받아 주세요.'],
+  runnable:['프로그램을 실행하거나 설치하는 파일은 앱에서 저장할 수 없어요.','보낸 사람에게 어떤 파일인지 먼저 확인해 주세요. 꼭 필요하면 인터넷 브라우저에서 업무실을 열어 받을 수 있어요.']
+};
 // 최상위 문서는 회사 출처의 / 경로(쿼리 아무거나)만이다. Workspace 앱의 규칙과 같다(security.cjs allowedNavigation의 messenger)
 function workspaceNavigationAllowed(value){const url=parsed(value);return !!url&&url.protocol==='https:'&&url.origin===WORKSPACE_ORIGIN&&url.pathname==='/';}
 // 이 통이 내보내는 요청. 최상위는 위의 문서만, 하위 프레임은 회사 출처만(메신저 iframe /messenger/), 스크립트와 작업자도 회사 출처만이다.
@@ -92,7 +111,7 @@ function createWorkspaceApp({clientId,platform=process.platform,getAccount,getRe
   // micDocument는 마이크를 허락한 문서(겉의 주 프레임)다. 그 문서가 사는 동안 통화 중으로 센다(검토 R11).
   // 문서는 새 문서 싣기(did-navigate)의 차례로 가린다. 회사 화면은 같은 문서에서 replaceState로 주소를 바꾸므로 주소로 견주지 않는다
   let micDocument=null,documentSeq=0;
-  const dirtySessions=new Set(),made=new Map();
+  const dirtySessions=new Set(),made=new Map(),receiving=new Set();
   function clearOldSessions(){cleanup=cleanup.catch(()=>{}).then(async()=>{for(const old of dirtySessions){await old.clearStorageData();await old.clearCache?.();dirtySessions.delete(old);}}).catch(()=>{});return cleanup;}
   function closeSurface(){const old=activeSurface;activeSurface=null;if(old&&!old.isDestroyed())old.destroy();}
   function renewing(){return owner!==null&&accountScope(getRenewingAccount())===owner;}
@@ -234,13 +253,19 @@ function createWorkspaceApp({clientId,platform=process.platform,getAccount,getRe
     contents.on('will-redirect',(event,url)=>{const target=typeof event?.url==='string'?event.url:url;const main=typeof event?.isMainFrame==='boolean'?event.isMainFrame:true;if(main&&!workspaceNavigationAllowed(target))event.preventDefault();});
     installDraftExitGuard({contents,window:surface.dialogParent(),dialog,text:WORKSPACE_EXIT_TEXT});
     contents.on('will-prevent-unload',event=>{if(!event.defaultPrevented&&!surface.isDestroyed())onUnloadKept();});
-    // 내려받기는 Workspace 앱과 같은 하나(synk-shift-practice.txt)만 받는다. 그 규칙과 회사 세션 확인은 downloads.cjs가 그대로 한다
-    // downloads.cjs는 세션 확인 뒤 같은 창인지 견준다. 그래서 늘 같은 물건을 준다
-    const downloadWindow={webContents:contents,isDestroyed:()=>surface.isDestroyed()};
-    const download=createDownloadHandler({getWindow:()=>surface.isDestroyed()?null:downloadWindow,session:isolated,entry:WORKSPACE_ENTRY,clientId:'messenger',
-      configureSave(item,spec){item.setSaveDialogOptions({title:'SYNK 기록 저장',defaultPath:path.join(getDownloads(),item.getFilename()),filters:[{name:spec.filterName,extensions:[spec.extension]}]});},
-      onDenied(reason){try{const parent=surface.dialogParent();if(parent&&!parent.isDestroyed())dialog.showMessageBox?.(parent,{type:'info',title:'SYNK 기록 저장',message:reason==='session'?'회사 계정으로 로그인한 뒤 다시 저장해 주세요.':'이 파일은 앱에서 저장할 수 없어요.',detail:'작업실의 AI 업무 연습 기록(TXT)만 64KB까지 저장할 수 있어요.'});}catch{}}});
-    const downloading=(event,item,source)=>{if(source!==contents)return;download(event,item,source);};
+    // 내려받기: 웹에서처럼 받되 저장할 곳을 먼저 묻는다. 저장 창과 알림의 주인은 플랫폼 창이다. 다 받을 때까지는 앱이 새 판으로 갈아타지 않는다(receiving)
+    const note=(message,detail)=>{try{const parent=surface.dialogParent();if(parent&&!parent.isDestroyed())void Promise.resolve(dialog.showMessageBox?.(parent,{type:'info',title:'파일 저장',message,detail})).catch(()=>{});}catch{}};
+    const downloading=(event,item,source)=>{
+      if(source!==contents)return;
+      const file=workspaceFile(item);
+      if(file.denied){event.preventDefault();note(...DENIED[file.denied]);return;}
+      item.setSaveDialogOptions({title:'파일 저장',defaultPath:path.join(getDownloads(),file.name),filters:file.filters});
+      const failed=()=>note('파일을 받지 못했어요.','인터넷 연결을 확인하고 다시 받아 주세요. 계속 안 되면 업무실을 새로 열어 주세요.');
+      receiving.add(item);
+      // 받다가 끊기면 Electron이 몇 번 스스로 잇고, 그래도 안 되면 done 없이 멈춰 선다(Electron 44에서 잰 것). 거두지 않으면 앱이 영영 받는 중으로 남는다
+      item.on('updated',(_event,state)=>{if(state==='interrupted'){failed();item.cancel();}});
+      item.once('done',(_event,state)=>{receiving.delete(item);if(state==='interrupted')failed();});
+    };
     isolated.on('will-download',downloading);
     surface.once('closed',()=>{isolated.removeListener('will-download',downloading);if(activeSurface===surface)activeSurface=null;});
     return surface;
@@ -326,7 +351,8 @@ function createWorkspaceApp({clientId,platform=process.platform,getAccount,getRe
     if(!alive())return;
     try{const contents=activeSurface.webContents;if(workspaceNavigationAllowed(contents.getURL()))contents.send(TEACHER_CHANNEL.changed,state);}catch{}
   }
-  return {open,surfaceForInvite,syncContext,publishAuth,publishTeacherAuth,busy,hasSurface:alive,
+  // 초대는 통화만 묻고(위의 busy), 메모리 줄이기와 새 판 갈아타기는 받는 중인 파일도 기다린다
+  return {open,surfaceForInvite,syncContext,publishAuth,publishTeacherAuth,busy:()=>receiving.size>0||busy(),hasSurface:alive,
     dispose(){disposed=true;++epoch;pending=null;closeSurface();activeSession=null;}};
 }
 

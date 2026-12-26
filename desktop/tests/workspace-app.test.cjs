@@ -234,29 +234,58 @@ test('a draft asks with the Workspace wording on the platform window; 「돌아�
   f.answers.push(1);assert.equal(unload(),true);assert.equal(f.kept,1);assert.equal(f.dialogs.length,2);
   f.parent.destroyed=true;assert.equal(unload(),false);assert.equal(f.dialogs.length,2,'no dialog without the platform window');
 });
-test('downloads: only this surface\'s downloads are judged; other files are refused with a note',async()=>{
-  const f=fixture();await f.app.open();const jar=f.session(A),c=f.surface.webContents;
-  const item=fakeItem({filename:'secret.exe',mime:'application/octet-stream'});let event=preventable();jar.emit('will-download',event,item,c);
-  assert.equal(event.defaultPrevented,true);assert.equal(f.dialogs.at(-1).options.message,'이 파일은 앱에서 저장할 수 없어요.');assert.equal(f.dialogs.at(-1).win,f.parent);
+// 웹에서 되던 파일 받기가 이 창에서도 된다: 메신저 첨부, 견적, 자막, 표, 게시 묶음(12-26)
+test('downloads: the files of the company page ask where to save, with their own names',async()=>{
+  const f=fixture();await f.app.open();const jar=f.session(A),c=f.surface.webContents,all={name:'모든 파일',extensions:['*']};
+  const PACK=ORIGIN+'/api/publication-packages/1/download';
+  for(const [given,filters] of [
+    [{filename:'가온 견적.pdf',url:ORIGIN+'/messenger/api/files/1'},[{name:'PDF 파일',extensions:['pdf']},all]],
+    [{filename:'영상_ko.srt'},[{name:'SRT 파일',extensions:['srt']},all]],
+    [{filename:'SNS_대량편성_빈양식.csv',url:'data:text/csv;charset=utf-8,'+'a'.repeat(9000)},[{name:'CSV 파일',extensions:['csv']},all]],
+    [{filename:'게시묶음.ZIP',url:'https://storage.example.invalid/1',chain:[PACK,'https://storage.example.invalid/1']},[{name:'ZIP 파일',extensions:['zip']},all]],
+    [{filename:'이름만'},[all]],[{},[{name:'TXT 파일',extensions:['txt']},all]],
+  ]){
+    const item=fakeItem(given),event=preventable();jar.emit('will-download',event,item,c);
+    assert.equal(event.defaultPrevented,false,item.getFilename());
+    assert.deepEqual(item.saveOptions,{title:'파일 저장',defaultPath:path.join('/synthetic/downloads',item.getFilename()),filters},item.getFilename());
+  }
+  assert.equal(f.dialogs.length,0);
+});
+test('downloads: programs and files from elsewhere are refused, each with its own reason; another contents is not judged',async()=>{
+  const f=fixture();await f.app.open();const jar=f.session(A),c=f.surface.webContents;let event;
+  const PROGRAM='프로그램을 실행하거나 설치하는 파일은 앱에서 저장할 수 없어요.',OUTSIDE='업무실 밖에서 온 파일은 앱에서 저장할 수 없어요.';
+  for(const [reason,given] of [...[{filename:'설치.exe'},{filename:'견적.pdf.EXE',url:ORIGIN+'/messenger/api/files/2'},{filename:'열기.lnk. '},{filename:'업무도구.msi'},{filename:'업무도구 패치.MSP',url:ORIGIN+'/messenger/api/files/3'},
+    {filename:'보안 업데이트.msu'},{filename:'그리기.msixbundle'},{filename:'회사앱.appxbundle'},{filename:'도움말.chm'}].map(x=>[PROGRAM,x]),...[{filename:'a.pdf',url:'https://evil.invalid/a.pdf'},
+    {filename:'a.pdf',url:'blob:https://evil.invalid/1'},{filename:'a.pdf',url:'http://workspace.synk.im/a.pdf'},{filename:'a.pdf',url:'https://user@workspace.synk.im/a.pdf'},
+    {filename:'a.pdf',url:ORIGIN+'/api/1',chain:['https://evil.invalid/a.pdf',ORIGIN+'/api/1']},{filename:'a.pdf',url:'file:///C:/a.pdf'},{filename:'설치.exe',url:'https://evil.invalid/a.exe'}].map(x=>[OUTSIDE,x])]){
+    const before=f.dialogs.length,item=fakeItem(given);event=preventable();jar.emit('will-download',event,item,c);
+    assert.equal(event.defaultPrevented,true,JSON.stringify(given));assert.equal(item.saveOptions,null);
+    assert.equal(f.dialogs.length,before+1);assert.equal(f.dialogs.at(-1).options.message,reason,JSON.stringify(given));assert.equal(f.dialogs.at(-1).win,f.parent);
+  }
+  assert.equal(f.app.busy(),false);
   const other=fakeContents();event=preventable();jar.emit('will-download',event,fakeItem(),other);assert.equal(event.defaultPrevented,false,'another contents\' download is not this handler\'s');
   f.surface.destroy();assert.equal(jar.listenerCount('will-download'),0,'a closed surface leaves no download listener');
 });
-function fakeItem({filename='synk-shift-practice.txt',mime='text/plain; charset=utf-8',size=1200,url='blob:https://workspace.synk.im/0b6f1f6e-0000-4000-8000-000000000001'}={}){
+test('downloads: the app stays busy until the file is in, and a broken download says so',async()=>{
+  const f=fixture();await f.app.open();const jar=f.session(A),c=f.surface.webContents;
+  for(const [state,told] of [['completed',0],['cancelled',0],['interrupted',1]]){
+    const item=fakeItem({filename:'영상.mp4'}),before=f.dialogs.length;jar.emit('will-download',preventable(),item,c);
+    assert.equal(f.app.busy(),true,state);item.emit('done',{},state);assert.equal(f.app.busy(),false,state);assert.equal(f.dialogs.length-before,told,state);
+  }
+  assert.equal(f.dialogs.at(-1).options.message,'파일을 받지 못했어요.');
+  // 진짜 Electron 44: 받다가 끊기면 스스로 몇 번 잇는 동안 progressing이고, 끝내 안 되면 done 없이 updated 하나(interrupted)로 멈춘다. 거두어야 끝난다
+  const cut=fakeItem({filename:'영상.mp4'}),before=f.dialogs.length;cut.cancel=()=>{cut.cancelled++;cut.emit('done',{},'cancelled');};jar.emit('will-download',preventable(),cut,c);
+  cut.emit('updated',{},'progressing');assert.equal(f.app.busy(),true);assert.equal(cut.cancelled,0);
+  cut.emit('updated',{},'interrupted');assert.equal(cut.cancelled,1);assert.equal(f.app.busy(),false,'a cut download does not keep the app busy forever');assert.equal(f.dialogs.length-before,1,'one note');
+  const last=fakeItem();jar.emit('will-download',preventable(),last,c);f.surface.destroy();assert.equal(f.app.busy(),true,'the file goes on after the view is closed');
+  last.emit('done',{},'completed');assert.equal(f.app.busy(),false);
+});
+function fakeItem({filename='synk-shift-practice.txt',mime='text/plain; charset=utf-8',size=1200,url='blob:https://workspace.synk.im/0b6f1f6e-0000-4000-8000-000000000001',chain=[url]}={}){
   const item=new EventEmitter();
-  Object.assign(item,{state:'progressing',paused:0,resumed:0,cancelled:0,saveOptions:null,getURL:()=>url,getMimeType:()=>mime,getFilename:()=>filename,getTotalBytes:()=>size,getReceivedBytes:()=>0,
+  Object.assign(item,{state:'progressing',paused:0,resumed:0,cancelled:0,saveOptions:null,getURL:()=>url,getURLChain:()=>chain,getMimeType:()=>mime,getFilename:()=>filename,getTotalBytes:()=>size,getReceivedBytes:()=>0,
     getState(){return this.state;},pause(){this.paused++;},resume(){this.resumed++;},cancel(){this.cancelled++;this.state='cancelled';},setSaveDialogOptions(options){this.saveOptions=options;}});
   return item;
 }
-// downloads.cjs는 세션 확인 뒤 getWindow()가 처음과 같은 물건인지 본다. 부를 때마다 새 물건을 주면 이 하나도 늘 취소된다(11-21 고침)
-test('the one Workspace download waits for the company session check and then goes on',async()=>{
-  const f=fixture();await f.app.open();const jar=f.session(A),c=f.surface.webContents;
-  const item=fakeItem(),event=preventable();jar.emit('will-download',event,item,c);
-  assert.equal(event.defaultPrevented,false);assert.equal(item.paused,1);
-  assert.deepEqual(item.saveOptions,{title:'SYNK 기록 저장',defaultPath:path.join('/synthetic/downloads','synk-shift-practice.txt'),filters:[{name:'Text',extensions:['txt']}]});
-  await settle();assert.equal(jar.fetches[0]?.url,ORIGIN+'/api/me');
-  assert.equal(item.cancelled,0,'a signed-in company session keeps the download');assert.equal(item.resumed,1);
-});
-
 test('permissions: on Windows only, this surface\'s company frames get the microphone (sound only)',async()=>{
   const f=fixture();const before=fakeContents();
   await f.app.open();const c=f.surface.webContents,mic={requestingUrl:ENTRY,mediaTypes:['audio']};

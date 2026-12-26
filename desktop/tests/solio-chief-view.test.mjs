@@ -182,7 +182,6 @@ test('장면: 빈 상태 · 계획 · 진행 · 기능에 맡김(예전 저장�
   assert.equal(unknown.canAcknowledge, true);
   assert.deepEqual([unknown.unknownLead, unknown.steps[0].error], ['보낸편지함에서 직접 확인해 주세요.', ''], '보낸편지함 안내는 한 번만');
   const done = buildChiefScene(STATES.completed);
-  assert.equal(done.canExport, true);
   assert.deepEqual(done.brief.artifacts.map(a => a.label), ['자동 답장 비서 방 열기', '공모전 조사관 방 열기']);
   const failed = buildChiefScene(STATES.failed);
   assert.equal(failed.steps[1].error, CHIEF_CODE_TEXT.CHIEF_RECIPIENT_MISMATCH);
@@ -223,7 +222,7 @@ test('장면: 작업 영역 개인 공간 · 회사 공간, 빠른 시작 3종(�
   assert.deepEqual(P.TEMPLATE_IDS.map(id => P.TEMPLATES[id].label), company.quick.map(q => q.label), '본체 빠른 시작 이름과 같다');
   assert.deepEqual(['일상·취향', '업무·강점', '민감', undefined, '다른 값'].map(sensitivityLabel), ['일상과 취향', '업무와 강점', '민감 자료', '민감 자료', '민감 자료']);
   assert.equal(sc.aggregates, '최근 14일 방문 4회, 완료 2건');
-  assert.deepEqual([CHIEF_TEXT.acknowledge, CHIEF_TEXT.exportLabel, CHIEF_TEXT.waiting, CHIEF_TEXT.interrupted], ['결과 확인 완료', '성능 측정 초안 저장', '기능에 맡겼습니다', '중단됨']);
+  assert.deepEqual([CHIEF_TEXT.acknowledge, CHIEF_TEXT.waiting, CHIEF_TEXT.interrupted], ['결과 확인 완료', '기능에 맡겼습니다', '중단됨']);
 });
 
 test('편집 분: 이웃한 활동 사이가 60초 이하인 구간만 더하고 소수 둘째 자리로 낸다', () => {
@@ -313,7 +312,7 @@ test('DOM: 10개 상태 모두 금지어 0건으로 그리고 상태별 핵심 �
   const expectText = {
     plan: ['실행 계획', '이대로 실행', '취소', '실행 전 확인', '업무와 강점'], progress: ['진행 중', '완료', '진행 중'], waiting: ['기능에 맡겼습니다', '그 방에서 확인'],
     interrupted: ['중단됨', '마친 단계의 결과물', '경쟁사 방 열기', '새 목표'], approval: ['실행 전 확인', '받는 사람', '본문', '지금 메일 보내기', '이번엔 건너뛰기', '민감 자료', '다른 사람의 글 포함'],
-    outcome_unknown: ['보냈는지 확인하지 못했습니다', '결과 확인 완료'], completed: ['결과 한 장', '핵심 결론', '결과물 열기', '다음 할 일', '그대로 쓰기', '성능 측정 초안 저장'],
+    outcome_unknown: ['보냈는지 확인하지 못했습니다', '결과 확인 완료'], completed: ['결과 한 장', '핵심 결론', '결과물 열기', '다음 할 일', '그대로 쓰기'],
     failed: ['일부 단계를 마치지 못했습니다', CHIEF_CODE_TEXT.CHIEF_RECIPIENT_MISMATCH, '경쟁사 방 열기'],
   };
   for (const [name, words] of Object.entries(expectText)) {
@@ -375,24 +374,16 @@ test('DOM: 행동별 긍정 단추(파일 정리 · 주의 모드 초안)와 긴
   assert.equal(api.calls.find(c => c[0] === 'decideGate')[1].decision, 'approve');
 });
 
-test('DOM: 결과 확인 완료 · 성능 측정 초안 저장 · 결과물 열기 · 취소가 맞는 본체 진입점을 부른다', async t => {
+test('DOM: 결과 확인 완료 · 결과물 열기 · 취소가 맞는 본체 진입점을 부른다', async t => {
   const a = fakeApi(STATES.outcome_unknown.run);
   const m1 = await mount(t, a);
   m1.byText('결과 확인 완료').click();
   await flush();
   assert.deepEqual(a.calls.find(c => c[0] === 'acknowledgeOutcome')[1].runId, RUN_ID);
   const b = fakeApi(STATES.completed.run);
-  const saved = [];
-  const blobKeep = globalThis.Blob, urlKeep = globalThis.URL.createObjectURL;
-  globalThis.Blob = class { constructor(parts) { saved.push(parts.join('')); } };
-  globalThis.URL.createObjectURL = () => 'blob:x';
-  t.after(() => { globalThis.Blob = blobKeep; globalThis.URL.createObjectURL = urlKeep; });
   const m2 = await mount(t, b);
-  m2.byText('성능 측정 초안 저장').click();
-  await flush();
-  assert.equal(b.count('exportBenchmarkDraft'), 1);
-  assert.equal(JSON.parse(saved[0]).과업ID, 'ch-morning-triage');
-  assert.ok(m2.text().includes('성능 측정 초안을 저장했습니다.'));
+  // 우리가 성능을 재려고 두었던 「성능 측정 초안 저장」은 손님 화면에 없다. 뜻을 알 수 없는 말이고, 앱은 그 이름의 파일을 받지 않아 눌러도 저장된 적이 없다(12-26)
+  assert.ok(!m2.text().includes('성능 측정'));
   m2.byText('그대로 쓰기').click();
   await flush();
   const adopt = b.calls.find(c => c[0] === 'recordReviewMetrics' && c[1].event === 'adopted_without_edit')[1];
@@ -610,7 +601,6 @@ test('DOM: 방을 다시 열 때 진행 중 실행이 없으면 아직 채택하
   const api = fakeApi(null, { snapshot: async input => { api.calls.push(['snapshot', input]); return SNAP(null, { recent: [done] }); } });
   const m = await mount(t, api);
   assert.ok(m.text().includes('결과 한 장'));
-  assert.equal(m.byText('성능 측정 초안 저장'), null, '사람 수정 시간을 재기 전에는 내보내기 단추가 없다');
   m.byText('새 목표').click();
   await flush();
   m.room.close();
@@ -854,10 +844,8 @@ test('2단계 장면 · DOM: 브랜딩 · 홈페이지 결과물은 부서와 �
     { brief, template: 'ch-brand-homepage', canExport: false, completedArtifacts: brief.artifacts });
   const sc = buildChiefScene({ snapshot: SNAP(), run: done });
   assert.deepEqual(sc.brief.artifacts.map(a => [a.capability, a.departmentId, a.label]), [['branding', 'dmkt01', '브랜딩 시안 방 열기'], ['homepage', 'dplan01', '홈페이지 제작 방 열기']]);
-  assert.equal(sc.canExport, false, '2단계 빠른 시작은 성능 측정 초안 대상이 아니다');
   for (const text of sceneTexts(sc)) clean(text, 'scene');
   const m = await mount(t, fakeApi(done));
-  assert.equal(m.byText('성능 측정 초안 저장'), null);
   m.byText('브랜딩 시안 방 열기').click();
   await flush();
   assert.deepEqual(m.navs, [{ capability: 'branding', departmentId: 'dmkt01' }]);
