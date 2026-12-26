@@ -7,7 +7,7 @@
   if (!dawn || !dawn.dataset.office) return;
   const SRC = dawn.dataset.office, PLATE = dawn.dataset.plate;
   // 방의 그림과 영상을 같은 이름으로 바꾸면 이 표시도 바꾼다. 그대로 두면 다녀간 손님은 10분 동안 옛 그림과 새 자리가 섞인 방을 본다
-  const REV = '?v=20261225b', file = (name) => `${SRC}${name}${REV}`;
+  const REV = '?v=20261226', file = (name) => `${SRC}${name}${REV}`;
   const still = matchMedia('(prefers-reduced-motion:reduce)'), phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)'), tall = matchMedia('(max-width:1100px) and (max-aspect-ratio:1/2)');
   const night = dawn.querySelector('video.in'), day = dawn.querySelector('video.lp');
   const mk = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt) n.textContent = txt; return n; };

@@ -28,7 +28,7 @@ let shape, water, pic, hand, core = null, dpr = 1, best = 1, grain = 1;   // bes
 const sound = new Sound(); let knock;
 const slots = { a: { fade: 0, loose: 0, want: 0, name: '' }, b: { fade: 0, loose: 0, want: 0, name: '' } };
 let front = 'a';
-const s = { t: 0, step: 'dark', at: 0, moved: 0, quiet: 0, ease: 0.04, dawn: 0, whole: 0, run: 0, runX: 0, runY: 0, stirred: 0, rings: 0, chime: 0, way: matchMedia('(pointer: coarse)').matches ? 'tilt' : 'mouse' };
+const s = { t: 0, step: 'dark', at: 0, moved: 0, quiet: 0, ease: 0.04, dawn: 0, whole: 0, run: 0, runX: 0, runY: 0, rough: 0, stirred: 0, rings: 0, chime: 0, way: matchMedia('(pointer: coarse)').matches ? 'tilt' : 'mouse' };
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** 바닥에 새길 글 한 벌을 지금 화면의 크기로 그린다 */
@@ -88,8 +88,9 @@ function suit() { hand.most = [0.084 / shape.sx, 0.061 / shape.sy]; }
 function begin() {
   Object.assign(s, { t: 0, step: 'hold', at: 0, moved: 0, quiet: 0, ease: 0.04, whole: 0, stirred: 0, rings: 0, chime: 0 });
   water.reset(); knock = new Knock(); hand.rest();         // 지금 든 자세를 반듯한 자리로 새로 잡는다. 처음부터를 다른 자세로 누르기도 한다
-  water.tilt(0.055, 0.020);                 // 방금 두 손에 건네받은 물처럼 한 번 출렁이고 가라앉는다
+  if (!still.matches) water.tilt(0.055, 0.020);            // 방금 두 손에 건네받은 물처럼 한 번 출렁이고 가라앉는다. 움직임을 줄여 달라고 해 둔 기기에서는 고요한 물과 다 떠오른 글로 바로 연다
   carve('hold');
+  if (still.matches) Object.assign(slots[front], { fade: 1, loose: 0 });
   $('again').classList.remove('on'); $('again').hidden = true;
 }
 
@@ -101,7 +102,7 @@ function step(dt) {
   if (s.way === 'tilt' && s.step === 'hold' && s.t > 3 && !hand.can && !hand.events) take('touch');   // 물어볼 길도 없이 기울기를 막아 둔 브라우저
   const calmer = still.matches ? 0.6 : 1;
   water.flow(dt, hand.x * calmer, hand.y * calmer);
-  s.dawn = smooth(0.15, 2.0, s.t);
+  s.dawn = still.matches ? 1 : smooth(0.15, 2.0, s.t);
   const far = Math.hypot(hand.rawX, hand.rawY);
   if (s.step === 'hold') {
     if (far > (hand.kind === 'tilt' && hand.settle < 2 ? 0.022 : 0.045)) s.moved += dt;      // 2.6도쯤 넘게 기운 시간이 쌓이면 알아들은 것으로 본다. 들고 있는 폰은 처음 3초 동안 반듯한 자리가 손을 빨리 따라와 덜 기운 것으로 읽히므로 문턱도 낮춘다
@@ -123,6 +124,8 @@ function step(dt) {
   const busy = Math.min(1, water.stir / 0.30);             // 잔물결은 물이 쏠리면 바로 일고 천천히 잔다
   s.run += (busy - s.run) * (1 - Math.exp(-dt / (busy > s.run ? 0.12 : 0.70)));
   for (const [k, f] of [['runX', Math.abs(water.flowX)], ['runY', Math.abs(water.flowY)]]) s[k] += (f - s[k]) * (1 - Math.exp(-dt / (f > s[k] ? 0.12 : 0.70)));   // 어느 쪽으로 쏠렸는지. 물마루는 그쪽을 보고 선다
+  // 물은 끝에서 되돌아설 때 잠깐 느려지지만 물낯은 바로 그때 가장 가파르다. 거칠었던 것을 그릴 때 쓰는 것보다 넘치게(1.5) 담아 두고 천천히 잊어야, 그 순간에도 빛의 끝이 칼로 자른 듯 서지 않는다
+  s.rough = Math.max(1.5 * smooth(0.40, 0.90, water.stir), s.rough > 0.01 ? s.rough * Math.exp(-dt) : 0);
   for (const h of knock.read(water, dt)) buzz(h.speed);
   sound.follow(knock.runs, s.dawn);
   if (s.chime > 0 && (s.chime -= dt) <= 0) { sound.bell(s.rings - 1); buzz(0.25); }
@@ -138,7 +141,8 @@ function step(dt) {
 /** 고요해졌다. 구름이 걷히며 달빛이 먼저 들고, 그 빛을 따라 맑은 음이 난다 */
 function ring() { s.stirred = 0; s.rings++; s.chime = 0.7; }
 function draw() {
-  pic.draw({ dawn: s.dawn, lean: [hand.rawX, hand.rawY], fade: [slots.a.fade, slots.b.fade], loose: [slots.a.loose, slots.b.loose], run: [s.runX, s.runY].map((r) => s.run * r / (Math.hypot(s.runX, s.runY) + 1e-6)), time: s.t, rough: smooth(0.45, 0.95, water.stir) });
+  pic.draw({ dawn: s.dawn, lean: [hand.rawX, hand.rawY], fade: [slots.a.fade, slots.b.fade], loose: [slots.a.loose, slots.b.loose], run: [s.runX, s.runY].map((r) => s.run * r / (Math.hypot(s.runX, s.runY) + 1e-6)), time: s.t, rough: Math.min(1.25, s.rough) });
+  shown = sight(); drawn = performance.now();
 }
 /** 안드로이드에서는 물이 벽에 닿을 때 손에도 톡 전한다. 아이폰 웹에는 진동이 없어 소리가 대신한다 */
 function buzz(speed) {
@@ -204,8 +208,13 @@ function away() {                                          // 다른 앱에 다�
   if (awake) keepOn();
 }
 
-let before = 0, held = false, heavy = false;
+let before = 0, held = false, heavy = false, shown = null, drawn = 0, dozing = false;
 const gaps = [];
+/** 눈에 보이는 것들의 값. 마지막으로 그린 뒤로 달라진 것이 없으면 다시 그리지 않는다. 고요한 물을 1초에 60번 똑같이 그리면 폰만 뜨거워지고, 그림 장치 없이 그리는 기기에서는 쪽이 통째로 막힌다.
+ *  달은 물낯이 아주 조금만 눕거나 일렁여도 크게 옮겨 비치므로 문턱을 빡빡하게 둔다. 느슨하면 쉬는 동안 밀린 만큼 달 가장자리가 움찔한다.
+ *  그래도 2.5초에 한 번은 그린다. 바닥 그림이 빠진 채 남는 기기에서 저절로 낫는 것도 그때다 */
+const sight = () => [s.dawn, s.whole, s.run * 8, s.rough, hand.rawX * 8, hand.rawY * 8, water.meanX * 60, water.meanY * 60, ...[slots.a, slots.b].flatMap((w) => [w.fade, w.fade && w.loose])];
+const same = (now) => shown && !pic.stale && water.stir < 1e-4 && now - drawn < 2500 && sight().every((v, i) => Math.abs(v - shown[i]) < 0.002);
 function loop(now) {
   requestAnimationFrame(loop);
   if (held) return;
@@ -213,7 +222,9 @@ function loop(now) {
   const gap = now - (before || now), from = performance.now(), run = Math.min(heavy ? 0.05 : 0.25, gap / 1000); before = now;
   for (let left = run; left > 1e-4; left -= 1 / 30) step(Math.min(1 / 30, left));       // 한 장이 늦게 그려져도 물과 안내는 제시간에 흐른다
   heavy = run > 0.03 && performance.now() - from > run * 600;                           // 물의 셈부터 버거운 기기에서는 늦게 흐르더라도 끊기지 않게 한다
-  pace(gap); draw(); s.frame?.(gap);                       // 그림판의 크기를 바꾸면 그림이 지워지므로 꼭 그리기 전에 바꾼다
+  if (same(now)) { dozing = true; gaps.length = 0; }
+  else { if (!dozing) pace(gap); dozing = false; draw(); }  // 그림판의 크기를 바꾸면 그림이 지워지므로 꼭 그리기 전에 바꾼다. 쉬다가 깬 첫 장은 빠르기를 재는 데 넣지 않는다
+  s.frame?.(gap);
 }
 /** 기기가 버거우면 그림을 성기게 그린다. 물의 셈과 글은 그대로 둔다. 첫 10초가 끊기면 안 되므로 처음에는 열두 장만 보고 바로 맞춘다.
  *  막 열리느라 잠깐 바빴던 것이라면 한 번은 되돌려 본다. 성기게 해도 빨라지지 않으면 절전 모드처럼 기기가 장수를 묶어 둔 것이니 도로 곱게 그리고 더 만지지 않는다 */
@@ -231,7 +242,7 @@ function pace(gap) {
   else return;
   dpr = best * grain; crisp();
 }
-function crisp() { canvas.width = Math.round(calm.clientWidth * dpr); canvas.height = Math.round(calm.clientHeight * dpr); }
+function crisp() { shown = null; canvas.width = Math.round(calm.clientWidth * dpr); canvas.height = Math.round(calm.clientHeight * dpr); }
 /** 안내 한 줄. 기울기가 들리는지 한 박자 들어 본 뒤에 그 기기에 맞는 말을 고른다 */
 function hint(after = 900) { setTimeout(() => { if (!touched && s.step !== 'whole') { $('hint').textContent = s.way === 'tilt' && hand.asks ? HINT.ask : HINT[s.way]; $('hint').classList.add('on'); } }, after); }
 

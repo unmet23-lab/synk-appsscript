@@ -103,6 +103,7 @@ export function 뜻개인정보꼴(글) {
 // ── 다국어 · 변주(2026-12-09) ──
 export const 지원언어 = Object.freeze(['mn', 'vi', 'ja', 'uz', 'pt-BR', 'en']);
 export const 변주들 = Object.freeze(['단독', 'TOP3', '뜻풀이']);
+export const 이름카드안내줄 = '페이스북 본문과 틱톡 첫 댓글은 이름 카드 줄로(docs/마케팅/기획장부/LAB.md 「이름 편의 첫 댓글」)';
 /** 여는 장면(첫 2초) 셋 — remotion/src/name/Opening.tsx가 그린다. 차례는 아직 아무 편도 쓰지 않았을 때 고르는 차례다 */
 export const 여는장면들 = Object.freeze(['쓰기먼저', '완성먼저', '조립']);
 /** --여는장면 값 → 여는 장면 이름 · 「없음」(예전 화면) · null(주지 않음). 모르는 값은 멈춘다 */
@@ -1466,6 +1467,7 @@ function 편세우기안(opts) {
   if (획.모르는자모.length) 남은일.push(`렌더 전 엔진 확장 — src/film/hangul.ts JAMO에 획이 없는 자모: ${획.모르는자모.join(' · ')}`);
   if (획.없는꼴.length) 남은일.push(`렌더 전 엔진 확장 — 아래 모음 + 받침 꼴: ${획.없는꼴.join(' · ')}`);
   남은일.push(언어 === 'mn' ? '원어민 몽골어 대본 검문 · TTS 실측 뒤 config.ts 「vo」 고치기 · 렌더 · 음량 마감 · 올리기전검사' : `원어민(${나라이름[언어]}) 대본 검문 · TTS 실측 뒤 config.ts 「vo」 고치기 · 렌더(name-${언어}) · 음량 마감 · 올리기전검사`);
+  if (언어 === 'mn') 남은일.push(이름카드안내줄);
   if (실행 && !기준건너뜀) {
     const 기준 = 기준impl || ((dir) => require(path.join(뿌리, 'tools', '영상기준.js')).main([dir]));
     if (기준(편폴더) !== 0) 남은일.push('영상 기준 읽기가 실패했다 — node tools/영상기준.js <편 폴더> 로 다시 읽는다');
