@@ -21,7 +21,7 @@ const DRAFT = Object.freeze({
 });
 
 // relay: 밖으로 나가지 않는 가짜 메일 중계를 켠다. 나간 메일은 f.mails에만 쌓이고, 같은 열쇠는 진짜 중계처럼 한 통만 나간다.
-// f.lost: 중계의 답을 잃는다('send'는 보내기만, 'all'은 나갔는지 묻는 것까지). 그래도 메일은 나간다. f.state: 나갔는지 물으면 이대로 답한다
+// f.lost: 중계의 답을 잃는다('send'는 보내기만, 'all'은 나갔는지 묻는 것까지). 그래도 메일은 나간다. f.state: 나갔는지 물으면 이대로 답한다. f.busy: 보내 달라는 요청만 바쁘다고 거절한다
 async function fixture(t, { relay = false } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'synk-first-draft-'));
   const f = { ms: Date.now(), forms: [], tokens: 0, mails: [] };
@@ -40,6 +40,7 @@ async function fixture(t, { relay = false } = {}) {
         if (f.lost === 'all') throw new Error('synthetic lost answer');
         return Response.json({ status: 'checked', state: f.state || (known ? 'sent' : 'none'), version: 1 });
       }
+      if (f.busy) return Response.json({ ok: false, status: 'busy', code: 'lock', version: 1 });
       if (f.state === 'sending') return Response.json({ status: 'unknown', version: 1 });
       if (!known) f.mails.push(mail);
       if (f.lost) throw new Error('synthetic lost answer');
@@ -79,9 +80,9 @@ async function fixture(t, { relay = false } = {}) {
   f.inquiries = async () => (await f.req('/api/website-inquiries')).items;
   f.find = async text => { const row = (await f.inquiries()).find(entry => entry.message.includes(text)); assert.ok(row, '시험 전제: 문의가 들어왔다: ' + text); return row; };
   // PC가 올리는 카드 한 장. 답할 문의를 묶고, 초안을 검사하고, 지문을 재고, 서버에 올릴 꼴로 바꾸는 것까지 모두 PC 도구의 함수다
-  f.card = async ({ email = BAKERY, draft = DRAFT, n = 1, status = 'pending', test: check = '', quote = null } = {}) => {
+  f.card = async ({ email = BAKERY, draft = DRAFT, n = 1, status = 'pending', test: check = '', quote = null, rejected = null } = {}) => {
     later();
-    const key = (check ? 시험묶음열쇠 : 묶음열쇠)(email), group = 묶기(await f.inquiries(), { 시험행: check }).find(row => row.refId === key);
+    const key = (check ? 시험묶음열쇠 : 묶음열쇠)(email), group = 묶기(await f.inquiries(), { 시험행: check, 거절된: rejected }).find(row => row.refId === key);
     assert.ok(group, '시험 전제: PC 도구가 답할 문의로 묶는다');
     const ready = 카드준비({ group, draft, now: f.ms });
     assert.equal(ready.ok, true, JSON.stringify(ready.problems));
@@ -587,4 +588,290 @@ test('승인함을 닫지 못해도 직접 보낸 답장은 보낸 것으로 끝
   assert.equal((await f.row(row.id)).status, 'replied');
   assert.deepEqual(lines.filter(line => line.includes('REPLY_CARD')), ['SYNK_CRM_REPLY_CARD_CLOSE_FAILED EIO']);
   assert.equal(lines.some(line => line.includes(BAKERY)), false);
+});
+
+test('12-26 이대로 보내기: 고치지 않은 초안도 서버가 바로 보내고, 카드를 닫아 PC에 넘길 승인이 남지 않는다', async t => {
+  const press = async (f, item) => {
+    const opened = await f.open(item);
+    if (opened.status !== 200) return opened;
+    return f.answer(opened.data, { subject: opened.data.subject, body: opened.data.body, asIs: true });
+  };
+  {
+    const f = await fixture(t, { relay: true });
+    await f.receive(...TWO);
+    const { item } = await f.card();
+    await f.sync(item);
+    const first = await press(f, item);
+    assert.deepEqual([first.status, first.data.ok, first.data.relayOff, f.mails.length], [200, true, false, 1], JSON.stringify(first.data));
+    assert.deepEqual((await f.inquiries()).filter(r => r.email === BAKERY).map(r => r.status), ['replied', 'replied']);
+    // 한 번 더 누르면 서버가 막는다
+    const again = await press(f, item);
+    assert.deepEqual([again.status, again.data.code, f.mails.length], [409, 'SYNK_REPLY_CARD_CHANGED', 1]);
+    // 낡은 화면에서 예전처럼 승인을 남기려 해도 PC가 받을 승인은 없다
+    assert.equal((await f.call('/api/ops-approvals/decide', { id: item.id, fingerprint: item.fingerprint, decision: 'approve' })).status, 409);
+    const { pendingDecisions } = await f.sync(item);
+    assert.deepEqual(pendingDecisions.map(d => [d.decision, d.feedback]), [['reject', '직접 보냄']]);
+    assert.equal((await f.shown(item)).sentByHand, true);
+  }
+  {
+    // 중계의 답을 끝내 잃었다: 그대로 한 번 더 누르면 같은 열쇠라 한 통이다
+    const f = await fixture(t, { relay: true });
+    await f.receive(TWO[0]);
+    const { item } = await f.card();
+    await f.sync(item);
+    f.lost = 'all';
+    const lost = await press(f, item);
+    assert.deepEqual([lost.status, f.mails.length], [502, 1]); assert.match(lost.data.error || lost.data.message, /그대로 한 번 더 눌러 주세요/);
+    assert.deepEqual((await f.sync(item)).pendingDecisions, [], '모를 때 PC에 넘길 결정을 남기지 않는다');
+    f.lost = '';
+    const again = await press(f, item);
+    assert.deepEqual([again.status, again.data.ok, f.mails.length], [200, true, 1], JSON.stringify(again.data));
+    assert.deepEqual((await f.sync(item)).pendingDecisions.map(d => d.decision), ['reject']);
+  }
+  {
+    // 중계가 꺼져 있으면 나간 것이 없다고 분명히 답하고, 그때만 예전처럼 PC에 맡긴다
+    const f = await fixture(t);
+    await f.receive(TWO[0]);
+    const { item } = await f.card();
+    await f.sync(item);
+    const off = await press(f, item);
+    assert.deepEqual([off.status, off.data.relayOff, f.mails.length], [200, true, 0]);
+    await f.req('/api/ops-approvals/decide', { id: item.id, fingerprint: item.fingerprint, decision: 'approve' });
+    assert.deepEqual((await f.sync(item)).pendingDecisions.map(d => d.decision), ['approve']);
+    // PC에 맡긴 뒤 다시 누르면 막힌다
+    assert.equal((await press(f, item)).data.code, 'SYNK_REPLY_CARD_SENDING');
+  }
+});
+
+test('12-26 이대로 보내기: 초안을 올린 뒤 그 분이 지워 달라거나 문의를 더 남겼거나 다른 답장이 나갔으면 보내지 않고 까닭을 말하며, 고쳐서 보내기 창은 그 까닭부터 보인다', async t => {
+  const f = await fixture(t, { relay: true }), 분 = i => `made-up-${i}@example.test`, 물음 = '직원 열 명의 AI 교육 비용이 궁금합니다.';
+  // [초안을 올린 뒤 온 글(없으면 null), 나가야 하는 통수, 까닭]
+  const 표 = [
+    ['제 개인정보를 모두 삭제해 주세요.', 0, /개인정보를 지워 달라거나 메일을 그만 보내라고/],
+    ['더 이상 메일 보내지 마세요.', 0, /개인정보를 지워 달라거나 메일을 그만 보내라고/],
+    ['Please stop emailing me.', 0, /개인정보를 지워 달라거나 메일을 그만 보내라고/],
+    ['아까 드린 교육 문의는 취소할게요. 다른 곳으로 정했어요.', 0, /문의를 더 남기셨어요/],
+    ['[SYNK 사전예약]\n관심: 솔리오\n들어온 곳: app-reserve · 화면 언어 한국어', 1],
+    [null, 1],
+  ];
+  await f.receive(...표.map((_, i) => ({ id: 'a' + i, email: 분(i), message: 물음 })), { id: 'z', email: SCHOOL, message: '학교에서 한국어 수업을 열 수 있을까요?', hoursAgo: 60 });
+  // 이 학교에는 초안을 쓰기 전에 이미 한 번 답했다. 그 답장은 뒤의 초안을 막지 않는다
+  const school = await f.find('학교에서');
+  assert.equal((await f.send(school, { body: DRAFT.body })).status, 200);
+  await f.receive({ id: 'y', email: SCHOOL, message: 물음 });
+  const cards = [];
+  for (const email of [...표.map((_, i) => 분(i)), SCHOOL]) cards.push((await f.card({ email })).item);
+  await f.sync(...cards);
+  await f.receive(...표.flatMap(([message], i) => message ? [{ id: 'b' + i, email: 분(i), ...(message.startsWith('[') ? { type: RELEASE } : {}), message, hoursAgo: 0 }] : []));
+  const press = async item => { const opened = (await f.open(item)).data; return { opened, sent: await f.answer(opened, { subject: opened.subject, body: opened.body, asIs: true }) }; };
+  for (const [i, [message, mails, why]] of 표.entries()) {
+    const { opened, sent } = await press(cards[i]);
+    assert.equal(f.mails.filter(mail => mail.to === 분(i)).length, mails, message || '더 온 글이 없다');
+    if (!why) { assert.deepEqual([sent.status, opened.checks], [200, [...DRAFT.check]], message || ''); continue; }
+    assert.deepEqual([sent.status, sent.data.code], [409, 'SYNK_REPLY_CARD_NEWS'], message);
+    assert.match(sent.data.error, why); assert.match(opened.checks[0], why); assert.equal(opened.checks.length, DRAFT.check.length + 1);
+    assert.equal((await f.shown(cards[i])).status, 'pending', '카드는 그대로 남아 고쳐서 보낼 수 있다');
+  }
+  // 새 글을 읽은 담당자가 창에서 보내는 것은 막지 않는다
+  assert.equal((await f.answer((await f.open(cards[3])).data)).status, 200);
+  assert.equal(f.mails.filter(mail => mail.to === 분(3)).length, 1);
+  // 초안을 올린 뒤 이 학교에 다른 답장이 나갔으면 멈춘다. 그 전에 나간 답장은 막지 않는다
+  const again = await f.row(school.id);
+  assert.equal((await f.send(again, { body: DRAFT.body.replace('80만원', '90만원') })).status, 200);
+  const late = await press(cards.at(-1));
+  assert.deepEqual([late.sent.status, late.sent.data.code], [409, 'SYNK_REPLY_CARD_NEWS']); assert.match(late.sent.data.error, /다른 답장이 나갔어요/);
+  assert.equal(f.mails.filter(mail => mail.to === SCHOOL).length, 2);
+});
+
+test('12-26 이대로 보내기: 나갔는지 모르게 된 답장을 다시 누르면 중계에 먼저 물어, 이미 나갔으면 그사이 적은 새 답장을 덮지 않고 나간 사실만 남기며, 모르면 보내지 않았다고 하지 않는다', async t => {
+  const f = await fixture(t, { relay: true }), 분 = i => `made-up-again-${i}@example.test`;
+  const press = async item => { const opened = await f.open(item); return opened.status === 200 ? f.answer(opened.data, { subject: opened.data.subject, body: opened.data.body, asIs: true }) : opened; };
+  const mails = i => f.mails.filter(mail => mail.to === 분(i)).length;
+  await f.receive(...[0, 1, 2].map(i => ({ ...TWO[0], id: 'g' + i, email: 분(i) })));
+  const cards = [];
+  for (const i of [0, 1, 2]) cards.push((await f.card({ email: 분(i) })).item);
+  await f.sync(...cards);
+  f.lost = 'all';
+  for (const item of cards) assert.equal((await press(item)).status, 502);
+  const [row] = (await f.inquiries()).filter(r => r.email === 분(0)), mine = '안녕하세요. 방금 통화한 내용입니다. 인원은 스무 명입니다.';
+  f.app.websiteInquiries.update(f.admin, row.id, { revision: row.revision, replyDraft: mine, status: 'reviewing' });
+  await f.receive(...[1, 2].map(i => ({ id: 'more' + i, email: 분(i), message: '아까 드린 교육 문의는 취소할게요.', hoursAgo: 0 })));
+  // 아직 모른다: 새 글이 왔어도 「보내지 않았어요」라고 하지 않는다. 앞에서 누른 메일은 이미 나갔을 수 있다
+  const unknown = await press(cards[1]);
+  assert.deepEqual([unknown.status, unknown.data.code], [409, 'SYNK_INQUIRY_SENT_UNREADABLE']); assert.doesNotMatch(unknown.data.error, /보내지 않았어요/);
+  // 창에서 같은 글로 다시 보내다 두 번째로 모르게 되어도 처음 누른 때와 견준다
+  const shown = (await f.open(cards[0])).data; assert.match(shown.checks[0], /따로 적어 두신 답장이 있어요/);
+  assert.equal((await f.answer(shown, { subject: shown.subject, body: shown.body })).status, 502);
+  f.lost = '';
+  const kept = await press(cards[0]);
+  assert.deepEqual([kept.status, kept.data.ok, kept.data.statusSyncPending, mails(0)], [200, true, true, 1], JSON.stringify(kept.data));
+  assert.deepEqual([(await f.row(row.id)).replyDraft, (await f.row(row.id)).status], [mine, 'reviewing'], '새로 적은 답장과 상태는 그대로다');
+  assert.equal((await f.shown(cards[0])).sentByHand, true, '나간 초안의 카드는 닫힌다');
+  // 이미 나갔으면 그 뒤에 온 새 글과 상관없이 나간 것으로 적고, 새 글은 답할 문의로 남는다
+  const gone = await press(cards[1]);
+  assert.deepEqual([gone.status, gone.data.ok, mails(1)], [200, true, 1], JSON.stringify(gone.data));
+  assert.deepEqual((await f.inquiries()).filter(r => r.email === 분(1)).map(r => [r.message.includes('취소'), r.status]).sort(), [[false, 'replied'], [true, 'new']]);
+  // 보내다 끊겨 중계도 모르면 어디서 확인할지 알린다
+  f.state = 'sending';
+  const cut = await press(cards[2]);
+  assert.deepEqual([cut.status, cut.data.code], [409, 'SYNK_INQUIRY_SENT_UNREADABLE']); assert.match(cut.data.error, /보낸 편지함을 확인해 주세요/);
+  // 나가지 않은 것이 분명하면 새 글을 까닭으로 멈춘다
+  f.state = 'none';
+  const stopped = await press(cards[2]);
+  assert.deepEqual([stopped.status, stopped.data.code], [409, 'SYNK_REPLY_CARD_NEWS']); assert.match(stopped.data.error, /^보내지 않았어요\. .*문의를 더 남기셨어요/);
+});
+
+test('12-26 이대로 보내기: 한 통으로 두 건에 답하다 나갔는지 모르게 되고 그사이 한 건에 새 답장을 적어 두어도, 다시 누르면 처음 누른 메일부터 물어 두 통이 되지 않는다', async t => {
+  const f = await fixture(t, { relay: true });
+  await f.receive(...TWO);
+  const { item } = await f.card();
+  await f.sync(item);
+  const press = async () => { const opened = (await f.open(item)).data; return f.answer(opened, { subject: opened.subject, body: opened.body, asIs: true }); };
+  const first = (await f.open(item)).data, mine = '방금 통화한 교육 일정은 3월 4일로 바꾸었습니다.';
+  f.lost = 'all';
+  assert.equal((await press()).status, 502);
+  f.lost = '';
+  f.app.websiteInquiries.update(f.admin, first.inquiry.id, { revision: (await f.row(first.inquiry.id)).revision, replyDraft: mine, status: 'reviewing' });
+  // 중계가 아직 보내는 중이라고 한다. 10분이 지나도 같은 문의로 다시 묻고, 다른 문의의 새 메일로 바뀌지 않는다
+  f.state = 'sending'; f.ms += 11 * 60000;
+  const cut = await press();
+  assert.deepEqual([cut.status, cut.data.code, f.mails.length], [409, 'SYNK_INQUIRY_SENT_UNREADABLE', 1]);
+  assert.equal(Boolean((await f.shown(item)).sentByHand), false);
+  // 나간 것이 밝혀지면 다시 보내 달라고 하지 않는다(중계가 바빠도 끝난다). 새로 적은 글은 지키고, 함께 답한 문의와 카드는 마친다
+  f.state = 'sent'; f.busy = true;
+  const done = await press();
+  assert.deepEqual([done.status, done.data.ok, done.data.statusSyncPending, f.mails.length], [200, true, true, 1], JSON.stringify(done.data));
+  assert.deepEqual([(await f.row(first.inquiry.id)).status, (await f.row(first.inquiry.id)).replyDraft, (await f.row(first.together[0].id)).status], ['reviewing', mine, 'replied']);
+  assert.equal((await f.shown(item)).sentByHand, true);
+});
+
+test('12-26 가게 한 장과 견적을 함께 보낸 분께 PC 도구가 한쪽씩 올린 초안은, 다시 쓴 횟수가 많아도 그 문의에만 이어져 바로 나간다', async t => {
+  const SHEET = '[오늘 세 가지]\n가게 이름: 봄날공방\n파는 것: 도자기 수업\n들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장', QUOTE = '[한글 이름 선물 견적]\n수량: 12\n한국어로 답장 부탁드립니다.';
+  const f = await fixture(t, { relay: true }), 분 = i => `made-up-both-${i}@example.test`;
+  const press = async item => { const opened = await f.open(item); return opened.status === 200 ? f.answer(opened.data, { subject: opened.data.subject, body: opened.data.body, asIs: true }) : opened; };
+  const states = async i => Object.fromEntries((await f.inquiries()).filter(r => r.email === 분(i)).map(r => [r.message === SHEET ? 'sheet' : r.message === QUOTE ? 'quote' : 'plain', r.status]));
+  // [먼저 온 글, 뒤에 온 글들, 몇 번째 카드, 앞쪽을 「보내지 않기」 하셨나, 보낸 뒤의 상태]
+  const 표 = [
+    [SHEET, [QUOTE], 1, false, { sheet: 'replied', quote: 'new' }],
+    [SHEET, [QUOTE, TWO[0].message], 21, false, { sheet: 'replied', quote: 'new', plain: 'replied' }],
+    [QUOTE, [SHEET], 30, true, { sheet: 'replied', quote: 'new' }],
+  ];
+  await f.receive(...표.flatMap(([first, rest], i) => [first, ...rest].map((message, j) => ({ id: `s${i}${j}`, email: 분(i), message, hoursAgo: 10 - j }))));
+  const cards = [];
+  for (const [i, [, , n, skipped]] of 표.entries()) cards.push((await f.card({ email: 분(i), n, rejected: skipped ? (_, rows) => rows.some(r => r.message === QUOTE) : null })).item);
+  await f.sync(...cards);
+  for (const [i, [, , , , after]] of 표.entries()) {
+    const sent = await press(cards[i]);
+    assert.deepEqual([sent.status, f.mails.filter(mail => mail.to === 분(i)).length], [200, 1], JSON.stringify(sent.data));
+    assert.deepEqual(await states(i), after);
+  }
+  // 초안을 올린 뒤 고친 견적은 새로 남긴 글이다. 가게 초안과의 이음은 그대로 두고, 그 까닭을 말하며 멈춘다. 초안보다 먼저 고쳤지만 서버에 늦게 들어온 것도 같다
+  for (const [i, hoursAgo] of [[8, 1], [9, 0]]) {
+    await f.receive({ id: `e${i}0`, email: 분(i), message: SHEET, hoursAgo: 10 }, { id: `e${i}1`, email: 분(i), message: QUOTE, hoursAgo: 9 });
+    const { item } = await f.card({ email: 분(i) });
+    await f.sync(item);
+    await f.receive({ id: `e${i}1`, email: 분(i), message: QUOTE.replace('12', '30'), hoursAgo });
+    const edited = await press(item);
+    assert.deepEqual([edited.status, edited.data.code], [409, 'SYNK_REPLY_CARD_NEWS'], hoursAgo + JSON.stringify(edited.data)); assert.match(edited.data.error, /문의를 더 남기셨어요/);
+  }
+});
+
+test('12-26 이대로 보내기: 초안을 올린 뒤 메일 기록 없이 답변을 마친 다른 문의가 있거나, 보낼 문의에 따로 적어 둔 답장이 있으면 보내지 않고 그 글을 지킨다', async t => {
+  const f = await fixture(t, { relay: true }), 분 = i => `made-up-done-${i}@example.test`;
+  // [초안 앞의 상태, 초안 뒤의 상태(없으면 그대로), 나가야 하는 통수]
+  const 표 = [['new', 'replied', 0], ['reviewing', 'closed', 0], ['closed', 'replied', 0], ['new', null, 1], ['replied', null, 1], ['closed', null, 1]];
+  await f.receive(...표.flatMap((_, i) => [{ ...TWO[0], id: 'h' + i, email: 분(i) }, { id: 'r' + i, email: 분(i), type: RELEASE, message: '[SYNK 사전예약]\n관심: 솔리오\n들어온 곳: app-reserve · 화면 언어 한국어' }]),
+    { ...TWO[0], id: 'own', email: SCHOOL });
+  const 등록 = async i => (await f.inquiries()).find(r => r.email === 분(i) && r.message.includes('사전예약'));
+  const 옮김 = async (i, status) => { const r = await 등록(i); f.app.websiteInquiries.update(f.admin, r.id, { revision: r.revision, status }); };
+  for (const [i, [before]] of 표.entries()) if (before !== 'new') await 옮김(i, before);
+  const cards = [];
+  for (const email of [...표.map((_, i) => 분(i)), SCHOOL]) cards.push((await f.card({ email })).item);
+  await f.sync(...cards);
+  for (const [i, [, after]] of 표.entries()) if (after) await 옮김(i, after);
+  const press = async item => { const opened = (await f.open(item)).data; return { opened, sent: await f.answer(opened, { subject: opened.subject, body: opened.body, asIs: true }) }; };
+  for (const [i, [before, after, mails]] of 표.entries()) {
+    const { opened, sent } = await press(cards[i]), 이름 = `${before} → ${after}`;
+    assert.equal(f.mails.filter(mail => mail.to === 분(i)).length, mails, 이름);
+    if (mails) { assert.equal(sent.status, 200, 이름); continue; }
+    assert.deepEqual([sent.status, sent.data.code], [409, 'SYNK_REPLY_CARD_NEWS'], 이름);
+    assert.match(sent.data.error, /답변을 마치신 이 분의 다른 문의가 있어요/); assert.match(opened.checks[0], /답변을 마치신 이 분의 다른 문의/);
+  }
+  // 다른 담당자가 이 문의에 따로 적어 둔 답장은 누르는 분이 보지 못했다. 덮지 않고 멈추며, 창에서 확인하고 보내는 것은 그대로 된다
+  const row = (await f.inquiries()).find(r => r.email === SCHOOL), mine = '안녕하세요. 학교 담당자와 통화해 따로 적어 둔 답장입니다.';
+  f.app.websiteInquiries.update(f.admin, row.id, { revision: row.revision, replyDraft: mine, status: 'reviewing' });
+  const own = await press(cards.at(-1));
+  assert.deepEqual([own.sent.status, own.sent.data.code], [409, 'SYNK_REPLY_CARD_NEWS']); assert.match(own.sent.data.error, /따로 적어 두신 답장이 있어요/);
+  assert.deepEqual([(await f.row(row.id)).replyDraft, f.mails.filter(mail => mail.to === SCHOOL).length], [mine, 0]);
+  assert.equal((await f.answer((await f.open(cards.at(-1))).data)).status, 200);
+});
+
+test('12-26 나갔는지 모르게 된 답장을 같은 글로 다시 보냈는데 앞의 것이 이미 나갔으면, 그사이 손님이 고친 물음은 답한 것으로 치지 않고 답할 문의로 남긴다', async t => {
+  const f = await fixture(t, { relay: true });
+  // 셋째는 고친 뒤 한 번 더 눌렀는데 또 모르게 된 때다. 처음 누른 때의 물음과 견준다
+  for (const [i, 고친글, 또모름] of [[0, null], [1, '교육 말고 홍보 영상 견적으로 바꿀게요.'], [2, '교육 말고 홍보 영상 견적으로 바꿀게요.', true]]) {
+    const email = `made-up-edit-${i}@example.test`, form = { ...TWO[0], id: 'e' + i, email };
+    await f.receive(form);
+    const [first] = (await f.inquiries()).filter(r => r.email === email);
+    f.lost = 'all'; assert.equal((await f.send(first)).status, 502); f.lost = '';
+    if (고친글) await f.receive({ ...form, message: 고친글, hoursAgo: 0 });
+    if (또모름) { f.lost = 'all'; assert.equal((await f.send(await f.row(first.id))).status, 502); f.lost = ''; }
+    const now = await f.row(first.id), sent = await f.send(now);
+    assert.equal(now.message.includes('홍보 영상'), Boolean(고친글), '시험 전제: 손님이 글을 고쳤다');
+    assert.deepEqual([sent.status, sent.data.ok, f.mails.filter(mail => mail.to === email).length, (await f.row(first.id)).status], [200, true, 1, 고친글 ? 'new' : 'replied'], JSON.stringify(sent.data));
+    if (고친글) assert.match(sent.data.message, /나갔지만 그사이 문의가 바뀌어/);
+  }
+});
+
+test('12-26 이대로 보내기: 초안을 올리기 직전에 손님이 고친 글이 뒤늦게 들어오면 옛 물음에 쓴 초안을 보내지 않는다', async t => {
+  const f = await fixture(t, { relay: true }), 분 = i => `made-up-late-${i}@example.test`;
+  const 표 = [[null, 1], ['인원은 열 명이 아니라 서른 명입니다.', 0], ['교육은 취소하고 교재만 살게요.', 0]];
+  const forms = 표.map((_, i) => ({ ...TWO[0], id: 'l' + i, email: 분(i) }));
+  await f.receive(...forms);
+  const cards = [];
+  for (const i of 표.keys()) cards.push((await f.card({ email: 분(i) })).item);
+  await f.sync(...cards);
+  // 고친 때는 초안보다 앞서지만 서버에는 초안이 올라온 뒤에 들어왔다
+  await f.receive(...표.flatMap(([message], i) => message ? [{ ...forms[i], message, hoursAgo: 1 }] : []));
+  for (const [i, [message, mails]] of 표.entries()) {
+    const [row] = (await f.inquiries()).filter(r => r.email === 분(i));
+    if (message) assert.equal(row.message, message, '시험 전제: 고친 글이 들어왔다');
+    const opened = await f.open(cards[i]);
+    if (opened.status === 200) await f.answer(opened.data, { subject: opened.data.subject, body: opened.data.body, asIs: true });
+    assert.equal(f.mails.filter(mail => mail.to === 분(i)).length, mails, message || '고치지 않았다');
+    assert.equal((await f.row(row.id)).status, mails ? 'replied' : 'new');
+  }
+});
+
+test('12-26 나갔는지 모르게 된 답장은 중계가 꺼졌거나 중계의 발송 기록이 지워질 만큼 지나면, PC에 넘기지도 다시 보내지도 않고 보낸 편지함을 보게 한다', async t => {
+  const f = await fixture(t, { relay: true }), 분 = i => `made-up-old-${i}@example.test`, 하루 = 86400000;
+  const press = async item => { const { data } = await f.open(item); return f.answer(data, { subject: data.subject, body: data.body, asIs: true }); };
+  await f.receive(...[0, 1, 2, 3].map(i => ({ ...TWO[0], id: 'o' + i, email: 분(i) })));
+  const cards = [];
+  for (const i of [0, 1, 2, 3]) cards.push((await f.card({ email: 분(i) })).item);
+  await f.sync(...cards);
+  f.lost = 'all';
+  for (const item of cards.slice(0, 2)) assert.equal((await press(item)).status, 502);
+  // 뒤의 두 분께는 글을 고쳐 보내다 끊겼다. 처음 초안은 다른 글이라 그대로 보내면 두 통이 된다
+  for (const item of cards.slice(2)) assert.equal((await f.answer((await f.open(item)).data)).status, 502);
+  f.lost = '';
+  // 중계를 끄면 「중계가 꺼져 있어요」라고 답해 승인함이 PC에 넘기던 자리다
+  await f.req('/api/settings/pulse-mail', { enabled: false });
+  const off = await press(cards[0]);
+  assert.deepEqual([off.status, off.data.code, off.data.relayOff], [409, 'SYNK_INQUIRY_SENT_UNREADABLE', undefined], JSON.stringify(off.data));
+  assert.match(off.data.error, /보낸 편지함을 확인해 주세요/);
+  assert.equal((await f.shown(cards[0])).status, 'pending');
+  await f.req('/api/settings/pulse-mail', { enabled: true });
+  assert.equal((await press(cards[0])).data.ok, true, '중계를 다시 켜면 물어서 나간 것으로 마친다');
+  const stops = async i => {
+    const old = await press(cards[i]);
+    assert.deepEqual([old.status, old.data.code], [409, 'SYNK_INQUIRY_SENT_UNREADABLE'], i + JSON.stringify(old.data)); assert.match(old.data.error, /보낸 편지함을 확인해 주세요/);
+  };
+  // 10분이 지나 고쳐서 다시 보낼 수 있을 때도, 창을 열지 않고 처음 초안을 보내지는 않는다
+  f.ms += 11 * 60000; f.state = 'sending';
+  await stops(2);
+  // 중계는 7일이 지난 발송 기록을 지워 「나가지 않았다」고 답한다
+  f.ms += 8 * 하루; f.state = 'none';
+  for (const i of [1, 3]) await stops(i);
+  for (const i of [0, 1, 2, 3]) assert.equal(f.mails.filter(mail => mail.to === 분(i)).length, 1);
 });

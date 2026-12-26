@@ -514,6 +514,10 @@ test('답장 보내기 창은 넘겨받은 확인할 것과 함께 답하는 다
   reply = new TypeError('Failed to fetch');
   await send(true, { error });
   assert.equal(error.textContent, '연결이 끊겨 메일이 나갔는지 확인하지 못했어요. 인터넷 연결을 확인하고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.');
+  // 답이 비었거나 잘렸으면 보냈다고 하지 않고 창도 닫지 않는다
+  const shut = modals.filter(m => m.closed).length, said = notices.length;
+  for (const broken of [{}, { ok: false }]) { reply = broken; error.textContent = ''; await send(true, { error }); assert.match(error.textContent, /^메일이 나갔는지 확인하지 못했어요\. .*그대로 한 번 더 눌러 주세요/); }
+  assert.deepEqual([modals.filter(m => m.closed).length, notices.length], [shut, said]);
   reply = { ok: false, relayOff: true, message: '메일 중계가 꺼져 있어 직접 보내지 못했어요.' };
   await send(true, { isConnected: false });
   assert.equal(notices.at(-1), 'made-up@example.test 님께 보내던 답장이에요. 메일 중계가 꺼져 있어 직접 보내지 못했어요.');

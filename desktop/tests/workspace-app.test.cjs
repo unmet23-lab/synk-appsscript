@@ -276,9 +276,24 @@ test('permission checks: sound and speaker selection for the company origin, als
   assert.equal(checked(f,A,null,'media',ORIGIN,{mediaType:'audio',embeddingOrigin:'https://evil.invalid'}),false);
   assert.equal(checked(f,A,null,'media',ORIGIN,{mediaType:'video'}),false);assert.equal(checked(f,A,null,'media',ORIGIN,{}),false);
   assert.equal(checked(f,A,null,'media','https://evil.invalid',{mediaType:'audio'}),false);assert.equal(checked(f,A,fakeContents(),'media',ORIGIN,{mediaType:'audio'}),false);
-  for(const permission of ['notifications','display-capture','clipboard-sanitized-write','background-sync'])assert.equal(checked(f,A,null,permission,ORIGIN,{}),false,permission);
+  for(const permission of ['notifications','display-capture','clipboard-read','background-sync'])assert.equal(checked(f,A,null,permission,ORIGIN,{}),false,permission);
   const mac=fixture({platform:'darwin'});await mac.app.open();assert.equal(checked(mac,A,null,'media',ORIGIN,{mediaType:'audio'}),false);assert.equal(checked(mac,A,null,'speaker-selection',ORIGIN,{}),false);
   f.surface.destroy();assert.equal(checked(f,A,null,'speaker-selection',ORIGIN,{}),false);
+});
+
+// 복사 단추는 요청(누를 때)과 확인(할 수 있는지 볼 때) 두 자리를 모두 지난다. 하나라도 거절하면 회사 화면은 「직접 복사해 주세요」로 떨어진다(12-26)
+test('the copy buttons of the company page may write text, on every platform, and nothing may read the clipboard',async()=>{
+  const COPY='clipboard-sanitized-write';
+  for(const platform of ['win32','darwin']){
+    const f=fixture({platform});await f.app.open();const c=f.surface.webContents;
+    for(const requestingUrl of [ENTRY,ORIGIN+'/',ORIGIN+'/messenger/'])assert.equal(permit(f,A,c,COPY,{requestingUrl}),true,platform+' '+requestingUrl);
+    assert.equal(checked(f,A,c,COPY,ORIGIN,{}),true,platform);assert.equal(checked(f,A,null,COPY,ORIGIN+'/',{embeddingOrigin:ORIGIN}),true,platform);
+    for(const requestingUrl of ['https://evil.invalid/','http://workspace.synk.im/',undefined])assert.equal(permit(f,A,c,COPY,{requestingUrl}),false,String(requestingUrl));
+    assert.equal(permit(f,A,fakeContents(),COPY,{requestingUrl:ENTRY}),false,'another contents');assert.equal(checked(f,A,fakeContents(),COPY,ORIGIN,{}),false);
+    assert.equal(checked(f,A,c,COPY,'https://evil.invalid',{}),false);assert.equal(checked(f,A,c,COPY,ORIGIN,{embeddingOrigin:'https://evil.invalid'}),false);
+    assert.equal(permit(f,A,c,'clipboard-read',{requestingUrl:ENTRY}),false);assert.equal(checked(f,A,c,'clipboard-read',ORIGIN,{}),false);
+    f.surface.destroy();assert.equal(permit(f,A,c,COPY,{requestingUrl:ENTRY}),false,'a closed surface');assert.equal(checked(f,A,null,COPY,ORIGIN,{}),false,'a closed surface');
+  }
 });
 
 test('busy: sound, capture, or the document that got the microphone still showing (검토 R11)',async()=>{

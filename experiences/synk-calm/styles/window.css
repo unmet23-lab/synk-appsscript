@@ -24,6 +24,12 @@
 .call:active { opacity: 0.6; }
 :where(.calm:not(.by-hand)) .call:focus-visible b { font-weight: 900; }
 .call + .part-hint { padding-top: 18px; border-top: 1px solid var(--rule); }
+@media (orientation: landscape) and (max-height: 299px) { /* 눕힌 휴대폰에서도 전화 둘과 글이 밀지 않고 다 보인다 */
+  .call { padding: 12px 0 11px; }
+  .call:first-child { padding-top: 6px; }
+  .call + .part-hint { padding-top: 12px; }
+  .sheet-body:has(.call) { padding-bottom: calc(var(--safe-b) + 12px); }
+}
 
 @media (max-aspect-ratio: 79999/100000) and (min-width: 700px) {
   .own :is(.hint, .help) { left: 48px; }

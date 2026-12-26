@@ -4,8 +4,8 @@
 // 숨은 창 하나에 실제 Workspace 관리자(workspace-app.cjs)와 뷰 자리 둘(space-view.cjs)을 붙인다. 망에는 나가지 않는다.
 // 회사 문서(https://workspace.synk.im/…)는 시험 통의 https를 가로채 이 파일이 준다. 마이크와 화면은 실제로 열지 않는다
 // (관리자의 허락 판정만 적고 Electron에는 늘 거절을 준다. 화면 고르기는 아무것도 고르지 않는다).
-// 보는 것: 뷰 preload와 통의 회사 입구 preload가 같이 도는지, native 연결 일곱 이름이 최상위 회사 문서에만 서는지,
-// 메신저 iframe의 마이크 요청이 소리만일 때 그 판정에 닿는지, iframe의 화면 공유가 보이는 동안만 고르기로 가는지,
+// 보는 것: 뷰 preload와 통의 회사 입구 preload가 같이 도는지, native 연결 일곱 이름과 「내 수업」의 teacher가 최상위 회사 문서에만 서는지,
+// 메신저 iframe의 마이크 요청이 소리만일 때 그 판정에 닿는지, 회사 화면의 복사 단추가 두 자리에서 허락되는지, iframe의 화면 공유가 보이는 동안만 고르기로 가는지,
 // 바깥 최상위 문서를 거르는지, 창을 닫을 때 PULSE와 Workspace의 문이 차례로 묻는지, 계정이 바뀌면 뷰를 닫는지.
 // 숨은 분류 창(company-entry.cjs)은 이 시험의 범위가 아니다(설치본에서 본다).
 const {app,BrowserWindow,WebContentsView,session}=require('electron');
@@ -84,7 +84,7 @@ app.whenReady().then(async()=>{
     const scripts=(jar.getPreloadScripts?.()||[]).map(script=>script.id);
     const top=await contents.executeJavaScript('({native:window.synkDesktop?Object.keys(window.synkDesktop).sort():null,marker:window.__workspaceSessionPreload===true,url:location.href})');
     check('the view preload and the session preloads run together on the company document',top.marker===true&&scripts.includes('synk-company-entry')&&top.url==='https://workspace.synk.im/?tab=messenger',{scripts,top});
-    check('the native link has exactly the seven names on the top company document',JSON.stringify(top.native)===JSON.stringify(['accountRequest','authCancelSignIn','authSignIn','authSignOut','authStatus','companyRequest','onAuthChanged'].sort()),{names:top.native});
+    check('the native link has exactly the seven names and teacher on the top company document',JSON.stringify(top.native)===JSON.stringify(['accountRequest','authCancelSignIn','authSignIn','authSignOut','authStatus','companyRequest','onAuthChanged','teacher'].sort()),{names:top.native});
     const status=await contents.executeJavaScript('window.synkDesktop.authStatus()');
     const company=await contents.executeJavaScript("window.synkDesktop.companyRequest('status')");
     check('native calls reach main through the view only',status?.status==='signed-in'&&company?.operation==='status',{status:status?.status,company});
@@ -106,6 +106,15 @@ app.whenReady().then(async()=>{
     check('a camera request is judged refused',!camAsk||camAsk.allowed===false,{cam,camAsk:camAsk||null});
     const notice=await contents.executeJavaScript('Notification.requestPermission()',true);
     check('notifications are refused',notice==='denied'&&!log.permissions.some(entry=>entry.permission==='notifications'&&entry.allowed),{notice});
+
+    // 복사 단추: 확인 자리는 브라우저가 답하는 상태로, 요청 자리는 관리자의 판정으로 본다. Electron에는 늘 거절을 주어 이 PC의 클립보드에는 쓰지 않는다(12-26)
+    const state=frame=>frame.executeJavaScript("Promise.all(['clipboard-write','clipboard-read'].map(name=>navigator.permissions.query({name}).then(s=>s.state,e=>e.name)))");
+    const copyStates=[await state(contents),await state(messenger)];
+    contents.debugger.attach('1.3');await contents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+    const wrote=await contents.executeJavaScript("navigator.clipboard.writeText('시험').then(()=>'written',e=>e.name)",true);
+    contents.debugger.detach();
+    const copyAsk=log.permissions.find(entry=>entry.permission==='clipboard-sanitized-write');
+    check('the company page may write text to the clipboard and may not read it',copyStates.every(pair=>pair[0]==='granted'&&pair[1]==='denied')&&copyAsk?.allowed===true&&copyAsk.sameContents===true&&wrote==='NotAllowedError',{copyStates,wrote,copyAsk:copyAsk||null});
 
     // 화면 공유: 보이는 동안 iframe이 청하면 권한 단계에서 본체의 고르기를 한 번 묻고, 고른 것만 영상으로 받는다. 소리는 주지 않는다
     const STREAM=".then(s=>{const kinds=s.getTracks().map(t=>t.kind).join('+');s.getTracks().forEach(t=>t.stop());return 'granted:'+kinds;},e=>e.name)";

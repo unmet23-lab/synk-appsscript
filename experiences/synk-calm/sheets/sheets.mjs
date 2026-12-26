@@ -76,6 +76,7 @@ export function mountSheets(app) {
     scrim.hidden = false;
     if (kind === 'sound') sound.open(); else if (kind === 'records') records.render(); else if (kind === 'science') science.render(app.protocol());
     requestAnimationFrame(() => {
+      if (open !== kind) return; // 첫 장을 그리기 전에 닫았다
       scrim.classList.add('is-open');
       node.classList.add('is-open');
       if (target === 'presets') sound.toPresets(); else node.querySelector('.sheet-close').focus({ preventScroll: true });

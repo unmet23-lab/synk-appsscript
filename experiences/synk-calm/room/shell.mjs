@@ -36,7 +36,7 @@ export function createShell(app) {
 
   /** 지금의 방. t는 방에 든 뒤의 초, u는 이끌기 시작한 뒤의 초 */
   const S = {};
-  const finger = { id: null, down: false, over: false, touch: false, x: 0, y: 0, vx: 0, vy: 0, at: 0, seen: 0, from: [0, 0, 0] };
+  const finger = { id: null, down: false, over: false, touch: false, x: 0, y: 0, vx: 0, vy: 0, at: 0, seen: 0, from: [0, 0, 0], far: 0 };
   const view = { w: 1, h: 1, phone: true, sb: 0, dpr: 1 };
   let kind = null;
   let room = null;
@@ -673,6 +673,7 @@ export function createShell(app) {
     finger.seen = 0;
     point(e);
     finger.from = [e.clientX, e.clientY, when(e)];
+    finger.far = 0;
     finger.down = true;
     S.touched = S.t;
     if (!finger.touch) stir(); // 마우스와 자판은 누르는 순간에 소리를 열 수 있다
@@ -681,8 +682,7 @@ export function createShell(app) {
 
   function lift(e) {
     if (!finger.down || e.pointerId !== finger.id) return;
-    const [x, y, t] = finger.from;
-    const tapped = e.type === 'pointerup' && when(e) - t < 0.3 && Math.hypot(finger.x - x, finger.y - y) < 10;
+    const tapped = e.type === 'pointerup' && when(e) - finger.from[2] < 0.3 && finger.far < 10; // 멀리 갔다가 제자리로 돌아온 손길은 톡이 아니다
     finger.down = false;
     finger.at = when(e);
     finger.vx = finger.vy = 0;
@@ -716,9 +716,12 @@ export function createShell(app) {
     press(e);
   });
   stage.addEventListener('pointermove', (e) => {
-    if (!ready || S.flat || others(e)) return;
+    if (!ready || others(e)) return;
     const all = e.getCoalescedEvents?.() ?? [];
-    for (const v of all.length ? all : [e]) room.move?.(...point(v));
+    for (const v of all.length ? all : [e]) {
+      if (finger.down) finger.far = Math.max(finger.far, Math.hypot(v.clientX - finger.from[0], v.clientY - finger.from[1]));
+      if (!S.flat) room.move?.(...point(v));
+    }
   });
   stage.addEventListener('pointerup', lift);
   stage.addEventListener('pointercancel', lift);

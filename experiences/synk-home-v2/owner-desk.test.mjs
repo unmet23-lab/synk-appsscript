@@ -34,8 +34,8 @@ test('사장님 업무실', {timeout:200000}, async t => {
   const server = live ? null : await start(0);
   if(server) t.after(()=>server.close());
   const origin=live?'https://synk.im':'http://127.0.0.1:'+server.address().port;
-  async function visit(t,width=390,id='home',init=null){
-    const context=await browser.newContext({viewport:{width,height:width===1440?900:844},serviceWorkers:'block',
+  async function visit(t,width=390,id='home',init=null,hasTouch=false){
+    const context=await browser.newContext({viewport:{width,height:width===1440?900:844},hasTouch,serviceWorkers:'block',
       reducedMotion:'reduce',timezoneId:'America/New_York',locale:'ko-KR',permissions:['clipboard-read','clipboard-write']});
     const p=await context.newPage();
     const errors=[];
@@ -545,6 +545,103 @@ test('사장님 업무실', {timeout:200000}, async t => {
     const result=await p.evaluate(()=>navigator.clipboard.readText());
     assert.match(result,/종이 포장 포함/);
     assert.match(result,/배달은 어렵습니다/);
+  });
+
+  await t.test('단추를 두 번 눌러도 둘째 누름은 그 자리에 방금 온 다른 것에 닿지 않는다',async t=>{
+    for(const width of [390,1440]){
+      const p=await visit(t,width),open=sel=>p.locator(sel).isVisible();
+      const twice=async(sel,low=.5)=>{
+        await p.waitForTimeout(620); // 앞에서 누른 것과 따로
+        const at=p.locator(sel);await at.scrollIntoViewIfNeeded();
+        const b=await at.boundingBox(),x=b.x+b.width/2,y=b.y+b.height*low;
+        await p.mouse.click(x,y);await p.waitForTimeout(200);await p.mouse.click(x,y);await p.waitForTimeout(100);
+      };
+      await twice('#btn-search');
+      assert.ok(await open('#search-modal'),width+' 업무 찾기');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'search-input','적을 칸의 초점이 남는다');
+      await p.mouse.click(4,4);
+      assert.equal(await open('#search-modal'),false,'다른 자리의 바탕은 곧바로 눌러도 닫힌다');
+      await twice('#btn-storage');
+      assert.ok(await open('#confirm-modal'),width+' 이 기기에 저장');
+      await p.keyboard.press('Escape');
+      if(width===390){
+        await twice('#btn-menu');
+        assert.ok(await open('#sidebar.is-open'),'업무 목록');
+        await p.waitForTimeout(620);await p.locator('#btn-drawer-close').click();
+      }
+      const form=p.locator('#home-form select'),read=()=>form.evaluateAll(all=>all.map(n=>n.value));
+      for(let i=0;i<await form.count();i++)await form.nth(i).selectOption({index:1});
+      const mine=await read();
+      await twice('#home-submit',.85); // 결과가 뜨며 단추가 조금 올라가 그 자리에 「예시 채우기」가 온다
+      assert.deepEqual(await read(),mine,width+' 고른 답이 예시로 바뀌거나 지워지지 않는다');
+      assert.ok(await open('.today-plan'),width+' 맞춤 업무 3가지 보기');
+      await twice('#home-sample');
+      assert.ok(await open('.today-plan'),width+' 예시 채우기');
+      assert.equal((await read())[0],'꽃집');
+    }
+  });
+
+  await t.test('휴대폰에서는 조금 벌어진 두 번 누르기도 거르고, 바로 옆에 원래 있던 칸은 곧바로 이어 눌러도 듣는다',async t=>{
+    const p=await visit(t,390,'promo',null,true),box=sel=>p.locator(sel).boundingBox();
+    const s=await box('#btn-search'),at=[s.x+s.width/2-7,s.y+s.height/2-6];
+    await p.mouse.click(...at);await p.waitForTimeout(150);await p.mouse.click(at[0]+14,at[1]+12);
+    assert.ok(await p.locator('#search-modal').isVisible());
+    await p.keyboard.press('Escape');await p.waitForTimeout(620);
+    await p.locator('#p-product').scrollIntoViewIfNeeded();
+    const a=await box('#p-shop'),b=await box('label[for="p-product"]');
+    assert.ok(b.y+5-(a.y+a.height-3)<28,'두 자리가 손가락 하나 폭 안이다');
+    await p.mouse.click(a.x+40,a.y+a.height-3);await p.waitForTimeout(100);await p.mouse.click(a.x+40,b.y+5);
+    assert.equal(await p.evaluate(()=>document.activeElement.id),'p-product');
+    const leads=await visit(t,390,'leads',null,true),open=leads.locator('[data-action=toggle-csv]');await open.scrollIntoViewIfNeeded();
+    const o=await open.boundingBox(),same=[o.x+o.width/2,o.y+o.height/2];
+    await leads.mouse.click(...same);assert.ok(await leads.locator('[data-role=csv-panel]').isVisible());
+    await leads.waitForTimeout(150);await leads.mouse.click(...same);
+    assert.equal(await leads.locator('[data-role=csv-panel]').isVisible(),false,'이름만 바뀌는 같은 단추는 거듭 눌러도 그대로 듣는다');
+  });
+
+  await t.test('지우거나 버리는 물음은 두 번 누르기나 Enter 두 번에 저절로 넘어가지 않는다',async t=>{
+    const key='synk_owners_desk_v1',broken='{"v":1,"rev":7,"state":';
+    const p=await visit(t,1440,'home',`localStorage.setItem('${key}','${broken}')`);
+    const kept=()=>p.evaluate(k=>localStorage.getItem(k),key),title=()=>p.locator('#confirm-title').innerText();
+    await p.locator('#btn-storage').click();await p.waitForTimeout(620);
+    const b=await p.locator('#btn-confirm-ok').boundingBox(),at=[b.x+b.width/2,b.y+b.height/2];
+    await p.mouse.click(...at);await p.waitForTimeout(200);await p.mouse.click(...at);
+    assert.match(await title(),/읽을 수 없는 저장본/);
+    assert.equal(await kept(),broken,'버릴지 읽고 고를 때까지 원래 저장본이 남는다');
+    await p.waitForTimeout(620);await p.mouse.click(...at);
+    await p.waitForFunction(([k,was])=>localStorage.getItem(k)!==was,[key,broken]);
+    const saved=await kept();
+    await p.locator('#btn-reset').focus();await p.keyboard.press('Enter');await p.keyboard.press('Enter');
+    assert.match(await title(),/초기화/);
+    assert.ok(await p.locator('#confirm-modal').isVisible());assert.equal(await kept(),saved);
+    await p.waitForTimeout(620);await p.keyboard.press('Enter');
+    await p.waitForFunction(k=>localStorage.getItem(k)===null,key);
+  });
+
+  await t.test('삭제를 두 번 눌러도 한 줄만 지워지고, 여는 단추에서 Enter를 두 번 누르거나 늦게 놓아도 연 창이 그대로 있다',async t=>{
+    const p=await visit(t,1440,'cash'),days=()=>p.locator('.item strong').allTextContents();
+    const month=(await p.inputValue('#cs-date')).slice(0,8);
+    for(const day of ['01','02','03']){
+      await p.fill('#cs-date',month+day);await p.fill('#cs-sales','10000');await p.fill('#cs-expense','1000');
+      await p.locator('[data-action=save-cash]').click();
+    }
+    const all=await days();assert.equal(all.length,3);
+    const remove=p.getByRole('button',{name:'삭제',exact:true}).first();await remove.scrollIntoViewIfNeeded();await p.waitForTimeout(620);
+    const r=await remove.boundingBox(),at=[r.x+r.width/2,r.y+r.height/2];
+    await p.mouse.click(...at);await p.waitForTimeout(150);await p.mouse.click(...at);
+    assert.deepEqual(await days(),all.slice(1),'그 자리로 올라온 다음 날의 장부는 남는다');
+    const enter=async(page,sel)=>{await page.locator(sel).focus();await page.keyboard.press('Enter');await page.waitForTimeout(130);await page.keyboard.press('Enter');};
+    await enter(p,'#btn-storage');
+    assert.ok(await p.locator('#confirm-modal').isVisible(),'개인 기기인지 읽고 고를 때까지 묻는 창이 남는다');
+    assert.equal(await p.evaluate(()=>localStorage.getItem('synk_owners_desk_v1')),null);
+    await p.keyboard.press('Escape');await enter(p,'#btn-search');
+    assert.equal(await p.evaluate(()=>document.activeElement.id),'search-input');
+    await p.keyboard.press('Escape');await p.waitForTimeout(620);
+    const s=await p.locator('#btn-search').boundingBox(),mid=[s.x+s.width/2,s.y+s.height/2];
+    await p.mouse.click(...mid);await p.waitForTimeout(330);await p.mouse.down();await p.waitForTimeout(330);await p.mouse.up();
+    assert.ok(await p.locator('#search-modal').isVisible(),'누르기 시작할 때 거른 것은 놓을 때도 거른다');
+    const phone=await visit(t,390);await enter(phone,'#btn-menu');
+    assert.ok(await phone.locator('#sidebar.is-open').isVisible());
   });
 
 });
