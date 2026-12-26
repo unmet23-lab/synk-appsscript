@@ -3,6 +3,7 @@
 //   승인 버스는 실제 텔레그램액션.js를 워크스페이스 채널과 OS 임시 폴더 state로 묶어 쓴다. 주소는 예시 도메인만 쓴다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -52,12 +53,13 @@ function 가짜작업실(rows, { 보내기 } = {}) {
   const 기록 = { gets: 0, metaGets: 0, sends: [], updates: [], 보낼때원장: [] };
   const 메타 = new Map();
   // 서버의 직접 메일 보내기처럼 중계가 보낸 뒤 발송 기록을 남긴다(행 상태 갱신과 따로)
-  const 발송적기 = (id, subject, at = ws.지금) => 메타.set(id, { replySentAt: new Date(at).toISOString(), replyDelivery: 'relay', replySubject: String(subject).replace(/\s+/g, ' ').trim().slice(0, 120) });
+  const 발송적기 = (id, subject, at = ws.지금, 본문) => 메타.set(id, { replySentAt: new Date(at).toISOString(), replyDelivery: 'relay', replySubject: String(subject).replace(/\s+/g, ' ').trim().slice(0, 120),
+    ...(본문 === undefined ? {} : { replyKey: `inquiry-reply:${id}:${crypto.createHash('sha256').update(`${subject}\0${본문}`).digest('hex').slice(0, 12)}` }) });
   // 서버가 보내기를 마치면 하는 일: 발송 기록을 남기고, 그 행을 답장함으로 옮기며 답 칸을 보낸 본문으로 바꾼다(사람이 고친 초안으로 적힌다).
   // 응답만 잃는 가짜도 이것을 부른 뒤에 오류를 던져 정상 발송과 같은 행을 남긴다(12회차 GPT B)
   const 보낸행적기 = (id, body, { 갱신때 = ws.지금 } = {}) => {
     const r = 행들.get(id);
-    발송적기(id, body.subject);
+    발송적기(id, body.subject, undefined, body.body);
     Object.assign(r, { status: 'replied', replyDraft: body.body, draftEdited: true, revision: r.revision + 1, updatedAt: new Date(갱신때).toISOString() });
     return r;
   };
@@ -302,6 +304,8 @@ test('초안 검사: 제목 머리, 메일과 전화, synk.im 밖 링크, 가운
   assert.deepEqual(핵심.초안검사(영어초안), []);
   const 걸림 = (o) => 핵심.초안검사({ ...몽골초안, ...o }).join(' / ');
   assert.match(걸림({ subject: 'Re: hello' }), /\[SYNK\] /);
+  // 메일 중계가 받는 길이까지만 통과한다. 넘는 제목은 승인함에 올라가도 나가지 못한다(2026-12-26)
+  assert.match(걸림({ subject: `[SYNK] ${'가'.repeat(144)}` }), /150자 안이다/);
   assert.match(걸림({ body: `${몽골초안.body}\nhello@synk.im` }), /가려지거나 바뀌는 글/);
   assert.match(걸림({ body: `${몽골초안.body}\n+976 9911 2233` }), /가려지거나 바뀌는 글/);
   assert.match(걸림({ body: `${몽골초안.body}\nhttps://example.com/x` }), /synk\.im 밖 링크 1개/);
@@ -356,11 +360,11 @@ test('카드 글: 맥락, 보낼 제목, 본문을 그대로 싣고, 한국어�
   assert.ok(긴글.length <= 핵심.화면글최대, `${긴글.length}`);
   assert.ok(긴글.includes(`${짧은뜻.body}\n${핵심.본문끝}`));
   assert.ok(긴글.includes(`뜻(한국어)\n${짧은뜻.korean}`), '뜻은 줄이지 않는다');
-  const 최악몽골 = { language: 'mn', subject: `[SYNK] ${'가'.repeat(193)}`, body: `Сайн байна уу?\n${'Б'.repeat(핵심.본문최대 - 15)}`, korean: '뜻'.repeat(2500), context: '', check: [] };
+  const 최악몽골 = { language: 'mn', subject: `[SYNK] ${'가'.repeat(143)}`, body: `Сайн байна уу?\n${'Б'.repeat(핵심.본문최대 - 15)}`, korean: '뜻'.repeat(2500), context: '', check: [] };
   assert.deepEqual(핵심.초안검사(최악몽골), []);
   assert.equal(핵심.카드글({ group: 학생묶음, draft: 최악몽골, review: { literal: '직'.repeat(2500), verdict: '정상', problems: [], spelling: null }, now: 지금, 화면들 }), null);
   // 검사가 받는 가장 긴 한국어 초안과 긴 말 검사 글이 함께 와도 제목과 본문은 한 글자도 줄지 않는다(GA8)
-  const 최악 = { language: 'ko', subject: `[SYNK] ${'가'.repeat(193)}`, body: `안녕하세요.\n${'나'.repeat(핵심.본문최대 - 7)}`, korean: '', context: '맥'.repeat(700), check: Array.from({ length: 4 }, (_, i) => String(i).repeat(240)) };
+  const 최악 = { language: 'ko', subject: `[SYNK] ${'가'.repeat(143)}`, body: `안녕하세요.\n${'나'.repeat(핵심.본문최대 - 7)}`, korean: '', context: '맥'.repeat(700), check: Array.from({ length: 4 }, (_, i) => String(i).repeat(240)) };
   assert.deepEqual(핵심.초안검사(최악), []);
   const 최악글 = 핵심.카드글({ group: 학생묶음, draft: 최악, review: { literal: '직'.repeat(2500), verdict: '어색', problems: ['문'.repeat(400), '제'.repeat(400), '셋'.repeat(400)], spelling: ['x'] }, now: 지금, 화면들 });
   assert.ok(최악글.length <= 핵심.화면글최대, `${최악글.length}`);
@@ -1651,7 +1655,7 @@ test('직접 보내신 답장: 서버가 「직접 보냄」으로 닫은 초안
     assert.doesNotMatch(c.sentByHand.body, /9999|hidden@|볼드/, '이 PC의 답장 기록에는 이름과 연락처를 남기지 않는다');
     const 끝난 = 항목들(p).find((x) => x.token === 학생카드.token);
     assert.equal(끝난.status, 'done_rejected');
-    assert.match(동기.액션항목(끝난).meta.resultSummary, /직접 보내신 답장이에요/);
+    assert.equal(동기.액션항목(끝난).meta.resultSummary, '직접 보내신 답장이에요. 이 초안은 보내지 않고 닫았어요.');
     // 함께 답하지 않은 문의가 남았으면 새 초안을 쓰고, 그 초안은 실제로 나간 글을 지난 답으로 읽는다
     const 앞 = 쓴.length;
     await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기(쓴), now: 지금 + 50 * 60_000 });
@@ -1671,7 +1675,28 @@ test('직접 보내신 답장: 서버가 「직접 보냄」으로 닫은 초안
     assert.match(r.글, /직접 보내신 답장 1건의 초안을 닫았어요\. 나간 글을 읽지 못해 처음 초안 곁에 적지 못했어요\./, 막힘);
     const c = 원장읽기(p.dir).cards[업체카드.fingerprint];
     assert.deepEqual([c.state, c.sentByHand], ['rejected', undefined], 막힘);
-    assert.equal(항목들(p).find((x) => x.token === 업체카드.token).status, 'done_rejected', 막힘);
+    const 닫힌 = 항목들(p).find((x) => x.token === 업체카드.token);
+    assert.deepEqual([닫힌.status, 동기.액션항목(닫힌).meta.resultSummary], ['done_rejected', '직접 보내신 답장이에요. 이 초안은 닫았어요.'], 막힘);
+  }
+  // 「이대로 보내기」로 초안이 그대로 나갔으면 그대로 나갔다고 적는다. 보내지 않았다고 적으면 한 번 더 보내게 된다(12-26)
+  {
+    const p = 판(t), ws = 가짜작업실(고정행들());
+    await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기() });
+    const 카드 = 항목들(p).find((x) => 원장읽기(p.dir).cards[x.fingerprint].rowIds.includes('a2')), { subject, body } = 원장읽기(p.dir).cards[카드.fingerprint].draft;
+    직접보냄(p, ws, 카드, 'a2', { subject, body }, 지금 + 30 * 60_000);
+    await 실행(p, ['결정처리', '--실행'], { ws, now: 지금 + 40 * 60_000 });
+    assert.equal(동기.액션항목(항목들(p).find((x) => x.token === 카드.token)).meta.resultSummary, '이 초안을 그대로 보내셨어요.');
+  }
+  // 보낸 뒤 그 문의의 답 칸에 다음 글을 저장만 해 두었으면 그 글은 나간 글이 아니다. 나간 글의 지문으로 가른다(12-26)
+  for (const [보낸, 바람] of [[(d) => d, '이 초안을 그대로 보내셨어요.'], [(d) => ({ ...d, body: d.body + '\n\nБаярлалаа.' }), '직접 보내신 답장이에요. 이 초안은 닫았어요.']]) {
+    const p = 판(t), ws = 가짜작업실(고정행들());
+    await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기() });
+    const 카드 = 항목들(p).find((x) => 원장읽기(p.dir).cards[x.fingerprint].rowIds.includes('a2')), 초안 = 원장읽기(p.dir).cards[카드.fingerprint].draft;
+    직접보냄(p, ws, 카드, 'a2', 보낸({ subject: 초안.subject, body: 초안.body }), 지금 + 30 * 60_000);
+    Object.assign(ws.행들.get('a2'), { replyDraft: '저장만 해 둔 다음 안내입니다.', revision: ws.행들.get('a2').revision + 1 });
+    await 실행(p, ['결정처리', '--실행'], { ws, now: 지금 + 40 * 60_000 });
+    assert.equal(동기.액션항목(항목들(p).find((x) => x.token === 카드.token)).meta.resultSummary, 바람);
+    assert.doesNotMatch(JSON.stringify(원장읽기(p.dir).cards[카드.fingerprint].sentByHand || ''), /저장만 해 둔/);
   }
   // 그냥 보내지 않기로 하신 카드에는 적지 않는다. 그 뒤에 온 다른 메일을 그 초안을 고친 글로 잘못 잇지 않게 한다
   {

@@ -4,6 +4,7 @@ import {
   inquiryCustomerName, inquiryChannelOf, clipText, buildReminderDrafts,
 } from './crm-hub-values.mjs';
 import { DEPARTMENT_DRAFTS, FAQ_DRAFTS } from './cs-triage.mjs';
+import { isShopSheet, quoteKind } from './inquiry-routing.mjs';
 
 // 첫 화면 답장 칸에 미리 넣는 글(2026-12-25): 사람이 고쳐 저장한 답장(saved), 승인함에 올라온 같은 손님의 초안(approval), 미리 정해 둔 기본 답장(basic) 차례다.
 // 화면은 draftSource로 이름을 붙인다. 견적 카드(quote)는 금액과 PDF를 승인함에서 확인해야 나가므로 본문을 옮기지 않고 그쪽에 있다고만 알린다
@@ -23,13 +24,14 @@ function replyDraftOf(row, card) {
 
 // 승인함의 답장 카드를 손님 문의와 잇는다. 카드에는 주소도 문의 번호도 없으므로, PC 도구가 카드를 올릴 때 잰 지문(tools/문의답장/핵심.mjs의 카드지문: 주소, 문의 번호들,
 // 보낼 제목과 본문, 몇 번째 카드인지)을 이 서버의 문의로 다시 재어 똑같을 때만 쓴다. 다른 손님의 초안이나 달라진 글은 맞지 않아 기본 답장으로 남는다. 승인함은 읽기만 한다
-const CARD_OPEN = ['pending', 'approved', 'executing'], CARD_TRIES = 20;
+const CARD_OPEN = ['pending', 'approved', 'executing'], CARD_TRIES = 200;
 const CARD_PRINT = /^iq(?:3:([0-9a-f]{40})|4:([0-9a-f]{40}):[0-9a-f]{64})$/;
 const CARD_MAIL = /(?:^|\n)보낼 제목\n([^\n]+)\n\n보낼 본문\n([\s\S]+?)\n\((?:본문 끝: 승인하면 여기까지 손님께 나가요|답장 본문 끝\. 최종 승인한 견적 명세와 PDF를 함께 보냅니다\.)\)(?:\n|$)/;
 // 「보내기 전에 확인할 것」은 보낼 제목 바로 위에 한 줄에 하나씩, 줄마다 「- 」로 시작한다
 const CARD_CHECK = /(?:^|\n)보내기 전에 확인할 것\n([\s\S]+?)\n\n보낼 제목\n/;
 const checksOf = detail => (CARD_CHECK.exec(detail)?.[1] || '').split(/\n(?=- )/).map(line => line.replace(/^- /, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
 const sha256 = text => createHash('sha256').update(text);
+const shopSheet = row => isShopSheet(row.message);
 function approvalDrafts(store, rows) {
   const out = new Map(), byEmail = new Map();
   const cards = (store.get('opsApprovals', 'latest')?.items || []).filter(item => item.kind === 'inquiry-reply' && CARD_OPEN.includes(item.status) && CARD_PRINT.test(item.fingerprint));
@@ -46,20 +48,24 @@ function approvalDrafts(store, rows) {
     if (!mail || (decided?.decision === 'reject' && decided.fingerprint === item.fingerprint)) continue;
     const [, subject, body] = mail;
     const sending = item.status !== 'pending' || decided?.decision === 'approve' && decided.fingerprint === item.fingerprint;
-    for (const [email, all] of byEmail) {
-      // 카드를 올릴 때 있던 문의만 모은다. 그 뒤에 손님이 글을 고쳤으면 옛 글에 쓴 초안이라 넣지 않는다
-      const seen = all.filter(row => Date.parse(row.importedAt || row.createdAt) <= at), ids = seen.map(row => row.id).sort();
-      if (!ids.length || seen.some(row => Date.parse(row.submittedAt || row.createdAt) > at)) continue;
+    const groups = [...byEmail].flatMap(([email, all]) => {
+      // 카드를 올릴 때 있던 문의만 모은다. 견적과 가게 한 장이 함께 온 분께는 PC 도구가 한쪽씩 답하니(핵심.mjs 묶기) 어느 쪽에 쓴 카드인지도 지문으로 가른다
+      const seen = all.filter(row => Date.parse(row.importedAt || row.createdAt) <= at), kinds = [quoteKind, shopSheet];
+      const sides = kinds.every(kind => seen.some(kind)) ? kinds.flatMap(kind => [seen.filter(row => !kind(row)), seen.filter(kind)]) : [seen];
       const ref = 'inq:' + sha256(email).digest('hex').slice(0, 24);
-      const head = sha256(JSON.stringify({ ref, test: false, ids, subject, body }).slice(0, -1) + ',"n":');
-      let n = 1;
-      while (n <= CARD_TRIES && head.copy().update(n + '}').digest('hex').slice(0, 40) !== (plain || quoted)) n += 1;
-      if (n > CARD_TRIES) continue;
-      // 앞 카드를 승인해 두었는데 다시 쓴 카드가 또 올라왔으면, 글은 나중 것을 넣되 곧 나간다는 표시는 남긴다
-      const card = { id: item.id, fingerprint: item.fingerprint, subject, body, checks: checksOf(item.detail), rows: seen.map(({ id, revision }) => ({ id, revision })), at: item.createdAt, quote: Boolean(quoted) };
-      for (const id of ids) out.set(id, { ...card, sending: sending || Boolean(out.get(id)?.sending) });
-      break;
-    }
+      // 그 뒤에 손님이 글을 고쳤으면 옛 글에 쓴 초안이라 넣지 않는다
+      return sides.filter(side => side.length && !side.some(row => Date.parse(row.submittedAt || row.createdAt) > at)).map(side => {
+        const ids = side.map(row => row.id).sort();
+        return { side, ids, head: sha256(JSON.stringify({ ref, test: false, ids, subject, body }).slice(0, -1) + ',"n":') };
+      });
+    });
+    // 몇 번째 카드인지는 적혀 있지 않다. 작은 번호부터 모든 손님과 견준다
+    let found = null;
+    for (let n = 1; n <= CARD_TRIES && !found; n += 1) found = groups.find(({ head }) => head.copy().update(n + '}').digest('hex').slice(0, 40) === (plain || quoted));
+    if (!found) continue;
+    // 앞 카드를 승인해 두었는데 다시 쓴 카드가 또 올라왔으면, 글은 나중 것을 넣되 곧 나간다는 표시는 남긴다
+    const card = { id: item.id, fingerprint: item.fingerprint, subject, body, checks: checksOf(item.detail), rows: found.side.map(({ id, revision }) => ({ id, revision })), at: item.createdAt, quote: Boolean(quoted) };
+    for (const id of found.ids) out.set(id, { ...card, sending: sending || Boolean(out.get(id)?.sending) });
   }
   return out;
 }
