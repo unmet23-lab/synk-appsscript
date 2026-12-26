@@ -117,6 +117,15 @@ jobs:
             /docs/라디오/무대/**
             /tools/편틀/public/**
             /tools/lib/오디오청취기준/**
+        id: files
+        continue-on-error: true
+        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
+      # 받던 연결이 멈추면 git은 스스로 놓지 않아, 작업의 한도까지 서 있다가 「취소」로 끝났다(12-25부터 이틀에 넓은 시험 40분 세 번, 기록 검사 10분 한 번).
+      # 2분 동안 거의 오지 않으면 놓게 하고 한 번 더 받는다(현장노트 배포_공개 gate-fetch-stall-1226).
+      - name: fetch the files again after a stalled download
+        if: steps.files.outcome == 'failure'
+        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
+        run: git checkout --force -B "$GITHUB_REF_NAME" "refs/remotes/origin/$GITHUB_REF_NAME"
       - uses: actions/setup-node@v5
         with:
           node-version: 24

@@ -6,6 +6,7 @@ import { GLYPH } from '../app/letters.mjs';
 import { drawTable } from '../app/table.mjs';
 import { WORDS } from '../app/words.mjs';
 import { alley } from './alley.mjs';
+import { wordSeat } from '../app/layout.mjs';
 
 const near = (a, b, e = 0.04) => Math.abs(a - b) < e;
 
@@ -114,4 +115,28 @@ test('부를 때마다 커지는 것에 몽글이 움찔 물러섰다가, 부르
   const g = await alley(), P = g.play, M = g.stage.M; await g.make('곰'); await g.run(12, () => !P.going); await g.run(1); assert.ok(Math.abs(M.x + 0.615) < 0.01, `처음 ${M.x}`); let far = 0;
   for (let n = 0; n < 4; n += 1) { for (let i = 0; i < 2; i += 1) { P.tap(); await g.run(0.5, () => { far = Math.min(far, M.x); return false; }); } assert.ok(P.thing.big > 1.5, `${n}: ${P.thing.big}`); await g.run(9, () => !P.going); await g.run(1); }
   assert.ok(far < -0.63, `물러서지 않는다 ${far}`); assert.ok(Math.abs(M.x + 0.615) < 0.01, `밀려나 있다 ${M.x.toFixed(3)}`);
+});
+
+test('만날 문장은 말하기 전에 미리 받아 둔다: 노는 자리, 끌어다 댈 때, 가방에서 꺼낼 때, 국밥이 될 때, 조사를 바꿀 때', async () => {
+  const early = ({ voice }) => { const said = voice.filter((q) => q.say); for (const q of said) { const r = voice.find((o) => o.ready === q.say); assert.ok(r && r.t <= q.t - 0.25, `「${q.say}」를 ${r ? (q.t - r.t).toFixed(2) : '한 번도'}초 앞서 받았다`); } return said.length; };
+  const lane = async (words) => { const g = await alley({ saved: { made: JSON.stringify([...'불물문']) } }); for (const w of words) { await g.make(w); await g.run(14, () => !g.play.going && g.play.side.length); } return g; };
+  assert.ok(early(await lane('공발밥국솜옷')) >= 4, '노는 자리의 문장이 모자란다');
+  const d = await lane('공발'), [T] = d.play.side; assert.ok(d.play.thing.word === '발' && T?.word === '공'); d.voice.length = 0; d.play.down(T.x.x, T.y.x + 0.2); d.play.move(T.x.x - 0.2, 0.4); await d.run(0.2); assert.equal(d.voice.find((q) => q.ready)?.ready, '발로 공을 차요', '끌어 올린 물건의 짝을 받지 않았다'); d.play.up();
+  const b = await alley({ saved: { made: JSON.stringify([...'불물문곰발소감']) } }); b.play.shop.fed = true; await b.make('공'); await b.run(14, () => !b.play.going && b.play.side.length); b.voice.length = 0; for (const w of '곰발소감') { const n = b.voice.length; b.play.take(w); await b.run(9, () => b.voice.slice(n).some((q) => q.say)); await b.run(2.5); } assert.ok(early(b) >= 3, '가방에서 꺼낸 것과 만난 문장이 모자란다'); await b.run(3); const m = b.voice.length; b.play.take(b.play.thing.word); await b.run(1); assert.ok(!b.voice.slice(m).some((q) => q.ready), '제자리에 선 것을 불렀는데 쓰지 않을 문장을 받았다');
+  const f = await alley({ saved: { made: '["국","밥"]' } }); await f.run(24, () => f.play.shop.open); assert.ok(f.voice.some((q) => q.say === '국밥이 됐어요'), '다시 왔는데 국밥이 되지 않는다'); early(f);
+  const h = await alley(), S = h.particle; h.play.off = true; h.menu.here = 'particle'; const come = S.enter(h.view()); await h.run(2, () => S.ready); assert.ok(h.voice.some((q) => q.ready === '곰을 물고기가 먹어요'), '손을 받기 시작했는데 맞바꿀 문장을 받지 않았다'); await Promise.race([come, h.run(14)]); await h.run(6); for (const [x, y] of [[1, 3], [0, 2]]) { S.B.swap(S.B.row[x], S.B.row[y]); await h.run(7); } assert.ok(early(h) >= 3, '조사 장면의 문장이 모자란다');
+});
+
+test('국밥집이 열리는 사이 다른 간판을 누르면 국밥 간판은 물러서고, 떠난 장면은 손을 늦게 떼어도 다시 말하지 않는다', async () => {
+  for (const wait of [0.05, 0.3]) { const g = await alley({ saved: { made: '["국","밥","공"]' } }); assert.ok(await g.run(24, () => g.play.shop.door)); await g.run(wait); const n = g.voice.length; g.play.take('공'); await g.run(1.4); assert.deepEqual(g.voice.slice(n).filter((q) => q.word).map((q) => q.word), ['공']); assert.ok(g.play.shop.door.open, '문은 그래도 열린다'); }
+  for (const [name, press] of [['tail', (g, S) => S.down(g.stage.guest.x, 0.35, true)], ['particle', (g, S) => { const t = S.B.row[0]; return S.down(t.x.x, t.y.x, true); }]]) { const g = await alley(), S = g[name]; g.play.leave(); g.menu.here = name; S.enter(g.view()); await g.run(8); assert.ok(press(g, S), `${name}에서 아무것도 쥐지 못했다`); await g.run(0.6); S.leave(); g.menu.here = 'play'; const n = g.voice.length; S.up(); await g.run(0.5); assert.deepEqual(g.voice.slice(n), []); assert.equal(S.B.held, null); }
+});
+
+test('넓은 화면에서 문장 조각을 바꿔 걸어도 줄이 튀어 자막을 덮거나 조각이 화면 밖으로 처지지 않는다', async () => {
+  for (const [w, h] of [[844, 390], [1440, 900], [1707, 930]]) for (const name of ['particle', 'tail']) {
+    const g = await alley({ w, h }), S = g[name], { B } = S, v = g.view(), half = (t) => { const f = g.art.sets[t.set].f[0]; return (f[7] - f[6] - 0.012) * t.k.x / 2; }, seat = wordSeat(v, h, true), ceiling = v.top - (seat.y + seat.tall * 0.55) / v.k, floor = v.top - v.h;      // 바꿔 건 순간의 자막은 뜻 한 줄이다
+    g.play.leave(); g.menu.here = name; S.enter(v); await g.run(7); const t = name === 'tail' ? B.racks[0][0] : B.row[1]; assert.ok(B.down(t.x.x, t.y.x, false)); await g.run(0.08); B.up(); let high = 0, low = 0;
+    await g.run(2.4, () => { high = Math.max(high, ...B.row.map((o) => o.y.x + half(o) - ceiling)); low = Math.max(low, ...B.racks[0].map((o) => floor - (o.y.x - half(o)))); return false; });
+    assert.ok(high * v.k < 2 && low * v.k < 2, `${w}x${h} ${name}: 자막을 ${(high * v.k).toFixed(0)}px 덮고 화면 밖으로 ${(low * v.k).toFixed(0)}px 나간다`);
+  }
 });

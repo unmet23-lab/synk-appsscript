@@ -19,11 +19,11 @@ const breathe = () => new Promise(setImmediate);
 
 export async function alley({ w = 390, h = 844, saved = {}, all = true } = {}) {
   const keep = { get: (k) => saved[k] ?? null, put: (k, q) => { saved[k] = q; } }, art = { map, sets, plates: {}, shades: {}, want() {}, sheet: async () => ({}), warm: async () => ({}), where: (s) => of[s] ?? null };
-  const sound = { play() {}, tone() {}, loop() {}, hush() {}, say: () => 0.3, speak: () => 0, packs: {} }, captions = { line() {}, talk() {}, hide() {}, mean() {} };
+  const sound = { play() {}, tone() {}, loop() {}, hush() {}, say: (w) => { voice.push({ t: clock.t, word: w }); return 0.3; }, speak: (t) => { voice.push({ t: clock.t, say: t }); return 0; }, ready: (t) => { voice.push({ t: clock.t, ready: t }); }, packs: {} }, voice = [], captions = { line() {}, talk() {}, hide() {}, mean() {} };
   const clock = createClock(), stage = createStage(art), menu = { here: 'play', open: null }; let size = [w, h], play;
   const view = () => layout(...fit(...size), 2), on = { pick: (l) => play.foresee(l.ch), seat: (l) => play.said(l.ch, 0.3), home: (l, how) => { if (!['hung', 'pushed', 'back'].includes(how)) play.homed(); }, change: (word, parts, how) => play.change(word, parts, how), turn: (a) => play.roll(a), tap: () => play.tap(), flip: () => play.flipped() };
   const letters = createLetters({ view: view(), on, known }), yard = createYard({ clock, stage, sound, art, letters }); play = createPlay({ clock, stage, letters, sound, captions, art, yard, keep });
-  const deck = { clock, stage, sound, captions, art, acts: play.acts }, g = { clock, stage, letters, play, yard, art, menu, view, particle: createParticle(deck), tail: createTail(deck) };
+  const deck = { clock, stage, sound, captions, art, acts: play.acts }, g = { clock, stage, letters, play, yard, art, menu, view, voice, particle: createParticle(deck), tail: createTail(deck) };
   /** s초를 흘린다. until이 참이 되면 거기서 멈추고 참을 돌려준다 */
   g.run = async (s, until = null, dt = 1 / 30) => { const scene = menu.here === 'play' ? play : g[menu.here]; for (let left = s; left > 0; left -= dt) { letters.step(dt); clock.step(dt); scene.step(dt); stage.step(dt); yard.step(dt); await breathe(); if (until?.()) return true; } return false; };
   /** 낱자 하나를 자판처럼 놓는다. slot을 주면 그 자리에 */

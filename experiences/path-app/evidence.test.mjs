@@ -562,6 +562,24 @@ test('다음 면접이나 다음 발표를 물으면 아직 지나지 않은 날
   assert.deepEqual(wrongOf(rows), []);
 });
 
+test('면접, 발표, 등록금 날짜가 모두 지난 뒤에 물으면 나중 차수의 줄이 먼저고, 차수를 콕 집으면 그 차수의 줄이 첫 답이다', () => {
+  const wrong = []; let seen = 0;
+  for (const p of programs) for (const [lang, asks] of [['ko', [['면접', '면접 언제예요?', '1차 면접 언제였어요?'], ['합격 발표', '합격 발표 언제예요?', '1차 합격 발표 언제였어요?'], ['등록금', '등록금 언제 내요?', '1차 등록금 언제 내요?']]],
+    ['en', [['interview', 'When is the interview?', 'When was the round 1 interview?'], ['results', 'When do results come out?', 'When did round 1 results come out?'], ['tuition', 'When is tuition due?', 'When is round 1 tuition due?']]]]) for (const [thing, q, one] of asks) {
+    const told = rowsOf(`prog-${p.id}-apply`, lang).filter((s) => /^(\d차에 원서를 낸 뒤|After applying in round \d): /.test(s)).flatMap((s) => { const day = s.split(', ').map((x) => x.replace(/^.*: /, '')).find((x) => x.startsWith(thing))?.match(/\d{4}-\d\d-\d\d/g)?.at(-1); return day ? [[day, s]] : []; });
+    if (told.length < 2) continue;
+    const [day, last] = [...told].sort().at(-1), now = new Date(Date.parse(`${day}T12:00:00+09:00`) + 864e5);
+    for (const [ask, want] of [[q, last], [one, told[0][1]]]) {
+      const { hits } = findEvidence(ask, { lang, programs, rules, target: p.id, now });
+      if (!hits.length) continue; // 확인한 지 오래되어 근거에서 빠졌다
+      seen++;
+      if (hits[0].line !== want) wrong.push(`${p.id} ${ask} (${day} 다음 날): ${say(hits[0])}`);
+    }
+  }
+  assert.ok(seen > 10, `${seen}`);
+  assert.deepEqual(wrong, []);
+});
+
 test('서류 기한, 서류 보낼 곳, 원서 접수 비용, 계열을 물으면 그 값이 적힌 줄이 첫 답이다', () => {
   const rows = [];
   for (const p of programs) {
@@ -854,6 +872,26 @@ test('두 대학을 견주면 두 대학의 줄을 함께 보이고, 대학 이�
     rows.push([`When will ${uniOf(p, 'en')} scholarship results come out?`, 'en', null, (h, hits) => !hits.some((x) => /gks|topik/.test(x.item))]);
     for (const q of [`${nameOf(p.id)} 가고 싶은데 어떻게 해요?`, `${nameOf(p.id)} 유학 어떻게 준비해요?`]) rows.push([q, 'ko', null, (h) => h?.item === `prog-${p.id}`]);
   }
+  assert.deepEqual(wrongOf(rows), []);
+});
+
+test('토픽에 apply한다고 물어도 접수 날짜를, 서류를 언제 뗀 것이어야 하는지 물으면 그 대학에 내는 서류의 기한을 답하고, 영어로 적은 다른 대학 이름을 놓치지 않는다', () => {
+  const rows = [], reg = (h) => /^post-topik/.test(h?.item || '') && /regist/i.test(h.line) && DAY.test(h.line);
+  for (const target of targets) {
+    for (const q of ['When can I apply for TOPIK?', 'Can I still apply for TOPIK?', 'Is it too late to apply for TOPIK?', 'When does the TOPIK application start?', "I want to study in Korea next year but I don't know when TOPIK registration is"]) rows.push([q, 'en', target, reg]);
+    for (const q of ['Can I apply online? (Sun Moon University)', 'When is the application deadline of Sun Moon University?', 'How much is the tuition at Dong Seoul University?']) rows.push([q, 'en', target, (h) => !h?.program]);
+  }
+  for (const p of programs) {
+    const mine = (h) => h?.program === p.id, name = nameOf(p.id);
+    for (const it of items.filter((x) => x.id.startsWith('doc-') && x.program === p.id)) {
+      const by = it.lines.ko.find((s) => /^날짜 조건: .*\d+(일|개월) 안에 발급된/.test(s)), paper = it.lines.ko[0].match(/[가-힣]*(잔고증명서|아포스티유)/)?.[0];
+      if (by && paper) for (const q of [`${name} ${paper} 언제 뗀 거여야 돼요?`, `${name} ${paper} 발급한 지 며칠 이내꺼여야 돼요?`]) rows.push([q, 'ko', null, (h) => h?.item === it.id && h.line.startsWith('날짜 조건: ')]);
+    }
+    if (rowsOf(`prog-${p.id}-apply`).some((s) => /등록금:? \d/.test(s))) for (const q of ['등록금 내는 날', '등록금 내는 시기 알려 주세요']) rows.push([`${name} ${q}`, 'ko', null, (h) => mine(h) && /등록금:? \d/.test(h.line)]);
+    rows.push([`토픽 점수가 아예 없는데 ${name} 갈 수 있어요?`, 'ko', null, (h) => mine(h) && h.key === first(`토픽 점수가 없는데 ${name} 갈 수 있어요?`)?.key]);
+    rows.push([`${name} 기숙사 신청했어요. 배정 결과 언제 나와요?`, 'ko', null, (h, hits) => !hits.some((x) => /합격 발표/.test(x.line))]);
+  }
+  assert.ok(rows.length > 60, `${rows.length}`);
   assert.deepEqual(wrongOf(rows), []);
 });
 
