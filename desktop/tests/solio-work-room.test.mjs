@@ -2499,7 +2499,7 @@ test('목요일에 들어와 이틀을 묵는 견적은 묻지 않고 만든다.
   await v.type(`q:edit:${o.id}|date`, '2027-01-02');
   await v.click('바뀐 견적 만들기');
   await v.click('가격표대로 고치기');
-  assert.match(v.text(), /한 개 가격을 180,000원으로 고쳤습니다\. 2개부터 깎아 드리는 가격은 100,000원 그대로입니다\. 이대로 만들까요\?/);
+  assert.match(v.text(), /가격표대로 고쳤습니다\. 2개부터 깎아 드리는 가격은 100,000원 그대로입니다\. 합계 200,000원으로 만들까요\?/);
   assert.equal((await now()).version, o.version, '여쭙기 전에는 만들지 않는다');
   await v.click('깎은 가격 고치기');
   assert.equal(v.document.activeElement.dataset.f, `q:edit:${o.id}|cutPrice`);
@@ -2507,6 +2507,45 @@ test('목요일에 들어와 이틀을 묵는 견적은 묻지 않고 만든다.
   await v.click('바뀐 견적 만들기');
   const n = await now();
   assert.deepEqual([n.item, n.amount, n.date, n.tier.regular], ['숙박 금토', 320000, '2027-01-02', 180000]);
+});
+
+test('가격표대로 고치며 깎은 가격이 남거나 급행료가 바뀌면, 바뀐 합계를 보이고 누르셔야 만든다', async t => {
+  // 토요일로 옮기며 정상가를 먼저 적어 두어 이름만 고치는 때에도, 평일에 깎아 드리던 가격이 말없이 남지 않는다
+  const s = shop('redo-cut', {}, WEEK('숙박 평일(월~목) 120,000원;숙박 금토 180,000원')), v = await mount(t, s), order = async () => (await s.studio('open')).model.orders[0];
+  await fillNew(v, { item: '숙박 평일(월~목)', count: '2', date: '2026-12-29', time: '15:00' });
+  await v.click('할인, 조건, 시안 더 적기');
+  for (const [k, x] of [['cut', true], ['cutMin', '2'], ['cutPrice', '100000']]) await v.type(`q:new|${k}`, x);
+  await v.click('견적 만들기');
+  const o = await order();
+  await more(v, '조건 바꾸기');
+  for (const [k, x] of [['date', '2027-01-02'], ['price', '180000']]) await v.type(`q:edit:${o.id}|${k}`, x);
+  await v.click('바뀐 견적 만들기');
+  assert.match(v.text(), /받는 날의 상품은 가격표의 「숙박 금토」입니다/);
+  await v.click('가격표대로 고치기');
+  assert.match(v.text(), /가격표대로 고쳤습니다\. 2개부터 깎아 드리는 가격은 100,000원 그대로입니다\. 합계 200,000원으로 만들까요\?/);
+  assert.equal((await order()).version, o.version, '누르시기 전에는 만들지 않는다');
+  await v.click('이대로 만들기');
+  const n = await order();
+  assert.deepEqual([n.item, n.amount, n.tier.regular], ['숙박 금토', 200000, 180000]);
+  // 평일과 주말의 금액이 같아도 정해 둔 급행료가 다르면 합계가 달라진다
+  const r = shop('redo-rate', {}, WEEK('평일 가족사진 250,000원;주말 가족사진 250,000원')), day = '2027-01-16', made = async () => (await r.studio('open')).model.orders.find(x => x.date === day);
+  for (const [item, rate, dates] of [['평일 가족사진', 10, ['2026-12-28', '2026-12-29', '2026-12-30']], ['주말 가족사진', 30, ['2026-12-26', '2027-01-02', '2027-01-09']]]) {
+    for (const date of dates) await make(r, { item, price: 250000, date, rush: true, rate });
+    await r.studio('rule', { item, rate, enable: true });
+  }
+  const w = await mount(t, r, { target: { tab: 'orders', id: 'new', seq: 1 } });
+  await fillNew(w, { item: '평일 가족사진', date: day, time: '15:00', rush: true });
+  assert.equal(w.at('q:new|rate').value, '10');
+  await w.click('견적 만들기');
+  await w.click('가격표대로 고치기');
+  assert.match(w.text(), /가격표대로 고쳤습니다\. 급행료는 10%에서 30%로 바뀌었습니다\. 합계 325,000원으로 만들까요\?/);
+  assert.equal(!!await made(), false);
+  await w.click('급행료 고치기');
+  assert.equal(w.document.activeElement.dataset.f, 'q:new|rate');
+  await w.type('q:new|rate', '10');
+  await w.click('견적 만들기');
+  const g = await made();
+  assert.deepEqual([g.item, g.rate, g.amount], ['주말 가족사진', 10, 275000]);
 });
 
 test('견적을 보낸 사이에 그날이 찼으면 확정하기 전에 까닭을 보이고, 그래도 받기로 하시면 한 번 더 눌러 확정한다', async t => {

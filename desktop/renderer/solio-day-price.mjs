@@ -15,11 +15,13 @@ const PAST = /(?:지지난|지난|저번)\s*(?:주|번)?\s*(?:주말|[월화수�
 function dayRow({ days, off }, date, text) {
   // 「평일 10만원, 금요일 12만원」의 금요일은 12만원이다
   const narrow = rows => rows.filter(r => !rows.some(o => o.on.length < r.on.length && [...o.on].every(d => r.on.includes(d))));
-  const on = d => narrow(days.filter(r => str(r?.on).includes(d))), isOff = d => list(off).includes(d), now = text.replace(PAST, ' ').replace(NOT, ' ');
-  const feast = (day = '0') => [on('h'), on(day).filter(r => !r.rest && ![...'1234'].every(k => r.on.includes(k))), on('0')].find(rows => rows.length) || [];
-  const of = (d, day = String(new Date(d).getUTCDay())) => (isOff(d) && (on('h').length || !'06'.includes(day)) ? feast(day) : isOff(next(d)) && on('e').length ? on('e') : on(day));
+  const on = (d, all = days) => narrow(all.filter(r => str(r?.on).includes(d))), isOff = d => list(off).includes(d), now = text.replace(PAST, ' ').replace(NOT, ' ');
+  // 「금토(공휴일 제외)」는 공휴일에 없는 줄이다. 그런 줄을 빼고 다시 골라, 적어 둔 값이 남지 않으면 얼마인지 모른다
+  const free = pick => { const rows = pick(days), left = rows.some(r => r.on.includes('x')) ? pick(days.filter(r => !r?.rest && !str(r?.on).includes('x'))) : rows; return left.length || !rows.length ? left : [{ item: '', price: null }]; };
+  const feast = (day = '0') => free(all => [on('h', all), on(day, all).filter(r => !r.rest && ![...'1234'].every(k => r.on.includes(k))), on('0', all)].find(rows => rows.length) || []);
+  const of = (d, day = String(new Date(d).getUTCDay())) => (isOff(d) && (on('h').length || !'06'.includes(day)) ? feast(day) : isOff(next(d)) && on('e').length ? on('e') : isOff(d) ? free(all => on(day, all)) : on(day));
   const each = date ? [of(date), ...(!isOff(date) && REST.test(now) ? [feast(String(new Date(date).getUTCDay()))] : [])]
-    : [...[...now.matchAll(/주말|평일|주중|([월화수목금토일])(?:요일|욜)/g)].flatMap(([w, one]) => [...(one ? String(WEEK.indexOf(one)) : NAMED[w])].map(on)), ...(FEAST.test(now) ? [feast()] : [])];
+    : [...[...now.matchAll(/주말|평일|주중|([월화수목금토일])(?:요일|욜)/g)].flatMap(([w, one]) => [...(one ? String(WEEK.indexOf(one)) : NAMED[w])].map(d => on(d))), ...(FEAST.test(now) ? [feast()] : [])];
   const got = new Map(each.map(rows => { const row = rows.length > 1 ? { item: '', price: null } : rows[0] || null; return [row ? `${row.item} ${row.price}` : '', row]; }));
   return got.size > 1 ? { item: '', price: null } : [...got.values()][0] || null;
 }

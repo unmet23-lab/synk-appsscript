@@ -392,11 +392,12 @@ function preview(ctx,store,v){
   // 앞 판에서 「수제 쿠키 1개」로 만든 주문을 다시 고칠 때는 그 이름을 그대로 둔다. 부탁하지 않은 품목이 바뀐 것처럼 보이지 않게 한다
   const kept=(name,entry)=>(previous?.lines||[previous]).some(l=>l&&same(l.item)===same(name))?name:entry.item;
   const menu=offers(ctx),week=weekOf(ctx.canon,menu),day={};
-  // 이 견적에 든 상품들. 여러 날을 함께 적은 견적이면 줄마다 다른 날의 값이다
-  const goods=[{item},...extras].flatMap(x=>!x?.fee&&typeof x?.item==='string'&&menu.find(e=>isOffer(e,x.item))||[]);
   // 날만 옮기고 앞 견적의 값을 그대로 둔 줄인가. 그사이 가격표의 단가가 바뀌었어도 손으로 새로 정하신 값이 아니다
   const was=previous?previous.pending||previous:store.orders.find(o=>o.id===v.repeat?.id);
   const asWas=(entry,price)=>!!was&&was.date!==date&&(was.lines||[was]).some((l,i)=>isOffer(entry,l.item)&&(l.price===price||!i&&was.tier?.regular===price));
+  // 이 견적에 든 상품들. 여러 날을 함께 적은 견적이면 줄마다 다른 날의 값이다. 그날의 값을 모를 때는 맨 앞의 것에서 여쭈므로, 손으로 정한 값은 뒤에 둔다
+  const goods=[{item,price:tier?.regular??price},...extras].filter(x=>!x?.fee&&typeof x?.item==='string').map(x=>({row:menu.find(e=>isOffer(e,x.item)),price:x.price})).filter(x=>x.row)
+    .map(x=>({row:x.row,own:x.price!==x.row.price&&!asWas(x.row,x.price)})).sort((a,b)=>a.own-b.own).map(x=>x.row);
   // 가격표의 값과 다른가. 요일마다 값이 다른 가게면 받는 날의 값과 견주고, 그날의 값을 모르면 가격표나 앞 견적의 값 그대로일 때 여쭌다. name은 화면이 그 줄을 찾는 이름이다
   const differs=(entry,price,count,name=entry.item,rows=menu,days=week)=>{
     const to=onDate(days,entry,date,rows===menu?goods:[]);
