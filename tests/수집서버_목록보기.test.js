@@ -22,14 +22,14 @@ const 토막 = {
     { id: '68696', title: '가상 AI 영상광고 공모전', host: '가상보일러', end: '2027-01-17', url: 'https://thinkyou.co.kr/contest/68696/' }],
   allcon: [JSON.stringify({ totalPage: 7, rows: [{ cl_srl: '546481', cl_cate: '<span class="badge cl_cate">사진·영상</span><span class="badge cl_cate">제한없음</span>', cl_title: '<a href="/view/contest/546481">가상코스 AI 영상 공모전</a>', cl_date: '27.01.04~27.01.29', cl_host: '가상코스' }] }),
     { id: '546481', title: '가상코스 AI 영상 공모전', host: '가상코스', end: '2027-01-29', cats: ['사진·영상'], target: ['제한없음'], url: 'https://www.all-con.co.kr/view/contest/546481' }],
-  aigongmomoa: ['<urlset><url><loc>https://www.aigongmomoa.com/guide.html</loc></url><url><loc>https://www.aigongmomoa.com/p/linkareer-373390.html</loc><lastmod>2026-12-25</lastmod></url></urlset>',
-    { id: 'linkareer-373390', title: null, soft: true, posted: '2026-12-25', url: 'https://www.aigongmomoa.com/p/linkareer-373390.html' }],
+  aigongmomoa: ['<ul><li><a class="card" href="/p/linkareer-373390.html"><b>가상 AI 영상 공모전</b> <span class="mute small">가상재단 (주관: 가상협회) · D-16</span></a></li></ul>',
+    { id: 'linkareer-373390', title: '가상 AI 영상 공모전', host: '가상재단 (주관: 가상협회)', end: '2027-01-11', url: 'https://www.aigongmomoa.com/p/linkareer-373390.html' }],
   studio486: ['<url><loc>https://contest.486studio.com/contests/2027/%EA%B0%80%EC%83%81-ai-%EC%96%B4%EC%9B%8C%EC%A6%88</loc><lastmod>2026-12-24T16:00:00.000Z</lastmod></url>',
-    { id: '2027/가상-ai-어워즈', title: '가상 ai 어워즈', soft: true, posted: '2026-12-25', url: 'https://contest.486studio.com/contests/2027/%EA%B0%80%EC%83%81-ai-%EC%96%B4%EC%9B%8C%EC%A6%88' }],
+    { id: '2027/가상-ai-어워즈', title: '가상 ai 어워즈', soft: true, url: 'https://contest.486studio.com/contests/2027/%EA%B0%80%EC%83%81-ai-%EC%96%B4%EC%9B%8C%EC%A6%88' }],
   hackable: ['<url><loc>https://hackable.co.kr/project/ai-contest/1927-der-whimsy-christmas</loc><lastmod>2026-12-24T09:00:00Z</lastmod></url><url><loc>https://hackable.co.kr/clip</loc></url>',
-    { id: '1927', title: 'der whimsy christmas', soft: true, posted: null, url: 'https://hackable.co.kr/project/ai-contest/1927-der-whimsy-christmas' }],
+    { id: '1927', title: 'der whimsy christmas', soft: true, url: 'https://hackable.co.kr/project/ai-contest/1927-der-whimsy-christmas' }],
   aifilmcontests: ['<url><loc>https://aifilmcontests.com/contests/closing-soon</loc><lastmod>2026-12-25T01:00:00Z</lastmod><changefreq>daily</changefreq><priority>0.85</priority></url><url><loc>https://aifilmcontests.com/contests/gasang-awards-2027</loc><lastmod>2026-12-25T01:00:00Z</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>',
-    { id: 'gasang-awards-2027', title: 'gasang awards 2027', soft: true, posted: null, url: 'https://aifilmcontests.com/contests/gasang-awards-2027', shut: false }],
+    { id: 'gasang-awards-2027', title: 'gasang awards 2027', soft: true, url: 'https://aifilmcontests.com/contests/gasang-awards-2027', shut: false }],
   kstartup: ['<channel><title>목록</title><item><title>2027년 가상 창업 &amp;lt;예비&amp;gt; 모집 공고</title><link>http://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&amp;id=180026</link><pubDate>Wed, 23 Dec 2026 15:00:00 GMT</pubDate></item></channel>',
     { id: '180026', title: '2027년 가상 창업 <예비> 모집 공고', posted: '2026-12-24', url: 'https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&id=180026' }],
   devpost: [JSON.stringify({ hackathons: [{ id: 31893, title: 'Voice AI Hackathon', displayed_location: { location: 'Online' }, url: 'https://gasang.devpost.com/', submission_period_dates: 'Dec 01, 2026 - Jan 25, 2027', themes: [{ name: 'Machine Learning/AI' }], prize_amount: '$<span data-currency-value>30,000</span>', organization_name: 'Gasang', invite_only: false }] }),
@@ -52,6 +52,8 @@ test('목록 꼴: 열두 곳마다 번호, 제목, 주최, 마감, 올린 날, �
   const 콘코 = 곳들.find((c) => c.id === 'contestkorea');
   assert.equal(콘코.읽기(토막.contestkorea[0].replace('01.03', '07.31'))[0].end, '2027-07-31', '해가 없는 마감은 올린 날 뒤로 처음 오는 날이다');
   assert.equal(콘코.읽기(토막.contestkorea[0].replace('12.14~01.03', '2026.12.14~2027.01.03'))[0].end, '2027-01-03', '해가 적혀 있으면 그대로 읽는다');
+  const 모아 = 곳들.find((c) => c.id === 'aigongmomoa');
+  assert.deepEqual(['D-DAY', '상시·미정', '협회'].map((끝) => 모아.읽기(토막.aigongmomoa[0].replace('D-16', 끝), 밤)[0]).map((x) => [x.host, x.end]), [['가상재단 (주관: 가상협회)', 오늘], ['가상재단 (주관: 가상협회)', null], ['가상재단 (주관: 가상협회) · 협회', null]]);
   const 데브 = 곳들.find((c) => c.id === 'devevent'), 행사 = (날) => 데브.읽기(토막.devevent[0].replace('접수: 11. 24(화) ~ 12. 31(목)', `일시: ${날} 12:00 ~ ${날} 14:00`), 밤)[0];
   assert.deepEqual(['12. 26(토)', '01. 13(수)'].map(행사).map((x) => [x.shut, x.end]), [[true, null], [false, null]], '행사 날만 적힌 글은 그날이 지나면 끝난 글이고, 그날을 접수 마감으로 적지 않는다');
   const 올콘 = 곳들.find((c) => c.id === 'allcon');

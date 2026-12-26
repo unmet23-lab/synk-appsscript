@@ -82,9 +82,9 @@ function 메뉴빼기(줄, 메뉴) {
 // posted는 사이트가 적은 올린 날, shut은 목록이 이미 끝났다고 하거나 우리가 볼 꼴이 아닌 글, soft는 주소로 어림한 제목(진짜 제목은 글 쪽에서 읽는다)이다.
 
 /** 사이트맵: 주소가 꼴에 맞는 줄만. 꼴의 첫 괄호가 번호, 둘째 괄호가 제목 어림. 끝무게는 그 사이트가 끝난 대회에 매기는 무게(priority)다. */
-const 사이트맵 = (꼴, { 날믿기 = false, 끝무게 = null } = {}) => (글) => [...글.matchAll(/<loc>([^<]+)<\/loc>(?:\s*<lastmod>([^<]*)<\/lastmod>)?(?:\s*<changefreq>[^<]*<\/changefreq>)?(?:\s*<priority>([^<]*)<\/priority>)?/g)].flatMap(([, 주소, 때, 무게]) => {
+const 사이트맵 = (꼴, 끝무게 = null) => (글) => [...글.matchAll(/<loc>([^<]+)<\/loc>(?:\s*<lastmod>[^<]*<\/lastmod>)?(?:\s*<changefreq>[^<]*<\/changefreq>)?(?:\s*<priority>([^<]*)<\/priority>)?/g)].flatMap(([, 주소, 무게]) => {
   const url = 풀기(주소).trim(), m = 꼴.exec(풀린주소(url));
-  return m ? [{ id: m[1], title: m[2]?.replace(/-/g, ' ') || null, soft: true, posted: 날믿기 ? 때의날(때) : null, url, ...(끝무게 && { shut: 무게 === 끝무게 }) }] : [];
+  return m ? [{ id: m[1], title: m[2]?.replace(/-/g, ' ') || null, soft: true, url, ...(끝무게 && { shut: 무게 === 끝무게 }) }] : [];
 });
 const 위비티쪽 = (대상, 꼴, 쪽) => `https://www.wevity.com/?c=find&s=1&gub=2&cidx=${대상}&gbn=list&mode=${꼴}&gp=${쪽}`;
 const 콘코분야 = ['030110001', '030210001', '030310001', '030610001', '030910001', '031210001', '031410001', '031810001', '030810001', '031610001'];
@@ -120,14 +120,18 @@ export const 곳들 = Object.freeze([
       return { id: String(r.cl_srl), title: 글자(r.cl_title), host: 글자(r.cl_host), end: 날짜(String(r.cl_date).split('~')[1]),
         cats: 배지.filter((b) => !자격말.test(b)), target: 배지.filter((b) => 자격말.test(b)), url: `https://www.all-con.co.kr/view/contest/${r.cl_srl}` };
     }) },
-  { id: 'aigongmomoa', 이름: 'AI공모모아', 메뉴: 'https://www.aigongmomoa.com/', 공식: /<a class="cta" href="([^"]+)"/, 마감: /<dt>마감<\/dt>\s*<dd>[^<]*?(20\d\d\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2})/,
-    쪽들: ['https://www.aigongmomoa.com/sitemap.xml'], 읽기: 사이트맵(/\/p\/([^/]+)\.html$/, { 날믿기: true }) },
-  { id: 'studio486', 이름: '486스튜디오', 메뉴: 'https://contest.486studio.com/', 공식: /<a class="btn official-button" href="([^"]+)"/, 마감: /<dt>접수 마감[^<]*<\/dt>\s*<dd>\s*<time datetime="(20\d\d-\d\d-\d\d)/,
-    쪽들: ['https://contest.486studio.com/sitemap.xml'], 읽기: 사이트맵(/\/contests\/(\d{4}\/([^/]+))$/, { 날믿기: true }) },
+  { id: 'aigongmomoa', 이름: 'AI공모모아', 메뉴: true, 공식: /<a class="cta" href="([^"]+)"/, 마감: /<dt>마감<\/dt>\s*<dd>[^<]*?(20\d\d\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2})/,
+    쪽들: ['https://www.aigongmomoa.com/'], // 첫 화면 한 장이 열린 공고 전체다(사이트맵에는 제목도 마감도 없다). 남은 날은 그날 지은 쪽의 셈이라 그대로 더한다
+    읽기: (글, now) => [...글.matchAll(/<a class="card" href="\/p\/([^"]+?)\.html"><b>([\s\S]*?)<\/b>\s*<span class="mute small">([\s\S]*?)<\/span>/g)].map(([, id, 제목, 곁]) => {
+      const [, 주최, 남은] = /^(.*?)\s*·?\s*(D-DAY|D-\d+|상시·미정)?$/.exec(글자(곁)), n = 남은 === 'D-DAY' ? 0 : /^D-(\d+)$/.exec(남은 || '')?.[1];
+      return { id, title: 글자(제목), host: 주최, end: n == null ? null : 서울날(now + Number(n) * 하루), url: `https://www.aigongmomoa.com/p/${id}.html` };
+    }) },
+  { id: 'studio486', 이름: '486스튜디오', 첫날: 100, 메뉴: 'https://contest.486studio.com/', 공식: /<a class="btn official-button" href="([^"]+)"/, 마감: /<dt>접수 마감[^<]*<\/dt>\s*<dd>\s*<time datetime="(20\d\d-\d\d-\d\d)/,
+    쪽들: ['https://contest.486studio.com/sitemap.xml'], 읽기: 사이트맵(/\/contests\/(\d{4}\/([^/]+))$/) }, // lastmod는 올린 날이 아니라 다시 확인한 날이다
   { id: 'hackable', 이름: '해커블', 메뉴: 'https://hackable.co.kr/', 공식: /<a href="(https?:\/\/[^"]+)"[^>]*>(?:(?!<\/a>)[\s\S])*?참여하기/, 마감: /<header[\s\S]*?<span[^>]*>[^<]*~\s*(20\d\d\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2})/,
     쪽들: ['https://hackable.co.kr/sitemap.xml'], 읽기: 사이트맵(/\/project\/[a-z-]+\/(\d+)-([^/]+)$/) },
   { id: 'aifilmcontests', 이름: 'AI 영화제 모음', 첫날: 100, 메뉴: 'https://aifilmcontests.com/', 공식: /"@type":\s*"Event"[\s\S]{0,1500}?"url":\s*"(https?:[^"]+)"/, 마감: /"validThrough":\s*"(20\d\d-\d\d-\d\d)/,
-    쪽들: ['https://aifilmcontests.com/sitemap.xml'], 읽기: 사이트맵(/\/contests\/((?!(?:closing-soon|free|cash-prizes|new|student)$)([^/]+))$/, { 끝무게: '0.35' }) },
+    쪽들: ['https://aifilmcontests.com/sitemap.xml'], 읽기: 사이트맵(/\/contests\/((?!(?:closing-soon|free|cash-prizes|new|student)$)([^/]+))$/, '0.35') },
   { id: 'kstartup', 이름: 'K-Startup', 메뉴: 'https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do', 공식: /신청방법<\/p>[\s\S]{0,1500}?(https?:\/\/[^'"\s)<]+)/, 마감: /id="(?:aplyPeriod|rcptPeriod)"[^>]*>[^<]*?~\s*(20\d\d\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2})/,
     쪽들: ['https://www.k-startup.go.kr/web/contents/rss/bizpbanc-ongoing.do'],
     읽기: (글) => [...글.matchAll(/<item>([\s\S]*?)<\/item>/g)].flatMap(([, c]) => {
@@ -149,7 +153,7 @@ export const 곳들 = Object.freeze([
     읽기: (글, now) => 글.split('## 지난 행사 기록')[0].split(/^- __\[/m).slice(1).flatMap((c) => {
       const m = /^(.*)\]\((\S+?)\)__/.exec(c), 칸 = (k) => new RegExp(`^\\s+- ${k}:\\s*(.*)$`, 'm').exec(c)?.[1]?.trim() || '';
       const 접수 = 칸('접수'), 일시 = 칸('일시'), 이날 = 서울날(now - 60 * 하루); // 접수 없이 행사 날만 적은 글은 그날이 지나면 끝난 글이다
-      return m ? [{ id: 표만들기(m[2].replace(/[?&]ref=dev-event$/, '')), title: m[1].trim(), host: 칸('주최'), end: 끝날(접수, 이날), url: m[2],
+      return m ? [{ id: 표만들기(m[2].replace(/[?&]ref=dev-?event$/, '')), title: m[1].trim(), host: 칸('주최'), end: 끝날(접수, 이날), url: m[2],
         shut: !대회말.test(`${칸('분류')} ${m[1]}`) || 끝날(일시, 이날) <= 서울날(now), note: 접수 ? `접수 ${접수}` : `일시 ${일시}` }] : [];
     }) },
 ]);
@@ -215,7 +219,7 @@ const 아는칸 = (c) => (c ? { title: c.title, officialUrl: c.officialUrl || nu
 /* ── 밤마다 한 바퀴 ───────────────────────────────────────── */
 
 /** 목록 보기 한 바퀴 → { sites, 담음, 남음 }. 옵션은 시험이 갈아 끼우는 자리(지금 · 읽기 · 곳목록 · 간격ms). */
-export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now, 읽기 = 공개쪽.읽기, 곳목록 = 곳들, 간격ms = 1100, 글한도 = 250 } = {}) {
+export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now, 읽기 = 공개쪽.읽기, 곳목록 = 곳들, 간격ms = 1100, 글한도 = 400 } = {}) {
   const now = 지금(), 오늘 = 서울날(now);
   // 있는 파일을 읽지 못하면 던지고 끝낸다(다음 밤에 다시 돈다) — 아직 안 읽은 글을 빈 목록으로 덮지 않게.
   const 장부 = { titles: [], ...읽기JSON(장부파일(뿌리), {}) };
