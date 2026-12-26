@@ -14,7 +14,7 @@ const {tally,news,copy,describeAlert}=require('./estimate-order-events.cjs');
 const {chatAction,isChatAction}=require('./estimate-chat.cjs');
 const {withHours,withLead,shareHours}=require('./solio-shop-hours.cjs');
 
-function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData,getBinding,getParent,readPlan,readHours,saveHours,getRenewingBinding,deviceEnabled=false,notify,canNotify,onMail,onToday,chooseFile,atLogin,protectedRun,serviceFactory=createBackgroundEstimateService}){
+function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData,getBinding,getParent,readPlan,readHours,saveHours,getRenewingBinding,deviceEnabled=false,notify,canNotify,onMail,onToday,onOwnCopy,chooseFile,atLogin,protectedRun,serviceFactory=createBackgroundEstimateService}){
   const base=path.join(__dirname,'..','renderer','estimate');
   const entry=pathToFileURL(path.join(base,'index.html')).href;
   const allowed=new Set(['index.html','estimate.css','estimate-ui.js','estimate-demo.js','estimate-chat.css','estimate-chat.js'].map(name=>pathToFileURL(path.join(base,name)).href));
@@ -537,7 +537,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
   const shown=value=>{if(value?.ok&&value.data&&deviceEnabled)value.data.watch={on:!!watch,can:require('./estimate-store.cjs').secureAvailable(safeStorage)};return value;};
   // 보기만 하는 동작. 그 밖의 동작은 「오늘」의 답장을 달라지게 한다
   const looks=new Set(['scan','more','openOriginal','openMailbox','readOriginal','repeatPreview','job']);
-  const names=new Set(['connect','watch','today','scan','more','openOriginal','openMailbox','readOriginal','confirmReceipt','disconnect','mark','reopen','quote','rememberQuote','repeatPreview','saveRepeatedQuote','job','handoff','accept','finish']);
+  const names=new Set(['connect','watch','today','ownCopy','scan','more','openOriginal','openMailbox','readOriginal','confirmReceipt','disconnect','mark','reopen','quote','rememberQuote','repeatPreview','saveRepeatedQuote','job','handoff','accept','finish']);
   ipcMain.handle('synk:estimate-read',async (event,selectedIds)=>{
     if(!checked(event))return denied();const original=service;
     const stamp=version;
@@ -573,6 +573,8 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       const stamp=version,value=shown(await orders(await original.snapshot(),original,stamp));
       return original===service&&checked(event)?value:denied();
     }
+    // 이 창에서 복사하거나 붙여 넣은 글은 새로 받은 문의가 아니다. 글은 남기지 않고 「복사 받기」에 알리기만 한다
+    if(name==='ownCopy'){if(typeof input.text==='string')onOwnCopy?.(input.text);return {ok:true};}
     if(name==='today'){
       // 「오늘」을 앞으로 부르고 그 문의의 답장을 펼친다. 이 창은 본창 위에 떠 있으므로 닫는다.
       // 적던 칸이 남아 있거나(keep), 먼저 읽어 두기를 꺼 두어 창을 닫으면 메일함도 함께 닫히는 때에는 감춰만 둔다

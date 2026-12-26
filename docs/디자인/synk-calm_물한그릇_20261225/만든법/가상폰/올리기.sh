@@ -18,6 +18,6 @@ fs.writeFileSync(to, `${head}\njobs:\n${left.join('\n\n')}\n`);
 J
 cd "$BOX"; for f in android.sh fingers/run.sh; do tr -d '\r' < "$f" > "$f.lf"; mv "$f.lf" "$f"; done
 git init -q -b "$BRANCH"; git config core.autocrlf false; git config user.name "$(git -C "$ROOT" config user.name)"; git config user.email "$(git -C "$ROOT" config user.email)"
-git add -A; git commit -q -m "물 한 그릇의 첫 10초를 가상 아이폰과 안드로이드에서 열어 본다($1)" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+git add -A; git commit -q -m "물 한 그릇을 가상 아이폰과 안드로이드에서 열어 본다($1)" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 git push -q "$(git -C "$ROOT" remote get-url origin)" "HEAD:refs/heads/$BRANCH"
 echo "올림 $BRANCH $(git rev-parse --short HEAD)"

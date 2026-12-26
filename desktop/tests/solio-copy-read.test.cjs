@@ -3,7 +3,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const { guestAsk, looksAsk, score, createCopyReader, readText } = require('../src/solio-copy-read.cjs');
 const { hashOf, sumOf, rate, TEXTS, MODEL } = require('../tools/solio-copy-learn.cjs');
-const exam = require('./fixtures/solio-copy-exam.json'), texts = require(TEXTS), model = require(MODEL);
+const exam = require('./fixtures/solio-copy-exam.json'), texts = require(TEXTS), model = require(MODEL), ours = require('../src/solio-customer-copy.json');
 
 /* 가게의 상품 이름을 모르는 채로 가렸을 때 받은 문의로 보는지 */
 const passes = text => { const said = guestAsk(text); return !!said && looksAsk(said, { fields: {} }); };
@@ -80,7 +80,12 @@ test('아주 긴 표를 복사하셨어도 바로 버린다', () => {
 
 test('앱이 써 드린 답장과 견적은 문의로 보지 않는다', () => {
   for (const text of ['안녕하세요, 몽글 케이크입니다. 문의 주셔서 감사합니다.\n12월 26일 토요일 오후 3시에 딸기 케이크 1호 가능합니다. 금액은 45,000원입니다.\n아래 주소에서 내용을 확인하고 답해 주세요.\nhttps://synk.im/shift/solio/confirm/#abc',
-    '안녕하세요, 문의 주셔서 감사합니다.\n말씀하신 시간은 어렵습니다. 12월 26일 토요일 오후 4시는 괜찮으실까요?', '확인하고 다시 안내해 드리겠습니다. 받으실 날이 언제일까요?']) assert.equal(passes(text), false, text.slice(0, 30));
+    '안녕하세요, 문의 주셔서 감사합니다.\n말씀하신 시간은 어렵습니다. 12월 26일 토요일 오후 4시는 괜찮으실까요?', '확인하고 다시 안내해 드리겠습니다. 받으실 날이 언제일까요?',
+    // 견적 비서에서 복사하시는 글. 빠진 조건을 여쭙는 말은 손님의 물음과 말끝이 같다
+    `${ours.greeting} ${ours.ask.replace('{fields}', '희망 시각, 크기')}`, '문의하신 12월 28일 15:00 픽업은 제작 가능합니다\n확정을 원하시면 답장해 주세요',
+    '안녕하세요.\n수신 동의해 주신 재주문 시기가 되어 인사드리며, 필요하실 때 답장해 주시고 중단을 원하시면 알려 주세요.']) assert.equal(passes(text), false, text.slice(0, 30));
+  // 먼저 물어본 사람이 있는지 묻는 것은 손님의 말이다
+  assert.equal(passes('혹시 그 시간에 먼저 문의하신 분 있나요? 토요일에 케이크 하나 주문하고 싶은데 될까요?'), true);
 });
 
 test('우리 가게가 파는 것을 말했으면 짧은 물음도 문의로 보고, 취소하는 말은 문의로 보지 않는다', () => {

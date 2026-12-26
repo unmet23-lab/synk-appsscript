@@ -28,13 +28,13 @@ export function lean(from, to) {
 export class Hand {
   /** heed가 거짓이면 기울기를 듣지 않는다(마우스가 주인인 화면) */
   constructor(el, view = window, heed = true) {
-    Object.assign(this, { el, view, kind: 'none', x: 0, y: 0, rawX: 0, rawY: 0, home: null, now: null, events: 0, last: 0, first: 0, point: null, seen: [], speed: 0, settle: 9, most: LEAN });
+    Object.assign(this, { el, view, kind: 'none', x: 0, y: 0, rawX: 0, rawY: 0, home: null, now: null, events: 0, last: 0, first: 0, point: null, seen: [], speed: 0, settle: 9, most: LEAN, pull: false });
     this.can = heed && typeof view.DeviceOrientationEvent?.requestPermission === 'function';
     this.onTilt = (e) => this.tilt(e);
     if (heed) this.listen();                                // 묻지 않아도 들려주는 기기가 많다. 안 들리면 첫 손끝에서 묻는다
     const tips = new Map();                                 // 닿아 있는 손끝들. 하나를 떼어도 남은 손끝으로 계속 기울인다
-    el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { tips.set(e.pointerId, e); this.touch(e); } });
-    el.addEventListener('pointermove', (e) => { if (tips.has(e.pointerId)) tips.set(e.pointerId, e); else if (e.pointerType !== 'mouse') return; this.touch(e); });
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { if (this.pull) e.home = [e.clientX, e.clientY]; tips.set(e.pointerId, e); this.touch(e); } });      // 숨을 따라갈 때(pull)는 닿은 자리가 반듯한 자리다. 화면 어디에 대든 아래로 당기면 들숨이다
+    el.addEventListener('pointermove', (e) => { const was = tips.get(e.pointerId); if (was) { e.home = was.home; tips.set(e.pointerId, e); } else if (e.pointerType !== 'mouse') return; this.touch(e); });
     for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, (e) => { if (!tips.delete(e.pointerId)) return; const left = [...tips.values()].at(-1); if (left) this.touch(left); else this.point = null; });
     el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.point = null; });
   }
@@ -79,8 +79,8 @@ export class Hand {
 
   touch(e) {
     if (this.kind === 'tilt' && performance.now() - this.last < 600) return;   // 기울기가 살아 있으면 화면에 닿은 엄지는 무시한다
-    const r = this.el.getBoundingClientRect(), s = Math.min(r.width, r.height) / 2;
-    this.point = [(e.clientX - r.left - r.width / 2) / s, -(e.clientY - r.top - r.height / 2) / s];
+    const r = this.el.getBoundingClientRect(), s = Math.min(r.width, r.height) / 2, [x, y] = e.home || [r.left + r.width / 2, r.top + r.height / 2];
+    this.point = [(e.clientX - x) / s, -(e.clientY - y) / s];
     this.kind = e.pointerType === 'mouse' ? 'mouse' : 'touch';
   }
 

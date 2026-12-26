@@ -55,7 +55,15 @@ final class Fingers: XCTestCase {
     until(60) { text("step") != "hold" && number("played") > 0 }            // 가상 아이폰은 민 손짓이 1분 넘게 늦게 닿기도 한다
     fresh(); say(brief()); judge("기울이면 글이 풀린다") { text("step") != "hold" }
     judge("물이 벽에 닿는 소리가 난다") { number("played") > 0 }
-    until(120) { text("step") == "whole" }; rest(4); shot("5-whole"); say(brief()); judge("손을 떼면 달이 온전해진다") { text("step") == "whole" }
+    let after = ["whole", "breath", "back", "rest"]
+    until(120) { after.contains(text("step")) }; rest(2); shot("5-whole"); say(brief()); judge("손을 떼면 달이 온전해진다") { after.contains(text("step")) }
+    until(60) { text("step") == "breath" }; fresh(); shot("5-breath"); say(brief()); judge("이어서 숨을 권한다") { ["breath", "back", "rest"].contains(text("step")) }
+    for _ in 0..<3 where text("step") == "breath" { spot(0.5, 0.45).press(forDuration: 0.1, thenDragTo: spot(0.5, 0.72), withVelocity: .slow, thenHoldForDuration: 0.8); rest(1.6) }      // 손끝을 아래로 당기면 들숨, 떼면 날숨이다
+    fresh(); say(brief()); var low = 1.0, taken = false                      // 온전한 2분을 그대로 지켜본다
+    until(260) { let v = number("light"); if v >= 0 { low = min(low, v) }; if low < 0.3 && !taken { taken = true; shot("5-dark"); say(brief()) }; return text("step") == "rest" }; rest(3); fresh(); shot("5-rest"); say(brief())
+    say("\(low < 0.3 ? "좋음" : "탈  ") 세 숨 뒤에 화면이 어두워진다 \(low)")
+    judge("숨마다 물결 소리가 난다") { number("tide") == 1 && number("tides") >= 2 }
+    judge("끝에 빛이 돌아오고 숨이 어땠는지 말해 준다") { text("step") == "rest" && number("again") == 1 && number("light") > 0.95 && (text("words").contains("길어졌어요") || text("words").contains("다녀갔어요")) }
     for (name, want) in [("소리 끄기", "off"), ("소리 켜기", "on")] {       // 손끝을 뗀 때와 뒤따르는 click을 둘 다 들으면 도로 뒤집힌다
       let b = safari.webViews.descendants(matching: .any)[name].firstMatch, small = safari.frame.height < 700    // 켜고 끄는 단추는 buttons에 들지 않는다
       let found = b.waitForExistence(timeout: 20)
@@ -68,5 +76,6 @@ final class Fingers: XCTestCase {
     XCUIDevice.shared.press(.home); rest(6); safari.activate(); rest(4); judge("다른 앱에 갔다 와도 소리가 돌아온다") { text("audio") == "running" }; shot("7-back")
     say(brief()); say("\(until(12) { ((page()["floor"] as? [NSNumber])?.first?.intValue ?? 1) == 0 } ? "좋음" : "탈  ") 바닥에 칠이 빠진 자리가 없다")
     judge("콘솔에 탈이 없다 \(text("err"))") { (page()["err"] as? [Any])?.isEmpty ?? false }
+    say("끝까지 보았다")
   }
 }

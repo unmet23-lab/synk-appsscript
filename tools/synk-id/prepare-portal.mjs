@@ -113,14 +113,15 @@ export async function preparePortal({ targetName, out, configPath, currentPath, 
   // Assemble and validate all inputs before creating any output.
   const files = new Map();
   if (!configOnly) {
-  // A 한 칸 (2026-11-11): the page has one stylesheet (id.css) and the platform's two SYNK Sans pieces. style.css and the
-  // scrapbook assets belong to the other account pages (client · local-world · teacher), not to this one.
-  for (const file of ['SYNKSans-rest.woff2', 'SYNKSans-ui.woff2']) files.set(`assets/${file}`, fs.readFileSync(path.join(source, 'assets', file)));
+  // A 한 칸 (2026-11-11): the page has one stylesheet (id.css) and the fonts it names. style.css and the scrapbook assets
+  // belong to the other account pages (client · local-world · teacher), not to this one.
   const style = fs.readFileSync(path.join(source, 'id.css'), 'utf8');
   if (!style.includes("url('./assets/SYNKSans-ui.woff2')") || !style.includes('.sid .method-btn{')) fail('id.css lacks its font or the sign-in pair.');
-  files.set('id.css', style);files.set('dist/app.js', fs.readFileSync(path.join(source, 'dist/app.js')));
+  files.set('id.css', style);
   files.set('vendor/atlas-learning.js', fs.readFileSync(path.join(workspace, 'experiences/learning-hub/atlas-learning.js')));
   let html = fs.readFileSync(path.join(source, 'index.html'), 'utf8');
+  // 글꼴과 대본은 이름을 여기에 따로 적지 않고 화면이 부르는 대로 싣는다. 새로 더한 파일이 빠지면 올린 뒤에 404가 된다.
+  for (const [, file] of [...style.matchAll(/url\('\.\/(assets\/[\w.-]+)'\)/g), ...html.matchAll(/\bsrc="\.\/(dist\/[\w.-]+)/g)]) files.set(file, fs.readFileSync(path.join(source, file)));
   const swap = (from, to, count) => { const actual = html.split(from).length - 1;if (actual !== count) fail(`expected ${count}x ${from}, found ${actual}`);html = html.split(from).join(to); };
   const icons = [16, 32, 48].map(size => `<link rel="icon" type="image/png" sizes="${size}x${size}" href="/assets/favicon-synk-20260919-${size}.png">`).join('\n')
     + '\n<link rel="icon" type="image/svg+xml" href="/assets/v13/img/favicon.svg">';
@@ -129,7 +130,7 @@ export async function preparePortal({ targetName, out, configPath, currentPath, 
   swap('src="../learning-hub/atlas-learning.js?v=atlas-learning"', 'src="./vendor/atlas-learning.js?v=atlas-learning"', 1);
   swap('href="../learning-hub/"', 'href="https://synk.im/"', html.split('href="../learning-hub/"').length - 1);
   if (target.title) html = html.replace(/<title>([^<]*)<\/title>/, (_, title) => `<title>${title}${target.title}</title>`);
-  if (!html.includes('id="signup-choices"') || !html.includes('https://synk.im/privacy/#synk-id')) fail('The sign-up choices are missing from this build.');
+  if (!files.has('dist/app.js') || !html.includes('id="signup-choices"') || !html.includes('https://synk.im/privacy/#synk-id')) fail('The sign-up choices are missing from this build.');
   files.set('index.html', html);
   }
   files.set('config.json', JSON.stringify(config, null, 2) + '\n');
