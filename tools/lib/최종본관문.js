@@ -364,7 +364,7 @@ function reasonFor(prep, hit) {
 //   항목은 넘김이 실제로 난 것만 코드에 적는다 — 흠갈래.json에 규칙을 더해도 조용히 등록을 막는 항목이 되지 않게(설계 검토 GA13, 시험이 번호를 맞춘다).
 //   yuhobuilds 굳음 · 화면멈춤 · 조용구간은 위 머리말의 까닭으로 확인할 것 그대로다. 끝 화면 길이(end-card)는 12-02부터 시작한 편만 받는다(아래 끝화면까닭).
 // 까닭 열쇠: final-cut 항목은 위 reasonFor 그대로(「같은구도@초」 · 「되풀이」). 글자 자리는 「<code>@<군데 수>」 — 한 줄이 여러 자리를 합치므로, 까닭을 적은 뒤
-//   다시 렌더해 군데가 늘면 다시 고칠 것이 된다(GA4). 최종 확인이 「미흡」이고 그 갈래에 같은 번호가 있으면 까닭이 있어도 고칠 것이다(새 판정 기록이 생길 때까지).
+//   다시 렌더해 군데가 늘면 다시 고칠 것이 된다(GA4). 최종 확인이 「미흡」이고 그 갈래에 같은 번호가 있으면 까닭이 있어도 고칠 것이다(영상을 다시 렌더할 때까지).
 const 까닭항목 = { 같은구도: 50, 되풀이: 50, 끝소리: 2 };
 const 까닭코드 = { 'text-right': 5, 'text-top': 5, 'text-bottom': 5, 'text-left': 5, 'cover-safe-area': 5 };
 // 끝 화면 길이(올리기 전 검사 end-card, 점검표 2) — 12-01 유호님 「새 편부터 까닭 받기」. 편 폴더 날짜가 「부터」 이후인 편만 까닭이 없으면 고칠 것이다.
@@ -404,7 +404,8 @@ function 까닭관문(bundle, 확인 = require('./최종확인.js')) {
     if (bundle.prep?.브랜드 === 'LAB' || !확인.required(bundle.prep || {}, bundle.dir)) return { 켬: false, 미흡: new Set() };
     const s = 확인.stage(bundle);
     if (지난차례.has(s.차례)) return { 켬: false, 미흡: new Set() };
-    const r = 확인.read(bundle);
+    // 영상이 그대로인 「고칠 차례」에서만 지난 미흡 번호를 센다. 다시 렌더한 편까지 세면 까닭을 적어도 고칠 것이 되어 최종 확인을 다시 받지 못한다(11-27 여행 동선 편)
+    const r = s.차례 === '고칠 차례' ? 확인.read(bundle) : null;
     return { 켬: true, 미흡: r && r.결과 === '미흡' ? 갈래번호들(r.갈래) : new Set(), 차례: s.차례, 끝화면: 편날짜(bundle.name) >= 끝화면까닭.부터 };
   } catch { return { 켬: false, 미흡: new Set() }; }
 }
