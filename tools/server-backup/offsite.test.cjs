@@ -8,7 +8,7 @@ const ALL = ['archive', 'files', 'documents', 'database', 'storage', 'vault'];
 /** A company server in a folder: its settings, its live files, Google and Supabase as `fetch`, restic and the readers as `run`. */
 function server(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offsite-')), at = (...names) => path.join(root, ...names), put = (file, value) => { fs.mkdirSync(path.dirname(at(file)), { recursive: true }); fs.writeFileSync(at(file), typeof value === 'string' ? value : JSON.stringify(value)); };
-  const f = { at, put, clock: Date.UTC(2026, 11, 30, 10, 40), sent: [], calls: [], waits: [], mails: [], asked: [], broken: {}, tables: 234, objects: [], bodies: { paper: 'PK a paper', note: 'a note', key: 'a key' }, refused: 0 };
+  const f = { at, put, clock: Date.UTC(2026, 11, 30, 10, 40), sent: [], calls: [], waits: [], mails: [], asked: [], broken: {}, tables: 234, objects: [], bodies: { paper: 'PK a paper', note: 'a note', key: 'a key' }, tags: {}, refused: 0 };
   const { publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
   put('conf/config.json', { dbHost: 'h', dbUser: 'u', dbRef: 'ref' });
   put('conf/credentials.json', { drive77: { refresh_token: OWNER }, storageKey: 'test_fixture_only' }); put('conf/public.pem', publicKey);
@@ -33,6 +33,7 @@ function server(t) {
     assert.equal(env.RESTIC_PASSWORD, { server: 'test_a', supabase: 'test_b' }[repository]);
     if (args[0] === 'backup') {
       if (tag === 'archive') f.clock += (f.slow ?? 0) * 60000;
+      f.during?.(tag);
       if (fails(tag)) throw Error(`${code}_1`);
       const folder = args.at(-1);
       f.sent.push({ repository, tag, args, held: ['documents', 'storage', 'vault'].includes(tag) ? Object.fromEntries(fs.readdirSync(folder).map(name => [name, fs.readFileSync(path.join(folder, name), 'utf8')])) : undefined });
@@ -48,7 +49,7 @@ function server(t) {
     if (hostname === 'metadata.google.internal') return answer({ access_token: 'test_fixture_only' });
     if (hostname === 'logging.googleapis.com') { if (f.refused-- > 0) return new Response('', { status: 503 }); f.mails.push(JSON.parse(options.body).entries[0]); return answer({}); }
     if (hostname === 'oauth2.googleapis.com') return answer({ access_token: options.body.get('refresh_token') });
-    if (hostname === 'ref.supabase.co') { const name = decodeURIComponent(pathname.split('/authenticated/')[1]); return f.bodies[name] === undefined ? new Response('', { status: 500 }) : answer(f.bodies[name], { etag: `"${md5(f.bodies[name])}"` }); }
+    if (hostname === 'ref.supabase.co') { const name = decodeURIComponent(pathname.split('/authenticated/')[1]); f.clock += (f.slowFile ?? 0) * 60000; return f.bodies[name] === undefined ? new Response('', { status: 500 }) : answer(f.bodies[name], { etag: f.tags[name] ?? `"${md5(f.bodies[name])}"` }); }
     if (pathname.endsWith('/about')) return answer({ user: { emailAddress: email } });
     return searchParams.get('fields') ? answer({ owners: [{ emailAddress: email }], size: f.bodies[id].length, sha256Checksum: sha256(f.bodies[id]), md5Checksum: md5(f.bodies[id]) }) : answer(f.bodies[id]);
   });
@@ -56,7 +57,7 @@ function server(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   f.evening = (days = 0) => { f.clock += days * DAY; for (const list of ['sent', 'calls', 'waits', 'mails', 'asked']) f[list].length = 0; return main({ conf: at('conf'), state: at('state'), here: at('here'), python: 'py', restic: 'restic', run, sleep: async ms => { f.waits.push(ms / 60000); }, now: () => f.clock }); };
   f.state = () => JSON.parse(fs.readFileSync(at('state/state.json'), 'utf8'));
-  f.told = () => f.mails.map(mail => [mail.severity, mail.jsonPayload.event, mail.jsonPayload.role, mail.jsonPayload.error.split(' (see')[0], mail.jsonPayload.runId]);
+  f.told = () => f.mails.map(({ severity, jsonPayload: { event, role, error, runId } }) => [severity, event, role, error.split(' (see')[0].replace(` ${runId.slice(8)} `, ' '), runId]); // a late mail tells its own evening
   return f;
 }
 
@@ -86,15 +87,15 @@ test('정리와 되읽기는 이레에 한 번 두 자리 모두 하고, 못 했
   assert.deepEqual(f.calls.filter(([, verb]) => verb === 'check').map(call => call.at(-1)), ['--read-data-subset=2/8', '--read-data-subset=2/8'], '하루 밀려도 여덟 조각을 차례로 읽는다');
 });
 
-test('하나가 끝내 안 되면 세 번 해 보고 메일을 한 통 보내며, 나머지는 한 번씩만 간다', async t => {
+test('하나가 끝내 안 되면 세 번 해 보고 메일을 한 통 보내며, 나머지는 한 번씩만 간다. 파일은 늘 데이터베이스 뒤에 간다', async t => {
   const f = server(t); f.broken.database = 3;
   assert.equal(await f.evening(), 1);
-  assert.deepEqual([f.waits, f.sent.map(one => one.tag)], [[0, 10, 60], ALL.filter(name => name !== 'database')]);
+  assert.deepEqual([f.waits, f.sent.map(one => one.tag)], [[0, 10, 60], [...ALL.filter(name => name !== 'database'), 'storage', 'storage']]);
   assert.deepEqual(f.told(), [['ERROR', 'SYNK_SERVER_BACKUP_FAILED', 'company', 'OFFSITE database RESTIC_1', 'offsite-2026-12-30']]);
   assert.deepEqual([f.state().status, f.state().failed], ['failed', { database: 'RESTIC_1' }]);
   f.broken.database = 1;
   assert.equal(await f.evening(1), 0, '잠깐 끊긴 것은 십 분 뒤에 다시 한다');
-  assert.deepEqual([f.waits, f.mails.length, f.state().status], [[0, 10], 0, 'success']);
+  assert.deepEqual([f.waits, f.mails.length, f.state().status, f.sent.map(one => one.tag).slice(-2)], [[0, 10], 0, 'success', ['database', 'storage']]);
 });
 
 test('올라갔어도 다시 받아 열리지 않거나 표가 모자라면 실패다', async t => {
@@ -107,10 +108,13 @@ test('올라갔어도 다시 받아 열리지 않거나 표가 모자라면 실�
 
 test('Vault를 푸는 열쇠 묶음이 모자라거나 다른 프로젝트 것이면 보내지 않고 알린다', async t => {
   const f = server(t);
-  for (const wrong of [{ remote: [] }, { remote: f.vaultKey.remote.slice(1) }, { projectRef: 'other' }, { encryptionKeyId: 'other' }]) {
+  const [key, list] = f.vaultKey.remote; f.bodies.copy = f.bodies.list;
+  for (const wrong of [{ remote: [] }, { remote: [list] }, { remote: [key] }, { remote: [list, { ...list, driveFileId: 'copy', path: 'vault-root/copy.enc.manifest.json' }] }, { projectRef: 'other' }, { encryptionKeyId: 'other' }]) {
     f.put('conf/vault-key-dependency.json', { ...f.vaultKey, ...wrong });
     assert.equal(await f.evening(1), 1); assert.match(f.told()[0][3], /^OFFSITE vault VAULT_KEY_[A-Z_]+$/); assert.ok(!f.sent.some(one => one.tag === 'vault'));
   }
+  f.put('conf/vault-key-dependency.json', f.vaultKey); f.put('conf/config.json', { dbHost: 'h', dbUser: 'u', dbRef: 'ref', requireRestrictedDrive: true });
+  assert.equal(await f.evening(1), 1); assert.equal(f.told()[0][3], 'OFFSITE documents SERVER_OAUTH_CLIENT_REQUIRED, vault SERVER_OAUTH_CLIENT_REQUIRED', '아침 백업처럼, 정해 둔 앱의 열쇠인지 볼 수 없으면 구글에 묻지 않는다');
 });
 
 test('서버 묶음이 오래돼 멈춰도 Supabase 쪽은 간다', async t => {
@@ -122,14 +126,16 @@ test('서버 묶음이 오래돼 멈춰도 Supabase 쪽은 간다', async t => {
 
 test('묶음이 가리키는 영상이 디스크에 없으면, 그 뒤에 뜬 묶음도 여전히 가리킬 때 알린다', async t => {
   const f = server(t), film = '00000000-0000-4000-8000-000000000001.mp4', list = objects => { f.sources.media = { createdAt: new Date(f.clock + DAY - 16 * 3600000).toISOString(), objects }; };
-  const kept = { diskName: film, bytes: 4 };
+  const kept = { diskName: film, bytes: 4, sha256: sha256('film') };
   f.put(`data/studio-media/${film}`, 'film'); list([kept]); assert.equal(await f.evening(1), 0);
   fs.rmSync(f.at('data/studio-media', film)); list([kept]); assert.equal(await f.evening(1), 0, '묶음을 뜬 뒤에 손님이 지웠을 수 있다');
   list([]); assert.equal(await f.evening(1), 0, '손님이 지운 것이면 다음 묶음에 없다');
   list([kept]); assert.equal(await f.evening(1), 0); assert.equal(await f.evening(1), 0, '새 묶음이 안 떠졌으면 아직 모른다');
   list([kept]); assert.equal(await f.evening(1), 1); assert.equal(f.told()[0][3], 'OFFSITE files FILMS_LEFT_THE_DISK');
-  f.put(`data/studio-media/${film}`, 'fil'); list([kept]); assert.equal(await f.evening(1), 1, '반만 돌아온 것은 돌아온 것이 아니다');
-  f.put(`data/studio-media/${film}`, 'film'); list([kept]); assert.equal(await f.evening(1), 0);
+  for (const wrong of ['fil', 'mlif']) { f.put(`data/studio-media/${film}`, wrong); list([kept]); assert.equal(await f.evening(1), 1, '반만 돌아왔거나 속이 다르면 돌아온 것이 아니다'); }
+  fs.rmSync(f.at('data/studio-media', film)); f.during = tag => { if (tag === 'files') f.put(`data/studio-media/${film}`, 'film'); };
+  list([kept]); assert.equal(await f.evening(1), 0); assert.equal(f.sent.filter(one => one.tag === 'files').length, 2, '보내는 사이에 돌아온 것은 빠졌을 수 있어 한 번 더 보낸다');
+  f.during = undefined; list([kept]); assert.equal(await f.evening(1), 0);
 });
 
 test('구글에서 받은 문서가 열리는 꼴이 아니거나 첨부가 기록과 다르면 하나도 보내지 않고 알린다', async t => {
@@ -150,6 +156,8 @@ test('손님이 올린 파일은 새것만 받고, 지운 것은 사본에서도
     fs.writeFileSync(here('둘.png'), spoil);
     assert.equal(await f.evening(1), 0); assert.deepEqual([fetched(), held()], [1, ['one', 'two']], '받아 둔 것이 디스크에서 상했으면 다시 받는다');
   }
+  const parts = { ...object('shop', '여럿으로 올린.png', 'many'), etag: '"0123456789abcdef0123456789abcdef-2"' }; f.objects.push(parts); f.tags[`shop/${parts.name}`] = parts.etag; // not a fingerprint of the file itself
+  assert.equal(await f.evening(1), 0); fs.writeFileSync(here(parts.name), 'manu'); assert.equal(await f.evening(1), 0); assert.deepEqual([fetched(), held()], [1, ['many', 'one', 'two']]);
   f.objects = [object('shop', '둘.png', 'two again')];
   assert.equal(await f.evening(1), 0); assert.deepEqual([fetched(), held()], [1, ['two again']]);
   f.objects = [];
@@ -159,6 +167,8 @@ test('손님이 올린 파일은 새것만 받고, 지운 것은 사본에서도
   assert.equal(await f.evening(1), 1, '없어진 것을 다시 받다가 상하면 상한 것을 보내지 않는다'); assert.deepEqual([f.told()[0][3], f.sent.some(one => one.tag === 'storage')], ['OFFSITE storage STORAGE_ETAG_MISMATCH', false]);
   f.objects = [object('shop', '넷.png', 'four'), object('shop', '다섯.png', 'five')]; delete f.bodies['shop/다섯.png'];
   assert.equal(await f.evening(1), 1); assert.equal(fetched(), 4, '하나가 안 받아져도 온전히 받은 것은 다시 받지 않는다');
+  f.objects[0] = object('shop', '넷.png', 'four again');
+  assert.equal(await f.evening(1), 1); assert.equal(fs.readdirSync(f.at('state/storage')).length, 1, '하나가 안 받아지는 동안 다른 것의 옛것이 쌓이지 않는다');
 });
 
 test('디스크가 가득 차 결과를 적지 못해도 메일은 간다', async t => {
@@ -178,6 +188,9 @@ test('그날 못 보낸 메일은 다음 날 함께 보내고, 설정이 깨져�
 test('세 시간이 지나면 더 해 보지 않고 알린다. 저장소가 대답하지 않으면 끊는다', async t => {
   const f = server(t); f.broken.archive = 9; f.slow = 100;
   assert.equal(await f.evening(), 1); assert.deepEqual([f.waits, f.told()[0][3]], [[0, 10], 'OFFSITE archive RESTIC_1']);
+  const many = server(t); many.slowFile = 20;
+  for (let i = 0; i < 14; i++) { many.bodies[`shop/${i}`] = 'film'; many.objects.push({ bucket_id: 'shop', name: String(i), etag: `"${md5('film')}"`, size: 4, updated_at: '1' }); }
+  assert.equal(await many.evening(), 1); assert.deepEqual([many.asked.filter(one => one.startsWith('/storage/')).length, many.told()[0][3]], [9, 'OFFSITE storage OUT_OF_TIME']);
   const run = runner('ignore', Date.now() + 300), began = Date.now();
   await assert.rejects(run(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { code: 'RESTIC' }), { message: 'RESTIC_SIGKILL' }); assert.ok(Date.now() - began < 20000);
   await assert.rejects(run(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { code: 'RESTIC' }), { message: 'RESTIC_SIGKILL' });
@@ -203,6 +216,7 @@ test('밖에서 볼 때 어젯밤 것이 없는 쪽을 실패로 치고, 공개 
   assert.equal(await look({ server: [[300, 60, 13], [13, 12]], supabase: [[37, 13, 13, 13]] }), 0, '여러 쪽으로 나뉘어 와도 끝까지 본다');
   assert.equal(await look({ server: [[13, 13, 13]], supabase: [[37, 37, 37, 61]] }), 1);
   assert.equal(await look({ server: [[13, 13, 13]], supabase: [[37, 37, 37, 13, 13]] }), 1, '보내다 멈춘 저녁도 안다');
+  assert.equal(await look({ server: [[13, 13, 13]], supabase: [[18, 18, 18]] }), 1, '낮에 따로 보낸 것은 어젯밤 것이 아니다');
   assert.equal(await look({ server: [[]], supabase: [[]] }), 2);
   assert.match(said.join('\n'), /supabase: 마지막 사본 37시간 전 \(어젯밤 것이 3개 가운데 0개뿐이다\)/); assert.match(said.join('\n'), /server: 사본 없음/); assert.doesNotMatch(said.join('\n'), /secret/);
 });

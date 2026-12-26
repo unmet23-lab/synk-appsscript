@@ -115,8 +115,8 @@ Supabase `vault.secrets` 복원에는 DB dump 외에 해당 프로젝트의 pgso
 - **파일째 보내지 않는 것:** 쓰는 중인 `company.sqlite`와 `messenger.sqlite`(묶음에 앞뒤가 맞는 사본이 있다), 열나흘 뒤 지우기로 약속한 의뢰 초안의 첨부(`pulse-request-media`), 다시 만들 수 있는 `ws-bundle-cache`, 아직 올라오는 중인 영상 조각.
 - **보관:** 이레에 한 번 정리하면서 쉰 날이 지난 사본을 뺀다. 저장소는 뺀 것을 서른 날 숨겨 두었다가 지운다. 서버가 쥔 열쇠에는 지우는 권한이 없어서, 서버가 뚫려도 서른 날 안에는 되돌릴 수 있다. 손님이 지운 것은 늦어도 아흔 날 안에 여기에서도 없어진다. 정리할 때마다 저장소의 여덟 가운데 하나를 도로 읽어 상한 곳이 없는지 본다.
 - **확인:** 데이터베이스는 보낸 뒤 도로 받아 끝까지 열어 보고 표가 50개 이상일 때만 성공으로 친다. 안 된 것만 10분 뒤와 한 시간 뒤에 다시 하고, 그래도 안 되면 아래 실패 정책의 메일 한 통으로 알린다. 세 시간이 지나면 하던 것을 끊고 알리며, 메일을 못 보낸 날의 것은 다음 날 함께 보낸다. 오류 줄은 `OFFSITE`로 시작한다. 마지막 결과는 `/var/lib/synk-server-backup/offsite/state.json`, 프로그램이 남긴 말은 같은 폴더의 `last.log`에 있다. `last.log`에는 못 읽은 파일의 이름이 그대로 적히므로 root만 읽는다.
-- **데이터베이스를 먼저, 파일을 나중에 받는다.** 거꾸로 하면 그 몇 분 사이에 올라온 파일이 빠진다. 그사이 손님이 지우거나 바꾼 파일은 바뀐 대로 담기므로, 되살린 DB에 이름만 있고 파일이 없는 것은 손님이 지운 것이다.
-- **서버가 통째로 멈췄을 때:** 서버는 스스로 알리지 못한다. 아침 8시 32분에 GitHub가 파일 이름만 보는 열쇠로 어젯밤 사본이 저장소마다 셋씩 있는지 본다([server-offsite-audit](../../.github/workflows/server-offsite-audit.yml), `offsite-audit.mjs`). 모자라면 그 실행이 실패해 저장소 주인에게 메일이 간다.
+- **데이터베이스를 먼저, 파일을 나중에 받는다.** 거꾸로 하면 그 몇 분 사이에 올라온 파일이 빠진다. 데이터베이스가 안 떠져 다시 뜬 날에는 파일도 그 뒤에 다시 보낸다. 그사이 손님이 지우거나 바꾼 파일은 바뀐 대로 담기므로, 되살린 DB에 이름만 있고 파일이 없는 것은 손님이 지운 것이다.
+- **서버가 통째로 멈췄을 때:** 서버는 스스로 알리지 못한다. 아침 8시 32분에 GitHub가 파일 이름만 보는 열쇠로 저녁 7시 30분 뒤에 올라온 사본이 저장소마다 셋씩 있는지 본다([server-offsite-audit](../../.github/workflows/server-offsite-audit.yml), `offsite-audit.mjs`). 모자라면 그 실행이 실패해 저장소 주인에게 메일이 간다.
 - **영상을 서버 디스크에서 비우기 시작하면**(`media-cloud-switch.json`이 `evict`) 비운 영상은 구글 버킷에만 남는다. 디스크에 없는데 그 뒤에 뜬 묶음이 여전히 가리키는 영상이 있으면 이튿날 저녁부터 `FILMS_LEFT_THE_DISK`로 알린다. 스위치를 되돌려도 영상이 돌아올 때까지 알린다. 앞서 보낸 사본에는 쉰 날 동안 남아 있다. 비우기 전에 미디어 버킷에서 바로 보내는 길부터 만든다.
 
 되살리기는 restic이 있는 아무 컴퓨터에서나 된다. `RESTIC_REPOSITORY`(주소 `base` 뒤에 `/server`나 `/supabase`), `RESTIC_PASSWORD`(그 저장소의 암호), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`(`region`)을 넣고 한다. 서버라면 값이 `/etc/synk-server-backup/offsite.json`에 있고, 서버를 잃었으면 유호님이 따로 보관하신 것을 쓴다. 자료가 상한 사고라면 `restic snapshots`로 날짜를 보고, 아래의 `latest` 자리에 사고 앞 날의 번호를 쓴다. 실패 메일이 온 날의 것은 고르지 않는다.
@@ -136,7 +136,7 @@ restic restore latest --tag vault --target "$PWD/vault-new"
 restic restore latest --tag storage --target "$PWD/storage-new"
 ```
 
-묶음을 푼 뒤의 순서는 [회사 서버](../../docs/마케팅/온라인마케팅지도/engagement/company/CLOUD-DATA-MIGRATION.md#restore-run-20261223)와 같다. 묶음 속 파일마다의 지문은 묶음 안의 목록이 지킨다. 영상과 책 파일은 버킷에서 받는 대신 `files-new`의 자료 폴더에서 옮긴다. `documents-new`의 `attachment-` 뒤에 붙은 것은 메신저 DB `files` 표의 `id`다. 데이터베이스 덤프는 잠겨 있지 않다. `vault-new`의 `.enc` 하나만 [Supabase](../../docs/컴퓨터를%20잃어버렸을%20때.md#restore-run-20261223) 2번의 암호 창으로 풀고, 덤프는 3번부터 그대로 쓴다. 파일 저장소의 원래 이름은 `index.json`의 `bucket_id`와 `name`에 있다.
+묶음을 푼 뒤의 순서는 [회사 서버](../../docs/마케팅/온라인마케팅지도/engagement/company/CLOUD-DATA-MIGRATION.md#restore-run-20261223)와 같다. 묶음 속 파일마다의 지문은 묶음 안의 목록이 지킨다. 영상과 책 파일은 버킷에서 받는 대신 `files-new`의 자료 폴더에서 옮긴다. `documents-new`의 `attachment-` 뒤에 붙은 것은 메신저 DB `files` 표의 `id`다. 데이터베이스 덤프는 잠겨 있지 않다. `vault-new`의 `.enc` 하나만 [Supabase](../../docs/컴퓨터를%20잃어버렸을%20때.md#restore-run-20261223) 2번의 암호 창으로 풀고, 덤프는 3번부터 그대로 쓴다. 파일 저장소의 파일 이름은 `index.json`의 `file`이고, 원래 자리와 이름은 같은 줄의 `bucket_id`와 `name`이다.
 
 **깔기와 끄기:** `offsite.cjs`는 `/opt/synk-server-backup/`에, 공식 지문을 확인한 restic은 그 아래 `bin/restic`에 둔다. 바로 아래에 두면 2MB가 넘는 파일을 거절하는 자기 백업(`self-capture.py`) 때문에 아침 백업이 실패한다. 설정은 root만 읽는 `/etc/synk-server-backup/offsite.json`(`base`, `region`, `id`, `key`, `passwords`의 `server`와 `supabase`)이고, 단위 파일 둘은 `/etc/systemd/system/`에 둔다. `systemctl daemon-reload` 뒤 서비스를 한 번 돌려 보고(첫 회는 20GB쯤을 보낸다) `systemctl enable --now synk-offsite.timer`로 켠다. 끌 때는 `systemctl disable --now synk-offsite.timer`다. 이름에 backup을 넣지 않은 것은 일부러다. `synk-`로 시작하고 그 낱말이 든 서비스가 도는 동안에는 회사 앱 배포가 `BUSY`로 멈춘다. 밖에서 보는 확인은 GitHub 비밀값 `SERVER_OFFSITE_WATCHER`(`id`, `key`, `bucket`)를 넣고 저장소 변수 `SERVER_OFFSITE_ENABLED`를 `1`로 하면 켜진다. 꺼내서 되살린 것까지 확인하면 위의 저녁 사본은 끈다.
 
