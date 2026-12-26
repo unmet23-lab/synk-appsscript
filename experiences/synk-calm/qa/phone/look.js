@@ -55,6 +55,14 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, now.f);
     return spots.map(([u, v]) => { const out = new Float32Array(4); gl.readPixels(Math.floor(u * now.w), Math.floor((1 - v) * now.h), 1, 1, gl.RGBA, gl.FLOAT, out); return Math.round(out[0] * 100) / 100; });
   };
+  /** 두 자리의 김이 가장 짙었던 때를 붙들어 둔다. 시험 도구의 12초 누르기가 80초 만에 끝나는 기기에서는, 그사이 다시 서린 김이 저절로 또 걷힌다 */
+  let most = null, keeping;
+  window.__keep = (...spots) => { // 자리를 주지 않으면 그만 본다
+    clearInterval(keeping);
+    if (!spots.length) return;
+    most = spots.map(() => 0);
+    keeping = setInterval(() => { try { window.__fog(...spots).forEach((v, i) => { most[i] = Math.max(most[i], v); }); } catch (_) { clearInterval(keeping); } }, 400);
+  };
   let asked = 0; // 톡 건드려 보라고 한 번이라도 알렸는지. 한참 알려도 안 누르면 거두므로, 느린 기계에서는 볼 때 이미 물러나 있다
   window.__look = () => {
     const o = { wall: Date.now(), ready: 0, size: [innerWidth, innerHeight], path: location.pathname + location.search, hidden: document.hidden ? 1 : 0, stops, awakeLock: awake, err: err.slice(0, 6), ev: ev.splice(0) };
@@ -80,7 +88,7 @@
         sheet: d.getOpenDrawer() || '-', menu: d.isMenuOpen() ? 1 : 0, deep: history.state?.calm || 0, answer: document.querySelector('#answerSay').textContent, picked: String(getSelection()).slice(0, 20) || '-',
         fit: covered || !window.__fit ? [] : window.__fit(own ? 'pane' : d.getView()), at: Object.fromEntries(Object.entries(SPOTS).map(([k, sel]) => [k, mid(sel)])),
       });
-      if (own?.room) { const { S: w } = own.room; Object.assign(o, { wrote: w.wrote ? 1 : 0, clear: +w.clear.toFixed(1), breath: w.breath ? 1 : 0, touching: own.room.hands.size, rung: d.sound.room?.rung ?? -1, seen: window.__seen ?? [] }); }
+      if (own?.room) { const { S: w } = own.room; Object.assign(o, { wrote: w.wrote ? 1 : 0, clear: +w.clear.toFixed(1), breath: w.breath ? 1 : 0, touching: own.room.hands.size, most, rung: d.sound.room?.rung ?? -1, seen: window.__seen ?? [] }); }
       if (/톡 건드/.test(o.words)) asked = 1;
       o.asked = asked;
     } catch (e) { o.err.push(String(e)); }

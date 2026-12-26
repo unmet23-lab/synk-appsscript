@@ -30,7 +30,7 @@ let pcSnap=null;
 const listeners=new Set(),subsListeners=new Set(),calls=[];
 // 점검실 · 사무실 원클릭(2026-12-07): 본체 점검(oneclick-inspector.cjs), 명세와 영수증 대조의 합성 판.
 // 실제 CLI · Git · 네트워크는 없다. 판의 꼴만 본체와 같다(아래 값은 꾸민 것)
-const inspectListeners=new Set();
+const inspectListeners=new Set(),opsListeners=new Set();
 let inspectChecked=null;
 // configure({inspect:'clean'})이면 AI 도구 연결과 PC 보안 점검이 모두 양호인 판이다(오늘 흐름의 챙길 것 하나 · 없음 계정)
 let inspectClean=false;
@@ -165,6 +165,7 @@ function workspaceCover(value){
 }
 const openWorkspace=()=>{if(!workspaceOpen){workspaceOpen=true;tellWorkspace();}};
 const desktopActions=new Set();
+const windowStates=new Set();
 // 솔리오 「디자인실」(2026-12-08, main.cjs synk:solio-canon-* · synk:solio-design-*)의 합성 판. 로그인한 회원에게만 답한다.
 // 실제 CLI · API 키 · 이미지 생성 · MCP 바인더는 없다. 단추는 부른 것만 적고 판을 본체와 같은 꼴로 조금 바꾼다(아래 값은 꾸민 것)
 const canonListeners=new Set(),designListeners=new Set();
@@ -225,10 +226,11 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     snapshot:fresh=>ipcRenderer.invoke('orb-qa-hand','snapshot',fresh),act:input=>ipcRenderer.invoke('orb-qa-hand','act',input),open:input=>ipcRenderer.invoke('orb-qa-hand','open',input),
     onChanged:fn=>{const tellHand=()=>fn({type:'changed'});ipcRenderer.on('orb-qa-hand-changed',tellHand);return ()=>ipcRenderer.removeListener('orb-qa-hand-changed',tellHand);},
   })} : {}),
-  // 저녁달과 일정의 다리(preload.cjs solioMoon, solioChief.agenda)는 --orb-qa-moon으로 연 창에만 둔다. 시험의 본체가 임시 폴더의 실제 모듈로 답한다(solio-day-preview.cjs)
+  // 저녁달과 일정, 치프 방의 다리(preload.cjs solioMoon, solioChief)는 --orb-qa-moon으로 연 창에만 둔다. 시험의 본체가 임시 폴더의 실제 모듈로 답한다(solio-day-preview.cjs)
   ...(process.argv.includes('--orb-qa-moon') ? {
     solioMoon:Object.freeze(Object.fromEntries(['open','write','answered','arm','hear','ear','hush'].map(action=>[action,input=>ipcRenderer.invoke('orb-qa-moon','moon',{...input,action})]))),
-    solioChief:Object.freeze({agenda:input=>ipcRenderer.invoke('orb-qa-moon','agenda',input)}),
+    solioChief:Object.freeze({agenda:input=>ipcRenderer.invoke('orb-qa-moon','agenda',input),onProgress:()=>()=>{},
+      ...Object.fromEntries(['snapshot','plan','approvePlan','decideGate','acknowledgeOutcome','cancel','recordReviewMetrics','exportBenchmarkDraft','wipe'].map(call=>[call,input=>ipcRenderer.invoke('orb-qa-moon','chief',{call,input})]))}),
   } : {}),
   openEstimate:async()=>{calls.push('openEstimate');return {ok:true};},
   // SYNK Calm 창 다리(main.cjs openCalm)는 --orb-qa-calm으로 연 창에만 둔다. 커스텀 목록 「휴식」과 Ctrl+K가 이 다리를 부르는지 본다
@@ -276,7 +278,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   authKey:async()=>{await restoring;const {authKey,disabledProducts}=keyed();return {authKey,disabledProducts};},
   onAuthChanged:fn=>{listeners.add(fn);return ()=>listeners.delete(fn);},
   onClientsChanged:()=>()=>{},onClientProgress:()=>()=>{},onOpenView:()=>()=>{},
-  getWindowState:async()=>({maximized:false}),onWindowStateChanged:()=>()=>{},
+  getWindowState:async()=>({maximized:false}),onWindowStateChanged:fn=>{windowStates.add(fn);return ()=>windowStates.delete(fn);},
   windowAction:async action=>{calls.push('window:'+action);return {ok:true};},
   authSignIn:async()=>{calls.push('signIn');auth={configured:true,status:'signing-in',signedIn:false,sessionGeneration:auth.sessionGeneration+1,accountGeneration:GUEST_GEN};emit();return {ok:true};},
   authSignUp:async()=>{calls.push('signUp');return {ok:true};},
@@ -546,6 +548,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   }),
   solioOps:Object.freeze({
     snapshot:async()=>{if(!ops)return {ok:false,code:'NOT_AVAILABLE'};calls.push('ops-snapshot');if(opsFail)return {ok:false,code:'READ_FAILED'};return auth.signedIn===true?opsView():{ok:false,code:'SIGN_IN_REQUIRED'};},
+    // 뒤에서 메일을 읽었거나 답장이 끝났다는 신호(본체의 synk:solio-ops-changed)
+    onChanged:fn=>{opsListeners.add(fn);return ()=>opsListeners.delete(fn);},
     run:async input=>{if(!ops)return {ok:false,code:'NOT_AVAILABLE'};calls.push('ops-run:'+JSON.stringify({...input,revision:undefined}));if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};
       if(input?.revision!==ops.revision)return {ok:false,code:'STALE'};
       if(input.action==='choose'){const at=ops.cards.findIndex(c=>c.id===input.id&&(c.choices||[]).some(x=>x.id===input.choice));if(at<0)return {ok:false,code:'VALUE'};ops.cards.splice(at,1);opsNext();return opsView('처리 상태를 반영했습니다.');}
@@ -554,7 +558,9 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       return opsView();},
   }),
   // 가게 업무 방의 흐름은 --orb-qa-work로 연 창에서 실제 본체가 답한다(solio-work-face-qa.cjs). 같은 이름을 뒤에 두어 위의 합성 판을 덮는다
-  ...(process.argv.includes('--orb-qa-work') ? {solioOps:Object.freeze({snapshot:()=>ipcRenderer.invoke('orb-qa-work','snapshot'),run:input=>ipcRenderer.invoke('orb-qa-work','run',input)})} : {}),
+  ...(process.argv.includes('--orb-qa-work') ? {solioOps:Object.freeze({snapshot:()=>ipcRenderer.invoke('orb-qa-work','snapshot'),run:input=>ipcRenderer.invoke('orb-qa-work','run',input),
+    onChanged:fn=>{const listener=(_e,value)=>fn(value);ipcRenderer.on('orb-qa-work-changed',listener);return ()=>ipcRenderer.removeListener('orb-qa-work-changed',listener);}})} : {}),
+  ...(process.argv.includes('--orb-qa-mail') ? {openEstimate:()=>ipcRenderer.invoke('orb-qa-work','estimate')} : {}),
   solioStd:Object.freeze({bind:key=>{
     const ask=(door,input)=>{calls.push('std-'+door+':'+(typeof input.id==='string'?input.id:'some'));return ipcRenderer.invoke('orb-qa-std',key,door,input);};
     return Object.freeze({look:id=>ask('look',{id}),turn:(id,bot)=>ask('turn',{id,bot}),press:(id,seen)=>ask('press',{id,seen}),undo:(id,seen)=>ask('undo',{id,seen}),
@@ -705,4 +711,6 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   shareAsk:value=>{for(const fn of shareAsks){try{fn(value);}catch{}}},
   shareAnswers:()=>shareAnswers.map(v=>({...v})),
   desktopAction:value=>{for(const fn of desktopActions){try{fn(value);}catch{}}},
+  // 창이 뒤로 갔다가 앞으로 나온 신호(본체의 synk:window-state-changed)
+  windowState:value=>{for(const fn of windowStates){try{fn(value);}catch{}}},
 }));

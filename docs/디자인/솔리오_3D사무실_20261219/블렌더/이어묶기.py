@@ -39,9 +39,9 @@ if __name__ == '__main__':
         while left or going or rooms:
             for k in sorted(left):
                 s, c, p = k
-                if len(going) < n and full(f'{src}/{s}/{c}/{p}', FRAMES[p]):
+                if len(going) < n and os.path.exists(f'{src}/room_{s}.npz') and full(f'{src}/{s}/{c}/{p}', FRAMES[p]):      # 그림자의 진하기를 셈할 표가 먼저 있어야 한다
                     left.discard(k)
-                    going[ex.submit(one, (f'{src}/{s}', out, c, p, s, 1.0))] = k
+                    going[ex.submit(one, (f'{src}/{s}', out, c, p, s, 1.0, f'{src}/room_{s}.npz'))] = k
             for f in [f for f in going if f.done()]:
                 k = going.pop(f)
                 try:
@@ -54,8 +54,8 @@ if __name__ == '__main__':
                     left.add(k)
                     continue
             for s in sorted(rooms):
-                if full(f'{src}/room_{s}.png', 1) and all(full(f'{src}/{s}/{c}/work', FRAMES['work']) for c in FRIENDS):
-                    subprocess.run([sys.executable, '-X', 'utf8', HERE + '/화면그림.py', out, s, f'{src}/room_{s}.png', f'{src}/{s}'], check=True)
+                if os.path.exists(f'{src}/room_{s}.npz') and full(f'{src}/room_{s}.png', 1) and all(full(f'{src}/{s}/{c}/work', FRAMES['work']) for c in FRIENDS):
+                    subprocess.run([sys.executable, '-X', 'utf8', HERE + '/화면그림.py', out, s, f'{src}/room_{s}.png', f'{src}/{s}', '--그늘', f'{src}/room_{s}.npz'], check=True)
                     rooms.discard(s)
             if not going and (left or rooms) and told != (wait := (len(left), len(rooms))):       # 굽기가 실패해 장이 모자라면 여기서 끝없이 기다린다. 무엇을 기다리는지 보인다
                 told = wait

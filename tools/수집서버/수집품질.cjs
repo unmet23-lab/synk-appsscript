@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { jobs } = require('./목록.json');
+const { 쉬는회차 } = require('./lib/목록.mjs');
 const 서울날 = ms => new Date(ms + 32400000).toISOString().slice(0,10);
 const 미검색 = /\[검색 미완료\]|검색(?:\s*(?:기능|도구|을|를|이|가|은|는|실제로|직접|수행|진행|실행|시도|할 수|할))*(?:\s*)(?:하지 않|되지 않|못했|하지 못|사용할 수 없|미수행|없었|없음)|원문.{0,20}(?:검증하지 못|직접 열지 못|확인할 수 없)|실제.{0,16}검색 없이|did not search|unable to (?:search|browse)/i;
 
@@ -24,9 +25,10 @@ function 점검(c, now = Date.now()) {
   const rows = [];
   for (const job of jobs.filter(x => x.who === 'gemini' && ['content','info'].includes(x.section))) {
     const dir = job.section === 'content' ? c.수요뿌리 : c.path뿌리;
+    if (쉬는회차(job, now)) rows.push({회차: job.id, 상태: '쉬는 조사('+job.pausedFrom.slice(0,10)+'부터). 없는 것이 정상이니 대신 찾지 않는다. '+job.pauseReason});
     for (const date of [서울날(now-86400000), 서울날(now)]) for (const time of job.schedule.times) {
-      const age = now - Date.parse(date+'T'+time+':00+09:00');
-      if (age < 0 || age >= 86400000) continue;
+      const slot = Date.parse(date+'T'+time+':00+09:00'), age = now - slot;
+      if (age < 0 || age >= 86400000 || 쉬는회차(job, slot)) continue;
       const file = path.join(dir,date,'서버_'+job.id+'-'+time.replace(':','')+'.md');
       let 상태;
       try {

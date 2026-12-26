@@ -134,6 +134,8 @@ final class Fingers: XCTestCase {
     let t = Date(); tap(room, 45) { text("view") == "room" }; guard opened(room) else { return false }
     say(String(format: "%@ 방이 열리기까지 %.1f초", room, Date().timeIntervalSince(t))); return true
   }
+  /// 소리 장치가 서 있는가. 아이폰은 드물게 멎은 장치를 running이라고 알려서 장치의 시계로 본다
+  private func still() -> Bool { if text("audio") != "running" { return true }; let c = number("clock"), w = number("wall"); until(12) { number("wall") > w + 1500 }; return number("clock") == c }
   private func visit(_ room: String) {
     guard enter(room) else { return }
     judge("\(room) 손대기 전에 소리 길이 열려 있다") { until(20) { text("audio") == "running" } && text("flat") == "0" }
@@ -146,8 +148,8 @@ final class Fingers: XCTestCase {
     say(String(format: "%@ 1초에 그린 장 %.1f, 결 %@", room, (number("frames") - f) / max(0.1, (number("wall") - w) / 1000), text("quality")))
     judge("\(room) 글자가 골라지지 않는다") { text("picked") == "-" }
     peek(); shot("\(room)-3-lead"); fits("\(room) 이끄는 화면")
-    tap("pause") { text("status") == "paused" }; judge("\(room) 멈추면 숨과 소리가 함께 선다") { until(45) { text("status") == "paused" && text("audio") != "running" } }
-    tap("pause") { text("status") == "running" }; judge("\(room) 이어 가면 함께 이어진다") { until(12) { text("status") == "running" && text("audio") == "running" } }
+    tap("pause") { text("status") == "paused" }; judge("\(room) 멈추면 숨과 소리가 함께 선다") { until(45) { text("status") == "paused" && still() } }
+    tap("pause") { text("status") == "running" }; judge("\(room) 이어 가면 함께 이어진다") { until(12) { text("status") == "running" && text("audio") == "running" && !still() } }
     until(90) { number("sec") > 32 }; peek()
     tap("stop") { text("view") == "done" }; judge("\(room) 그만하면 끝 화면이다") { text("view") == "done" }; rest(2); shot("\(room)-4-end"); fits("\(room) 끝 화면")
     if let all = page()["at"] as? [String: Any], let p = all["answer"] as? [NSNumber], p.count == 4 { coord(CGPoint(x: p[0].doubleValue + p[2].doubleValue * 0.26, y: p[1].doubleValue)).tap(); judge("\(room) 물음에 톡 눌러 답한다") { until(100) { text("answer") == "차분해짐" } } }
@@ -171,9 +173,12 @@ final class Fingers: XCTestCase {
     judge("window 적으면 처음 글과 안내가 물러난다") { until(20) { text("words") == "" } }
     let bells = number("rung"); until(200) { number("clear") >= 38 }; rest(2); shot("window-3-night")
     let night = fog((0.5, 0.4), (0.5, 0.9)); judge("window 저절로 다 걷히고 풍경이 운다 \(night)") { number("clear") >= 38 && number("rung") > bells && night.count == 2 && night[0] < 0.1 && night[1] < 0.1 }; fits("window 다 걷힌 밤")
-    coord(middle).press(forDuration: 12); let misty = fog((0.62, 0.5), (0.5, 0.6)); shot("window-4-breath"); judge("window 꾹 누르면 다시 서린다 \(misty)") { misty.count == 2 && misty[0] > 0.5 && misty[1] > 0.5 }
+    tell("__keep([0.62,0.5],[0.5,0.6])"); coord(middle).press(forDuration: 12); shot("window-4-breath"); fresh()
+    let misty = (page()["most"] as? [NSNumber])?.map { $0.doubleValue } ?? []; tell("__keep()"); judge("window 꾹 누르면 다시 서린다 \(misty)") { misty.count == 2 && misty[0] > 0.5 && misty[1] > 0.5 }
     rest(2); rub(y, 2); XCUIDevice.shared.press(.home); rest(8); safari.activate(); rest(4)
-    let after = fog((0.5, y), (0.2, y)); shot("window-5-return"); judge("window 다른 앱에 다녀오면 적은 것이 없다 \(after)") { until(30) { text("hidden") == "0" && age() < 10 } && after.count == 2 && after[0] > 0.9 && after[1] > 0.9 }
+    let after = fog((0.5, y), (0.2, y)); shot("window-5-return")
+    let even = after.count == 2 && abs(after[0] - after[1]) < 0.1, night2 = number("clear") >= 38 // 다 걷힌 밤에 떠났으면 밤 그대로다. 적은 자국만 없으면 된다
+    judge("window 다른 앱에 다녀오면 적은 것이 없다 \(after)") { until(30) { text("hidden") == "0" && age() < 10 } && even && (night2 || after[0] > 0.9) }
     rub(y, 2); judge("window 다녀와서도 적으면 소리가 난다") { until(20) { text("audio") == "running" } }
     tap("help") { text("sheet") == "near" }; judge("window 도움 전화가 열린다") { text("sheet") == "near" }; rest(2); shot("window-6-help"); tap("close") { text("sheet") == "-" }
     XCUIDevice.shared.orientation = .landscapeLeft; until(30) { size.width > size.height }; rest(6); rub(0.5, 2); shot("window-7-wide"); fits("window 눕힌 창")

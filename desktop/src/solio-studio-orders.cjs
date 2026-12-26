@@ -121,8 +121,22 @@ function charges(ctx,sold=offers(ctx)){
   return [...out.values()];
 }
 // 그 상품을 세는 말. 「1벌 35,000원」으로 적었으면 벌이고, 사람은 명으로 센다. 적지 않은 상품은 개다
-const counter=ctx=>{const menu=[...offers(ctx),...units(ctx)];return item=>{const per=menu.find(row=>isOffer(row,item))?.per||'';return per==='인'?'명':/^(?:ea|pcs|갠)$/i.test(per)?'개':per||'개';};},unitOf=(ctx,item)=>counter(ctx)(item);
+const perWord=per=>per==='인'?'명':/^(?:ea|pcs|갠)$/i.test(per)?'개':per||'개';
+const counter=ctx=>{const menu=[...offers(ctx),...units(ctx)];return item=>perWord(menu.find(row=>isOffer(row,item))?.per);},unitOf=(ctx,item)=>counter(ctx)(item);
 const isOffer=(row,name)=>same(row.item)===same(name)||!!row.raw&&same(row.raw)===same(name);
+// 손님께 보내는 글에서 부르는 품목과 수. 이름 끝의 「1개」는 세는 말이라 수를 한 번만 말한다(「수제 쿠키 1개」 다섯은 「수제 쿠키 5개」). 옛 주문에도, 낱개와 묶음을 함께 파는 가게의 새 주문에도 그런 이름이 있다.
+// 그렇게 부르면 다른 상품이 되는 이름은 적힌 그대로 둔다: 「디너 1부」와 「디너 2부」를 함께 팔면 1은 차례이고(ORDER), 「전단지 1장」 천 장은 가격표에 따로 있는 「전단지 1,000장」으로 들린다. 시간은 곱하지 않는다.
+// sold는 가격표의 이름에 적힌 수와 세는 말이다(「전단지 1천장 (양면)」, 「프로필 촬영 3명」). 「10장 이상」은 값의 조건이지 다른 상품이 아니다
+const ORDER=/^(?:부|회|권|팀|세트)$/,SOLD=/(\d[\d,]*) ?([천만]?) ?([가-힣a-z]+)(?! ?(?:이상|이하|미만|초과|이내|부터|까지))/gi;
+const sayGoods=ctx=>{
+  const per=counter(ctx),bare=s=>same(s).replace(/[()]/g,''),like=(a,b)=>alike(a,b)||perWord(a)===perWord(b);
+  const sold=offers(ctx).flatMap(row=>[...row.item.normalize('NFKC').toLowerCase().matchAll(SOLD)].map(m=>({name:bare(m.input.slice(0,m.index)),n:m[1].replace(/,/g,'')*({천:1e3,만:1e4}[m[2]]||1),per:m[3]})));
+  return (item,n)=>{
+    if(n<2)return item;
+    const one=eachOf(item),own=one&&one.per!=='시간'&&!sold.some(x=>(x.n===n||x.n===2&&ORDER.test(one.per))&&x.name===bare(one.name)&&like(x.per,one.per));
+    return (own?one.name:item)+' '+n.toLocaleString('ko-KR')+(own?perWord(one.per):per(item));
+  };
+};
 // 앞 판에서 만든 주문과 급행료, 재료표에는 가격표에 적힌 이름(「수제 쿠키 1개」)이 남아 있다. 견줄 때만 지금 부르는 이름(「수제 쿠키」)으로 맞춘다. 저장된 주문의 이름은 손님께 보낸 확인 링크에도 들어 있어 고치지 않는다
 // 화면 하나를 그릴 때 여러 표가 부르므로, 가격표가 그대로면 앞에 읽은 것을 쓴다
 const CALLED=new WeakMap();
@@ -295,9 +309,10 @@ function parse(ctx,raw,previous,cycleDate){
     date:noted||(validDay(iso)?iso:''),
     time:clock(info?.time)?info.time:time}};
 }
-function settings(ctx){
+// 가게가 적어 둔 규칙을 이름으로 하나씩 읽는다
+function ruleReader(ctx){
   const rows=[ctx.canon.products,ctx.canon.pricing,ctx.canon.oneLiner].join(';').normalize('NFKC').split(/[;\n]/).map(s=>s.trim().replace(/\s+:/,':'));
-  function read(name,regex){
+  return (name,regex)=>{
     const own=savedRule(ctx.canon,name),set=new Set(own?[own]:rows.filter(r=>r.startsWith(name+':')).map(r=>r.slice(name.length+1).trim()));
     if(!own&&ctx.facts?.get(name)?.value)set.add(ctx.facts.get(name).value.trim());
     if(!set.size)return null;
@@ -306,12 +321,18 @@ function settings(ctx){
       ['영업시간','휴무일','최소 준비시간','하루 제작 한도'].includes(name)?'가게 정보에 적은 「'+name+'」 줄이 두 곳에 다르게 적혀 있거나 읽을 수 없습니다. 가게 업무의 자료 탭에서 「영업시간」을 한 번 저장하면 그 값만 봅니다.':
       name+' 설정이 모호합니다. 사업계획서와 가게 정보를 확인하세요.');
     return m;
-  }
-  const hours=read('영업시간',/^(\d\d:\d\d)\s*[~-]\s*(\d\d:\d\d)$/);
-  if(hours&&(!clock(hours[1])||!clock(hours[2])||hours[1]>=hours[2]))fail('영업시간을 확인하세요.');
+  };
+}
+// 쉬는 날. 준비시간이나 제작 한도를 읽지 못해도 이것만 따로 읽을 수 있다(받는 날을 앞둔 확인 글)
+function closedDays(ctx,read=ruleReader(ctx)){
   const days=read('휴무일',/^(.+)$/)?.[1].split(/[,/\s]+/).filter(Boolean)||[];
   if(days.some(s=>!validDay(s)&&!/^([일월화수목금토]요일|없음|연중무휴)$/.test(s)))fail('휴무일을 확인하세요.');
-  const prep=read('최소 준비시간',/^(\d{1,3})\s*시간$/);
+  return days;
+}
+function settings(ctx){
+  const read=ruleReader(ctx),hours=read('영업시간',/^(\d\d:\d\d)\s*[~-]\s*(\d\d:\d\d)$/);
+  if(hours&&(!clock(hours[1])||!clock(hours[2])||hours[1]>=hours[2]))fail('영업시간을 확인하세요.');
+  const days=closedDays(ctx,read),prep=read('최소 준비시간',/^(\d{1,3})\s*시간$/);
   const rule=ctx.canon.orderRules;
   if(rule?.unavailable||rule?.planUnavailable||rule?.leadHours!=null&&
     (!number(rule.leadHours,999)||prep&&+prep[1]!==rule.leadHours))fail('공방의 준비시간과 사업계획서를 확인하세요.');
@@ -542,7 +563,8 @@ const HAND='(?:(?:제작|작업|시공|촬영)\\s*(?:완료|끝난)|픽업|수�
 const LATER=new RegExp('(?:'+PAID+'(?:은|는|을|를|도)?\\s*)*(?:'+HAND+')(?:(?!'+EARLY+'|전(?:까지|에|\\s))[^.,\\n]){0,20}|후(?:불|납|결제|지급|정산)(?:\\s*'+PAID+')?|'+
   '(?:'+EARLY+'|입금)(?:은|는|이|을)?\\s*(?:없이|없음|없습|없어도|안\\s*받|받지\\s*않|아니|아님|아닙)','g');
 const payFirst=terms=>payAsk(plain(terms).replace(LATER,' '));
-function modify(ctx,store,action,v,now,proposal=false){
+// quoteId는 답장과 함께 보내는 견적에 미리 정해 둔 번호다(estimate-outbox.cjs)
+function modify(ctx,store,action,v,now,proposal=false,quoteId=''){
   const old=store.orders.find(o=>o.id===v.id);
   if(action==='rule'){
     const call=calls(ctx),item=call(v.item),candidate=proposals(store,ctx).find(r=>r.item===item&&r.rate===v.rate);
@@ -563,7 +585,8 @@ function modify(ctx,store,action,v,now,proposal=false){
     if(priceWarning&&v.checkedDifference!==priceWarning)fail('단가표와 다른 가격을 다시 확인하세요.');
     if(reason)fail(reason);
     if(old?.confirmed&&v.replace!==true)fail('확정된 예약을 다시 여는 데 동의해 주세요.');
-    order.id=old?.id||randomBytes(8).toString('hex');
+    if(quoteId&&store.orders.some(o=>o.id===quoteId))fail('이미 장부에 있는 견적입니다.');
+    order.id=old?.id||quoteId||randomBytes(8).toString('hex');
     // 이미 만든 회차의 견적을 고쳐도 그 회차를 다시 열지 않는다.
     if(old?.sourceCycle)Object.assign(order,{sourceCycle:old.sourceCycle,sourceMonth:old.sourceMonth});
     // 답은 이레 안에, 준비를 시작하기 전까지 받는다. 준비시간이 모자란 것을 알고 만든 견적은 준비 대신 건네기 전까지다
@@ -601,4 +624,4 @@ function modify(ctx,store,action,v,now,proposal=false){
   }
   return {reply};
 }
-module.exports={parse,preview,modify,proposals,catalog,offers,units,charges,counter,unitOf,calls,availability,settings,contact,payAsk,payFirst};
+module.exports={parse,preview,modify,proposals,catalog,offers,units,charges,counter,unitOf,sayGoods,calls,availability,settings,closedDays,contact,payAsk,payFirst};

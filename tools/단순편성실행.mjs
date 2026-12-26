@@ -150,10 +150,11 @@ function writeAtomic(file, text) {
   writeFileAtomicSync(file, text, { mode: 0o666 });
 }
 
-/** 회차 원천 파일 — 완료 표시가 묶이는 인계(초보 수집: 릴스 · 카본 · 도구 인기, 수요 스캔: 기획인계). */
+const 서버소재 = '서버_content-grok-0630-0630.md'; // 수집 서버의 그록이 06:30에 찾아 둔 소재. 카본 딥리서치는 12-26부터 쉰다
+/** 회차 원천 파일 — 완료 표시가 묶이는 인계(초보 수집: 릴스 · 서버의 그록 소재 · 도구 인기, 수요 스캔: 기획인계). */
 function sourceFilesOf(job, repo, date, round) {
   const p = paths(repo, date);
-  if (job === 'synk-beginner-collect') return ['릴스.md', `카본조사_${round}.md`, ...(round === '08' ? ['도구인기.md'] : [])].map((n) => path.join(p.scan, n));
+  if (job === 'synk-beginner-collect') return ['릴스.md', 서버소재, ...(round === '08' ? ['도구인기.md'] : [])].map((n) => path.join(p.scan, n));
   if (job === 'synk-monday-trend-scan-2') return [path.join(p.scan, '기획인계.json')];
   return [];
 }
@@ -208,12 +209,12 @@ export function judgeBeginnerCollect({ repo, date, round }) {
   const out = path.join(p.trend, `${date}_초보수집_${round}.md`);
   const 원천 = [
     { 항목: '릴스.md', 있음: exists(path.join(p.scan, '릴스.md')) },
-    { 항목: `카본조사_${round}.md`, 있음: exists(path.join(p.scan, `카본조사_${round}.md`)) },
+    { 항목: 서버소재, 있음: exists(path.join(p.scan, 서버소재)) },
     ...(round === '08' ? [{ 항목: '도구인기.md', 있음: exists(path.join(p.scan, '도구인기.md')) }] : []),
   ];
   const 점검 = [...원천, { 항목: `산출 ${path.basename(out)}`, 있음: exists(out) }];
   if (doneMarkerValid(repo, job, date, round)) return completed(job, date, '이번 회차 · 같은 원천에 완료 표시가 있다 — 다시 넘기지 않는다', [...점검, { 항목: '완료 표시', 있음: true }], { 회차: round });
-  if (!원천.some((x) => x.있음)) return completed(job, date, '원천(릴스 · 카본 · 도구 인기)이 모두 비었다 — 다시 모으지 않고 원천 상태만 남긴다', 점검, { 회차: round, 원천상태: '모두 비었음' });
+  if (!원천.some((x) => x.있음)) return completed(job, date, '원천(릴스 · 서버 소재 · 도구 인기)이 모두 비었다 — 다시 모으지 않고 원천 상태만 남긴다', 점검, { 회차: round, 원천상태: '모두 비었음' });
   return escalate(job, date, `${exists(out) ? '산출은 있으나 지금 인계의 완료 표시가 없다 · ' : ''}원천 ${원천.filter((x) => x.있음).length}/${원천.length}개가 있다 — 기준 대조와 수요 장부 반영은 워커가 한다`, 점검, { 회차: round });
 }
 

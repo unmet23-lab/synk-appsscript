@@ -29,12 +29,12 @@
   background:linear-gradient(180deg,rgba(0,0,0,.52) 0,rgba(0,0,0,.38) 70px,rgba(0,0,0,0) 200px)}
 .sh-in{position:absolute;z-index:2;left:48px;top:clamp(112px,16vh,160px);max-width:min(900px,72vw)}
 .sh-eyebrow{font-family:var(--kr);font-size:15px;font-weight:600;letter-spacing:-.01em;color:rgba(255,255,255,.9);text-shadow:0 1px 12px rgba(0,0,0,.35)}
-.sh-hero h1{font-family:var(--kr);font-size:min(5.6vw,9vh,92px);line-height:1.08;letter-spacing:-.05em;margin-top:18px;text-shadow:0 2px 28px rgba(0,0,0,.26)}
+.sh-hero h1{font-family:var(--kr);font-size:calc(min(5.6vw,9vh,92px)/var(--tz,1));line-height:1.08;letter-spacing:-.05em;margin-top:18px;text-shadow:0 2px 28px rgba(0,0,0,.26)}
 .sh-hero h1>span{display:block;white-space:nowrap}
 .sh-hero h1 .l1{font-weight:300}
 .sh-hero h1 .l2{font-weight:800}
 /* 영어 제목은 한 줄이 한국어보다 길어 글자를 줄이고, 그래도 넘치면 줄을 바꾼다 */
-html[lang="en"] .sh-hero h1{font-family:var(--mix);font-size:min(4.4vw,7.4vh,72px);letter-spacing:-.045em}
+html[lang="en"] .sh-hero h1{font-family:var(--mix);font-size:calc(min(4.4vw,7.4vh,72px)/var(--tz,1));letter-spacing:-.045em}
 html[lang="en"] .sh-hero h1>span{white-space:normal;text-wrap:balance}
 /* 영어 제목 첫 줄이 넓은 화면에서 괜히 접히지 않게 글 칸을 조금 넓힌다 */
 @media (min-width:761px){html[lang="en"] .sh-in{max-width:min(1100px,72vw)}}
@@ -188,8 +188,8 @@ html[lang="en"] .sh-dues .u{white-space:normal;line-height:1.35}
   .sh-hero::before{background:linear-gradient(180deg,rgba(0,0,0,.66) 0%,rgba(0,0,0,.48) 42%,rgba(0,0,0,.1) 62%,rgba(0,0,0,0) 68%);-webkit-mask-image:none;mask-image:none}
   .sh-hero::after{background:linear-gradient(0deg,rgba(0,0,0,.56),rgba(0,0,0,0) 30%)}
   .sh-in{position:relative;left:auto;right:auto;top:auto;max-width:none;margin-bottom:36px}
-  .sh-hero h1{font-size:calc((100vw - 40px) / 9.6)}
-  html[lang="en"] .sh-hero h1{font-size:calc((100vw - 40px) / 11)}
+  .sh-hero h1{font-size:calc((100vw - 40px) / 9.6 / var(--tz,1))}
+  html[lang="en"] .sh-hero h1{font-size:calc((100vw - 40px) / 11 / var(--tz,1))}
   .sh-sub{font-size:16px}
   .sh-acts{flex-direction:column;align-items:stretch;gap:6px}
   .sh-acts .sh-go{justify-content:center;white-space:normal;text-align:center}
@@ -246,5 +246,17 @@ html[lang="en"] .sh-dues .u{white-space:normal;line-height:1.35}
   html[lang="en"] .sh-tbl .d{font-size:13px}
   html[lang="en"] .sh-tbl tbody th,html[lang="en"] .sh-tbl td,html[lang="en"] .sh-tbl thead th{padding-right:6px}
   html[lang="en"] .sh-tbl thead th:last-child,html[lang="en"] .sh-tbl td:last-child{padding-left:8px;padding-right:0}
+}
+@media (max-width:760px){
+  /* 휴대폰 글자를 키운 분(textscale.js가 html에 --tz를 적는다)께도 머리 칸과 금액을 두 줄로 접어 마감 칸이 화면 안에 들게 한다 */
+  html[style*="--tz"] .sh-tbl thead th,html[style*="--tz"] .sh-tbl th.r,html[style*="--tz"] .sh-tbl td.r{white-space:normal}
+  html[style*="--tz"] .sh-tbl tbody th a{overflow-wrap:anywhere}
+  html[style*="--tz"] .sh-tbl thead th:last-child,html[style*="--tz"] .sh-tbl td:last-child{padding-left:8px}
+  /* 영어는 가장 긴 낱말(Undergraduate)이 통째로 서도록 표의 글자를 1.15배까지만 키운다 */
+  html[lang="en"][style*="--tz"] .sh-tbl tbody th a,html[lang="en"][style*="--tz"] .sh-tbl td.r{overflow-wrap:break-word;font-size:calc(16.1px/max(var(--tz),1.15))}
+  html[lang="en"][style*="--tz"] .sh-tbl .d{font-size:calc(15px/max(var(--tz),1.15))}
+  html[lang="en"][style*="--tz"] .sh-tbl small{font-size:calc(14px/max(var(--tz),1.15))}
+  html[lang="en"][style*="--tz"] .sh-tbl tbody th,html[lang="en"][style*="--tz"] .sh-tbl td,html[lang="en"][style*="--tz"] .sh-tbl thead th{padding-right:6px}
+  html[lang="en"][style*="--tz"] .sh-tbl td:last-child,html[lang="en"][style*="--tz"] .sh-tbl thead th:last-child{padding-right:0}
 }
 @media (prefers-reduced-motion:reduce){.sh-steps img,.sh-stage img{transition:none}}

@@ -18,7 +18,7 @@ test('Pages 유실(11-10 · 11-11): 겹침 · 러너 줄 · 취소에는 빈 커
   ];
   for (const [꼴, 실행값, 작업, 로그, 글꼴] of 경우) {
     const 커밋 = 공.올림({ 'a.txt': `${꼴}\n` }, [], 꼴);
-    const gh = 가짜gh(() => [], { 페이지: () => [실행값(커밋)], 작업, 로그 });
+    const gh = 가짜gh({ 페이지: () => [실행값(커밋)], 작업, 로그 });
     const r = await 도구.확인(공.옵션(유실옵션({ 커밋, 받기: 옛판, gh })));
     assert.equal(r.결과, '확인 덜 됨', 꼴);
     assert.equal(공.머리(), 커밋, `${꼴}: 빈 커밋을 걸지 않는다`);
@@ -38,7 +38,7 @@ test('Pages 유실(11-11): 간격을 기다리는 사이 Pages가 바뀌면(누�
   {
     const 위 = 공.머리();
     let 돌림 = false;
-    const gh = 가짜gh(() => [], {
+    const gh = 가짜gh({
       페이지: () => [돌림 ? 실행(75, 위, 'in_progress', '', 2) : 실행(75, 위, 'completed', 'failure')],
       작업: () => (돌림 ? 페이지작업(75, null, 'in_progress') : 페이지작업(75, 'failure')), 로그: { 751: 배포로그.멈춤 } });
     const r = await 도구.확인(공.옵션(유실옵션({ 커밋, 받기: 옛판, gh, _지금: 지금, _잠깐: async () => { 돌림 = true; } })));
@@ -55,7 +55,7 @@ test('Pages 유실(11-11): 간격을 기다리는 사이 Pages가 바뀌면(누�
   {
     const 위 = 공.머리();
     let 못읽음 = false;
-    const gh = 가짜gh(() => [], {
+    const gh = 가짜gh({
       페이지: () => { if (못읽음) { 못읽음 = false; throw Object.assign(new Error('502'), { 이유: 'gh run list 실패 — HTTP 502' }); } return [실행(76, 위, 'completed', 'failure')]; },
       작업: () => 페이지작업(76, 'failure'), 로그: { 761: 배포로그.빈칸 } });
     const 받기 = async () => ({ 상태: 200, 버퍼: 글(공.머리() === 위 ? '옛\n' : '새\n'), 머리: '' });
@@ -68,7 +68,7 @@ test('Pages 유실(11-11): 간격을 기다리는 사이 Pages가 바뀌면(누�
   {
     const 위 = 공.머리(); // ②에서 도구가 건 빈 커밋 — 이 배포도 사라졌다
     let 남 = null;
-    const gh = 가짜gh(() => [], { 페이지: () => [실행(77, 위, 'completed', 'failure')], 작업: () => 페이지작업(77, 'failure'), 로그: { 771: 배포로그.빈칸 } });
+    const gh = 가짜gh({ 페이지: () => [실행(77, 위, 'completed', 'failure')], 작업: () => 페이지작업(77, 'failure'), 로그: { 771: 배포로그.빈칸 } });
     const 받기 = async () => ({ 상태: 200, 버퍼: 글(남 ? '새\n' : '옛\n'), 머리: '' }); // 남의 커밋 배포가 내 판도 싣는다
     const r = await 도구.확인(공.옵션(유실옵션({ 커밋, 받기, gh, _지금: 지금, _잠깐: async () => { 남 = 공.올림({ 'b.txt': 'b\n' }, [], '남의 공개'); } })));
     assert.equal(r.결과, '확인함', JSON.stringify(r.배포));
@@ -85,7 +85,7 @@ test('Pages 유실(11-11): 손으로 다시 돌린 시도(2번째 시도)가 멈
   const 잔 = [];
   let 시계 = Date.parse('2026-11-10T14:50:00Z');
   // deploy 작업에 completed_at이 없으면 실행의 updatedAt(14:45Z)을 끝난 때로 쓴다 → 15:00Z(11-11 00:00 KST)까지 10분
-  const gh = 가짜gh(() => [], { 페이지: () => [{ ...실행(62, 커밋, 'completed', 'failure', 2), updatedAt: '2026-11-10T14:45:00Z' }], 작업: () => 페이지작업(62, 'failure'), 로그: { 621: 배포로그.멈춤 } });
+  const gh = 가짜gh({ 페이지: () => [{ ...실행(62, 커밋, 'completed', 'failure', 2), updatedAt: '2026-11-10T14:45:00Z' }], 작업: () => 페이지작업(62, 'failure'), 로그: { 621: 배포로그.멈춤 } });
   const 받기 = async () => ({ 상태: 200, 버퍼: 글(공.머리() === 커밋 ? '옛\n' : '새\n'), 머리: '' });
   const r = await 도구.확인(공.옵션(유실옵션({ 커밋, 받기, gh, _지금: () => 시계, _잠깐: async (ms) => { 잔.push(ms); 시계 += ms; } })));
   assert.equal(r.결과, '확인함', JSON.stringify(r.배포));

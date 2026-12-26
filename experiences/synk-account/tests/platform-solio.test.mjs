@@ -130,9 +130,9 @@ test('디자인실 on the web: first row of the SOLIO home and an intro page wit
   // 들어 있는 것: 디자인실 → AI 구독 관리 → 백업·복구 → SYNK Calm
   const rows = [...home.matchAll(/<li class="row"><a class="row-main" href="([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(rows, ['#solio/design', '#solio/subscriptions', '#solio/backup', 'https://synk.im/calm/']);
-  assert.match(home, /<div class="acts"><a class="sb-btn" href="#solio\/design">디자인실 보기 <span aria-hidden="true">→<\/span><\/a><a class="sb-btn soft" href="#solio\/subscriptions">AI 구독 관리 보기 <span aria-hidden="true">→<\/span><\/a><\/div>/);
-  assert.match(home, /<p class="state"><span class="dot solio-dot" data-tone="ok" aria-hidden="true"><\/span>디자인실과 AI 구독 관리는 PC 앱에서 회원 무료로 써요\.<\/p>/);
-  assert.match(home, /지금은 디자인실과 사업계획서 정본, AI 구독 관리를 쓸 수 있고, 백업과 복구는 준비하고 있어요\./);
+  assert.match(home, /<div class="acts"><a class="sb-btn" href="https:\/\/synk\.im\/shift\/solio\/">솔리오 소개 보기 <span aria-hidden="true">→<\/span><\/a><a class="sb-btn soft" href="#solio\/subscriptions">AI 구독 관리 보기 <span aria-hidden="true">→<\/span><\/a><\/div>/);
+  assert.match(home, /<p class="state"><span class="dot solio-dot" data-tone="ok" aria-hidden="true"><\/span>솔리오는 PC 앱에서 회원 무료로 써요\.<\/p>/);
+  assert.match(home, /지금은 오늘 할 일과 사무실, 내 가게를 쓸 수 있고, 백업과 복구는 준비하고 있어요\./);
 
   const design = solioPage('design');
   assert.match(design, /<a class="tab" href="#solio\/design" aria-current="page">디자인실<\/a>/);

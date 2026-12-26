@@ -343,6 +343,21 @@ const SOLIO_WORKFLOW_MODELS=['claude-opus-5-6','claude-fable-5-2','claude-haiku-
 const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','claude_lead'];
 const solioInvalid=()=>Promise.resolve({ok:false,code:'VALUE'});
 const solioPlain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+// 손님 메일의 답장(12-24): 판(revision)이 아니라 화면이 본 답장의 번호(mark)나 누른 것의 번호(token)로 가리킨다. 동작마다 제 칸만 새 객체로 건너간다(solio-reply-desk.cjs)
+const REPLY_MARK=/^[0-9a-f]{24}$/,REPLY_TOKEN=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+function solioReplyInput({op,mark,token,text,first,quote,price,late}){
+  if(op==='unsend')return typeof token==='string'&&REPLY_TOKEN.test(token)?{action:'reply',op,token}:null;
+  if(!['send','draft','fill','open','sent','unsent'].includes(op)||typeof mark!=='string'||!REPLY_MARK.test(mark))return null;
+  const value={action:'reply',op,mark};
+  if(op==='draft'||op==='send'&&text!==undefined){if(typeof text!=='string'||text.length>12000)return null;value.text=text;}
+  if(op==='draft'&&late===true)value.late=true;
+  // 견적 쓰기를 되돌리면 그 앞의 값(없었으면 0)이 함께 온다
+  if(op==='draft'&&price!==undefined){if(!Number.isSafeInteger(price)||price<0||price>1e8)return null;value.price=price;}
+  if(op==='send'&&first===true)value.first=true;
+  if(op==='send'&&typeof quote==='boolean')value.quote=quote;
+  if(op==='fill'||op==='send'&&price!==undefined){if(!Number.isSafeInteger(price)||price<1||price>1e8)return null;value.price=price;}
+  return value;
+}
 // 솔리오 점검실 · 사무실 원클릭(12-07): 점검 범위와 최신화 대상은 정해진 이름만, 사이트 주소는 http(s) 글만 새 객체로 건너간다. 로컬 경로는 본체에 닿지 않는다
 const ONECLICK_SCOPES=['ai-runtime','pc-hygiene','all'],ONECLICK_TARGETS=['sns','visits'];
 // 솔리오가 스스로 하는 일(12-17): 동작마다 정해진 칸만 새 객체로 건너간다. 공고 주소는 화면에 없고 번호만 오간다
@@ -1568,7 +1583,14 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   // 솔리오 사무실 원클릭(12-07): 내 사이트와 공개 링크 생존 점검. 주소와 이름, 안전한 번호만 건너간다
   solioOps:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:solio-ops-snapshot'),
+    onChanged:callback=>subscribe('synk:solio-ops-changed',callback),
     run:input=>{
+      if(solioPlain(input)&&input.action==='reply'){const value=solioReplyInput(input);return value?ipcRenderer.invoke('synk:solio-ops-run',value):solioInvalid();}
+      if(solioPlain(input)&&input.action==='copied'){
+        if(typeof input.on==='boolean')return ipcRenderer.invoke('synk:solio-ops-run',{action:'copied',on:input.on});
+        const seen=Array.isArray(input.seen)&&input.seen.length<=24&&input.seen.every(p=>typeof p==='string'&&/^[0-9a-z]{1,16}$/.test(p))?[...input.seen]:null;
+        return seen?ipcRenderer.invoke('synk:solio-ops-run',{action:'copied',seen}):solioInvalid();
+      }
       if(!solioPlain(input)||typeof input.revision!=='string'||!/^[0-9a-f]{24}$/.test(input.revision))return solioInvalid();
       const {action,revision,id,choice,month,kinds,name}=input;
       if(action==='studio'){

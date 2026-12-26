@@ -1,4 +1,4 @@
-import { home, profile, care } from './start.js?v=20261225a';
+import { home, profile, care, sureProfile } from './start.js?v=20261226a';
 import { order, leads, quote, cash } from './trade.js?v=20261216c';
 import { promo, site } from './create.js';
 import { grants, reviews, guide } from './study.js';
@@ -1096,6 +1096,8 @@ function renderPage(pageId, options = {}) {
   dom.stage.replaceChildren(root);
 
   const stateView = safeClone(internalState);
+  // 답장과 견적, 홍보글을 짓는 화면에는 확인이 끝난 말만 건넨다. 적은 그대로는 가게 비서 화면에서 보고 고친다
+  if (page.id !== 'profile') stateView.profile = sureProfile(stateView.profile);
   activeCtxState = stateView;
   workspaceDirty = false;
 

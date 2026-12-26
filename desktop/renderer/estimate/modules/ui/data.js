@@ -19,7 +19,33 @@ function getConnectRenderKey() {
   var cap = state.data && state.data.capabilities;
   var prov = state.connectForm.provider;
   var ready = Boolean(cap && cap.readyProviders && cap.readyProviders.indexOf(prov) !== -1);
-  return prov + '|' + String(Boolean(cap && cap.connect)) + '|' + String(ready) + '|' + String(isDemoMode()) + '|' + String((cap && cap.connectionNote) || '');
+  return prov + '|' + String(Boolean(cap && cap.connect)) + '|' + String(ready) + '|' + String(isDemoMode()) + '|' + String((cap && cap.connectionNote) || '') + '|' + String(wantsWatch()) + '|' + Boolean(againBox());
+}
+
+// 다시 잇는 중인 메일함. 이어지면 저절로 풀린다
+function againBox() {
+  return (state.data && state.data.boxes || []).find(function (box) { return box.id === state.connectForm.again && boxCut(box); }) || null;
+}
+
+// 연결 폼의 「먼저 읽어 두기」 칸. 이 PC에서 켤 수 없으면(예시 화면, 안전 저장소 없음) null이고 칸도 서지 않는다
+function wantsWatch() {
+  var watch = state.data && state.data.watch;
+  if (isDemoMode() || !watch || !watch.can) return null;
+  if (state.connectForm.watch !== null) return state.connectForm.watch;
+  return !(state.data.boxes || []).length || watch.on;
+}
+
+// 로그인이 거절되어 읽지 못하는 메일함. 다시 이을 때까지 새 문의가 들어오지 않는다
+function boxCut(box) {
+  return Boolean(box && box.problem === 'MAIL_AUTH');
+}
+
+function boxBad(box) {
+  return boxCut(box) || /^(error|failed)$/i.test(String((box && box.phase) || '').trim());
+}
+
+function boxWord(box) {
+  return boxCut(box) ? '연결 끊김' : phaseLabel(box.phase);
 }
 
 function getShownQuoteThread(threadId) {
@@ -316,6 +342,7 @@ function normalizeData(raw) {
       connect: connectAllowed,
       connectionNote: connectionNote
     },
+    watch: d.watch && typeof d.watch === 'object' ? { on: d.watch.on === true, can: d.watch.can === true } : null,
     hasMore: Boolean(d.hasMore),
     scanning: topScanning
   };
