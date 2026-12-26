@@ -209,12 +209,9 @@ def main():
     nears = lambda s_: grid_t[np.clip(np.searchsorted(grid_t, np.asarray(s_) - np.median(np.diff(grid_t)) / 2), 0, len(grid_t) - 1)]
     f_, tc, z_ = spectrum(vx, sr, .012); cue = cues(tc, z_, f_, t, v); r_ = lambda s_: np.interp(s_, t, v); quiet = lambda *_: None
     fix = {}
-    for k_, (_, li, _, c_) in enumerate(chars):                 # 손으로 읽은 16분 자리 둘레에서 소리가 솟는 때를 고른다
-        if li in hand: g_ = place(hand[li][own[k_]][0]); fix[k_] = settle(tc, cue['stop' if k_ in heads else KIND.get(ph[k_][0], 'soft')], g_)
+    for k_, (_, li, _, c_) in enumerate(chars):                 # 손으로 읽은 16분 자리 둘레에서 소리가 솟는 때를 고른다. 눈으로 보고 정한 자리(ms)는 그대로 쓰고, 옆 글자도 그 자리를 알고 고른다
+        if li in hand: g_, _, seen = hand[li][own[k_]]; g_ = place(g_); fix[k_] = settle(tc, cue['stop' if k_ in heads else KIND.get(ph[k_][0], 'soft')], g_) if seen is None else (g_ + seen, 1.0)
     fix = listen(t, v, fix, ph)
-    for k_ in fix:                                              # 눈으로 보고 정한 자리
-        g_, _, seen = hand[chars[k_][1]][own[k_]]
-        if seen is not None: fix[k_] = (place(g_) + seen, 1.0)
     if len(fix) == len(chars): got = [fix[k_] for k_ in range(len(chars))]
     else: got = learn(q, chars, lines, segs, at, ph, heads, beat, nears, tc, cue, r_, {k_: s_ for k_, (s_, _) in fix.items()}, quiet)
     pt, pm = pitch(vx, sr); notes = []
