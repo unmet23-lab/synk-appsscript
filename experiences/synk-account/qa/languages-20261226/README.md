@@ -33,17 +33,30 @@ SYNK LEVEL이나 `/world/`를 영어나 몽골어로 쓰던 학생이 로그인�
 node experiences/synk-account/qa/languages-20261226/run.mjs
 ```
 
-영어와 몽골어를 폭 390px과 1440px에서 모두 36장면 누른다. 한국어가 남았는지, 글이 넘치거나 잘렸는지, 로그인하고 앱으로 돌아왔는지, 인터넷이 끊기거나 PC 앱이 로그인하지 못했을 때 엉뚱한 까닭을 대지 않는지 본다. 서버만 가짜라 실제 계정은 만들지 않는다. 캡처는 `.tmp/synk-id-languages-qa/`에 남는다.
+영어와 몽골어를 폭 390px과 1440px에서 모두 36장면 누른다. 한국어나 옛 이름(WORLD)이 남았는지, 글이 넘치거나 잘렸는지, 로그인하고 앱으로 돌아왔는지, 인터넷이 끊기거나 PC 앱이 로그인하지 못했을 때 엉뚱한 까닭을 대지 않는지 본다. 서버만 가짜라 실제 계정은 만들지 않는다. 캡처는 `.tmp/synk-id-languages-qa/`에 남는다.
 
 ## 공개할 때
 
-공개된 계정 화면은 12월 17일 판이라 본선 묶음을 통째로 올리면 다른 앱의 변경까지 나간다. 지금 공개본에 필요한 것만 얹는다. SYNK LEVEL의 새 화면과 함께 내거나 먼저 낸다.
+공개된 계정 화면은 12월 17일 판에 그 뒤의 작은 고침을 얹은 것이라 본선 묶음을 통째로 올리면 다른 앱의 변경까지 나간다. 지금 공개본에 필요한 것만 얹는다. SYNK LEVEL의 새 화면과 함께 내거나 먼저 낸다.
 
-1. `https://synk.im`의 지금 `id/`와 `account/`를 새로 받는다(`index.html`, `client.html`, `id.css`, `client.css`, 두 `dist/`의 묶음).
-2. 받은 `account/`에 `../level-return-live-20261226/patch-live.mjs`로 `/level/`로 돌아오는 길을 얹는다.
-3. 그 결과에 `node patch-live.mjs <받은 폴더> <후보 폴더>`로 말을 얹는다. 얹을 자리가 하나라도 달라졌으면 멈추니, 그사이 바뀐 곳을 읽고 맞춘다.
-4. `node run.mjs --site=<후보 폴더>`로 후보를 누른다.
-5. 후보 폴더의 파일을 그대로 올린다. `dist/early.js`와 글꼴 넷(`assets/SYNKLatin-*.woff2`, `assets/SYNKCyrillic-*.woff2`)은 공개본에 처음 들어가는 파일이니 빠뜨리지 않는다. 본선 묶음을 통째로 낼 때는 `tools/synk-id/prepare-portal.mjs`와 `prepare-world-play-public.cjs`가 화면이 부르는 글꼴과 묶음을 스스로 찾아 함께 싣는다.
+1. `https://synk.im`의 지금 `id/`와 `account/`를 새로 받는다(`index.html`, `client.html`, `id.css`, `client.css`, `id/dist/app.js`, `account/dist/client.js`). 끝에 견줄 원본이라 여기에는 아무것도 얹지 않는다.
+2. 받은 것을 복사한 곳에 `/level/`로 돌아오는 길을 얹고, 그 위에 말을 얹는다. 얹을 자리가 하나라도 달라졌으면 멈추니, 그사이 바뀐 곳을 읽고 맞춘다.
+3. 후보를 36장면으로 누르고, 로그인 동작이 공개본과 같은지 잰다.
+4. 공개 도구의 미리 보기를 지나면 `후보`의 파일을 그대로 올린다. 공개본의 `app.js`를 덮는다는 알림은 올리기 직전에 새로 받아 지었으면 괜찮다. 검수 이름은 `id-lang-paint`다.
+
+```bash
+P=<저장소 밖의 빈 폴더>                 # 새로 받은 공개본은 "$P/받은것"에 둔다
+cp -r "$P/받은것" "$P/중간"
+node experiences/synk-account/qa/level-return-live-20261226/patch-live.mjs "$P/받은것/account" "$P/중간/account"
+node experiences/synk-account/qa/languages-20261226/patch-live.mjs "$P/중간" "$P/후보"
+node experiences/synk-account/qa/languages-20261226/run.mjs "--site=$P/후보"
+node experiences/synk-account/qa/level-return-live-20261226/check.mjs "$P/받은것/account" "$P/후보/account"
+node tools/공개.js 올리기 --원본 "$P/후보" $(cd "$P/후보" && find id account -type f)   # 미리 보기. 올리지 않는다
+```
+
+`dist/early.js`와 글꼴 넷(`assets/SYNKLatin-*.woff2`, `assets/SYNKCyrillic-*.woff2`)은 공개본에 처음 들어가는 파일이니 빠뜨리지 않는다. 본선 묶음을 통째로 낼 때는 `tools/synk-id/prepare-portal.mjs`와 `prepare-world-play-public.cjs`가 화면이 부르는 글꼴과 묶음을 스스로 찾아 함께 싣는다.
+
+덮지 않고 얹는 것이라 공개본에만 있는 것(가입할 때의 유입 기록, `vendor/atlas-learning.js`, 아이콘과 robots 줄, `https://synk.im/` 링크)은 그대로 남는다. 앱 이름은 함께 바뀐다. 12월 17일에 정한 SYNK LEVEL이 그때 `account/`에만 공개되어, 공개된 `id/`의 「연결하기」와 내 계정은 아직 옛 이름 SYNK WORLD로 부른다. 후보에서는 보이는 아홉 자리가 본선과 똑같은 글이 된다. 12월 26일 공개본과 한국어로 72장면을 견주니 이 이름 말고는 글도 보내는 값도 같았다.
 
 `/world/`와 SYNK HANGUL 365는 다음에 공개할 때 말이 이어진다. `/world/`는 `experiences/synk-world-app/world-account.bundle.mjs`, SYNK HANGUL 365는 `experiences/mongle-app/week.mjs`와 `experiences/synk-account/dist/mongle.js`다. 그 전에는 앱끼리 잇는 상자에 적힌 말로 열린다.
 

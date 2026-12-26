@@ -125,9 +125,10 @@ function filesRow(s, ui) {
   if (!s.need) return null;
   // need가 rest면 지난달의 자료가 있지만 달이 다 가기 전에 받으신 것이다. 무엇을 언제 받으셨는지는 since에 있다
   const first = s.need === 'first', before = monthOf(s.today) === 1 ? 12 : monthOf(s.today) - 1, rest = s.need === 'rest' ? s.since : null;
-  return item('tax-files', { rank: 186, title: first ? '홈택스와 통장 파일 넣기' : `${before}월 홈택스와 통장 파일 넣기`, line: first ? `한 번만 넣으면 ${halfWord(s.now.key)} 매출과 지출이 장부에 채워집니다.` : rest ? `${dayKo(rest.day)} 뒤의 ${rest.all ? '거래가' : `${kindsKo(rest.kinds)}${tail(FILE_KO[rest.kinds.at(-1)], '이', '가')}`} 아직 장부에 없습니다.` : `${before}월 거래가 아직 장부에 없습니다.`, fp: [s.need, s.today.slice(0, 7)],
+  // starting: 가게를 처음 켠 사람 누구에게나 서는 줄이다. 이 줄 하나로 첫날의 인사를 거르지 않는다(solio-today-deck.mjs)
+  return { starting: first, ...item('tax-files', { rank: 186, title: first ? '홈택스와 통장 파일 넣기' : `${before}월 홈택스와 통장 파일 넣기`, line: first ? `한 번만 넣으면 ${halfWord(s.now.key)} 매출과 지출이 장부에 채워집니다.` : rest ? `${dayKo(rest.day)} 뒤의 ${rest.all ? '거래가' : `${kindsKo(rest.kinds)}${tail(FILE_KO[rest.kinds.at(-1)], '이', '가')}`} 아직 장부에 없습니다.` : `${before}월 거래가 아직 장부에 없습니다.`, fp: [s.need, s.today.slice(0, 7)],
     lead: rest ? `${before}월을 1일부터 말일까지로 다시 받아 이 창 아무 데나 놓으세요. 이미 넣은 거래와 겹쳐도 한 번만 셉니다.` : '홈택스와 은행에서 받은 엑셀을 이 창 아무 데나 놓으세요. 솔리오가 읽어서 장부에 적습니다.', blocks: [dropBlock(s), { t: 'say', text: '다 없어도 됩니다. 있는 것부터 넣으시면 됩니다.' }, first ? null : watchBlock(s.watch)], note: SAFE,
-    acts: [pickFiles(), act('off', '이번 달은 넘기기', 'do', { do: 'skip', what: 'files' }, { ends: true }), ...(first ? [] : [watchAct(s.watch)])] });
+    acts: [pickFiles(), act('off', '이번 달은 넘기기', 'do', { do: 'skip', what: 'files' }, { ends: true }), ...(first ? [] : [watchAct(s.watch)])] }) };
 }
 
 /* ── 모르는 거래 정하기 ── */

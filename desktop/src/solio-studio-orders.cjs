@@ -56,7 +56,7 @@ const wayOf=name=>{
   if(!word||/(?:정기|무료)\s?$/.test(front)||/^\s?(?:불?포함|무료)/.test(rest))return;
   const of=names(word==='포장'?front.replace(/^.*(?:선물|낱개|개별|안전|고급|보자기|리본|박스|상자|쇼핑백|봉투|비닐|에어캡|뽁뽁이|완충|진공|스티로폼|보[냉온](?:백|팩|가방|박스)?|아이스(?:팩|박스)?|지관|띠지)\s?$/,''):front);
   if(of.length&&/^\s?(?:별도|제외|없)/.test(rest)||!fee&&(names(rest).length||of.length&&(/출장|설치|포장/.test(word)||SIZED.test(front))))return;
-  return {word,of:/출장|설치|포장/.test(word)?of:[]};
+  return {word,of:/출장|설치|포장/.test(word)?of:[],named:of.length>0,fee:!!fee};
 },ways=new Map(),wayFor=name=>{if(!ways.has(name)){if(ways.size>2000)ways.clear();ways.set(name,wayOf(name));}return ways.get(name);},by=name=>wayFor(name)?.word;
 // 가게는 「배송비」라고 적고 손님은 「택배로 보내 주세요」라고 한다. 「퀵배송」의 배송은 퀵이다
 const wayCall=word=>word==='배송'?'(?:배송|택배|배달|퀵)':/택배|배달/.test(word)?'(?:'+word+'|(?<!(?:택배|배달|퀵)\\s?)배송)':word;
@@ -79,22 +79,41 @@ const paid=text=>{
   }));
   return Math.max(0,...won.map(([,man='',chun='',rest=''])=>man.replace(/,/g,'')*1e4+chun*1e3+rest.replace(/,/g,'')*1));
 };
-// 가격표의 줄 가운데 받는 방법의 값. 「현수막 설치비」는 현수막을 파는 가게에서만 그렇고, 그런 줄만 파는 가게(퀵 회사)는 모두 파는 물건이다. 거기에 「야간 추가」 같은 더하는 돈만 함께 적었어도 그렇다.
-// 상품 칸(canon.products)에 다른 물건이 적혀 있으면(「맞춤 케이크」, 「꽃배달」) 그 값을 「50,000원부터」나 「문의」로 적어 상품으로 읽지 못했어도 그런 가게가 아니다. 상품 칸이 비었으면 못 읽은 줄이 있는지로 가른다.
+// 가격표의 줄 가운데 받는 방법의 값. 「현수막 설치비」는 현수막을 파는 가게에서만 그렇고, 상품 칸(canon.products)에 퀵이나 용달을 적고 그런 줄만 파는 가게는 모두 파는 물건이다. 거기에 「야간 추가」 같은 더하는 돈만 함께 적었어도 그렇다.
+// 상품 칸에 다른 물건이 적혀 있으면(「맞춤 케이크」, 「꽃배달」) 그 값을 「50,000원부터」나 「문의」로 적어 상품으로 읽지 못했어도 그런 가게가 아니다.
+// 상품 칸이 비었으면 그 일을 파는 가게인지, 물건의 값을 정해 적지 않은 가게(「케이크 35,000원부터」, 「꽃다발은 전화 주세요」)인지 가격표만으로 모른다. 손님의 글을 보고 정한다(either). 값을 정하지 않은 물건의 이름은 open에, 그 가운데 금액이 적힌 것은 sure에 둔다
 // 상품 목록(sold)에는 「택배 수수료」와 한 이름에 값이 둘인 「배송비」가 없다. 그런 줄은 가격표의 줄(rows)에서 찾아 더하고, 값이 둘이면 비운다(null)
 const HAUL=/^(?:퀵|택배|배송|배달|소?화물|서류|물건|짐|용달|운송|운반|탁송|이사|심부름|물류|오토바이|다마스|라보|트럭|\d톤|서비스|대행|전문|접수|발송|픽업|당일|긴급)+$/;
+// 값을 정하지 않고 적은 줄(OPEN. 「35,000원부터」, 「3~5만원」, 「전화 주세요」)에서 물건의 이름만 남긴다. 「3~5일 소요」는 값이 아니다. 「1호」는 케이크의 크기이고 「101호」는 아니다. 「사진 보내 주시면 견적 드려요」와 「사진은 카톡으로 보내 주세요」는 안내다
+const OPEN=/^(?!.*(?:시면|보내)).*(?:부터|[~∼](?! ?\d(?!.*원))|문의|전화|연락|카톡|상담|견적|시세|싯가|상이|협의|변동|따라|다[르를릅름]|달라)/,DULL=/문의|전화|연락|카톡|상담|견적|시세|싯가|상이|협의|변동|따라|다[르를릅름]|달라|가격|비용|요금|금액|크기|수량|대량|종류|디자인|사이즈|무게|거리|부가세|세금|계산서|영수증|수수료|추가금|할인|할증|카드|현금|결제|정산|계좌|은행|입금|선불|별도|포함|가능|안내|기준|기타|자세|정확|있[어음습]|주[세시]|드[려립]|바랍|바로|배차|휴무|무휴|영업|운영|예약|시간|최소|최대|한도|매[주월]|[둘셋넷]째|급[행송]|우천|보험|파손|보상|가입|발행|기업|고객|단골|것|(?:대기|주차|통행|재료|부품|톨|톨게이트)[비료값]|km|부터$/;
+const WAYS=/택배|퀵|배송|배달|출장|설치|포장/,SIZE=/(?<!\d)\d{1,2}호/,wordsOf=line=>line.split(/[\s,/·:()[\]~∼]+/).filter(w=>!HAUL.test(w)).map(w=>w.replace(/(?<=..)(?:에?[은는]|이|가|을|를|도)$|(?<=^[떡빵꽃책옷술컵])[은는도]$/,'')).filter(w=>SIZE.test(w)||/^(?:[가-힣a-z]{2,}|[떡빵꽃책옷술컵])$/i.test(w)&&!HAUL.test(w)&&!PLACE.test(w)&&!DULL.test(w)&&!WAYS.test(w));
 function waysOf(sold,rows,canon){
-  const wares=sold.filter(row=>!by(row.item)),fits=row=>{const way=!backs(row.item)&&wayFor(row.item);return way&&(!way.of.length||way.of.some(w=>wares.some(x=>same(x.item).includes(same(w)))));};
-  const names=String(canon?.products||'').split(/[,、/;·\n]/).map(name=>bareOf(name).trim()).filter(Boolean),hauls=names.every(name=>name.split(/\s+/).every(w=>HAUL.test(w)||PLACE.test(w))),read=names.length||rows.every(row=>row.item);
-  if(hauls&&sold.every(row=>fits(row)||read&&isPlus(row.item)))return [];
-  const lost=new Map();
-  for(const {item,price} of rows){
-    if(!item||!clean(item,48)||/추가금|\d\s*원\s*[,~]/.test(item)||!fits({item})||sold.some(row=>isOffer(row,item)))continue;
-    const was=lost.get(same(item));
-    lost.set(same(item),{item,price:was&&was.price!==price?null:price});
-  }
-  return [...sold.filter(fits),...lost.values()];
+  const names=String(canon?.products||'').split(/[,、/;·\n]/).map(name=>bareOf(name).trim()).filter(Boolean),words=names.flatMap(name=>name.split(/\s+/));
+  const wares=sold.filter(row=>!by(row.item)),goods=wares.map(row=>same(row.item)),asked=rows.filter(row=>!row.item&&OPEN.test(row.line)),named=rows=>rows.flatMap(row=>wordsOf(row.line)).map(same),open=named(asked),sure=named(asked.filter(row=>/\d ?[만천]? ?원/.test(row.line)));
+  // 상품 칸에 「에어컨 설치」나 「퀵서비스」라고 적은 가게와, 상품 칸 없이 퀵과 나르는 차의 값만 적은 가게는 그 일을 판다
+  const works=words.some(w=>HAUL.test(w)||WAYS.test(w))||!names.length&&sold.some(row=>by(row.item)==='퀵'&&!wayFor(row.item).fee)&&wares.every(row=>HAUL.test(same(row.item))||isPlus(row.item));
+  const fits=(row,more)=>{const way=!backs(row.item)&&wayFor(row.item);return way&&(!way.of.length||way.of.some(w=>[...goods,...more].some(x=>x.includes(same(w)))));};
+  const only=more=>words.every(w=>HAUL.test(w)||PLACE.test(w))&&sold.every(row=>fits(row,more)||(names.length||rows.every(row=>row.item))&&isPlus(row.item));
+  const list=more=>{
+    const lost=new Map();
+    for(const {item,price} of rows){
+      if(!item||!clean(item,48)||/추가금|\d\s*원\s*[,~]/.test(item)||!fits({item},more)||sold.some(row=>isOffer(row,item)))continue;
+      const was=lost.get(same(item));
+      lost.set(same(item),{item,price:was&&was.price!==price?null:price});
+    }
+    return [...sold.filter(row=>fits(row,more)),...lost.values()];
+  };
+  return {ways:only([])?[]:list([]),either:only(open)&&!(names.length&&works)?list(open):null,open,sure,works,clear:!names.length&&rows.every(row=>row.item||!wordsOf(row.line).length)};
 }
+// 다른 물건을 시킨 문장이 따로 있는가. 물건을 세거나 크기를 말하며 주문했거나(「케이크 하나 주문할게요」) 값을 정하지 않은 그 가게의 물건(names)을 주문하거나 세었으면 3,
+// 물건 이름 같은 말만 있으면(「책상 주문합니다」. 「지금 주문할게요」도 그렇게 보인다) 2, 다른 것을 세기만 했으면(「답례품 30개요」) 1이다. 이미 산 것(「주문한 샘플」, 「블라인드 구매했어요」)은 아니다
+const tallied=said=>{const {count,maybe,counts}=askedCount(said,said);return !!(count||maybe||counts.length);},thingy=said=>/답례품|선물|인쇄물|돌잔치|결혼식|행사/.test(said)||SIZE.test(said)||unknown(said);
+const TALLY=/(?:\d+|(?<![가-힣])(?:한|두|세|다섯|여섯|일곱|여덟|아홉|열|스무)) ?(?:개(?!월)|장|판|세트|박스|상자|병|팩|봉|인분|벌|송이|다발|부(?!탁)|권|켤레|매|줄|통|묶음|마리|그릇|접시|조각|알|잔|컵|캔)/;
+const buys=(text,names)=>Math.max(0,...text.replace(/(\d)(?:\.| ?~ ?)(?=\d)/g,'$1-').split(/[.!?~\n]|(?<=[가-힣](?:요|다|까|죠|데|고))\s+/).filter(part=>!WAYS.test(part)&&!PAST.test(part)).map(part=>{
+  const said=/^(.*?)\s*(?:주문|구매|구입|제작|예약)(?!한|하신|했|된|하면|받|서|번호|금)/.exec(part)?.[1],about=said??part,named=names.some(name=>spot(name).test(about));
+  const counted=tallied(about)&&thingy(about.split(/\s+/).filter(w=>!HAUL.test(w)).join(' ')),last=said?.split(/\s+/).filter(w=>!/^\d[\d-]*\D{0,3}$/.test(w)).at(-1)||'';
+  if(said!=null&&(named||counted||TALLY.test(about)||SIZE.test(about))||named&&counted)return 3;
+  return wordsOf(last).some(w=>!/(?:[로서고게히에면]|처음|미리|온라인|인터넷|추가|자주|항상)$/.test(w)&&thingy(w))?2:counted?1:0;}));
 // 가격표에 적힌 더하는 돈: 받는 방법의 값(「배송비 3,500원」, 「택배 3,500원」)과 추가(「토퍼 추가금 3,000원」, 「인원 추가 20,000원」), 할증(「야간 할증 30,000원」). 만들 물건이 아니라 견적의 비용 줄에 들어가고, 제작 수량으로 세지 않는다.
 // 추가의 앞에 붙은 요일과 때(「주말 추가 보정」, 「야간 추가 인원」), 뒤에 붙은 조건(「토퍼 추가 주문 시」, 「레터링 추가 최대 10자」, 「인원 추가 4인 이상」, 「시간 추가 30분당」)은 걷고 본다. 「토퍼(추가)」도 추가이고, 「설탕 무추가」는 아니다.
 // 깎아 주는 돈과 미리 받거나 돌려주는 돈(BACK)도 더하는 돈이 아니다. 괄호에 적은 것은 그 말로 끝날 때만(KIND) 그렇다: 「인원 추가 (예약금)」은 아니고, 「인원 추가 (할인 불가)」는 더하는 돈이다
@@ -106,7 +125,9 @@ const isPlus=name=>{const text=bareOf(name);return !backs(name)&&(noted(name,/^�
 // 상품 칸을 채운 가게의 「주말 추가 3,000원」은 그날 값이 달라진다는 말로도 읽혀 이름 없이 온다. 만들기 전에 여쭙는 것과 별개로, 고를 수는 있게 적힌 글(line)에서 찾는다
 const dayPlus=line=>{const m=/^(.{1,48}?)\s*:?\s*(\d{1,3}(?:,\d{3})+|\d{1,9})\s*원$/.exec(line);return m&&isPlus(m[1])?{item:m[1],price:Number(m[2].replace(/,/g,''))}:{};};
 function charges(ctx,sold=offers(ctx)){
-  const rows=priceRows(ctx.canon),ways=waysOf(sold,rows,ctx.canon),all=[];
+  const rows=priceRows(ctx.canon),shop=waysOf(sold,rows,ctx.canon),all=[];
+  // 값을 정하지 않은 물건이 있어 보이는 가게(open)면 「배달 5,000원」도 더하는 돈이다. 「샐러드 배달」은 파는 물건일 수 있어 두고, 퀵과 나르는 일을 파는 가게(works)는 모두 파는 물건이다
+  const ways=shop.open.length&&!shop.works&&shop.either?shop.either.filter(row=>{const way=wayFor(row.item);return way.fee||!way.named;}):shop.ways;
   for(const row of rows){
     const {item:raw,price}=row.item?row:dayPlus(row.line);
     if(!raw||!clean(raw,48)||!number(price,1e9,1))continue;
@@ -206,10 +227,20 @@ function parse(ctx,raw,previous,cycleDate){
   const whole=raw.normalize('NFKC').replace(/다름(?:이|도)?[ \t]*아니(?:라|고|오라)(?:요|,)?/g,' '),said=spoken(whole,ctx.today,ctx.nowHHmm).trim()||whole,text=previous?said:unstamped(said),note=cakeNote(text);
   // 날짜와 시각은 파는 물건과 상관없이 읽는다. 바꿔 달라는 답에는 물건 이름이 없을 때가 많다
   const info=shopNote(note||cakeNote(text,'케이크 주문'),text,ctx);
-  const sold=offers(ctx),ways=waysOf(sold,priceRows(ctx.canon),ctx.canon).filter(row=>row.price),things=sold.filter(row=>!ways.includes(row));
+  const sold=offers(ctx),shop=waysOf(sold,priceRows(ctx.canon),ctx.canon),{either}=shop;
+  // 상품의 이름을 걷은 글. 「벽걸이 에어컨 설치비」는 「벽걸이 에어컨 설치」라고 불러도 걷는다
+  const cut=row=>{const word=by(row.item),at=word?row.item.indexOf(word):-1;return at<0?row.item:row.item.slice(0,at+word.length);},blank=(rows,said)=>[...rows].sort((a,b)=>b.item.length-a.item.length).reduce((t,row)=>t.replace(spot(row.item,'gi'),' ').replace(spot(cut(row),'gi'),' '),said);
+  // 주소의 「2호선」, 「1호관」, 「2층 5호」는 케이크의 크기가 아니다
+  const meant=text.replace(/\d+ ?[층동] ?\d+호|\d+호[선점실관]/g,' ');
+  // 상품의 이름을 걷은 글(left)에서 받는 방법과 곳, 나르는 일의 말까지 걷고 남은 말(talk)
+  const left=blank(sold,meant),talk=left.replace(/(?:택배|퀵|배송|배달|출장|설치|포장)(?:서비스)?(?: ?(?:비용?|료|요금|값))?|(?:보낼|불러|부를|접수|맡[기길])[가-힣]*/g,' ').split(/\s+/).map(w=>w.replace(/(?:에서|까지|으?로)$/,'')).filter(w=>!PLACE.test(w)&&!HAUL.test(w)).join(' ');
+  // 그 일을 파는지 모르는 가게(either)에 다른 물건을 시켰거나 값을 정하지 않은 물건을 말한 글(wants)이면, 함께 말한 받는 방법의 값은 시킨 물건이 아니다. 다른 가게도 다른 물건을 또렷이 시킨 글(bought)이면 배달비만 찾았다고 그것을 시킨 물건으로 고르지 않는다(lone)
+  const plain=blank(sold.filter(row=>by(row.item)),meant),buying=buys(meant,shop.open),bought=buying>(shop.works?2:1),wants=bought||shop.open.some(name=>spot(name).test(plain))||shop.sure.length>0&&buying>0,lone=either?!wants:!bought;
+  // 받은 주문은 그 일을 판 주문일 때만 그 일로 바꾼다(「케이크」 주문의 「배달로 바꿔 주세요」는 아니다)
+  const sells=either&&(previous?WAYS.test(previous.item):!wants),ways=(either&&!sells?either:shop.ways).filter(row=>row.price),things=either&&!sells?[]:sold.filter(row=>!ways.includes(row));
   // 「택배로 2개 보내 주세요」의 2개는 보낼 물건의 수다. 이름에 바로 붙은 수만 그것을 시킨 수로 센다
   const numbered=row=>{const at=text.replace(new RegExp(spot(row.item).source+'(?!으?로)','gi'),mark(0));return at!==text&&countFor(at,text,row).count!==null;};
-  const alone=row=>{const word=by(row.item);return new RegExp(/출장|설치|포장/.test(word)?word+'(?!으?로)'+NO_WAY:'(?:'+spot(row.item).source+'|'+wayCall(word)+')'+COST,'i').test(text);};
+  const alone=row=>{const word=by(row.item);return lone&&new RegExp(/출장|설치|포장/.test(word)?word+'(?!으?로)'+NO_WAY:'(?:'+spot(row.item).source+'|'+wayCall(word)+')'+COST,'i').test(text.replace(/\s+/g,' '));};
   // 이름을 줄이거나 늘려 부른 상품까지 함께 본다
   const find=menu=>{
     let rest=same(text);
@@ -226,8 +257,11 @@ function parse(ctx,raw,previous,cycleDate){
   if(!previous)for(const pick of [numbered,alone]){
     const rows=hit(found)?[]:ways.filter(pick),other=rows.length?find([...things,...rows]):null;
     // 가격표에 없는 물건을 시킨 글(「머그컵 주문할게요. 택배 2건이요」)이면 수를 붙여 말했어도 확인을 받는다
-    if(other&&hit(other))found={...other,guess:pick===alone||unknown(rows.reduce((t,row)=>t.replace(spot(row.item,'gi'),' '),text))};
+    if(other&&hit(other))found={...other,guess:pick===alone||!lone||unknown(rows.reduce((t,row)=>t.replace(spot(row.item,'gi'),' '),text))};
   }
+  // 그 일을 파는지 모르는 가게는 못 읽은 줄이 있거나 다른 것도 말한 글이면 확인을 받는다. 「배달 30개」의 30개는 보낼 물건의 수일 수 있고, 물건을 시키며 비용의 이름(「답례품 설치비」)을 적었거나 값을 모르는 물건(「현수막 40,000원부터」)을 함께 말한 글도 그렇다
+  const unsure=row=>{const way=wayFor(row.item);return !!way&&(way.fee&&bought||/택배|퀵|배송|배달/.test(way.word)&&!way.named&&!shop.works&&TALLY.test(left));};
+  if(hit(found)&&(sells&&(!shop.clear||(shop.works?buying:thingy(talk)))||found.items.some(unsure)||shop.open.some(name=>spot(name).test(left))))found={...found,guess:true};
   // 모르는 말이 섞여 다 읽지 못한 가격표면, 이름과 값이 또렷이 적힌 칸에서 한 번 더 찾는다. 나머지 글에 다른 조건이 있을 수 있어 값은 늘 확인을 받는다(loose)
   const paper=previous?null:sheetOf(ctx.canon);
   // 「긴팔 티셔츠는 가격 문의」라고 따로 적은 이름을 물은 글에는 그 안의 짧은 이름(티셔츠)의 값을 넣지 않는다

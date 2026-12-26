@@ -315,6 +315,19 @@ test('한 장씩 볼 때 장부의 줄은 유주의 카드로 서고, 이어서 
   const more = h.put('매출모음.csv', F.cardSales([[Y(M + '-03'), '10:00:00', '만든카드', '1', 11000]]));
   h.face.handle('today-list', { act: 'drop', files: [{ path: more }] }); await h.wait(8); await h.until(() => deck().card?.id === 'ops:tax-files' && /장부가 채워졌습니다/.test(h.today().detail?.head || ''), '놓은 파일의 카드');
 });
+/* 처음 켠 가게: 가게 정보도 장부도 비어 있고, 받은 문의를 읽을 본체는 서 있다. 앱에서는 장부의 줄이 가게 정보보다 먼저 온다(late가 풀려야 가게 정보가 온다) */
+const blankShop = late => ({ solioCanon: { snapshot: async () => (await late, { ok: true, canon: { identity: {}, essence: {}, audience: {}, taste: {} }, readiness: { percent: 0 }, bizplanAvailable: false }) }, productBridges: { solioOps: { snapshot: async () => ({ ok: true, data: { revision: 'r1', source: '가게 자료', orders: 0, recipes: [], cards: [] } }), run: async () => ({ ok: false }) } } });
+test('처음 켠 날에는 장부가 첫 파일을 기다려도 받은 문의 하나부터 권하고, 파일 카드는 그 뒤에 선다(2026-12-26)', async t => {
+  const late = Promise.withResolvers(), h = await boot(t, { look: 'deck', money: blankShop(late.promise) }), deck = () => h.last().room?.deck, press = (act, id) => h.face.handle('today-list', { act: 'deck', do: act, ...(id ? { id } : {}) });
+  await h.until(() => h.rows().includes('ops:tax-files'), '장부의 줄'); assert.equal(deck().phase, 'loading');
+  late.resolve(); await h.until(() => h.rows().includes('setup:canon') && deck().phase === 'hello', '인사');
+  assert.deepEqual([deck().head.l1, deck().hello.go], ['반갑습니다.', '첫 문의 넣어 보기']);
+  press('start'); await h.wait(8);
+  assert.equal(deck().phase, 'ask');
+  h.face.handle('today-list', { act: 'ask', do: 'later' }); await h.wait(8);
+  const seen = new Set(); for (let i = 0; i < 6 && deck().card; i++) { seen.add(deck().card.id); press('next'); await h.wait(4); }
+  assert.ok(seen.has('ops:tax-files') && seen.has('setup:canon'), [...seen].join(', '));
+});
 test('파일을 이번 달은 넘기면 기뻐하지 않고 오늘 끝낸 일에도 적지 않는다', async t => {
   const h = await boot(t, { look: 'deck' }), deck = () => h.last().room?.deck; await h.until(() => h.rows().includes('ops:tax-files') && deck()?.phase === 'hello', '인사');
   h.face.handle('today-list', { act: 'deck', do: 'start' }); for (let i = 0; i < 9 && deck().card?.id !== 'ops:tax-files'; i++) h.face.handle('today-list', { act: 'deck', do: 'next' });
