@@ -5,5 +5,5 @@ export function keep(url) { const k = String(url); if (!kept.has(k)) kept.set(k,
 /** 받아서 read로 읽는다. 미리 받은 것은 한 번 쓰고 놓는다. 받다 끊겼거나 와이파이의 로그인 쪽이 대신 와 있어 읽히지 않으면 새로 받는다 */
 export async function grab(url, read) {
   const k = String(url), early = kept.get(k); kept.delete(k); const got = await early; if (got) { try { return await read(new Response(got)); } catch { /* 아래에서 새로 받는다 */ } }
-  const r = await fetch(k, got ? { cache: 'reload' } : undefined); if (!r.ok) throw new Error(`${k} ${r.status}`); return read(r);
+  const r = await fetch(k, early ? { cache: 'reload' } /* 실패한 답(503)도 브라우저가 잠깐 간직해 두니, 미리 받아 본 것은 간직한 것을 건너뛰고 받는다 */ : undefined); if (!r.ok) throw new Error(`${k} ${r.status}`); return read(r);
 }

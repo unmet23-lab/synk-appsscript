@@ -123,3 +123,5 @@
   .b-back { padding-bottom: 14px } .b-menu { grid-template-columns: auto auto; justify-items: start; align-items: center; gap: 0 20px; font-size: 16px } .b-menu button { min-height: 46px } .b-menu .b-jelly { grid-row: 1 / span 4; margin: 0 }
 }
 @media (prefers-reduced-motion: reduce) { .b-poster { transition-duration: .01s } .b-menu { animation: none } }
+/* 맨 끝의 이 줄까지 와야 다 받은 옷이다(game.mjs의 dress). 고칠 것은 이 위에 적는다 */
+.b-last { --last: 1 }

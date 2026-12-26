@@ -13,10 +13,11 @@ import { say } from './words.mjs';
 const HERE = new URL('./', import.meta.url), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => 1 - (1 - t) ** 3, smooth = (t) => t * t * (3 - 2 * t);
 const KEYS = { 2: ['KeyF', 'KeyJ'], 4: ['KeyD', 'KeyF', 'KeyJ', 'KeyK'], 7: ['KeyS', 'KeyD', 'KeyF', 'Space', 'KeyJ', 'KeyK', 'KeyL'] }, NAMES = { Space: '␣' };
 const store = { get(k, or) { try { return JSON.parse(localStorage.getItem(`synk-beat.${k}`)) ?? or; } catch { return or; } }, set(k, v) { try { localStorage.setItem(`synk-beat.${k}`, JSON.stringify(v)); } catch { /* 저장이 막힌 곳 */ } } };
-const json = (url) => grab(url, async (r) => { const x = await r.json(); if (!x) throw new Error(`${url} 빈 파일`); return x; });
+/** need가 모두 있어야 읽은 것으로 친다. 로그인이 풀렸거나 점검 중인 서버는 오류를 담은 글을 멀쩡한 답(200)으로 보내기도 한다 */
+const json = (url, ...need) => grab(url, async (r) => { const x = await r.json(); if (!need.every((k) => x?.[k])) throw new Error(`${url}의 꼴이 다르다`); return x; });
 /** 겉의 옷(beat.css). 한 쪽에 한 번만 입힌다. link로 걸면 앱이 미리 받아 둔 것을 두고 또 받는다 */
 const worn = () => document.querySelector('[data-beat]'), dress = async () => {
-  if (worn()) return; const at = new URL('beat.css', HERE), textContent = await grab(at, async (r) => { const x = await r.text(); if (!x.includes('.b-stage')) throw new Error('beat.css가 아니다'); return x; });
+  if (worn()) return; const at = new URL('beat.css', HERE), textContent = await grab(at, async (r) => { const x = await r.text(); if (!x.includes('.b-last')) throw new Error('beat.css를 끝까지 받지 못했다'); return x; });
   if (worn()) return; const wear = (tag, own) => { const x = Object.assign(document.createElement(tag), own); x.dataset.beat = ''; document.head.append(x); return x; }, s = wear('style', { textContent }); if (s.sheet) return;
   s.remove(); await new Promise((ok, no) => { const x = wear('link', { rel: 'stylesheet', href: at.href, onload: ok, onerror: () => { x.remove(); no(new Error('beat.css를 걸지 못했다')); } }); });      // 쪽 안에 적은 옷을 막는 앱(style-src 'self')에서는 파일째 건다
 };
@@ -49,7 +50,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   // ── 겉 ──
   const root = document.createElement('div'); root.className = `beat beat-${skin}`; root.dataset.state = 'load'; root.lang = lang; if (!options.alone) root.dataset.app = '';
   root.innerHTML = `<canvas class="b-stage"></canvas><i class="b-run"></i><button class="b-pause" type="button" aria-label="${T.pause}"><i></i></button>${options.alone ? '' : `<button class="b-close" type="button" data-do="leave" aria-label="${T.leave}"><i></i></button>`}<div class="b-keys" aria-hidden="true"></div><p class="b-hint" hidden></p><p class="b-mean" aria-hidden="true"></p><div class="b-front"></div><div class="b-songs" role="group" aria-label="${T.songs}" hidden></div><div class="b-back" hidden></div><div class="b-end" hidden></div><p class="b-live" aria-live="polite"></p>`;
-  const [list, info, marks] = await Promise.all([...['songs/index.json', 'art/stage.json', 'art/foley.json'].map((x) => json(new URL(x, HERE))), dress()]);
+  const [list, info, marks] = await Promise.all([...[['songs/index.json', 0], ['art/stage.json', 'jelly', 'tall', 'wide'], ['art/foley.json', 'hit']].map(([x, ...need]) => json(new URL(x, HERE), ...need)), dress()]);
   el.append(root); bin.push(() => root.remove()); const $ = (s) => root.querySelector(s), live = $('.b-live'); let canvas = $('.b-stage');
   // 묶음을 받으면 그 묶음의 노래만 튼다. 받지 않으면(혼자 열 때) 제목 종이에서 노래를 고른다
   const given = deck, songs = given ? list.filter((s) => s.decks.includes(given.id)) : list, first = songFor(list, given, pick);
@@ -58,7 +59,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   function leave() { if (gone) return; empty(bin); onLeave(); }
   /** 노래 하나를 들인다. 노래에 매인 값은 모두 여기서만 바뀐다 */
   async function take(id, wait = null) {
-    const folder = new URL(`songs/${id}/`, HERE), got = await Promise.all([json(new URL('song.json', folder)), given ?? json(new URL('deck.json', folder))]); if (gone) return;
+    const folder = new URL(`songs/${id}/`, HERE), got = await Promise.all([json(new URL('song.json', folder), 'notes', 'lines', 'beats'), given ?? json(new URL('deck.json', folder), 'items')]); if (gone) return;
     [song, deck] = got; chars = song.notes.map((n) => n[0]); wordIndex = song.notes.map((n) => n[5]); sectionOf = song.lines.map((l) => song.sections.find((x) => x.id === l.sec));
     wordsOf = song.lines.map((_, li) => { const m = new Map(); song.notes.forEach((n, i) => { if (n[4] === li) { if (!m.has(n[5])) m.set(n[5], []); m.get(n[5]).push(i); } }); return [...m.values()]; });
     ({ lineAt, turnAt, again } = paging(song)); peekAt = []; beside = [];
@@ -185,10 +186,15 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   let meant = [0, 0, 0, 0], meaning = { i: -1, until: 0 };
   /** 떠 있던 판정과 뜻을 거둔다. 노래가 되감기거나 새 판이 서면 지나간 말이다 */
   const unsay = () => { verdict = null; meaning = { i: -1, until: 0 }; delete $('.b-mean').dataset.on; };
+  /** 뜻을 판정 곁에 앉힌다. 떠 있는 동안 창의 크기가 바뀌면 다시 앉힌다 */
+  const seatMean = () => {
+    const el = $('.b-mean'), [x, y, k] = verdictAt(), off = k * (meaning.i % 3 ? .50 : .30), long = centred() ? 0 : el.offsetWidth;
+    el.style.transform = centred() ? `translate(${x + off}px,${y}px) translate(0,-50%)` : x - off - long >= 10 ? `translate(${x - off}px,${y}px) translate(-100%,-50%)` /* 길 옆에서는 길 쪽에 붙이면 젤리에 닿는다 */ : `translate(${Math.max(10, x - long / 2)}px,${y - k * .42}px) translate(0,-50%)` /* 왼쪽이 좁은 창에서는 판정 글자 위에 얹는다 */;
+  };
   /** 뜻이 보이는 동안에는 판정 글자도 함께 머문다. 같은 판정이 이어지면 뜻은 그대로 있고, 다른 판정이 오면 그 뜻으로 바뀐다 */
   function gloss(i, now) {
     const el = $('.b-mean'); if (!T.mean) return 0; if (meaning.i === i && meaning.until > now) return meaning.until; if (meant[i] >= 2) { meaning.until = 0; delete el.dataset.on; return 0; }
-    meant[i] += 1; const mine = meaning = { i, until: now + 1500 }, [x, y, k] = verdictAt(); el.textContent = T.mean[i]; const off = k * (i % 3 ? .50 : .30), long = centred() ? 0 : el.offsetWidth; el.style.transform = centred() ? `translate(${x + off}px,${y}px) translate(0,-50%)` : x - off - long >= 10 ? `translate(${x - off}px,${y}px) translate(-100%,-50%)` /* 길 옆에서는 길 쪽에 붙이면 젤리에 닿는다 */ : `translate(${Math.max(10, x - long / 2)}px,${y - k * .42}px) translate(0,-50%)` /* 왼쪽이 좁은 창에서는 판정 글자 위에 얹는다 */; el.dataset.on = ''; later(() => { if (meaning === mine) delete el.dataset.on; }, 1300); return mine.until;
+    meant[i] += 1; const mine = meaning = { i, until: now + 1500 }; el.textContent = T.mean[i]; seatMean(); el.dataset.on = ''; later(() => { if (meaning === mine) delete el.dataset.on; }, 1300); return mine.until;
   }
   /** 길게 부르는 글자를 한 번 더 누른다. 아직 날아가는 중이면 앉을 때 눌린다 */
   function seep(n, now) { const i = n.at.at(-1), s = run.sung.get(i), slot = slotOfLine(n.line); if (s?.ink && slot >= 0 && !flies.some((f) => f.i === i && f.line === n.line)) stamps.push({ slot, i, ink: s.ink, from: now, deep: 1 }); }
@@ -262,7 +268,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   async function resume() {
     if (state !== 'pause' || lost || waking) return; waking = true; $('.b-back').hidden = true; await audio.resume(); waking = false; if (gone || state !== 'pause') return;
     if (document.hidden) { audio.pause(); $('.b-back').hidden = false; return; }
-    state = root.dataset.state = 'play'; began += performance.now() - restAt; alone = false; laid = []; unsay(); const back = Math.max(-.2, pausedAt - 1.7), li = lineOf(back); for (const n of chart.notes) if (n.told !== undefined && n.charge > back) { meant[3] -= n.told; delete n.told; } /* 되감겨 다시 만날 「꾹」에는 뜻도 다시 붙는다. 처음 두 번에서 덜 세지 않는다 */ if (li !== page) { stage.roll.peek = 0; toLine(li, true); } audio.play(back, .06); audio.voice('half');
+    state = root.dataset.state = 'play'; began += performance.now() - restAt; alone = false; laid = []; unsay(); const back = Math.max(-.2, pausedAt - 1.7), li = lineOf(back); for (const n of chart.notes) if (n.told !== undefined && n.charge > back && !run.done[n.k]) { meant[3] -= n.told; delete n.told; } /* 되감겨 다시 만날 「꾹」에는 뜻도 다시 붙고, 처음 두 번에서 빠진다. 이미 연 문은 다시 오지 않으니 그대로 센다 */ if (li !== page) { stage.roll.peek = 0; toLine(li, true); } audio.play(back, .06); audio.voice('half');
   }
   function finish() {
     if (ended) return; ended = true; state = root.dataset.state = 'end'; audio.rest(); const seconds = (performance.now() - began) / 1000, r = makeResult(run, song, chart, deck, seconds), s = run.score(), more = refill(best, r.keep); best = r.keep; light.ending = performance.now();
@@ -444,7 +450,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
 
   // ── 손 ──
   function layout() { if (!stage.frame || !chart) return; const [, y] = stage.screen(0, -1.0); root.style.setProperty('--under', `${y}px`); root.style.setProperty('--hint', `${stage.screen(0, -.60)[1]}px`); root.style.setProperty('--near', Math.max(1, stage.frame.s) /* 판정의 뜻은 큰 창에서 판정 글자와 함께 자란다 */); const f = stage.foot(); for (const k in f) root.style.setProperty(`--foot-${k}`, `${f[k]}px`); snug = stage.frame.tall && W / 2 + (f.right - W / 2) / .9 > W - 30; root.dataset.snug = snug; const edge = stage.screen(ROAD / 2, 0)[0], spare = W - edge; wing = stage.frame.tall && !touch && spare > 150 * Math.max(1, stage.frame.s) /* 가장 긴 뜻 「Удаан дараарай」가 길에 닿지 않는 폭 */ ? edge + spare / 2 - W / 2 : 0;
-    [...$('.b-keys').children].forEach((b, i) => { const [x, y, k] = stage.screen(laneX(i), -.92), [x0, y0] = stage.screen(laneX(i), 0), size = Math.max(12, k * .15), low = centred() ? H - size : y /* 옆이 좁아 판정과 이어친 수가 길 아래에 서는 창에서는, 글쇠 글자가 그 밑 가장자리로 내려간다 */; b.style.transform = `translate(${x0 + (x - x0) * (low - y0) / (y - y0)}px,${low}px) translate(-50%,-50%)`; b.style.fontSize = `${size}px`; }); }
+    [...$('.b-keys').children].forEach((b, i) => { const [x, y, k] = stage.screen(laneX(i), -.92), [x0, y0] = stage.screen(laneX(i), 0), size = Math.max(12, k * .15), low = centred() ? H - size : y /* 옆이 좁아 판정과 이어친 수가 길 아래에 서는 창에서는, 글쇠 글자가 그 밑 가장자리로 내려간다 */; b.style.transform = `translate(${x0 + (x - x0) * (low - y0) / (y - y0)}px,${low}px) translate(-50%,-50%)`; b.style.fontSize = `${size}px`; }); if (meaning.i >= 0) seatMean(); }
   const laneOf = (x) => { const [l] = stage.screen(-ROAD / 2, 0), [r] = stage.screen(ROAD / 2, 0), p = (x - l) / (r - l); return p < -.12 || p > 1.12 ? -1 : clamp(Math.floor(p * chart.lanes), 0, chart.lanes - 1); };
   const down = (e) => { const on = e.target.closest('button'); if (on?.classList.contains('b-jelly')) { idle.want = 1; idle.glow = 1; if (state === 'end') { audio.wake(); audio.touch('squish', { gain: .8 }); audio.touch('hit', { gain: 1, rate: .8 }); } } if (on) return; e.preventDefault(); const b = canvas.getBoundingClientRect(); const met = look.line === page + 1 ? look : told; /* 지금 아래에 보이는 뜻 */ if (state === 'play' && met.v < 1 && e.clientY - b.top < stage.screen(0, stage.far, .52)[1]) { opened.add(met.line); return; } const lane = state === 'title' ? 0 : laneOf(e.clientX - b.left); if (lane < 0) return; const p = { lane, at: lane, since: 0, hit: null }; pointers.set(e.pointerId, p); p.hit = strike(lane, e.timeStamp) ?? null; }, stampOf = (e) => audio.when(Math.abs(e.timeStamp - performance.now()) > 1000 ? performance.now() : e.timeStamp);
   const move = (e) => { const p = pointers.get(e.pointerId); if (!p || state !== 'play') return; const lane = laneOf(e.clientX - canvas.getBoundingClientRect().left); if (lane >= 0 && lane !== p.at) { p.at = lane; p.since = stampOf(e); } };

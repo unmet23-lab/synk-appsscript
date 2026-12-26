@@ -276,6 +276,18 @@ for (const { id, song, own, decks } of songs) {
     }
   });
 
+  test(`${id}: 앞 말의 남은 글자를 늦게 친 손은 그 자리에 아직 뜨지 않은 다음 말의 답이 되지 않는다`, () => {
+    let looked = 0;
+    for (const way of ways.filter((w) => w.word > 0)) for (const width of ['normal', 'slow', 'fast']) for (const early of [.24, .2, .16, .1]) {
+      const c = once(song, way), calls = c.notes.filter((n) => n.kind === 'call');
+      for (const n of calls) {
+        const next = calls[calls.indexOf(n) + 1], tail = c.notes.filter((x) => x.follow === n.k); if (!next || !tail.length) continue; const run = createRun(c, { width }), tile = c.tiles[n.set], lane = tile.lanes[tile.text.indexOf(n.text)], t = next.t - early, last = tail.at(-1); run.advance(n.t); assert.equal(run.press(lane, n.t).type, 'hit'); for (const x of tail.slice(0, -1)) { run.advance(x.t); run.press(lane, x.t); } run.advance(t);
+        const waits = !run.done[last.k], e = run.press(lane, t); if (!waits) continue; looked += 1; assert.equal(run.done[next.k], null, `${JSON.stringify(way)} ${width}: 「${n.text}」의 끝 글자를 ${(t - last.t).toFixed(2)}초 늦게 쳤는데 「${next.text}」의 답이 됐다`); assert.equal(e.k, last.k);
+      }
+    }
+    if (id === 'meeting') assert.ok(looked > 0, '살핀 자리가 없다');
+  });
+
   test(`${id}: 가수는 떼창에서만 물러나고, 모두 치는 글자가 오기 전에 돌아온다`, () => {
     for (const way of ways) {
       const c = once(song, way), out = solos(song, c.notes), inside = (t) => out.some((s) => t >= s.from && t < s.to), name = JSON.stringify(way); assert.equal(out.length > 0, c.notes.some((n) => n.part === 'recall'), name);

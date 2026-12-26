@@ -126,12 +126,17 @@ for (const [side, width, height] of [['tall', 390, 844], ['wide', 844, 390]]) te
 });
 
 test('미리 받은 것이 읽히지 않으면 새로 받아 앉는다. 옷은 한 번만 받아 한 번만 입힌다', async (t) => {
-  const p = phone(t), deck = read('synk-games/decks/level-u13.json'), { warm } = await import('../experiences/synk-beat/game.mjs'), open = globalThis.fetch, asked = []; let broken = null, worn = []; const login = () => new Response('<!doctype html><title>로그인</title>', { headers: { 'Content-Type': 'text/html' } });
-  globalThis.fetch = async (url, how) => { const x = String(url).split('/synk-beat/')[1]; asked.push(x); if (broken && (x === 'songs/index.json' || x === 'beat.css')) return broken(); const r = await open(url, how); return { ...r, text: async () => readFileSync(new URL(url), 'utf8') }; }; const times = (x) => asked.filter((y) => y === x).length;
+  const p = phone(t), deck = read('synk-games/decks/level-u13.json'), { warm } = await import('../experiences/synk-beat/game.mjs'), open = globalThis.fetch, asked = [], failed = new Set(); let broken = null, hurt = ['songs/index.json', 'beat.css'], worn = []; const login = () => new Response('<!doctype html><title>로그인</title>', { headers: { 'Content-Type': 'text/html' } });
+  globalThis.fetch = async (url, how) => { const x = String(url).split('/synk-beat/')[1]; asked.push(x); if (broken && hurt.includes(x)) { failed.add(x); return broken(); } if (failed.delete(x)) assert.equal(how?.cache, 'reload', `${x}를 다시 받을 때 브라우저가 간직한 실패를 쓴다`); const r = await open(url, how); return { ...r, text: async () => readFileSync(new URL(url), 'utf8') }; }; const times = (x) => asked.filter((y) => y === x).length;
   Object.assign(globalThis.document, { querySelector: () => worn[0] ?? null, head: { append: (s) => { worn.push(s); s.onload(); } } }); const css = readFileSync(new URL('../experiences/synk-beat/beat.css', import.meta.url), 'utf8');
   for (const [name, bad] of [['멀쩡함', null], ['끊김', () => { throw new TypeError('Failed to fetch'); }], ['503', () => new Response('', { status: 503 })], ['204', () => new Response(null, { status: 204 })], ['빈 글', () => new Response('')], ['잘린 글', () => new Response('[{"id":"meeting"')], ['로그인 쪽', login], ['null', () => new Response('null')]]) {
     worn = []; asked.length = 0; broken = bad; await warm({ deck, song: 'meeting' }); broken = null; const { a, game } = await p.open('meeting', { deck }), want = bad ? 2 : 1; assert.equal(a.song.id, 'meeting', name); assert.equal(times('songs/index.json'), want, `${name}: 목록을 받은 수`); assert.equal(times('beat.css'), want, `${name}: 옷을 받은 수`); assert.equal(worn.length, 1); assert.ok(worn[0].textContent === css, `${name}: 옷이 다르다`);
     game.leave(); const again = await p.open('meeting', { deck }); assert.equal(times('beat.css'), want, '다시 앉힐 때 옷을 또 받았다'); again.game.leave();
+  }
+  // 점검 중이거나 로그인이 풀린 서버가 멀쩡한 답(200)에 오류를 담아 보내도, 옷이 어디에서 잘려 와도 그대로 쓰지 않는다
+  const own = 'songs/meeting/deck.json', cut = (at) => css.slice(0, css.indexOf(at));
+  for (const [file, text] of [...['songs/index.json', 'songs/meeting/song.json', 'art/stage.json', 'art/foley.json', own].flatMap((x) => ['{"error":"Sign in required"}', '{"code":401,"message":"Unauthorized"}', '{"ok":false,"data":null}', '[]'].map((y) => [x, y])), ...['.b-run {', '.b-mean {', '.b-front {', '.b-sheet {', '@media (max-height: 480px)', '.b-last'].map((x) => ['beat.css', cut(x)])]) {
+    const given = file === own ? null : deck; worn = []; asked.length = 0; hurt = [file]; broken = () => new Response(text); await warm({ deck: given, song: 'meeting' }); broken = null; const { a, game } = await p.open('meeting', { deck: given }); assert.equal(times(file), 2, `${file}이 「${text.slice(-24)}」로 왔는데 그대로 썼다`); assert.ok(a.song.notes.length > 100 && worn.length === 1 && worn[0].textContent === css); game.leave();
   }
   // 쪽 안에 적은 옷을 막는 앱(style-src 'self')에서는 옷을 파일째 건다
   worn = []; const make = globalThis.document.createElement; globalThis.document.createElement = (k) => (k === 'style' ? Object.assign(make(k), { sheet: null, remove: () => { worn = []; } }) : make(k)); for (let k = 0; k < 2; k += 1) { const { game } = await p.open('meeting', { deck }); assert.equal(worn.length, 1); assert.equal(worn[0].rel, 'stylesheet'); assert.ok(worn[0].href.endsWith('/synk-beat/beat.css')); game.leave(); }
@@ -151,6 +156,8 @@ test('「꾹」 앞에서 멈췄다 이으면 되감은 때에 맞춰 뜻이 다
     game.pause(); p.tick(wait); if (how === 'again') p.click({ do: 'again' }); else await game.resume(); p.tick(120); assert.equal(shown(), null, `${what}: 지나간 뜻이 남았다`); to(gates[0] - .35); assert.equal(shown(), want, `${what}: 다시 만난 「꾹」에 뜻이 없다`);
     if (how === 'resume') { to(gates[1] - .35); assert.equal(shown(), want, `${what}: 되감겨 다시 뜬 것까지 세었다`); } game.leave(); p.tick(2000);
   }
+  // 문을 연 바로 뒤에 멈췄다 이으면 되감긴 데에 그 문은 다시 오지 않는다. 뜻은 여전히 첫째와 둘째에만 붙는다
+  const { a, game, start, to } = await p.open('meeting', { from: 45 }); await start(); const [one, two, three] = a.chart.notes.filter((n) => n.charge > 45), got = []; to(one.charge - .4); got.push(shown()); to(one.charge); a.strike(0, now); to(one.t - .1); a.lift(0, now); to(one.t - .02); assert.equal(a.run.done[one.k]?.type, 'hit'); game.pause(); p.tick(200); await game.resume(); for (const n of [two, three]) { to(n.charge - .4); got.push(shown()); } assert.deepEqual(got, ['Удаан дараарай', 'Удаан дараарай', null]);
 });
 
 test('떼창에서 답을 조금 일찍 쳐도 남은 말은 한 겹으로 그 자리에 있다', async (t) => {
@@ -171,6 +178,9 @@ test('판정의 뜻은 어느 크기의 창에서도 화면 안에, 길과 글�
     for (const { style } of key ? keys.children : []) { const [, kx, ky] = style.transform.match(/^translate\((-?[\d.]+)px,(-?[\d.]+)px\)/).map(Number), size = parseFloat(style.fontSize); assert.ok(ky > line + size && ky + size / 2 < h, `${w}x${h}에서 글쇠 글자가 화면 밖에 있다`); assert.ok(Math.abs(ky - y) > 10 * near + size / 2 || left > kx + size || left + long < kx - size, `${w}x${h}에서 뜻이 글쇠 글자와 겹친다`); }
     assert.equal(p.root.dataset.snug, snug, `${w}x${h}`); assert.equal(p.root.dataset.bar, snug ? 'ink' : 'light', `${w}x${h}`); el.offsetWidth = undefined; game.leave();
   }
+  // 뜻이 떠 있는 동안 창을 줄이거나 늘려도 판정을 따라간다
+  p.size(1440, 900, true); const { a, start, to } = await p.open('meeting', { from: 45, lanes: 4 }); await start(); const el = p.parts['.b-mean']; el.offsetWidth = 130; to(a.chart.notes.find((n) => n.charge > 45).charge - .6); assert.ok('on' in el.dataset);
+  for (const [w, h] of [[960, 600], [720, 937], [1024, 560], [1440, 900]]) { await p.resize(w, h); assert.ok('on' in el.dataset); const [, x, y] = el.style.transform.match(/^translate\((-?[\d.]+)px,(-?[\d.]+)px\)/).map(Number), { frame } = a.stage; assert.ok(x > 0 && x < w && y > 0 && y < h && Math.abs(y - a.stage.screen(0, 0)[1]) < 200 * frame.s, `${w}x${h}로 바꾸자 뜻이 ${x.toFixed(0)}, ${y.toFixed(0)}에 남았다`); }
 });
 
 test('폰을 눕힌 낮은 화면에서도, 조금씩 낮아져도 노랫말이 화면 안에 읽을 크기로 선다', async (t) => {
