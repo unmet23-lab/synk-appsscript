@@ -22,9 +22,9 @@ const 읽 = (f) => fs.readFileSync(f, 'utf8');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const 지금ms = Date.parse('2026-12-07T18:30:00Z'); // 12-08 03:30 KST
 
-const 영수증글 = (o = {}) => JSON.stringify({ schema: 'synk-nightly-qa/v1', ranAt: new Date(지금ms - 3 * 3600e3).toISOString(), durationMs: 1, host: 'synk-auto-1', summary: { total: 23, failed: 0, known: 4, resolved: 0, slowCount: 0, skipped: 1, late: 0 }, failures: [], resolved: [], still: [], server: [], ...o });
+const 영수증글 = (o = {}) => JSON.stringify({ schema: 'synk-nightly-qa/v1', ranAt: new Date(지금ms - 3 * 3600e3).toISOString(), durationMs: 1, host: 'synk-auto-1', summary: { total: 23, failed: 0, known: 4, resolved: 0, slowCount: 0, skipped: 1, late: 0 }, failures: [], resolved: [], still: [], server: [], 흠: [], ...o });
 
-test('야간QA점검: 없으면 미실행, 어제도 있던 흠만 있으면 무음, 새 흠과 답 없는 주소와 밀린 칸과 느림 3건 이상만 한 줄씩', (t) => {
+test('야간QA점검: 없으면 미실행, 찾은 흠은 고침 회차가 말하니 무음, 답 없는 주소와 밀린 칸과 느림 3건 이상만 한 줄씩', (t) => {
   const f = path.join(tmp(t, 'check'), 'nightly-qa', 'latest.json');
   const 문제 = (o, 덧 = {}) => { write(f, 영수증글(o)); return 야간QA점검({ 경로: f, 지금: 지금ms, ...덧 }).문제; };
   assert.deepEqual(야간QA점검({ 경로: f, 지금: 지금ms }), { 상태: '미실행', 문제: [] });
@@ -32,8 +32,14 @@ test('야간QA점검: 없으면 미실행, 어제도 있던 흠만 있으면 무
   assert.deepEqual(문제({ ranAt: new Date(지금ms - 40 * 3600e3).toISOString() }), ['새벽 손님 걷기가 40시간째 새 결과를 내지 않았습니다']);
   assert.deepEqual(문제({ ranAt: new Date(지금ms - 40 * 3600e3).toISOString() }, { 최대경과시간: 48 }), []);
   assert.deepEqual(문제({ summary: { failed: 3, late: 7, slowCount: 2 }, failures: ['가', '나', '다'], server: ['https://a/ HTTP 503'] }),
-    ['손님 화면에서 새로 나온 흠 3건: 가 / 나 외 1', '세 번 다시 열어도 답이 없는 주소 1곳: https://a/ HTTP 503', '날마다 걸어야 할 파는 길 7칸을 이틀 넘게 걷지 못했습니다. 서버의 nightly-qa 시간과 메모리가 모자랍니다']);
+    ['세 번 다시 열어도 답이 없는 주소 1곳: https://a/ HTTP 503', '날마다 걸어야 할 파는 길 7칸을 이틀 넘게 걷지 못했습니다. 서버의 nightly-qa 시간과 메모리가 모자랍니다']);
   assert.deepEqual(문제({ summary: { failed: 0, slowCount: 3 } }), ['여는 데 오래 걸린 손님 화면 3곳']);
+  // 한 줄이라도 깨지면 고침 회차가 목록을 통째로 건너뛰니, 그때는 아침이 말한다
+  const 때 = new Date(지금ms).toISOString(), 줄 = { 열쇠: 'synk.im/|ko|글자 잘림|p', 종류: '글자 잘림', 글: '「지원 안내」', 폭들: [390], 처음: 때, 본때: 때 };
+  assert.deepEqual(문제({ 흠: [줄] }), []);
+  for (const 흠 of [undefined, {}, ...[null, { 처음: '-' }, { 본때: undefined }, { 폭들: 390 }, { 글: 12 }, { 글들: 3 }, { 종류: null }, { 열쇠: null }].map((x) => [줄, x && { ...줄, ...x }])]) {
+    assert.match(문제({ 흠 }).join(), /^새벽 손님 걷기가 찾은 흠 목록이 깨져 있어 고치는 회차가 맡지 못했습니다$/, JSON.stringify(흠));
+  }
   for (const 깨진글 of ['{깨짐', JSON.stringify({ schema: 'other' })]) { write(f, 깨진글); assert.deepEqual([야간QA점검({ 경로: f, 지금: 지금ms }).상태, 야간QA점검({ 경로: f, 지금: 지금ms }).문제.length], ['깨짐', 1]); }
 });
 
@@ -42,8 +48,8 @@ test('야간QA점검: 기본 경로는 %LOCALAPPDATA%\\synk\\nightly-qa\\latest.
   const 옛 = process.env.LOCALAPPDATA;
   process.env.LOCALAPPDATA = d;
   try {
-    write(path.join(d, 'synk', 'nightly-qa', 'latest.json'), 영수증글({ summary: { failed: 1 }, failures: ['가'] }));
-    assert.deepEqual(야간QA점검({ 지금: 지금ms }).문제, ['손님 화면에서 새로 나온 흠 1건: 가']);
+    write(path.join(d, 'synk', 'nightly-qa', 'latest.json'), 영수증글({ summary: { slowCount: 3 } }));
+    assert.deepEqual(야간QA점검({ 지금: 지금ms }).문제, ['여는 데 오래 걸린 손님 화면 3곳']);
   } finally { if (옛 === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = 옛; }
 });
 

@@ -51,7 +51,7 @@ const { 야간QA점검 } = require('./lib/야간QA점검.js');
 const { GCS백업점검 } = require('./lib/GCS백업점검.js');
 const { 게시표지점검 } = require('./lib/게시표지점검.js');
 const { AI측정점검 } = require('./lib/AI측정점검.js');
-const { 점검: CI고침점검 } = require('./ci고침감시.js');
+const { 점검: CI고침점검, 걷기점검 } = require('./ci고침감시.js');
 const { 고유엔진건강점검, 고유엔진상태경로, 고유엔진상태저장, 요약활성Taste예측 } = require('./lib/고유엔진점검.js');
 const 레이더후속 = require('./레이더후속처리.js');
 
@@ -237,7 +237,8 @@ const 성적표알림 = (x) => x?.id === 'marketing-play-scoreboard';
 const 상담알림 = (x) => x?.id === 'ai-consult';
 const 날짜알림상한 = require('./남은일날짜.js').아침상한;
 // 12-25 멈춘 것을 알리는 줄도 여덟 자리를 쓰지 않는다. 뒤에 모이는 탓에 실패한 예약이 12-16부터 아침 글에서 거의 날마다 가려졌다.
-const 멈춤알림 = new Set(['gpt-app-task-stalls', 'gpt-app-task-watch', 'outcome-watch', 'sched-task-failures', 'gcs-backup-health', 'claude-sched-health']);
+// 12-26 새벽 손님 걷기와 고침 회차의 결과도 여기 둔다. 12-24부터 사흘 내내 가려져, 손님 화면의 흠을 찾아 놓고 아무도 몰랐다.
+const 멈춤알림 = new Set(['gpt-app-task-stalls', 'gpt-app-task-watch', 'outcome-watch', 'sched-task-failures', 'gcs-backup-health', 'claude-sched-health', 'walk-repair', 'ci-repair', 'nightly-qa-health']);
 function 보고항목(목록) {
   const 기회 = 목록.filter(x => 영업알림.has(x.id));
   const 멈춤 = [...멈춤알림].flatMap(id => 목록.filter(x => x.id === id));
@@ -1223,6 +1224,9 @@ async function 점검하고보내기(옵션 = {}) {
     // 12-22 — 올린 뒤 GitHub가 도는 시험이 두 번 이어 깨지면 AI가 고친다(tools/ci고침감시.js). 못 고친 것과 오래 못 읽은 것만 싣는다.
     { 끔: 옵션.skipCiRepairCheck, 함수: 옵션.ciRepairCheck, 파일: 옵션.ciRepairStateFile, 기본: ({ 상태파일, 지금 }) => CI고침점검({ ...(상태파일 ? { 상태파일 } : {}), 지금 }), id: 'ci-repair', kind: 'ci_repair', 이름: 'GitHub 시험',
       제목: () => 'GitHub 시험에 손볼 곳이 있습니다' },
+    // 12-26 — 새벽 손님 걷기가 찾은 흠을 같은 회차가 고친 결과. 못 고친 것, 내보내기만 남은 것, 하루 안에 고친 것을 싣는다.
+    { 끔: 옵션.skipCiRepairCheck, 함수: 옵션.walkRepairCheck, 파일: 옵션.ciRepairStateFile, 기본: ({ 상태파일, 지금 }) => 걷기점검({ ...(상태파일 ? { 상태파일 } : {}), 지금 }), id: 'walk-repair', kind: 'walk_repair', 이름: '손님 화면',
+      제목: (문제) => `손님 화면: ${[...Map.groupBy(문제, (x) => x.split(':')[0])].map(([말, 들]) => `${말} ${들.length}건`).join(', ')}` }, // 실을 일이 많은 날에는 제목이 40자에서 잘린다
     { 끔: 옵션.skipGcsBackupCheck, 함수: 옵션.gcsBackupCheck, 파일: 옵션.gcsBackupFile, 기본: ({ 상태파일, 지금 }) => GCS백업점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'gcs-backup-health', kind: 'gcs_backup', 이름: '2차 GCS 암호 백업' },
     // 12-12 — 회차마다 실패하는 Windows 예약(작업 스케줄러는 마지막 결과만 남긴다). 「SYNK 예약 결과 기록」이 30분마다 남긴 이력에 지금 결과를 더해 연속 실패만 본다(tools/예약결과.js).
     { 끔: 옵션.skipSchedTaskCheck, 함수: 옵션.schedTaskCheck, 파일: 옵션.schedTaskHistoryFile, 기본: ({ 상태파일, 지금 }) => require('./예약결과.js').점검({ 상태파일, 지금 }).map(s => s

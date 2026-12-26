@@ -358,7 +358,7 @@ function view(ctx,doc,now=Date.now()){
   else try{lesson=training(ctx,data.lessons).view;}catch{notice='업무 폴더의 표 이름과 열을 확인하세요.';}
   const seen=withGrowth(ctx,data,views(ctx,data,now));
   seen.ledger.usage=usage(doc);
-  return {shop:shopKey(doc),elsewhere:elsewhere(doc),hours:hoursOf(ctx),daily:seen,orders:data.orders,rules:data.rules.map(r=>({...r,item:call(r.item)})),proposals:orders.proposals(data,ctx),catalog:orders.offers(ctx),fees:orders.charges(ctx),
+  return {shop:shopKey(doc),elsewhere:elsewhere(doc),hours:hoursOf(ctx),daily:seen,orders:data.orders,rules:data.rules.map(r=>({...r,item:call(r.item)})),proposals:orders.proposals(data,ctx),catalog:orders.offers(ctx),fees:orders.charges(ctx),units:orders.units(ctx),
     ...reports,report,options,training:lesson,notice};
 }
 module.exports={attach,handle,view,brief,adopt,leave,shopOf:shopKey,schemas:{...schemas,...setup.schemas},guide:{...guide,...setup.guide}};

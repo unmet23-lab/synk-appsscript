@@ -189,24 +189,29 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
    const url=new URL(response.url());
    if(response.status()>=400&&url.origin===new URL(runtimeConfig.accountApiUrl).origin&&url.pathname.includes('/synk-town/'))refusedTownRequest={status:response.status(),path:url.pathname};
   });
+  // A click or a picture over the town is answered once the drawing under it is over, and with no graphics card (the CI
+  // machines) one drawing takes many seconds. Both share the town's own limit; a panel that never closes still fails.
+  const townLimit=process.env.CI?180000:20000;
   async function waitTown(){
-   const limit=process.env.CI?180000:20000,deadline=Date.now()+limit;
+   const deadline=Date.now()+townLimit;
    let town;
    try{
-    town=frame()||await page.waitForEvent('framenavigated',{predicate:isTownFrame,timeout:limit});
+    town=frame()||await page.waitForEvent('framenavigated',{predicate:isTownFrame,timeout:townLimit});
     // Watch the account's actual frame. It can be connected while its parent receives no animation frames.
+    // Connected is only the first answer: the first drawing, the pulse and the second read still follow, and #day-app says
+    // when they are over.
     const ready=await town.waitForFunction(()=>{
      const refusal=document.querySelector('#error:not([hidden])')?.textContent.trim();
      if(refusal)throw new Error(refusal);
      const state=globalThis.SYNKTownDay?.metrics();
      if(state?.connected&&!state.worldLinked)throw new Error('마을이 현재 WORLD 계정과 연결되지 않았어요.');
-     return state?.connected===true;
+     return state?.connected===true&&document.querySelector('#day-app')?.getAttribute('aria-busy')==='false';
     },undefined,{polling:250,timeout:Math.max(1,deadline-Date.now())});
     await ready.dispose();refusedTownRequest=null;
    }catch(cause){
     const state=town&&!town.isDetached()?await town.evaluate(()=>{
      const m=globalThis.SYNKTownDay?.metrics();
-     return {connected:m?.connected??null,worldLinked:m?.worldLinked??null,ready:m?.ready??null,
+     return {connected:m?.connected??null,worldLinked:m?.worldLinked??null,ready:m?.ready??null,opening:document.querySelector('#day-app')?.getAttribute('aria-busy')??null,
       error:document.querySelector('#error:not([hidden])')?.textContent.trim()||null};
     }).catch(e=>e.message):{frame:town?'detached':'missing'};
     throw new Error(`마을 연결 실패 ${JSON.stringify({request:refusedTownRequest,state})} · ${cause.message} · 콘솔 ${JSON.stringify(townLog.slice(-4))} · 자산 ${JSON.stringify(assetErrors.slice(-3))}`,{cause});
@@ -216,13 +221,13 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
   assert.equal(await frame().evaluate(()=>SYNKTownDay.metrics().worldLinked),true);assert.ok(calls.some(c=>c.path.endsWith('/synk-town/state')));assert.ok(calls.some(c=>c.path.endsWith('/synk-town/pulse')&&c.classId===C));assert.ok(!calls.some(c=>c.path.endsWith('/synk-town/presence')),'W3 town keeps its lease by pulse');
   const exposed=await page.evaluate(()=>Object.keys(window.SYNKWorldTownHost));assert.deepEqual(exposed,['appearance','subscribe','languageContext','refresh','request','placement','choosePlacement','dispose']);
   assert.deepEqual(await page.evaluate(()=>Object.keys(window.SYNKWorldTownHost.languageContext())),['summary','today']);
-  await page.screenshot({path:path.join(output,'town-mobile.png')});
+  await page.screenshot({path:path.join(output,'town-mobile.png'),timeout:townLimit});
   await page.evaluate(()=>window.__synkWorld.client.logout());assert.equal(await page.locator('iframe').count(),0);assert.equal(await page.evaluate(()=>window.__synkWorld.client.snapshot),null);assert.equal(await page.evaluate(()=>window.SYNKWorldTownHost),undefined);
   // Restore an actual verified browser account after sign-out, including a historical stale marker.
   await page.evaluate(()=>{sessionStorage.setItem('synk-world-v1-signed-out','1');sessionStorage.setItem('synk.oauth.session.world',JSON.stringify({access_token:'synthetic-fresh-login',refresh_token:null,expires_at:Date.now()+3600000}));});
   await page.evaluate(()=>window.__synkWorld.client.restore());assert.equal(await page.evaluate(()=>sessionStorage.getItem('synk-world-v1-signed-out')),null);
   const beforeReopen=calls.length;await page.locator('.world-nav [data-view="play"]').click();await page.locator('[data-world="town"]').click();await page.getByRole('button',{name:/\uB0B4 \uCC28\uB9BC\uC73C\uB85C \uB3D9\uB124 \uC5F4\uAE30/}).click();await waitTown();
-  await new Promise(r=>setTimeout(r,1200));assert.equal(await page.locator('iframe').count(),1);assert.equal(await frame().evaluate(()=>SYNKTownDay.metrics().connected),true);assert.ok(calls.slice(beforeReopen).filter(c=>c.path.endsWith('/synk-world-v1/bootstrap')).length<=2,'re-login must not cause a Town reload loop');await page.locator('#panel-close').click();
+  await new Promise(r=>setTimeout(r,1200));assert.equal(await page.locator('iframe').count(),1);assert.equal(await frame().evaluate(()=>SYNKTownDay.metrics().connected),true);assert.ok(calls.slice(beforeReopen).filter(c=>c.path.endsWith('/synk-world-v1/bootstrap')).length<=2,'re-login must not cause a Town reload loop');await page.locator('#panel-close').click({timeout:townLimit});
   const manifest=publicPayload?JSON.parse(fs.readFileSync(path.join(publicPayload,'../manifest.json'),'utf8')):null;
   // oldPayloadUnchanged is recorded only by a --reuse build (it hard-links the old payload's unchanged files); a fresh build has none.
   if(manifest){assert.deepEqual(manifest.privateArtifacts,[]);assert.equal(manifest.oldPayloadUnchanged,manifest.reusedPayload?true:null);assert.ok(Number.isSafeInteger(manifest.publicVoice.clips)&&manifest.publicVoice.clips>=0);if(manifest.publicVoice.clips>0)assert.equal(manifest.publicVoice.approved,true);assert.equal(manifest.files.some(f=>/voice-check\.html$|\.candidate\.json$|brand-opening\/index\.html$/.test(f.path)),false);}
