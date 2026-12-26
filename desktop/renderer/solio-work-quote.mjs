@@ -87,7 +87,7 @@ export function quoteView(c) {
       field(`${id}|leadMinutes`, '준비에 걸리는 시간', f.leadMinutes, { num: true, unit: '분', max: 5, hint: '가게 기준' }), old ? null : field(`${id}|source`, '온 곳', f.source, { options: [...new Set(['직접 접수', '카톡 캡처', '대화 입력', '메일', f.source])].map(x => [x, x]) })),
     diff.length ? h('section', { key: 'was', cls: 'was' }, h('h3', { cls: 'sec' }, '바뀌는 것'), rowTable(back ? [...diff, ['돌려드릴 돈', `${won(back)}, 손님이 승낙한 뒤에`, 'bad']] : diff)) : null,
     billed.count && !shut ? para(`그냥 해 드리는 횟수를 넘긴 수정 ${num(billed.count)}번, ${won(billed.amount)}을 함께 넣습니다.`, 'tip') : null,
-    f.ask ? askBox(c, f) : null,
+    f.ask ? askBox(c, f, per(f.item)) : null,
     f.miss ? para(f.miss, 'tip bad') : null,
     h('div', { key: 'go', cls: 'do sum' }, total ? h('span', { cls: 'tot' }, '합계 ', T(won(total))) : null, btn(old ? '바뀐 견적 만들기' : '견적 만들기', { do: 'makeQuote' }, { go: !f.ask && !shut && !(f.slots && !f.slots.list), off: shut || f.busy || same, key: 'go:make' }), old ? btn('바꾸지 않기', { do: 'dropQuote' }, { text: true }) : again ? btn('만들지 않기', { do: 'dropQuote' }, { text: true }) : hasNewQuote(c) ? btn('모두 비우기', { do: 'dropQuote' }, { text: true }) : null),
   ];
@@ -113,12 +113,13 @@ function slotBox(c, f) {
     acts(btn('영업시간 고치기', { do: 'to', tab: 'data', id: 'hours' }, { text: true, key: 'b:hours' }), close));
 }
 /* 만들기 전에 정할 것: 그 시각이 안 되거나, 가격표와 다를 때 */
-function askBox(c, f) {
+function askBox(c, f, per) {
   const a = f.ask, slot = a.options[0], [one, two] = a.off, draft = slotText(a.options, a.draft, { today: c.w.today, first: !formOf(c).startsWith('q:edit:') });
   // 가격표의 값이 함께 있는 줄은 표와 물음으로 보인다. 나머지 말(「받는 날에는 붙지 않는 비용입니다」)도 빠뜨리지 않고 그 아래에 둔다
   const rest = one ? a.warning.split('\n').filter(s => !/(?:등록 단가 [\d,]+원과 다릅니다|받는 날의 (?:가격은 「.*」 [\d,]+원|상품은 「.*」)입니다)\.$/.test(s)).join(' ') : '';
+  // 금액은 맞고 이름만 다른 날의 상품인가
+  const name = !!one && a.off.every(x => x.price === x.listed);
   // 가격을 가격표대로 고친 뒤에는, 앞의 가격에서 깎아 드리기로 한 값도 그대로 둘지 여쭌다
-  const per = unitKo(catalogOf(c.w, f.item)?.per), name = !!one && a.off.every(x => x.price === x.listed);
   if (a.cut) return h('section', { key: 'cut', cls: 'warn', 'data-pan': 'ask' }, para(`한 ${per} 가격을 ${won(numOf(f.price))}으로 고쳤습니다. ${num(f.cutMin)}${per}부터 깎아 드리는 가격은 ${won(numOf(f.cutPrice))} 그대로입니다. 이대로 만들까요?`), acts(btn('이대로 만들기', { do: 'makeSure' }, { go: true, key: 'go:cut' }), btn('깎은 가격 고치기', { do: 'fixCut' }, { key: 'b:cut' })));
   if (!a.reason) return h('section', { key: 'sure', cls: 'warn', 'data-pan': 'ask' }, one && !two ? para(name ? `받는 날의 상품은 가격표의 「${one.from}」입니다. 지금 적힌 「${one.item}」 그대로 만들까요?` : one.from ? `받는 날의 ${f.extras.length ? `「${one.item}」 ` : ''}가격은 가격표의 「${one.from}」 ${won(one.listed)}입니다. 지금 적힌 ${won(one.price)}이 맞나요?` : `가격표에는 ${f.extras.length ? `${josa(one.item, '이/가')} ` : ''}${won(one.listed)}으로 적혀 있습니다. 이 금액이 맞나요?`) : !one ? para(`${a.warning.replaceAll('\n', ' ')} 이대로 만들까요?`) : [para(name ? '받는 날의 상품과 이름이 다른 품목이 있습니다. 이대로 만들까요?' : '가격표와 다른 가격이 있습니다. 이 금액이 맞나요?'), rowTable(a.off.map(x => [x.item, x.price === x.listed ? `받는 날의 상품 「${x.from}」` : `${x.from ? `받는 날의 가격 「${x.from}」` : '가격표'} ${won(x.listed)}, 적은 값 ${won(x.price)}`]))],
     para(rest), acts(btn(name ? '이대로 만들기' : '이 금액으로 만들기', { do: 'makeSure' }, { go: true, key: 'go:sure' }), one ? btn('가격표대로 고치기', { do: 'listPrice' }) : null));
