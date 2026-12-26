@@ -109,3 +109,9 @@ test('먹힌 것은 빈자리를 한 박자 보인 뒤에 글자에서 다시 �
     assert.ok(g.clock.t - t0 > 0.9, `${w}: 빈자리가 ${(g.clock.t - t0).toFixed(2)}초`); assert.ok(!early, `${w}: 빈자리인데 다음 일이 시작됐다`); await g.run(3); assert.ok(T.word !== w || (!T.hidden && T.grow.x > 0.8), w);
   }
 });
+
+test('부를 때마다 커지는 것에 몽글이 움찔 물러섰다가, 부르기를 멈추면 제자리로 돌아온다', async () => {
+  const g = await alley(), P = g.play, M = g.stage.M; await g.make('곰'); await g.run(12, () => !P.going); await g.run(1); assert.ok(Math.abs(M.x + 0.615) < 0.01, `처음 ${M.x}`); let far = 0;
+  for (let n = 0; n < 4; n += 1) { for (let i = 0; i < 2; i += 1) { P.tap(); await g.run(0.5, () => { far = Math.min(far, M.x); return false; }); } assert.ok(P.thing.big > 1.5, `${n}: ${P.thing.big}`); await g.run(9, () => !P.going); await g.run(1); }
+  assert.ok(far < -0.63, `물러서지 않는다 ${far}`); assert.ok(Math.abs(M.x + 0.615) < 0.01, `밀려나 있다 ${M.x.toFixed(3)}`);
+});
