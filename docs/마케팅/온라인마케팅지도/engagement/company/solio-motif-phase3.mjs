@@ -61,7 +61,7 @@ export const SOLIO_MOTIF_PHASE3_LIMITS = Object.freeze({
 //   persona.mjs sha256:c4d922468c63ffd2
 //   explore.mjs sha256:3c3138a461779761
 //   catalyst.mjs sha256:158fba2b61efa5f4
-//   edu-adapter.mjs sha256:7fc793eb2589cdad
+//   edu-adapter.mjs sha256:f64b790b7117015e
 //   ledger.mjs sha256:6c879fe4e3e912a3
 //   voice-vessel.mjs sha256:9b627ee22081de13
 const MOTIF_CORE = (() => {
@@ -4542,7 +4542,7 @@ function validateCatalystDraftEdit({ editedText, trialTier = 'T1', ageStatus = n
   const __motif_edu_adapter = (() => {
   const { PERSONA_AXES, clampRange } = __motif_constants;
 // SYNK 모티프 3단계 Pillar 2 — 엔터 교육 그릇 연동 어댑터(외부 패키지 무의존 순수 ESM).
-// - PULSE IP 튜터(까몽 · 마린 · 몽글) Character Envelope 7축 고정 대역과 최종 클램핑
+// - 여섯 친구 튜터(노야 · 유주 · 몽글) Character Envelope 7축 고정 대역과 최종 클램핑
 // - TOPIK 0~6급 · 모국어 보조 · 미성년 안전 트랙(ageStatus 미확정 포함 fail-closed)
 // - TOPIK 0~2급 외국어 학습자의 짧은 학습 단답을 암묵 거부 · 성격 불만으로 오판하지 않는 언어 장벽 보정
 // - Strata 학습 전용 지식 지도(교육 그릇 한정): 실제 strata/maps 정본 24노드 + recommended_before 간선 내장
@@ -4564,15 +4564,15 @@ const envelope = (warmth, directness_push, energy, humor, structure_accountabili
 
 // 설계서 3-1절 표 원문 대역
 const PULSE_TUTOR_ENVELOPES = Object.freeze({
-  kkamong: Object.freeze({
-    id: 'kkamong',
-    name: '까몽',
-    envelope: envelope(band(0.55, 0.9), band(0.25, 0.65), band(0.55, 0.9), band(0.45, 0.85), band(0.35, 0.75), band(0.25, 0.65), band(0.45, 0.85)),
+  noya: Object.freeze({
+    id: 'noya',
+    name: '노야',
+    envelope: envelope(band(0.4, 0.75), band(0.45, 0.8), band(0.2, 0.5), band(0.45, 0.85), band(0.3, 0.65), band(0.35, 0.75), band(0.6, 0.9)),
   }),
-  marin: Object.freeze({
-    id: 'marin',
-    name: '마린',
-    envelope: envelope(band(0.5, 0.85), band(0.35, 0.75), band(0.3, 0.65), band(0.2, 0.55), band(0.55, 0.9), band(0.5, 0.9), band(0.45, 0.8)),
+  yuzu: Object.freeze({
+    id: 'yuzu',
+    name: '유주',
+    envelope: envelope(band(0.65, 0.95), band(0.3, 0.65), band(0.35, 0.65), band(0.25, 0.6), band(0.55, 0.9), band(0.3, 0.65), band(0.4, 0.75)),
   }),
   mongle: Object.freeze({
     id: 'mongle',
@@ -4581,7 +4581,7 @@ const PULSE_TUTOR_ENVELOPES = Object.freeze({
   }),
 });
 
-const EDU_SUPPORTED_TUTORS = Object.freeze(['kkamong', 'marin', 'mongle']);
+const EDU_SUPPORTED_TUTORS = Object.freeze(['noya', 'yuzu', 'mongle']);
 
 /**
  * 7축 실효 좌표를 튜터 대역으로 최종 클램핑한다. 튜터 미지정(null · 미지원 ID)이면 입력을 그대로 복사해 돌려준다.
@@ -10043,10 +10043,13 @@ export function createSolioMotifPhase3({
     return { proposals, active_drafts: drafts, weekly_proposed_count: c.weekly_proposed_count, weekly_cap_reached: c.weekly_cap_reached, funnel: { ...c.funnel },
       l4_strength_count: c.l4_strengths.length, guarded, notice, human_action_notice: T.catalystHumanNotice };
   }
+  // 물러난 두 친구를 고른 옛 기록은 읽을 때 자리를 이어받은 친구로 옮긴다(전에 고른 선택이 사라지지 않게)
+  const OLD_TUTORS = { kkamong: 'noya', marin: 'yuzu' };
   function eduProfileOf(doc) {
     const p = isObject(doc?.profile) ? doc.profile : {};
+    const tutorId = Object.hasOwn(OLD_TUTORS, p.tutorId) ? OLD_TUTORS[p.tutorId] : p.tutorId;
     return {
-      tutorId: MOTIF_CORE.EDU_SUPPORTED_TUTORS.includes(p.tutorId) ? p.tutorId : null,
+      tutorId: MOTIF_CORE.EDU_SUPPORTED_TUTORS.includes(tutorId) ? tutorId : null,
       topikLevel: Number.isSafeInteger(p.topikLevel) && p.topikLevel >= 0 && p.topikLevel <= 6 ? p.topikLevel : 0,
       nativeLang: typeof p.nativeLang === 'string' && NATIVE_LANG_RE.test(p.nativeLang) ? p.nativeLang : 'ko',
       nativeAssistAvailable: p.nativeAssistAvailable === true,
