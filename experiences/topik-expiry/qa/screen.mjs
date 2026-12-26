@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { files } from '../../play-common/me/build.mjs';
 import { build } from '../build.mjs';
 import { 공개사본 } from '../../../tools/사이트방문/공개사본.mjs';
 
@@ -20,6 +21,7 @@ const COPY = path.join(OUT, 'copy', PAGE);
 const MIME = { '.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
 const VISIT = `export const FORM = { action: 'https://docs.google.com/forms/d/e/test/formResponse', record: 'entry.1' };
 export const pageOf = href => new URL(href).pathname; export const counting = () => true;`;
+const ME = files(); // SYNK 앱들이 함께 부르는 /assets/me/
 const LOCALE = { ko: 'ko-KR', en: 'en-US', mn: 'mn-MN' };
 const NOW = '2026-12-15T10:00:00+09:00', ISSUED = '2025-08-20';
 const MN = { receiptStart: '2027-02-08', receiptEnd: '2027-02-19', exam: '2027-05-15', source: 'https://www.topik.go.kr/', checked: '2026-12-10' };
@@ -41,6 +43,7 @@ async function open({ width = 390, lang = 'ko', hash = '', userAgent, calendar, 
     if (url.origin === 'https://docs.google.com' || url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
     if (url.origin !== SITE) return route.abort();
     if (url.pathname === '/assets/v10/visit-count.js') return ok(VISIT, 'text/javascript');
+    if (url.pathname.startsWith('/assets/me/') && ME[path.basename(url.pathname)]) return ok(ME[path.basename(url.pathname)], MIME[path.extname(url.pathname)] ?? 'text/javascript');
     if (url.pathname === PAGE + 'topik-calendar.json' && calendar !== undefined) return calendar === null ? route.fulfill({ status: 200, contentType: 'application/json', body: '{' }) : ok(JSON.stringify(calendar), 'application/json');
     if (url.pathname === '/level/') { await new Promise(done => setTimeout(done, 120)); return ok('<!doctype html><title>level</title>', 'text/html'); } // 실제 왕복만큼 늦춘다
     const file = url.pathname.startsWith(PAGE) ? path.join(COPY, url.pathname.slice(PAGE.length) || 'index.html') : path.join(PUBLIC, url.pathname);

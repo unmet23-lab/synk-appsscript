@@ -7,11 +7,12 @@ const http = require('node:http');
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8' };
 
-function serve(root) {
-  const base = path.resolve(root);
+async function serve(root) {
+  const base = path.resolve(root), shared = (await import('../../play-common/me/build.mjs')).files(); // SYNK 앱들이 함께 부르는 /assets/me/
   const server = http.createServer((req, res) => {
     let rel;
     try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
+    if (rel.startsWith('/assets/me/') && shared[path.basename(rel)]) { res.writeHead(200, { 'content-type': TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(shared[path.basename(rel)]); return; }
     const file = path.resolve(base, '.' + rel);
     if (file !== base && !file.startsWith(base + path.sep)) { res.writeHead(403).end(); return; }
     fs.stat(file, (err, st) => {

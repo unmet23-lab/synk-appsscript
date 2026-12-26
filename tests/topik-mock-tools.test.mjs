@@ -22,6 +22,7 @@ import { applyToParts, judgeSplits, mergeAll, packetId, prepare, receiveClaude, 
 
 const require = createRequire(import.meta.url);
 const { langsOf } = require('../experiences/topik-mock/tools/화면흐름.cjs');
+const { serve } = require('../experiences/topik-mock/tools/화면확인.cjs');
 
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const writeJson = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
@@ -527,6 +528,16 @@ test('화면 흐름은 아는 말이 하나는 있어야 돈다', () => {
 // ── 빌드 ──
 const CSP_META = `<meta http-equiv="Content-Security-Policy" content="${CSP}">`;
 const site = (dir, files = {}) => cspCheck(put(dir, { 'index.html': `<!doctype html><html><head><meta charset="utf-8">${CSP_META}<link rel="stylesheet" href="a.css"></head></html>`, ...files }));
+
+test('띄워 보는 서버는 SYNK 앱들이 함께 부르는 /assets/me/도 내준다: 폴더에 없어도 원본에서 짓고, 모르는 이름은 404다', async t => {
+  const server = await serve(put(temp(t), { 'index.html': '<!doctype html>' })), origin = `http://127.0.0.1:${server.address().port}`;
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const ask = async name => { const r = await fetch(origin + name); return [r.status, (r.headers.get('content-type') ?? '').split(';')[0], (await r.text()).includes('SynkMe')]; };
+  assert.deepEqual(await ask('/assets/me/me.js'), [200, 'text/javascript', true]);
+  assert.deepEqual((await ask('/assets/me/me.css')).slice(0, 2), [200, 'text/css']);
+  assert.equal((await ask('/assets/me/build.mjs'))[0], 404);
+  assert.equal((await ask('/index.html'))[0], 200);
+});
 
 test('CSP 메타는 브라우저가 실제로 받는 자리에 하나만 있어야 한다', t => {
   const dir = temp(t), head = html => site(dir, { 'index.html': `<!doctype html><html><head>${html}</head><body></body></html>` });
