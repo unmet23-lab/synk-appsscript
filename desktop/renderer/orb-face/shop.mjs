@@ -171,7 +171,7 @@ export function installShop(core) {
     if (arg.startsWith('bot:')) return shopBotAct(arg.slice(4), payload?.values);
     if (arg.startsWith('calls:')) return shopCallsAct(arg.slice(6));
     if (arg.startsWith('plan:')) return core.planCtl.act(arg);
-    if (arg.startsWith('tax:')) return core.taxCtl.shopAct(arg, payload?.values);
+    if (arg.startsWith('tax:') && !arg.startsWith('tax:page:')) return core.taxCtl.shopAct(arg, payload?.values);
     // 맡기기의 「충전하기」는 같은 내 가게 안의 요금제 구역(충전)으로 잇고, 요청서의 「고치기」(hand:field:)는 아래 방 열기 길로 간다
     if (arg === 'hand:charge') return handCharge();
     if (arg.startsWith('hand:') && !arg.startsWith('hand:field:')) return core.handCtl.act(arg);
@@ -194,6 +194,7 @@ export function installShop(core) {
     // 가게 돈의 두 줄: 받을 돈은 그 주문을, 예상 잔액은 돈 탭의 그 자리를 바로 연다
     if (arg === 'work:owed') return core.openWork({ tab: 'orders', id: core.opsData?.money?.owed?.id || '' });
     if (arg === 'work:cash') return core.openWork({ tab: 'money', id: 'cash' });
+    if (arg.startsWith('tax:page:')) return core.taxCtl.shopAct(arg);
     if (arg === 'estimate') return core.openEstimate();
     if (arg === 'revenue') return view.openRevenue?.() === true;
     if (arg === 'review') return core.roomGo('bizplan') === true;

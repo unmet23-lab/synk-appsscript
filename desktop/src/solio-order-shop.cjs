@@ -30,8 +30,9 @@ const AFTER=new RegExp('^(.*\\d ?[만천]? ?원?) ?(?:/ ?(?:1 ?)?('+EACH+')|\\( 
 const single=(s,find)=>{const m=find.exec(s);return m?{s:m[1],unit:m[2]||m[3]}:{s,unit:''};};
 // 손님이 서로 바꾸어 쓰는 세는 말
 const ALIKE=[['장','매','벌'],['권','부'],['박스','상자'],['봉지','봉','팩'],['판','홀','통'],['잔','컵'],['개','ea','EA','pcs','PCS','갠']],alike=(a,b)=>a===b||ALIKE.some(g=>g.includes(a)&&g.includes(b)),COUNTED=new RegExp('\\d ?('+EACH+')(?! ?(?:입|들이|세트|묶음|박스|상자|팩))','g');
-// 상품 이름의 「1장」을 이름과 단위로 가른다. 「30장 이상 1장」이나 「추가 1인」처럼 조건이 붙은 이름, 얼마나 자주인지를 적은 이름(「영어 과외 (주 1회)」, 「정기 청소 분기 1회」), 같은 것을 센 수가 또 있는 이름(「명함 100장 장당 500원」)은 그대로 둔다
-const eachOf=item=>{const {s,unit}=single(item.normalize('NFKC').trim(),BEFORE),name=s.replace(/[ :=(–—-]{1,40}$/,'');return unit&&name&&![...name.matchAll(COUNTED)].some(m=>alike(m[1],unit))&&(name.match(/\(/g)||[]).length===(name.match(/\)/g)||[]).length&&!/이상|이하|미만|초과|이내|부터|까지|추가|할인|(?:^|[\s(])(?:\d{1,2}\s?|[매격한일]\s?)?(?:주일?|월|달|개월|년|일|연|하루|분기|반기|학기|주말|평일)(?:에|당|간|마다|별)?$|(?:^|[\s(])(?:최초|첫|단|딱|총|각|매|약|선착순)$/.test(name)?{name,per:unit}:null;};
+// 상품 이름의 「1장」을 이름과 단위로 가른다. 「30장 이상 1장」이나 「추가 1인」처럼 조건이 붙은 이름, 얼마나 자주인지를 적은 이름(「영어 과외 (주 1회)」, 「정기 청소 분기 1회」), 같은 것을 센 수가 또 있는 이름(「명함 100장 장당 500원」)은 그대로 둔다.
+// 더하는 돈의 이름(「인원 추가 1인」)을 가를 때는 plus를 준다. 「추가 1인」처럼 떼고 나면 추가만 남는 이름은 그대로다
+const eachOf=(item,plus=false)=>{const {s,unit}=single(item.normalize('NFKC').trim(),BEFORE),name=s.replace(/[ :=(–—-]{1,40}$/,'');return unit&&name&&![...name.matchAll(COUNTED)].some(m=>alike(m[1],unit))&&(name.match(/\(/g)||[]).length===(name.match(/\)/g)||[]).length&&(plus?!/^추가$/.test(name):!/추가/.test(name))&&!/이상|이하|미만|초과|이내|부터|까지|할인|(?:^|[\s(])(?:\d{1,2}\s?|[매격한일]\s?)?(?:주일?|월|달|개월|년|일|연|하루|분기|반기|학기|주말|평일)(?:에|당|간|마다|별)?$|(?:^|[\s(])(?:최초|첫|단|딱|총|각|매|약|선착순)$/.test(name)?{name,per:unit}:null;};
 // 한 조각을 이름과 값으로 가른다. 글이 값으로 끝나지 않으면(「25만원부터」) null이다. 이름은 적힌 그대로 돌려주고, 상품인지는 부르는 쪽이 상품 칸과 대 본다
 function priced(line,goods){
   // 「게임 코인 1만 9,000원」의 이름이 상품 칸에 「게임 코인 1만」으로 있으면 9,000원이다

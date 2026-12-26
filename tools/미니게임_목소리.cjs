@@ -22,7 +22,8 @@ const V = require('./lib/미니게임목소리.cjs'), G = require('./lib/미니�
 
 const argv = process.argv.slice(2);
 const flag = name => argv.includes(name), arg = name => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
-const PORT = Number(arg('--port') || 5245), ORIGIN = 'http://127.0.0.1:' + PORT, NONCE = crypto.randomBytes(24).toString('hex');
+const NONCE = crypto.randomBytes(24).toString('hex');
+let PORT = Number(arg('--port') || 5245), ORIGIN = 'http://127.0.0.1:' + PORT;
 const WORKERS = Math.max(1, Math.min(4, Number(arg('--workers') || 2)));
 const STAGE_WORKERS = Math.max(1, Math.min(8, Math.floor(os.cpus().length / 2)));
 const METER = path.join(V.VENDOR, 'meter.json'), SAMPLES = path.join(V.VENDOR, 'samples'), SAMPLE_INDEX = path.join(SAMPLES, 'index.json');
@@ -457,7 +458,7 @@ function allowed(req, url) {
   return url === '/connect' ? 'Form token required' : null;
 }
 function serve() {
-  http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     try {
       const url = req.url.split('?')[0], why = allowed(req, url);
       if (why) return reply(res, 403, { error: why });
@@ -495,6 +496,7 @@ function serve() {
       return reply(res, 404, { error: 'Not found' });
     } catch (error) { reply(res, 400, { error: error.message }); }
   }).listen(PORT, '127.0.0.1', async () => {
+    PORT = server.address().port; ORIGIN = 'http://127.0.0.1:' + PORT; // --port 0이면 비어 있는 번호를 받는다
     // 흐름 시험(가짜 Typecast)에서는 보안 폴더의 실제 키 파일을 읽지 않는다(10-07 시험이 실제 키를 가짜 서버로 보내 실패 문구에 찍힘).
     if (!process.env.SYNK_TYPECAST_API || arg('--key-file')) watchKeyFile();
     try {

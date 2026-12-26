@@ -213,6 +213,7 @@ need('level', '볼 시험', 'exam', '가장 가까운 시험', 'ask', 'synk-leve
 need('level', '하루 분량', 'span', 4, 'seen', 'synk-level/study.mjs:33', '한 번에 6분 쓰시는 분께는 두 덩이로 나뉜다', { use: (v) => (v <= 6 ? 2 : v <= 12 ? 3 : 4), line: () => '짧게 끝나게 나눠 두었어요' });
 WORDS('level', '되살리기 맨 앞', 'synk-level/study.mjs:101', '다른 앱에서 놓친 말이 맨 앞에 오고, 놀다가 알아들은 말은 사흘 뒤로 물러난다');
 SOUND('level', 'synk-level/study.mjs:23');
+CALM('level', 'synk-level/app.mjs:26');
 need('level', '뜻 보기', 'help', false, 'soft', 'synk-level/study.mjs:23', '도움을 자주 쓰시는 분께는 뜻이 켜진 채 열린다', { use: (v) => v === 'step' || v > 0.5, line: () => '뜻을 켜 두었어요' });
 need('level', '먼저 할 영역', 'weak', '듣기부터', 'seen', 'synk-level/app.mjs:43', '모의시험에서 약했던 영역이 먼저 온다', { use: (v) => v[0], line: () => '지난번 아쉬웠던 영역부터예요', glad: 2 });
 TODAY('level', 'synk-level/study.mjs:33', { now: false, note: '하루 분량을 반으로' });
@@ -237,15 +238,19 @@ LANG('mock', 'topik-mock/src/app.mjs:63', { now: true, note: 'LEVEL 쪽의 단�
 need('mock', '볼 시험', 'grade', 'TOPIK II 전체', 'ask', 'topik-mock/src/app.mjs:45', '1급을 가지신 분께는 TOPIK I을 먼저 권한다', { use: (v, me) => (v === 1 && !(me.course?.value.grade > 2) ? 'TOPIK I' : undefined), line: () => 'TOPIK I부터 골라 두었어요' }); // 2급은 TOPIK I의 끝이라 다음은 TOPIK II다
 need('mock', '먼저 볼 영역', 'weak', '전체', 'ask', 'topik-mock/src/app.mjs:45', '시간이 없으면 약한 영역 하나만 볼 수 있게 권한다', { use: (v) => v[0], line: () => '지난번 아쉬웠던 영역이에요' });
 SOUND('mock', '새 자리', { note: '듣기 영역은 소리가 필요하다고 먼저 말한다' });
+CALM('mock', 'topik-mock/src/app.mjs:40');
 
 LANG('expiry', 'topik-expiry/app.mjs:13', { now: true, note: 'LEVEL 쪽의 단추로 건너올 때만' });
+CALM('expiry', 'topik-expiry/style.css:132');
 need('expiry', '시험 본 나라', 'place', 'kr', 'soft', 'topik-expiry/app.mjs:14', '계신 곳이 골라져 있다', { line: () => '계신 곳으로 골라 두었어요' });
 
 // 관용구는 한국어에 영어를 곁들인 글뿐이라 말을 고르는 자리가 없다. 몽골어 풀이가 생기는 날 LANG 한 줄을 더한다
 WORDS('idiom', '오늘 세 문제', 'idiom-daily/core.mjs:34', '세 문제 가운데 하나는 지난번 놓친 말이 든 문장이다');
+CALM('idiom', 'idiom-daily/app.js:8');
 need('idiom', '문제의 급', 'course', '모두 같다', 'soft', 'idiom-daily/core.mjs:64', '읽을 수 있는 풀이로 나온다', { use: (v) => v.grade, quiet: '급을 들먹이지 않는다' });
 
 // 이름 카드는 몽골어 글만 있다
+CALM('name', '새 자리');
 need('name', '이름 칸', 'name', '빈칸', 'soft', 'name-hangul-mn/app.mjs:391', '적어 두신 이름으로 열자마자 한글 표기가 보인다', { door: true, use: (v) => v.raw ?? v.ko, line: () => '적어 두신 이름이에요' });
 
 LANG('h365', 'mongle-app/week.mjs:156');
@@ -342,6 +347,7 @@ need('travel', '시작하는 동네', 'spots', '빈 고르기', 'ask', '새 자�
 need('travel', '하루에 붙는 이름', 'name', '이름 없이', 'seen', '새 자리', '저장하는 사진 한 장에 「사라의 서울 하루」라고 적힌다', { use: (v) => v.ko, line: (f) => `${via(f)}정하신 이름이에요`, glad: 2 });
 need('travel', '늘 피하시는 것', 'never', [], 'skip', 'path-travel/planner-ui.mjs:334', '싫다고 하신 곳은 처음부터 빠져 있다', { quiet: '싫다고 하신 일을 다시 꺼내지 않는다' });
 LANG('path', 'path-app/app.mjs:587');
+CALM('path', 'path-app/app.mjs:149');
 need('path', '첫 목표', 'aim', '고르기', 'ask', 'path-app/app.mjs:1415', '유학이나 취업으로 오신 분께는 그 화면이 바로 열린다', { line: (f) => `${via(f)}고르신 목표예요`, glad: 2 });
 need('path', '한국어 급수', 'grade', '없음', 'ask', 'path-app/study-ui.mjs:177', '아는 급수로 갈 수 있는 과정이 바로 보인다', { line: (f) => (f.value ? `${f.value}급으로 찾아보았어요` : '급수 없이 갈 수 있는 과정부터 찾아보았어요'), glad: 2 });
 need('path', '준비한 돈', 'fund', '빈칸', 'ask', 'path-app/study-ui.mjs:371', '비용 확인에서 적은 돈이 들어와 있다', { line: (f) => `${via(f)}적으신 값이에요` });
@@ -350,6 +356,7 @@ need('path', '성적이 나오는 날', 'exam', '빈칸', 'seen', '새 자리', 
 need('path', '서류를 낼 나라', 'place', '몽골', 'ask', 'path-app/app.mjs:620', '계신 곳의 서류가 먼저 보인다', { line: () => '계신 곳에 맞춘 서류예요' });
 need('path', '일자리 사다리의 급수', 'grade', '빈칸', 'ask', 'path-app/career-ladder-app.mjs:8', '같은 앱에서 또 묻지 않는다', { line: (f) => `${f.value ? `${f.value}급` : '급수 없음'}으로 넣어 두었어요` });
 LANG('cost', 'study-cost-check/app.js:25');
+CALM('cost', 'study-cost-check/style.css:428');
 need('cost', '한국어 급수', 'grade', '고르기', 'ask', 'study-cost-check/app.js:191', '아는 급수가 골라져 있다', { line: (f) => `${f.value ? `${f.value}급` : '급수 없음'}으로 골라 두었어요` });
 need('cost', '어떤 과정', 'aim', '고르기', 'ask', 'study-cost-check/app.js:184', '정하신 목표의 과정이 골라져 있다', { line: (f) => `${via(f)}고르신 목표예요` });
 LANG('desk6', 'path-vr-shared/app_hint_lang.mjs:13');
@@ -370,6 +377,7 @@ need('me', '부르는 이름', 'name', '가입한 이름', 'soft', '새 자리',
 need('me', '맞이하는 친구', 'friend', '고르지 않음', 'soft', '새 자리', '고르신 친구가 맞이한다', { quiet: '친구가 나와 있으므로 말을 덧붙이지 않는다' });
 need('me', '닮은 친구', 'scene', '아직 없음', 'seen', '새 자리', '요즘 하신 일 하나를 말하고, 그 일을 닮은 친구를 보여 드린다', { floor: 0, use: (v) => scenes[v], quiet: '하신 일이 곧 까닭이다' }); // 한 번이어도 하신 일은 사실이라 문턱을 두지 않는다
 LANG('reserve', 'synk-reserve/src/app.js:33');
+CALM('reserve', 'synk-reserve/src/app.js:166');
 need('reserve', '먼저 권할 앱', 'grade', '두 가지를 묻는다', 'skip', 'synk-reserve/src/app.js:144', '아는 것이 있으면 묻지 않고 앱 하나를 권한다', { line: () => '지금 급수에 맞춰 골랐어요' });
 
 // 일

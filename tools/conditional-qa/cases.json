@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 452,
+  "expectedCount": 453,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3620,6 +3620,14 @@
       "name": "끝까지: 기간 안에 보내기 --역할 맹검을 부르면 웹 차례를 잡지 않고 (가짜) agy가 그림을 받아 답 파일을 쓴다",
       "group": "Windows 전용",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S480",
+      "file": "desktop/tests/solio-receipt-ocr.test.cjs",
+      "name": "Windows 한국어 글자 인식이 그려 낸 영수증의 날짜와 번호, 합계와 부가세를 읽는다",
+      "group": "Windows 한국어 OCR",
+      "route": "local",
       "profile": "default"
     }
   ]

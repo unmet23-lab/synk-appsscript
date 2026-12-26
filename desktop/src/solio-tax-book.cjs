@@ -8,7 +8,7 @@ const {DatabaseSync} = require('node:sqlite');
 const guard = require('./write-guard.cjs');
 const {fs} = guard;
 const {safeRoot} = require('./revenue-ledger.cjs');
-const {baseOf, farId} = require('./solio-tax-read.cjs'), {issuerIn, vague, differs} = require('./solio-tax-words.cjs');
+const {baseOf, farId} = require('./solio-tax-read.cjs'), {issuerIn, vague, differs, near, told: saidOn} = require('./solio-tax-words.cjs'), {index} = require('./solio-tax-days.cjs');
 
 const MAX_RAWS = 200000;
 const START = Object.freeze({kinds: [], rate: 0, trade: false, born: '', mail: {to: '', name: ''}, rule: true, watch: {on: false, since: 0, seen: [], old: []}, ack: {}, skip: {}, filed: {}, taxed: {}, maps: {}, dropped: []});
@@ -83,13 +83,17 @@ function stackOf(db, shelf) {
   // 겹친 파일에는 그 파일에 적힌 값을 그대로 보인다. 세는 것은 하나라도 어느 파일이 다른지 보실 수 있어야 한다
   const told = r => ({file: r.file, line: r.line, date: r.date, g: r.g, name: r.name});
   const pile = read => {
-    const all = new Map(), also = new Map(); let lines = 0;
+    const all = new Map(), also = new Map(), mine = new Map(), bookAt = r => r.file + '|' + r.acct; let lines = 0;
     for (const f of files) for (const r of read(rowsAt(db, shelf, f), open.get(f.id), f.id)) {
       const was = all.get(r.id); lines++;
       if (!was) { all.set(r.id, r); continue; }
       if (!also.has(r.id)) also.set(r.id, [told(was)]);
       also.get(r.id).push(told(r)); all.set(r.id, newer(was, r));
+      // 같은 통장인데 한쪽 파일에만 계좌번호가 적혀 있으면, 번호가 없는 파일의 다른 줄도 그 계좌의 것이다. 두 계좌로 알면 한쪽은 자료가 앞에서 끊긴 것으로 보인다
+      if (r.kind === 'bank' && was.acct !== r.acct) { const [a, b] = numbered(r.acct) && !numbered(was.acct) ? [r, was] : [was, r]; if (!mine.has(bookAt(b))) mine.set(bookAt(b), a); }
     }
+    const acctOf = r => { let x = r; for (let n = 0; n < 9 && !numbered(x.acct) && mine.has(bookAt(x)); n++) x = mine.get(bookAt(x)); return x.acct; };
+    if (mine.size) for (const [id, r] of all) if (r.kind === 'bank') { const acct = acctOf(r); if (acct !== r.acct) all.set(id, {...r, acct}); }
     // 같은 줄이 여러 파일에 있으면 어느 파일들인지 함께 준다. 겹친 파일도 하나씩 골라 뺄 수 있어야 한다
     for (const [id, list] of also) { const r = all.get(id); all.set(id, {...r, also: list.filter(x => x.file !== r.file)}); }
     return {raws: [...all.values()].filter(r => r.g), lines, kinds: all.size};
@@ -143,6 +147,8 @@ const SAYS = ['vat', 'supply', 'free', 'zero', 'mix', 'taxed'], wrote = v => v !
 function newer(was, r) {
   // 확인하신 파일에 적힌 것이 아직 확인하지 않으신 파일보다 먼저다. 확인 전 파일의 칸은 하나도 섞지 않는다
   if (!was.doubt !== !r.doubt) return was.doubt ? r : was;
+  // 같은 통장을 다른 꼴로 받은 줄(passbooks)은 앞의 파일에 적힌 이름과 내용을 지키고 빈 칸만 채운다. 적요를 달리 적은 파일을 하나 더 넣으셨다고 이미 정하신 거래의 이름이 바뀌면 안 된다
+  if (baseOf(was) !== baseOf(r)) { const more = Object.entries(r).filter(([k, v]) => k !== 'base' && wrote(v) && !wrote(was[k])), acct = !numbered(was.acct) && numbered(r.acct); return more.length || acct ? {...was, ...Object.fromEntries(more), ...(acct ? {acct: r.acct} : {})} : was; }
   const out = {...was}, same = was.g === r.g, says = SAYS.some(k => wrote(r[k])), taxed = x => !x.free && !x.zero;
   if (says || !same) for (const k of SAYS) delete out[k];
   if (!same) for (const k of ['fee', 'count']) delete out[k];
@@ -155,16 +161,40 @@ function newer(was, r) {
 const crowded = ({lines, kinds}) => lines > MAX_RAWS * 3 || kinds > MAX_RAWS;
 /* 세는 값이 같은가. 없던 시각이나 카드 이름, 건수만 채워진 것은 값이 바뀐 것이 아니다 */
 const COUNTED = ['date', 'name', 'dir', 'g', 'vat', 'fee', 'free', 'zero', 'mix', 'taxed', 'deduct', 'type'], alikeRow = (a, b) => COUNTED.every(k => (a[k] ?? null) === (b[k] ?? null)) && !(a.count && b.count && a.count !== b.count);
+/* 숫자로만 된 계좌번호를 아는가. 번호가 가려졌거나 없는 파일의 줄에는 가린 꼴이나 표의 꼴이 적혀 있다 */
+const numbered = acct => /^\d+$/.test(acct || '');
+/* 가린 자리를 빼고 견주어 서로 다른 번호인가 */
+const MASKED = /^[\d*＊xX●○•#]+$/, otherAcct = (a, b) => a.length === b.length && MASKED.test(a) && MASKED.test(b) && [...a].some((c, i) => /\d/.test(c) && /\d/.test(b[i]) && c !== b[i]);
+/* 같은 통장을 다른 꼴로 다시 받은 파일의 줄이 앞에 적힌 어느 줄인가. 은행 누리집과 휴대폰 앱의 파일은 계좌번호를 가리거나 적요를 달리 적어, 그대로 두면 같은 입금이 두 번 선다.
+   날짜와 금액, 남은 돈이 같으면 같은 줄이다. 남은 돈이 없는 파일은 시각까지 같거나 이름이 닿아야 한다. 줄 하나는 한 번만 쓴다.
+   계좌번호를 둘 다 알면 번호가 같은 것끼리만 견주고, 모르면 두 파일에 함께 있는 날들의 줄이 반 넘게 같을 때만 같은 통장으로 본다. 다른 계좌에도 같은 날 같은 금액이 우연히 있을 수 있다. 앞의 자료가 시작하고 끝난 날은 하루치가 다 들어 있지 않을 수 있어, 그날 맞지 않은 줄은 세지 않는다.
+   rows: 새로 읽은 통장 줄, had: 앞에 적힌 통장 줄 → Map(새 줄 → 앞의 줄) */
+function passbooks(rows, had) {
+  const out = new Map(), books = [...index(had, r => r.acct || '')], day = r => [r.date, r.dir, r.g].join('|'), known = r => Number.isFinite(r.left), clock = r => (r.time || '').slice(0, 5);
+  for (const [acct, list] of index(rows, r => r.acct || '')) {
+    const tries = books.filter(([x]) => (numbered(x) && numbered(acct) ? x === acct : !otherAcct(x, acct))).map(([x, l]) => {
+      const pool = index(l, day), days = new Set(l.map(r => r.date)), ends = [...days].sort(), used = new Set(), hits = new Map(); let miss = 0;
+      for (const r of list) {
+        const fit = (pool.get(day(r)) || []).filter(b => !used.has(b.id) && !(clock(b) && clock(r) && clock(b) !== clock(r)) && (known(b) && known(r) ? b.left === r.left : clock(b) && clock(r) ? true : near(saidOn(b), saidOn(r)))), b = fit.find(b => b.id === r.id) || fit[0];
+        if (b) { used.add(b.id); hits.set(r, b); } else if (days.has(r.date) && r.date !== ends[0] && r.date !== ends.at(-1)) miss++;
+      }
+      return {hits, sure: numbered(x) && x === acct || hits.size > miss};
+    }).filter(x => x.sure).sort((a, b) => b.hits.size - a.hits.size);
+    for (const {hits} of tries) for (const [r, b] of hits) if (!out.has(r)) out.set(r, b);
+  }
+  return out;
+}
 /* 새로 읽은 줄의 열쇠를 이미 적힌 줄에 맞춘다. 번호와 날짜와 금액이 같아도 카드사가 다르면 다른 거래라 다른 열쇠를 주고, 같은 거래에는 앞에 적힌 열쇠를 준다. 그래서 파일을 넣은 차례나 시트에 적힌 차례와 상관없다.
    한 번 적은 열쇠는 다른 파일이 들고 나도 바뀌지 않아, 정하신 답이 늘 그 거래에 남는다. 그래서 빼 두신 파일의 줄과, 이 파일을 앞에서 읽은 줄까지 함께 본다 → 바뀐 줄이 있는가 */
 function settleIds(db, shelf, rows) {
-  const want = new Set(rows.map(baseOf)), met = new Map(); let changed = false;
+  const want = new Set(rows.map(baseOf)), met = new Map(), banks = rows.filter(r => r.kind === 'bank'), had = new Map(); let changed = false;
   const seat = (id, r) => { const b = baseOf(r), at = met.get(b) || met.set(b, new Map()).get(b); if (at.has(id)) at.get(id).push(r); else at.set(id, [r]); };
-  for (const f of ask(db, 'SELECT id,ver FROM files ORDER BY at,rowid').all()) for (const r of rowsAt(db, shelf, f)) if (want.has(baseOf(r))) seat(r.id, r);
-  if (met.size) for (const r of rows) {
-    const base = baseOf(r), at = met.get(base), fit = [...at || []].filter(([, l]) => l.every(x => !differs(x, r))), hit = fit.find(([, l]) => l.some(x => issuerIn(x) === issuerIn(r))) || fit.find(([id]) => id === r.id) || fit[0], id = hit ? hit[0] : at?.has(r.id) ? farId(r) : r.id;
+  for (const f of ask(db, 'SELECT id,ver FROM files ORDER BY at,rowid').all()) for (const r of rowsAt(db, shelf, f)) { if (want.has(baseOf(r))) seat(r.id, r); if (banks.length && r.kind === 'bank' && !had.has(r.id)) had.set(r.id, r); }
+  const twins = had.size ? passbooks(banks, [...had.values()]) : had, taken = new Set(banks.flatMap(r => [...met.get(baseOf(r))?.keys() || []]));
+  if (met.size || twins.size) for (const r of rows) {
+    const base = baseOf(r), at = met.get(base), fit = [...at || []].filter(([, l]) => l.every(x => !differs(x, r))), hit = fit.find(([, l]) => l.some(x => issuerIn(x) === issuerIn(r))) || fit.find(([id]) => id === r.id) || fit[0], twin = at ? '' : twins.get(r)?.id, id = hit ? hit[0] : at?.has(r.id) ? farId(r) : twin && !taken.has(twin) ? twin : r.id;
     if (id !== r.id) { changed = true; r.id = id; if (id === base) delete r.base; else r.base = base; }
-    seat(id, r);
+    seat(id, r); taken.add(id);
   }
   return changed;
 }
@@ -185,6 +215,8 @@ function putFile(db, shelf, f, rows, pages) {
   if (met.size) for (const r of now.raws) if (met.has(r.id) && !before.get(r.id).doubt && !r.doubt && !alikeRow(before.get(r.id), r)) moved++;
   return {added, moved};
 }
+/* 이미 있는 파일이 언제까지의 자료인지만 새로 적는다. 줄도 넣은 차례도 그대로다 */
+const renew = (db, id, saved) => { const was = ask(db, 'SELECT body FROM files WHERE id=?').get(id); if (was) ask(db, 'UPDATE files SET body=? WHERE id=?').run(JSON.stringify({...JSON.parse(was.body), saved}), id); };
 /* 고친 자리마다 판 번호를 올린다. 값이 돌고 돌아 처음과 같아져도 그 사이에 바뀐 것을 안다 */
 const bump = (db, k) => ask(db, 'INSERT INTO revs(k,n) VALUES(?,1) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n').get(k).n;
 const revOf = (db, k) => ask(db, 'SELECT n FROM revs WHERE k=?').get(k)?.n || 0;
@@ -238,4 +270,4 @@ function dropFiles(db, ids) {
   for (const id of ids) if (files.run(id).changes) { raws.run(id); bump(db, 'file|' + id); }
 }
 
-module.exports = {withBook, createShelf, load, newer, sureFile, prefsOf, savePrefs, putFile, hideFile, sealFiles, dropFiles, clearRules, pick, picked, thing, setSub, undo, fail};
+module.exports = {withBook, createShelf, load, newer, sureFile, prefsOf, savePrefs, putFile, renew, hideFile, sealFiles, dropFiles, clearRules, pick, picked, thing, setSub, undo, fail};

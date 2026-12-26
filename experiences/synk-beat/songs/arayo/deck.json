@@ -1,0 +1,174 @@
+{
+ "id": "arayo",
+ "app": "hangul",
+ "grade": 1,
+ "title": {
+  "ko": "알아요",
+  "en": "I Know",
+  "mn": "Мэднэ"
+ },
+ "items": [
+  {
+   "id": "w1.w130",
+   "kind": "word",
+   "ko": "알아요",
+   "mean": {
+    "mn": "мэднэ",
+    "en": "I know"
+   }
+  },
+  {
+   "id": "w1.w16",
+   "kind": "word",
+   "ko": "서울",
+   "mean": {
+    "mn": "Сөүл",
+    "en": "Seoul"
+   }
+  },
+  {
+   "id": "w1.w1",
+   "kind": "word",
+   "ko": "몽골",
+   "mean": {
+    "mn": "Монгол",
+    "en": "Mongolia"
+   }
+  },
+  {
+   "id": "w1.w73",
+   "kind": "word",
+   "ko": "안녕",
+   "mean": {
+    "mn": "сайн уу",
+    "en": "hi"
+   }
+  },
+  {
+   "id": "w1.w47",
+   "kind": "word",
+   "ko": "한강",
+   "mean": {
+    "mn": "Хан мөрөн",
+    "en": "Han River"
+   }
+  },
+  {
+   "id": "w1.w121",
+   "kind": "word",
+   "ko": "남산타워",
+   "mean": {
+    "mn": "Намсан цамхаг",
+    "en": "Namsan Tower"
+   }
+  },
+  {
+   "id": "w1.w84",
+   "kind": "word",
+   "ko": "라면",
+   "mean": {
+    "mn": "рамён",
+    "en": "ramyeon"
+   }
+  },
+  {
+   "id": "w1.w67",
+   "kind": "word",
+   "ko": "김밥",
+   "mean": {
+    "mn": "кимбап",
+    "en": "gimbap"
+   }
+  },
+  {
+   "id": "w1.w129",
+   "kind": "word",
+   "ko": "떡볶이",
+   "mean": {
+    "mn": "токпокки",
+    "en": "tteokbokki"
+   }
+  },
+  {
+   "id": "w1.w70",
+   "kind": "word",
+   "ko": "치즈김밥",
+   "mean": {
+    "mn": "бяслагтай кимбап",
+    "en": "cheese gimbap"
+   }
+  },
+  {
+   "id": "w1.w31",
+   "kind": "word",
+   "ko": "눈",
+   "mean": {
+    "mn": "цас",
+    "en": "snow"
+   }
+  },
+  {
+   "id": "w1.w19",
+   "kind": "word",
+   "ko": "손",
+   "mean": {
+    "mn": "гар",
+    "en": "hand"
+   }
+  },
+  {
+   "id": "w1.w83",
+   "kind": "word",
+   "ko": "밤",
+   "mean": {
+    "mn": "шөнө",
+    "en": "night"
+   }
+  },
+  {
+   "id": "w1.w125",
+   "kind": "word",
+   "ko": "음악",
+   "mean": {
+    "mn": "хөгжим",
+    "en": "music"
+   }
+  },
+  {
+   "id": "w1.w100",
+   "kind": "word",
+   "ko": "어깨",
+   "mean": {
+    "mn": "мөр",
+    "en": "shoulder"
+   }
+  },
+  {
+   "id": "w1.w20",
+   "kind": "word",
+   "ko": "버스",
+   "mean": {
+    "mn": "автобус",
+    "en": "bus"
+   }
+  },
+  {
+   "id": "w1.w120",
+   "kind": "word",
+   "ko": "어디",
+   "mean": {
+    "mn": "хаана",
+    "en": "where"
+   }
+  },
+  {
+   "id": "w1.w61",
+   "kind": "word",
+   "ko": "네",
+   "mean": {
+    "mn": "тийм, за",
+    "en": "yes"
+   }
+  }
+ ]
+}

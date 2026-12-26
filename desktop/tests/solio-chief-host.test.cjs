@@ -2876,7 +2876,7 @@ const isShortform = f => /^desktop\/(?:src|renderer)\/solio-shortform-[^/]*$/.te
 /* 저장소 위치를 바꾸는 호출자의 GIT_* 환경(GIT_DIR · GIT_WORK_TREE · GIT_INDEX_FILE 등)을 지운 git 환경. 시험이 실행 폴더의 저장소만 쓰게 한다(GI1) */
 const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
 function guardGit(repoDir) {
-  const git = args => require('node:child_process').execFileSync('git', ['--literal-pathspecs', '-c', 'core.quotePath=false', ...args], {cwd: repoDir, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+  const git = args => require('node:child_process').execFileSync('git', ['--literal-pathspecs', '-c', 'core.quotePath=false', ...args], {cwd: repoDir, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20});
   return {git,
     ok: args => { try { git(args); return true; } catch { return false; } },
     tryRev: r => { try { return git(['rev-parse', '--verify', '--quiet', r + '^{commit}']).trim() || null; } catch { return null; } },
@@ -2933,15 +2933,19 @@ function verifyForbiddenFilesBoundary({repoDir, desktopDir, env = process.env, d
 /* 합친 뒤의 경계(261208-SHIFT-solio-chief-core 12-11): master에 합친 뒤에는 갈림점이 HEAD와 같아 가지 범위를 증명할 수 없다.
    그때(CHIEF_GUARD_BASE 없이 갈림점 === HEAD로만 실패했을 때)는 작업 사본 · 얕은 저장소 검사를 이미 지난 것이니,
    2A가 master에 들어간 고정 커밋 범위(합치기 전 부모..합친 커밋)가 HEAD의 조상이고 그 범위에서 금지 파일이 0줄 바뀌었는지를 본다.
-   뒤에 다른 일이 금지 파일을 고쳐도 2A의 약속은 그 고정 범위로만 재므로 거짓 빨강이 나지 않는다. */
+   뒤에 다른 일이 금지 파일을 고쳐도 2A의 약속은 그 고정 범위로만 재므로 거짓 빨강이 나지 않는다.
+   2A가 본선과 이 가지에 모두 들어 있으면 이 가지는 2A가 아니라 뒤에 온 다른 일이다. 그런 가지가 금지 파일을 고쳐 커밋했을 때도 고정 범위로 잰다
+   (12-26: 가게 숏폼의 안내 문구 두 줄을 고친 가지가 합치기 전 시험에서 거짓 빨강이 됐다). 2A가 아직 본선에 없는 가지는 원래대로 가지 범위에서 잡는다. */
 const CHIEF_2A_MERGED = Object.freeze({base: 'f1610f9d33dd3c2f1ad62c2c92846284bda25b5d', tip: '02c55082ab7fb351cf5f3a1e09dbff33fba27285'});
 function verifyChiefBoundaryAfterMerge({repoDir, desktopDir, env = process.env, merged = CHIEF_2A_MERGED, diag = () => {}}) {
+  const {git, ok, tryRev, shortformAt, touchedIn} = guardGit(repoDir);
+  const laterWork = e => /이미 커밋한 금지 파일 변경도 0줄|되돌렸더라도 금지 파일을 건드린 커밋/.test(String(e && e.message))
+    && ['origin/master', 'HEAD'].every(r => ok(['merge-base', '--is-ancestor', merged.tip, r]));
   try {
     return {mode: 'branch', ...verifyForbiddenFilesBoundary({repoDir, desktopDir, env, diag})};
   } catch (e) {
-    if (env.CHIEF_GUARD_BASE || !/갈림점이 HEAD와 같아/.test(String(e && e.message))) throw e;
+    if (env.CHIEF_GUARD_BASE || !/갈림점이 HEAD와 같아/.test(String(e && e.message)) && !laterWork(e)) throw e;
   }
-  const {git, ok, tryRev, shortformAt, touchedIn} = guardGit(repoDir);
   const base = tryRev(merged.base), tip = tryRev(merged.tip);
   if (!base || !tip) assert.fail('2A를 합친 고정 커밋을 찾지 못했다(' + merged.base.slice(0, 10) + '..' + merged.tip.slice(0, 10) + '). git fetch origin 뒤 다시 돌리거나 CHIEF_GUARD_BASE로 기준을 준다');
   if (!ok(['merge-base', '--is-ancestor', tip, 'HEAD'])) assert.fail('갈림점이 HEAD와 같은데 2A를 합친 커밋이 HEAD의 조상이 아니다. 가지 범위를 CHIEF_GUARD_BASE로 준다');
@@ -3529,6 +3533,27 @@ test('합친 뒤 경계: 갈림점이 HEAD와 같은 master 체크아웃은 2A �
   assert.deepEqual([b.mode, b.base, b.commits], ['branch', goodBase, 2]);
   commit(merged, 'w2', {'desktop/src/office-feature-homepage.cjs': 'w\n'});
   assert.throws(() => run({base: goodBase, tip: goodTip}), e => /이미 커밋한 금지 파일 변경도 0줄/.test(e.message) && /office-feature-homepage\.cjs/.test(String(e.actual)));
+  // ⑧ 2A가 본선에 들어간 뒤에 딴 가지는 다른 일이다. 금지 파일을 고쳐 커밋해도, 고쳤다 되돌려도 2A의 약속은 고정 범위로 잰다
+  gitIn(merged, 'update-ref', 'refs/remotes/origin/master', goodTip);
+  gitIn(merged, 'checkout', '-q', '-b', 'later-work', goodTip);
+  commit(merged, 'l1', {'desktop/src/solio-shortform-host.cjs': 'later\n'});
+  assert.deepEqual((({mode, base, commits}) => [mode, base, commits])(run({base: goodBase, tip: goodTip})), ['merged', goodBase, 1]);
+  commit(merged, 'l2', {'desktop/src/solio-shortform-host.cjs': 'v1\n'});
+  assert.equal(run({base: goodBase, tip: goodTip}).mode, 'merged');
+  // 그 가지에서도 기준을 손으로 주면 가지 범위로 재고, 작업 사본 수정과 고정 범위의 금지 파일 수정은 그대로 잡는다
+  assert.throws(() => run({base: goodBase, tip: goodTip}, {CHIEF_GUARD_BASE: goodTip}), /되돌렸더라도 금지 파일을 건드린 커밋/);
+  write(merged, 'desktop/src/solio-shortform-host.cjs', 'dirty\n');
+  assert.throws(() => run({base: goodBase, tip: goodTip}), /작업 사본의 금지 파일은 0줄 수정/);
+  gitIn(merged, 'checkout', '-q', '--', 'desktop/src/solio-shortform-host.cjs');
+  gitIn(merged, 'update-ref', 'refs/remotes/origin/master', badTip);
+  gitIn(merged, 'checkout', '-q', '-b', 'later-bad', badTip);
+  commit(merged, 'l3', {'desktop/src/solio-shortform-host.cjs': 'again\n'});
+  assert.throws(() => run({base: goodTip, tip: badTip}), e => /2A를 합친 커밋도 금지 파일 0줄/.test(e.message) && /solio-shortform-host\.cjs/.test(String(e.actual)));
+  // 2A를 받지 않은 채 갈라진 가지는 본선에 2A가 있어도 가지 범위에서 잡는다
+  gitIn(merged, 'update-ref', 'refs/remotes/origin/master', goodTip);
+  gitIn(merged, 'checkout', '-q', '-b', 'before-2a', goodBase);
+  commit(merged, 'l4', {'desktop/src/solio-shortform-host.cjs': 'early\n'});
+  assert.throws(() => run({base: goodBase, tip: goodTip}), e => /이미 커밋한 금지 파일 변경도 0줄/.test(e.message) && /solio-shortform-host\.cjs/.test(String(e.actual)));
 });
 
 test('검수 GF2 · GF3 · GF4: 금지 파일 경계 검사는 고쳤다 되돌린 커밋, 한글 · 특수 글자 이름, status가 숨긴 추적 안 된 파일을 놓치지 않는다', t => {

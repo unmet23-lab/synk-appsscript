@@ -22,7 +22,7 @@ import {createWorkbenchStorage,thumbnailKey,wardrobeThumbnailCache} from '../syn
 import {play as playSound,getPref} from '../brand-opening/world-sound.mjs'
 import {profilePhoto,welcomePhoto} from '../brand-opening/tutor-photos.mjs';
 // 화면 언어(10-19 1판): 계정 연결·로그인 안내·저장 확인·오류는 고른 언어로. 첫 문장 놀이·타운·노래 화면은 2판까지 한국어다.
-import {t,tMessage,currentLang,setLang,onLang,hasString,situationName,meText} from '../brand-opening/world-lang.mjs';
+import {t,tMessage,currentLang,setLang,onLang,deviceLang,hasString,situationName,meText} from '../brand-opening/world-lang.mjs';
 import {restoreDisplayLanguage,commitDisplayLanguage} from './display-language-sync.mjs';
 import {createSeoulEntry,seoulText,photoView,GUEST_ARRIVAL_KEY} from './seoul-entry.mjs';
 import {createFrontEntry} from './world-front-entry.mjs';
@@ -149,6 +149,10 @@ window.__synkWorldOpen?.done();
 // 계정 기록이 서기 전에 고른 화면 언어 — 고른 때의 주인과 함께 두고, 그 주인의 계정 복원이 한 번만 존중하고 비운다
 // (손님 때 고른 것은 처음 서는 계정 기록이 쓴다, display-language-sync.mjs restoreDisplayLanguage choice).
 const languageChoice={language:null,owner:null};
+// SYNK 앱들이 함께 쓰는 상자(world-me.js). 상자가 없으면 지금처럼 학교의 기록만 쓴다.
+const synkMe=window.__synkWorldMe?.me??null,toldLanguage=()=>window.__synkWorldMe?.told()??null;
+// 상자에 말이 없는데 기기 언어와 같은 말이 왔으면 저절로 정해진 것으로 보고 적지 않는다. 다른 앱도 어차피 그 말로 열린다.
+const tellLanguage=language=>{if(language&&(synkMe?.lang()||language!==(deviceLang()||'en')))synkMe?.pick('lang',language);};
 if(dramaInvite.language){languageChoice.language=dramaInvite.language;setLang(dramaInvite.language);}
 // 출시 안내 띠(/assets/launch-notice.js, overlay)는 문서가 서자마자 「이 탭에서 오프닝을 봤나」로 이번 로드에 타이틀이 없다고 보고 물러난다.
 // 링크로 들어온 판은 서울행이 그 표시를 지워 타이틀을 다시 보이므로(seoul-entry beforeTitle), 띠가 없으면 같은 스크립트를 한 번 더 붙여
@@ -447,8 +451,11 @@ function tutorStatus(owner=client.snapshot?.accountId||'guest'){
 }
 function restoreTutor(){
  try{restoreTutorSelection({progress:life.progress,owner:life.owner,storage:localStorage,apply:(id,owner)=>home.applyTutorChoice?.(id,owner)});}catch{/* Preserve unreadable/conflicting records and expose recovery. */}
- // 계정에 고른 화면 언어가 있으면 그 언어로, 없으면 이 기기에서 고른 언어를 계정에 채운다(튜터 선택과 같은 기록).
- try{restoreDisplayLanguage({progress:life.progress,choice:languageChoice,owner:life.owner});}catch{/* 저장 확인 화면이 따로 알린다. */}
+ synkMe?.meet(); // 로그인이나 로그아웃을 하셨으면 상자도 그분의 것으로 바꾼다
+ // 계정에 고른 화면 언어가 있으면 그 언어로, 없으면 이 기기에서 고른 언어를 계정에 채운다(튜터 선택과 같은 기록). 그렇게 열린 말은 다른 SYNK 앱도 따라간다.
+ // 다른 SYNK 앱에서 고르시고 계정이 아직 받지 못한 말은, 여기 첫 화면에서 고르신 말과 같이 계정의 옛 말보다 먼저다. 계정이 받은 때에만 학교의 말로도 적는다.
+ const told=toldLanguage();if(!window.__synkWorldMe?.preview)languageChoice.language??=told;
+ try{const language=restoreDisplayLanguage({progress:life.progress,choice:languageChoice,owner:life.owner});if(told?language===told&&life.progress.displayLanguage()===told:language!==synkMe?.lang())tellLanguage(language);}catch{/* 저장 확인 화면이 따로 알린다. */}
  home.refreshTutorStatus?.();
 }
 async function prepareTutor(){
@@ -510,6 +517,7 @@ function resumeEntryAfterClosedLogin(){
 // 상자는 계정에 저장이 확인됐거나(saved) 계정이 바뀌었을 때만 비운다 — 기록이 범위 밖이거나, 다른 기기와 부딪혀 쓰기가 거절됐거나
 // 아직 보내지 못한 길에서는 남겨, 그 주인의 기록이 다시 서는 복원이 쓰게 한다(같은 언어를 다시 쓰면 바뀌는 것이 없다).
 async function selectLanguage(language){
+ tellLanguage(language);
  const owner=client.snapshot?.accountId||'guest',generation=client.generation;
  const pick={language,owner:owner==='guest'?null:owner};
  Object.assign(languageChoice,pick);
@@ -530,7 +538,7 @@ async function selectTutor(tutor,owner){
  const guard=()=>{if(owner!==(client.snapshot?.accountId||'guest')||generation!==client.generation)throw Object.assign(Error('로그인한 계정이 바뀌었어요. 다시 골라 주세요.'),{code:'ACCOUNT_CHANGED'});};
  guard();await life.ready;guard();
  if(owner!=='guest'&&!life.port){await life.reload();guard();}
- try{return await commitTutorSelection({progress:life.progress,owner,tutor,storage:localStorage,guard});}
+ try{const result=await commitTutorSelection({progress:life.progress,owner,tutor,storage:localStorage,guard});if(result.saved)synkMe?.pick('friend',tutor);return result;}
  catch(error){if(error.code==='REVISION_CONFLICT')showLifeRecovery();throw error;}
  finally{refreshLife();}
 }
@@ -539,16 +547,19 @@ async function hangulReading(owner){
  await life.ensure();
  const ui=life.ui;
  if(owner!==(client.snapshot?.accountId||'guest')||owner!==life.owner||!ui)return null;
- return ui.hangulReading();
+ const answer=ui.hangulReading();
+ // 다른 SYNK 앱에서 한글을 읽으신다고 하셨으면 다시 여쭙지 않고, 여기서 답하신 것과 같은 자리에 적어 둔다.
+ if(!answer&&synkMe?.seat('한글 물음')?.value===true){void setHangulReading('reads',owner,{tell:false}).catch(()=>{});return {answer:'reads'};}
+ return answer;
 }
-async function setHangulReading(answer,owner,{via='question'}={}){
+async function setHangulReading(answer,owner,{via='question',tell=true}={}){
  const generation=client.generation;
  const guard=()=>{if(owner!==(client.snapshot?.accountId||'guest')||generation!==client.generation)throw Object.assign(Error('로그인한 계정이 바뀌었어요. 다시 골라 주세요.'),{code:'ACCOUNT_CHANGED'});};
  guard();await life.ready;guard();
  if(owner!=='guest'&&!life.port){await life.reload();guard();}
  const ui=life.ui;
  if(!ui)throw Error('학습 기록을 아직 준비하고 있어요. 잠시 뒤 다시 골라 주세요.');
- try{return await ui.setHangulReading(answer,{via});}
+ try{const saved=await ui.setHangulReading(answer,{via});if(tell)synkMe?.pick('script',answer==='reads');return saved;}
  catch(error){if(error.code==='REVISION_CONFLICT')showLifeRecovery();throw error;}
  finally{refreshLife();}
 }

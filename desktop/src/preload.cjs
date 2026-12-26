@@ -367,8 +367,8 @@ function solioCallsInput(input){
   return input.type==='on'&&Number.isSafeInteger(input.consent)?{type:'on',consent:input.consent,key:input.key}:null;
 }
 // 가게 장부와 부가세(12-19): 동작마다 정해진 칸만 새 객체로 건너간다. 파일 경로는 화면에 닿지 않고, 놓은 파일의 경로는 이 다리에서만 얻는다
-const SOLIO_TAX_ACTS={files:[],told:['stamp'],trade:['on'],born:['month'],map:['id','kind','at'],forget:['id'],sure:['id','ok'],pick:['group','ans','mark','key','id'],rule:['on'],asked:[],seen:['key','due'],skip:['what'],own:['id','own'],cat:['id','cat'],watch:['on'],kind:['kind','all'],rate:['rate'],mail:['to','name'],
-  payNew:['name','work','pay','keep'],paySet:['id','pay'],paySent:['id','pay','date'],payDrop:['id'],paidTax:['month','a','b'],add:['io','date','name','g'],dropMine:['id'],dropFile:['id'],vatMail:['key','to','mark','text'],talk:['text'],hometax:[],wetax:[],filed:['key'],export:['year'],undo:['token']};
+const SOLIO_TAX_ACTS={files:[],told:['stamp'],trade:['on'],born:['month'],map:['id','kind','at'],forget:['id'],sure:['id','ok'],pick:['group','ans','mark','key','id'],rule:['on'],asked:[],seen:['key','due'],skip:['what'],own:['id','own'],cat:['id','cat'],apart:['id','on'],watch:['on'],kind:['kind','all'],rate:['rate'],mail:['to','name'],
+  payNew:['name','work','pay','keep'],paySet:['id','pay'],paySent:['id','pay','date'],payDrop:['id'],add:['io','date','name','g'],dropMine:['id'],dropFile:['id'],vatMail:['key','to','mark','text'],talk:['text'],hometax:[],wetax:[],filed:['key'],export:['year'],undo:['token']};
 // 장부에 붙은 갈래의 동작(「갈래.동작」, solio-tax-part.cjs): 글, 정수, 참거짓과 그것들의 목록과 표만 새 객체로 옮긴다. 무엇을 받을지는 본체의 표가 본다. 파일의 자리는 drop에서만 건너간다
 function solioTaxValue(v,deep=0){
   if(typeof v==='boolean'||Number.isSafeInteger(v)||typeof v==='string'&&v.length<=12000)return v;
@@ -1437,6 +1437,17 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     };
     const go=(action,input)=>{const r=build(action,input);return r.code?bad(r.code):ipcRenderer.invoke('synk:solio-pick-'+CH[action],r.payload);};
     return Object.freeze(Object.fromEntries(Object.keys(CH).map(action=>[action,input=>go(action,input)])));
+  })(),
+  // 저녁달(12-25): 하루 기록과 받아쓰기. 정해진 칸만 새 객체로 건너간다. 약속은 치프의 일정 창구(solioChief.agenda)로 적는다. 하루 말의 길이는 본체가 재고(LONG) 여기서는 터무니없는 것만 막는다
+  solioMoon:(()=>{
+    const KEYS={open:[],write:['day','say','letters'],answered:['day','n'],arm:[],hear:['pcm'],ear:[],hush:[]};
+    const go=(action,input)=>{
+      const v={action,compartment:'company'};
+      for(const k of KEYS[action])if(input?.[k]!==undefined)v[k]=input[k];
+      if(v.day!==undefined&&!/^\d{4}-\d\d-\d\d$/.test(String(v.day))||v.say!==undefined&&(typeof v.say!=='string'||v.say.length>60000)||v.letters!==undefined&&!Array.isArray(v.letters)||v.n!==undefined&&!Number.isSafeInteger(v.n))return solioInvalid();
+      return ipcRenderer.invoke('synk:solio-moon',v);
+    };
+    return Object.freeze(Object.fromEntries(Object.keys(KEYS).map(action=>[action,input=>go(action,input)])));
   })(),
   // 솔리오 치프 1단계(12-08): 9개 채널만. 호출 칸(compartment)을 늘 받고, 정해진 칸만 새 객체로 건너간다. 경로는 오가지 않는다
   solioChief:(()=>{

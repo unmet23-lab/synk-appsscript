@@ -86,8 +86,9 @@ export function publicImages(programs = PROGRAMS) {
   for (const id of ids) if (!IMAGE_IDS.includes(id)) throw Error(`Unapproved PATH image: ${id} (이 작업본의 승인 목록 IMAGE_IDS에 없다. 작업본이 공개본의 자료보다 옛것이면 node tools/바로올리기.js 따라가기 --실행으로 맞춘 뒤 짓는다)`);
   return ids.map(id => 'assets/' + id + '.webp');
 }
-/** 앱 묶음에 싣지 않고 synk.im 전체가 함께 쓰는 것을 부르는 파일. */
-const SITE_FILES = Object.freeze(['/assets/brand/favicon.svg']);
+/** 앱 묶음에 싣지 않고 synk.im 전체가 함께 쓰는 것을 부르는 파일. me.js는 SYNK 앱들이 함께 쓰는 상자(experiences/play-common/me)이고, 못 받아도 앱은 그대로 열린다. */
+const SITE_FILES = Object.freeze(['/assets/brand/favicon.svg', '/assets/me/me.js']);
+const ME_TAG = '<script defer src="/assets/me/me.js"></script>'; // 어느 앱에서나 같은 판이 돌아야 하므로 꼬리표를 붙이지 않는다
 // 과정 그림을 부르는 한 자리(study-ui.mjs의 programImage). 이름은 자료의 승인 목록(IMAGE_IDS)에서만 오고, 그 파일은 publicImages가 싣는다. esc와 p 뒤의 숫자는 묶으며 이름이 겹칠 때 붙는다.
 const PROGRAM_IMAGE = /^assets\/\$\{esc\d*\(p\d*\.image\)\}\.webp["'`]/;
 /**
@@ -419,14 +420,15 @@ function publicHtml(html, files, config, { workspace = true, publishedPage = fal
   // 주석 처리한 태그를 아래 검사가 있는 것으로 세지 않도록 첫 쪽에는 주석을 두지 않는다.
   if (html.includes('<!--')) throw Error('PATH index.html must not contain HTML comments.');
   const blocks = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-  const searchData = blocks.filter(([, attrs]) => attrs === ' type="application/ld+json"'), scripts = blocks.filter(block => !searchData.includes(block));
+  const searchData = blocks.filter(([, attrs]) => attrs === ' type="application/ld+json"'), me = blocks.filter(([tag]) => tag === ME_TAG), scripts = blocks.filter(block => !searchData.includes(block) && !me.includes(block));
   // 둘 다 꼭 하나다. 12월 10일 앞의 첫 쪽에는 없었으므로, 이미 공개했던 첫 쪽을 그대로 다시 실을 때만 없는 것을 받는다.
   const one = (found, approved) => found.length === 1 ? approved(found[0]) : publishedPage && !found.length;
   if (!one(searchData, ([tag]) => SEARCH_TAG_SHA256.includes(sha(tag)))) throw Error('PATH search data must be one schema.org block about synk.im.');
   if (!one(html.match(/<link\b[^>]*\bcanonical\b[^>]*>/gi) || [], tag => tag === CANONICAL_LINK)) throw Error('PATH canonical link must be its one public address.');
   if (scripts.length !== 1 || scripts[0][2].trim() || !/\btype="module"/.test(scripts[0][1]) || !/\bsrc="(?:\.\/)?app\.mjs"/.test(scripts[0][1])) throw Error('PATH must have one app.mjs module entry.');
+  if (me.length > 1 || (me.length && me[0].index > scripts[0].index)) throw Error('PATH must load the shared box once, before app.mjs.');
   html = html.replace(/<([a-z][a-z0-9:-]*)\b([^>]*)>/gi, (tag, tagName, attrs) => {
-    if (tag === CANONICAL_LINK) return tag;
+    if (tag === CANONICAL_LINK || `${tag}</script>` === ME_TAG) return tag;
     return tag.replace(/\b(src|href)=(['"])(.*?)\2/gi, (attribute, name, quote, value) => {
       if (value.startsWith('#')) return attribute;
       if (tagName.toLowerCase() === 'link' && /\brel=['"]icon['"]/i.test(attrs) && (value.startsWith('data:image/svg+xml,') || SITE_FILES.includes(value))) return attribute;

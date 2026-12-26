@@ -754,6 +754,16 @@ test('가게 돈: 예상 잔액은 모자라는 날을 먼저, 그다음 적을 
   assert.deepEqual([row.go, row.dim, ask.go, ask.dim], [{ label: '보기', arg: 'work:cash', name: '예상 잔액 보기' }, undefined, { label: '적기', arg: 'work:cash', name: '예상 잔액 적기' }, true]);
 });
 
+test('가게 돈: 장부가 통장 파일로 센 앞일이 있으면 그것을 말하고, 손으로 적으신 일정에서만 모자라면 그쪽을 말한다', () => {
+  const go = page => ({ label: '보기', arg: 'tax:page:' + page, name: '보기' }), cash = (short = false) => ({ k: 'cash', label: '', text: short ? '1월 5일 무렵 30만 원쯤 모자람' : '3월 10일에 210만 원쯤, 모자라는 날 없음', dim: false, go: go('year'), ...(short ? { short: true } : {}) });
+  const with_ = (rows, ops = { state: 'none' }) => moneyOf({ tax: [{ ...TAX, rows: [...TAX.rows, ...rows] }], ops }), hand = short => purse({}, { date: '2026-12-28', balance: 1, ahead: true, short: short ? { date: '2026-12-28', balance: -120000 } : null, overdue: 0 });
+  const only = with_([cash()]); assert.deepEqual(only.rows.map(r => [r.k, r.label, r.text]), [['cash', '예상 잔액', '3월 10일에 210만 원쯤, 모자라는 날 없음'], ['left', '남은 돈', '1원']]); assert.deepEqual(only.rows[0].go, { label: '보기', arg: 'tax:page:year', name: '예상 잔액 보기' });
+  const say = (book, mine) => with_([cash(book)], hand(mine)).rows.find(r => r.k === 'cash'); assert.deepEqual([say(false, false), say(true, false), say(true, true), say(false, true)].map(r => r.go.arg), ['tax:page:year', 'tax:page:year', 'tax:page:year', 'work:cash'], '모자란다고 하는 쪽을 놓치지 않는다');
+  // 못 받은 세금계산서는 지금 받을 돈에 함께 말한다. 주문이 있으면 단추는 주문을 연다
+  const owed = { k: 'owed', label: '', text: '세금계산서 2건 3,300,000원', dim: false, go: go('bill') }, a = with_([owed]).rows, b = with_([owed], purse({ count: 1, sum: 30000, id: 'o1' })).rows;
+  assert.deepEqual([a[0], a.length], [{ k: 'owed', label: '지금 받을 돈', text: '세금계산서 2건 3,300,000원', dim: false, go: { label: '보기', arg: 'tax:page:bill', name: '지금 받을 돈 보기' } }, 2]); assert.deepEqual([b[0].text, b[0].go.arg], ['주문 1건 30,000원, 세금계산서 2건 3,300,000원', 'work:owed']);
+});
+
 test('가게 돈: 빈 장부의 안내는 다른 줄이 서면 장부 줄로 내려가고, 장부가 없는 계정에서도 두 줄이 선다', () => {
   const empty = { ...TAX, rows: [], say: '아직 적은 거래가 없습니다.' }, some = purse({ count: 1, sum: 30000, id: 'o1' });
   const full = moneyOf({ tax: [empty], ops: some }), bare = moneyOf({ tax: [empty] });

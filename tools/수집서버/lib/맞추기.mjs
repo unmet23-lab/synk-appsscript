@@ -196,6 +196,11 @@ const 같은모음 = (a, b) => a.size === b.size && [...a].every((x) => b.has(x)
  */
 const 표시다름 = (a, b) => (a.회차.size > 0 && b.회차.size > 0 && 회차다름(a.회차, b.회차))
   || (Boolean(a.공고) && Boolean(b.공고) && a.공고 !== b.공고) || (a.해.size > 0 && b.해.size > 0 && !같은모음(a.해, b.해));
+/** 제목이 같은 두 공고가 다른 것이라고 또렷이 적혔나: 회차 · 공고번호 · 모집 연도가 다르거나, 주최가 둘 다 적혔는데 어느 이름도 다른 이름을 품지 않는다(목록보기.mjs가 쓴다). */
+export function 다른공고인가(a, b) {
+  const p = 주최글(a.organizer), q = 주최글(b.organizer);
+  return 표시다름(표시(a), 표시(b)) || Boolean(p && q && !p.includes(q) && !q.includes(p));
+}
 /** 합친 표시(한쪽만 적은 표시는 적은 쪽을 따른다). */
 const 표시더하기 = (a, b) => ({ 회차: new Set([...a.회차, ...b.회차]), 공고: a.공고 || b.공고, 해: a.해.size ? a.해 : b.해 });
 /** 카드에 적어 둘 꼴. */

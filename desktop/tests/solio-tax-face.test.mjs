@@ -11,7 +11,7 @@ import { buildTodayList, validateItem } from '../renderer/solio-today-list.mjs';
 import { createTaxBookView, buildBook, vatCell } from '../renderer/solio-tax-book-view.mjs';
 import { createTaxCtl } from '../renderer/solio-tax-ctl.mjs';
 import { createTodayListCtl } from '../renderer/solio-today-list-ctl.mjs';
-import { taxRows, asksRow, wageOf, wageHint, about, amountOf, toward, bornOptions, dueSay, dueShort } from '../renderer/solio-tax-today.mjs';
+import { taxRows, asksRow, wageOf, wageHint, about, amountOf, toward, bornOptions, dueSay, dueShort, dayIn, monthIn } from '../renderer/solio-tax-today.mjs';
 import { createMiniWindow, MiniKeyboardEvent, MiniMouseEvent } from './fixtures/mini-dom.mjs';
 import { snap, half, ask } from './helpers/solio-tax-snap.mjs';
 const require = createRequire(import.meta.url);
@@ -24,6 +24,7 @@ const read = files => ui({ result: { at: 1, files } });
 const pay = { id: 'p1', name: '김보조', work: '보조 촬영비', pay: 300000, a: 9000, b: 900, send: 290100, due: { tax: '2027-01-11', paper: '2027-01-31' } };
 const file = half({ key: '2026H2', form: [['과세 세금계산서 발급분', 1000000, 100000], ['신용카드와 현금영수증 발행분', 2000000, 200000], ['그 밖의 경감, 공제세액', null, 46800]] });
 const DOUBT = { id: 'd1', name: '모음.csv', off: false, months: [{ kind: 'card', month: '2026-08', g: 110000 }, { kind: 'biz', month: '2026-08', g: 5000 }] };
+const LACK = more => ({ late: null, torn: [], thin: [], bills: [], until: '', empty: [], before: [], wait: '', sure: true, ...more });
 /* 줄이 설 수 있는 모든 꼴. 달마다, 유형마다, 묻는 것이 있고 없고 */
 const CASES = [
   ['처음', snap({ on: false, need: 'first', showVat: false, now: half({ asks: [], open: 0 }) }), ui()],
@@ -43,9 +44,14 @@ const CASES = [
   ['간이과세자', snap({ kind: { type: 'simple', known: true, rate: 0, corp: false, no: '', name: '' }, now: half({ key: '2026Y' }) }), ui()],
   ['유형을 모름', snap({ kind: { type: 'normal', known: false, rate: 0, corp: false, no: '', name: '' } }), ui()],
   ['면세', snap({ kind: { type: 'free', known: true, rate: 0, corp: false, no: '', name: '' }, showVat: false }), ui()],
-  ['보수와 뗀 세금', snap({ pays: [pay, { ...pay, id: 'p2', work: '' }], taxes: [{ month: '2026-11', n: 2, pay: 500000, a: 15000, b: 1500, tax: '2026-12-10', paper: '2026-12-31' }] }), ui({ fields: { 'tax:pay:p2': '' } })],
+  ['보낼 보수', snap({ pays: [pay, { ...pay, id: 'p2', work: '' }] }), ui({ fields: { 'tax:pay:p2': '' } })],
   ['신고 맡기기', snap({ today: '2027-01-12', filing: file, cover: true }), ui()],
   ['간이과세자의 7월 신고', snap({ today: '2026-07-12', filing: { ...file, key: '2026H1', part: true, vat: { ...file.vat, kind: 'simple' } }, cover: true }), ui()],
+  ['신고할 때 카드 자료를 기다리는 중', snap({ today: '2027-01-06', filing: { ...file, gaps: LACK({ late: { kinds: ['card', 'bank'], day: '2026-12-19', all: true }, wait: '2027-01-15' }) }, cover: true }), ui()],
+  ['신고할 때 빠진 자료', snap({ today: '2027-01-20', filing: { ...file, gaps: LACK({ late: { kinds: ['io'], day: '2026-12-03', all: false }, torn: [{ months: ['2026-09'], kinds: ['card', 'bank'] }], thin: [{ months: ['2026-08', '2026-10'], kinds: ['bank'] }, { months: ['2026-12'], kinds: ['card', 'biz'] }], empty: ['2026-11'] }) }, cover: true }), ui({ way: 'b' })],
+  ['세금계산서를 일찍 받은 신고', snap({ today: '2027-01-20', filing: { ...file, gaps: LACK({ bills: [{ months: ['2026-09'], kinds: ['io', 'ii'] }, { months: ['2026-12'], kinds: ['ii'] }], sure: false }) }, cover: true }), ui({ way: 'b' })],
+  ['첫 자료보다 앞이 빈 신고', snap({ today: '2027-01-20', filing: { ...file, gaps: LACK({ before: ['2026-07', '2026-08'], sure: false }) }, cover: true }), ui()],
+  ['달 가운데까지 받은 지난달', snap({ today: '2026-12-19', need: 'rest', since: { kinds: ['card', 'bank'], day: '2026-11-17', all: false } }), ui()],
   ['직접 신고', snap({ today: '2027-01-25', filing: file, cover: true }), ui({ way: 'b', cells: [1], opened: true })],
   ['한 해 장부', snap({ today: '2027-02-03', year: { year: '2026', filled: [7, 8, 9, 10, 11, 12] } }), ui()],
 ];
@@ -115,6 +121,25 @@ test('장부의 장면: 거름, 달, 찾기, 고른 거래의 설명과 아래 �
   assert.deepEqual(vatCell(ROWS[1], false), ['정하기 전', false]); assert.deepEqual(vatCell(ROWS[0], false), ['10,000', true]); assert.deepEqual(vatCell(ROWS[0], true), ['', false]);
 });
 
+test('세금계산서로 이미 적은 지출의 대금은 왜 세지 않았는지, 얼마를 뺐는지 말한다', () => {
+  const rows = [row('m', { io: 'move', name: '만든개발', cat: '월세', why: '계산서로 이미 적은 지출', g: 1100000, vat: 0 }), row('c', { io: 'out', name: '3월 월세', cat: '월세', why: '영수증 없음', g: 110000, cut: 1100000, vat: 0 })], from = (sel, more) => buildBook({ data: book(rows.map(r => ({ ...r, ...more }))), snap: snap(), ui: bui({ sel }) }).detail.from;
+  assert.equal(from('m'), '세금계산서로 이미 적은 지출의 대금이라 두 번 세지 않았습니다.'); assert.equal(from('c'), '통장에서 나간 1,210,000원 가운데 1,100,000원은 세금계산서로 이미 적은 지출의 대금입니다. 남은 110,000원만 셌습니다.');
+  assert.match(from('c', { open: true }), /남은 110,000원만 따로 여쭙니다\.$/, '정하시기 전에는 쓴 돈에 들지 않는다');
+});
+test('어느 계산서의 대금으로 보았는지 말하고, 따로 쓴 돈이라고 바로잡으실 단추를 둔다', () => {
+  const due = { date: '2026-03-20', to: '2026-03-20', name: '만든개발', g: 1100000, n: 1 }, rows = [
+    row('m', { io: 'move', name: '만든개발', cat: '월세', why: '계산서로 이미 적은 지출', g: 700000, vat: 0, dues: due }), row('n', { io: 'move', name: '사무실 월세', cat: '월세', why: '계산서로 이미 적은 지출', g: 2200000, vat: 0, dues: { ...due, to: '2026-04-20', n: 2, many: true } }),
+    row('c', { io: 'out', name: '3월 월세', cat: '월세', why: '영수증 없음', g: 110000, cut: 1100000, vat: 0, dues: due }), row('a', { io: 'out', name: '만든개발', cat: '월세', why: '영수증 없음', g: 700000, vat: 0, apart: true }), row('d', { io: 'out', own: true, name: '만든개발 보증금', cat: '개인', why: '돌려받을 보증금', g: 11000000, vat: 0 })], of = sel => buildBook({ data: book(rows), snap: snap(), ui: bui({ sel }) }).detail;
+  assert.deepEqual(['m', 'n', 'c', 'd'].map(k => of(k).from), ['3월 20일에 끊은 만든개발의 세금계산서 1,100,000원의 대금으로 보아 두 번 세지 않았습니다.', '3월 20일부터 4월 20일까지 끊은 만든개발 등의 세금계산서 2장의 대금으로 보아 두 번 세지 않았습니다.',
+    '통장에서 나간 1,210,000원 가운데 1,100,000원은 3월 20일에 끊은 만든개발의 세금계산서 1,100,000원의 대금으로 보았습니다. 남은 110,000원만 셌습니다.', '나중에 돌려받으실 보증금이라 쓴 돈으로 세지 않았습니다.']);
+  assert.deepEqual(['m', 'c', 'a', 'd'].map(k => of(k).due?.pick), ['due', 'due', 'apart', undefined]);
+  const st = stage(createTaxBookView), draw = sel => st.view.render({ ...buildBook({ data: book(rows), snap: snap(), ui: bui({ sel }) }), account: 'm' }), two = () => [...st.host.querySelectorAll('.tb-d .two')].find(n => n.getAttribute('aria-label') === '어떤 돈인가요');
+  draw('m'); assert.deepEqual([...two().querySelectorAll('button')].map(n => [n.textContent, n.getAttribute('aria-pressed')]), [['계산서 대금', 'true'], ['따로 쓴 돈', 'false']]); two().querySelectorAll('button')[1].click(); assert.deepEqual(st.sent.at(-1), { act: 'apart', id: 'm', value: 'apart' });
+  draw('a'); two().querySelectorAll('button')[0].click(); assert.deepEqual(st.sent.at(-1), { act: 'apart', id: 'a', value: 'due' }); draw('d'); assert.equal(two(), undefined);
+  // 오른쪽 클릭에도 같은 일이 있다
+  draw('m'); const at = [...st.host.querySelectorAll('.tr')].find(n => /700,000/.test(n.textContent) && n.getAttribute('aria-selected') === 'true'); at.dispatchEvent(new MiniMouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 90 }));
+  assert.deepEqual([...st.host.querySelectorAll('.tb-menu button')].map(n => n.textContent), ['따로 쓴 돈으로 세기', '같은 이름만 모아 보기']);
+});
 test('취소한 거래는 빼기를 두 번 붙이지 않고, 부가세가 어떻게 되었는지 말한다', () => {
   const back = { g: -110000, vat: -10000 }, rows = [row('s', back), row('c', { ...back, io: 'out', cat: '재료', ded: true }), row('m', { ...back, io: 'move', cat: '재료', why: '취소한 결제' }), row('n', { io: 'out', cat: '재료', ded: true })];
   const of = (sel, kind) => { const d = buildBook({ data: book(rows, kind ? { kind } : {}), snap: snap(), ui: bui({ sel }) }).detail; return [d.amount, d.vat]; };
@@ -388,6 +413,14 @@ test('장부의 일은 끝날 때까지 한 번만 하고, 신고했다고 적�
   const text = () => ctl.todayRows().find(r => r.id === 'ops:tax-file').detail.blocks.flatMap(b => b.fields || []).find(f => f.key === 'tax:mail:text').value, plain = text();
   ctl.field('tax:mail:text', '제가 고친 글입니다.'); assert.equal(text(), '제가 고친 글입니다.'); const p = ctl.act({ do: 'filed', key: '2026H2', way: 'a' }); for (const go of hold.splice(0)) go(); await p; assert.equal(text(), plain); ctl.dispose();
 });
+test('매출 관리에서 무엇이 바뀌면 장부도 바로 다시 읽는다. 바뀐 것이 없거나 처음 받은 것이면 읽지 않는다', async () => {
+  let n = 0, user = 'a'; const ctl = createTaxCtl({ api: { snapshot: async () => { n++; return snap(); }, act: async () => ({ ok: true }) }, account: () => user, setTimer: () => 0, clearTimer() {} }), tick = () => new Promise(r => setImmediate(r)), at = async money => { ctl.today({ money }); await tick(); return n; }, due = (...l) => ({ ok: true, due: l.map(ref => ({ ref, currency: 'KRW', amount: '1000' })) });
+  ctl.start(); await tick(); const first = due('가'); assert.deepEqual([await at(null), await at(first), await at(first), await at(due('가')), await at(null), await at(due('가', '나')), await at(due('가', '나')), await at(due('나'))], [1, 1, 1, 1, 1, 2, 2, 3]);
+  // 기한이 멀어 아직 줄이 없는 건과, 나갈 돈이나 과세 유형의 표가 바뀐 것도 바뀐 것이다
+  const far = { ...due('나'), owing: [{ ref: '먼 일', amount: '1000' }] }; assert.deepEqual([await at(far), await at(far), await at({ ...far, mark: 'a' })], [4, 4, 5]);
+  // 다른 계정의 것과는 견주지 않는다
+  user = 'b'; await ctl.read(); assert.deepEqual([await at(due('다')), await at(due('라'))], [6, 7]); ctl.dispose();
+});
 test('이미 고른 과세 유형과 업종에는 비우는 칸이 없고, 간이과세자의 거래에는 빼 주는 0.5%를 적는다', async () => {
   const opts = async kind => { const ctl = createTaxCtl({ api: { snapshot: async () => snap({ kind: { corp: false, trade: false, runs: 1, no: '', name: '', ...kind } }), act: async () => ({ ok: true }) }, account: () => 'a', setTimer: () => 0, clearTimer() {} }); await ctl.read(); ctl.shopAct('tax:open'); const f = ctl.shopSections().find(s => s.key === 'biz').form.fields, of = k => f.find(x => x.key === k).options.map(o => o.value).includes(''); return [of('kind'), of('rate')]; };
   assert.deepEqual(await opts({ type: 'simple', known: true, rate: 15 }), [false, false]); assert.deepEqual(await opts({ type: 'normal', known: false, rate: 0 }), [true, true]);
@@ -438,11 +471,44 @@ test('사업자에게만 파는 간이과세자에게는 문을 연 달을 여�
   assert.match(JSON.stringify(vat({ held: 143000, fresh: true })), /상반기 카드 매출 공제는 2024년 매출이 4,800만 원에 못 미쳤을 때만 있습니다/);
   assert.match(JSON.stringify(vat({ early: true, when: '2026-03', prepaid: 600000 })), /낼 부가세가 없거나 미리 내신 부가세를 더 돌려받으실 수도 있습니다/); assert.match(JSON.stringify(vat({ early: true, when: '2026-03', prepaid: 0 })), /낼 부가세가 없을 수도 있습니다/);
 });
-test('지난 신고 기한은 지났다고 말하고, 낼 금액이나 지방소득세만 바뀌어도 넘긴 줄이 다시 선다', () => {
+test('지난 신고 기한은 지났다고 말하고, 낼 금액이 바뀌면 넘긴 줄이 다시 선다', () => {
   const at = (today, due = file.vat.due) => taxRows(snap({ today, filing: { ...file, vat: { ...file.vat, due } }, cover: true }), ui()).find(r => r.id === 'ops:tax-file'), big = r => r.detail.blocks[0].lines[0];
-  const late = at('2027-01-28'); assert.equal(late.meta, '기한 지남'); assert.match(late.line, /1월 25일 기한이 지났습니다/); assert.match(big(late), /기한이 지났습니다/); assert.doesNotMatch(JSON.stringify(late), /오늘 1월 25일|오늘까지/);
+  const late = at('2027-01-28'); assert.deepEqual([late.title, late.line, late.meta, big(late)], ['부가세 신고 기한이 지났습니다', '이미 신고하셨으면 「신고했어요」를 눌러 주세요.', '기한 지남', '1월 25일 기한이 지났습니다']); assert.notEqual(late.fp, at('2027-01-25').fp, '기한 전에 넘기셨어도 지나면 다시 선다'); assert.doesNotMatch(JSON.stringify(late), /오늘 1월 25일|오늘까지/);
   assert.deepEqual([at('2027-01-25').meta, at('2027-01-24').meta], ['오늘까지', '1일 남음']); assert.notEqual(at('2027-01-12').fp, at('2027-01-12', 1).fp);
-  const owed = b => taxRows(snap({ taxes: [{ month: '2026-11', n: 1, pay: 100000, a: 3000, b, tax: '2026-12-10', paper: '2026-12-31' }] }), ui()).find(r => r.id === 'ops:tax-due-2026-11').fp; assert.notEqual(owed(300), owed(290));
+});
+test('신고할 기간에 빠진 자료가 있으면 금액보다 그것을 먼저 말하고 「파일 넣기」가 다음에 누를 단추가 된다', () => {
+  const on = (g, u = {}, today = '2027-01-20', kind = {}) => { const s = snap({ today, filing: { ...file, gaps: g && LACK(g) }, cover: true }); s.kind = { ...s.kind, ...kind }; const r = taxRows(s, ui(u)).find(v => v.id === 'ops:tax-file'); assert.deepEqual(validateItem(r), []); return r; };
+  const told = r => (r.detail.blocks.find(b => b.t === 'alerts')?.rows || []).map(v => v.text), go = r => r.detail.acts.filter(a => a.go).map(a => a.label), own = r => r.detail.acts.filter(a => !a.block).map(a => a.label), all = { kinds: ['io', 'card', 'bank'], day: '2026-12-19', all: true };
+  let r = on(null); assert.match(r.line, /^1월 25일까지 [\d,]+원을 내면 됩니다\.$/); assert.deepEqual(go(r), ['파일 만들고 메일 쓰기']); assert.match(told(r)[0], /^아직 정하지 않은 거래/);
+  r = on({ late: all }); assert.equal(r.line, '빠진 자료를 넣으시면 낼 금액이 정해집니다.'); assert.deepEqual([go(r), own(r), told(r)[0]], [['파일 넣기'], ['파일 넣기', '파일 만들고 메일 쓰기', '보냈어요', '장부 보기'], '넣어 주신 자료는 12월 19일에 받으신 것까지라 그 뒤의 거래가 장부에 없습니다. 12월 31일까지로 다시 받아 넣어 주세요. 겹치는 거래는 한 번만 셉니다.']);
+  // 직접 신고하시는 분이 홈택스를 이미 여셨으면 다음은 「신고했어요」다
+  assert.deepEqual([go(on({ late: all }, { way: 'b' })), go(on({ late: all }, { way: 'b', opened: true })), own(on({ late: all }, { way: 'b' }))], [['파일 넣기'], ['신고했어요'], ['파일 넣기', '홈택스 열기', '신고했어요', '장부 보기']]);
+  // 카드 자료가 올라오기 전이면 받으셔도 없으니, 올라올 날을 말하고 그날까지 내려 두시게 한다. 그날이 오면 지문이 바뀌어 내려 두신 줄이 다시 선다
+  const w = on({ late: all, wait: '2027-01-15' }, {}, '2027-01-06'); assert.equal(w.line, '12월 카드 자료는 1월 15일쯤 올라옵니다.'); assert.deepEqual([go(w), own(w), w.detail.blocks.find(b => b.t === 'alerts').rows[0].act], [['1월 15일에 다시 보기'], ['1월 15일에 다시 보기', '파일 만들고 메일 쓰기', '보냈어요', '장부 보기'], 'files']); assert.deepEqual([w.detail.acts[0].run, w.detail.acts[0].kind, go(on({ late: all, wait: '2027-01-15' }, { way: 'b', opened: true }, '2027-01-06'))], [{ ledger: 'skip' }, 'skip', ['신고했어요']]); assert.match(told(w)[0], /장부에 없습니다\. 12월 카드 자료는 1월 15일쯤 홈택스에 올라옵니다\. 그 뒤에 한 번에 받아 넣으시면 됩니다\./); assert.equal(new Set([w.fp, r.fp, on(null).fp]).size, 3);
+  assert.deepEqual(told(on({ late: { kinds: ['card'], day: '2026-12-19', all: false }, thin: [{ months: ['2026-08', '2026-10'], kinds: ['bank'] }], torn: [{ months: ['2026-07', '2026-08', '2026-09'], kinds: ['cash', 'biz', 'bank'] }], empty: ['2026-11'] })).slice(0, 4), [
+    '카드 매출은 12월 19일에 받으신 것까지라 그 뒤의 거래가 장부에 없습니다. 12월 31일까지로 다시 받아 넣어 주세요. 겹치는 거래는 한 번만 셉니다.', '8월과 10월 통장 거래내역이 장부에 없습니다. 그달의 파일을 받아 넣어 주세요.',
+    '7월부터 9월까지 현금영수증 매출, 사업용 카드로 쓴 돈과 통장 거래내역은 달이 다 가기 전에 받으신 것뿐이라 남은 날의 거래가 장부에 없습니다. 그달을 말일까지로 다시 받아 넣어 주세요.', '11월 거래가 장부에 없습니다. 그때도 장사하셨으면 그달의 파일을 넣어 주세요.']);
+  assert.equal(told(on({ thin: [{ months: ['2026-12'], kinds: ['card'] }], wait: '2027-01-15' }, {}, '2027-01-06'))[0], '12월 카드 매출이 장부에 없습니다. 12월 카드 자료는 1월 15일쯤 홈택스에 올라옵니다. 그 뒤에 한 번에 받아 넣으시면 됩니다.');
+  // 세금계산서는 다음 달 10일까지 더 끊는다. 일찍 받으신 것에는 뒤늦게 온 것이 없을 수 있어 알리기만 하고, 다음에 누를 단추는 그대로 둔다
+  const early = (bills, until, today) => { const r = on({ bills, until, sure: false }, {}, today); assert.deepEqual(go(r), ['파일 만들고 메일 쓰기']); return told(r)[0]; }, dec = [{ months: ['2026-12'], kinds: ['ii'] }];
+  assert.deepEqual([early(dec, '2027-01-11', '2027-01-06'), early(dec, ''), early([{ months: ['2026-10', '2026-11', '2026-12'], kinds: ['io', 'ii'] }], '')], ['12월 매입 세금계산서는 1월 11일까지 더 발급될 수 있습니다. 그 뒤에 다시 받아 넣어 주세요. 겹치는 거래는 한 번만 셉니다.', '12월 매입 세금계산서는 다음 달 10일이 지나기 전에 받으신 것이라 그 뒤에 발급된 것이 빠졌을 수 있습니다. 그달의 것을 다시 받아 넣어 주세요. 겹치는 거래는 한 번만 셉니다.',
+    '10월부터 12월까지 매출 세금계산서와 매입 세금계산서는 다음 달 10일이 지나기 전에 받으신 것이라 그 뒤에 발급된 것이 빠졌을 수 있습니다. 그달의 것을 다시 받아 넣어 주세요. 겹치는 거래는 한 번만 셉니다.']);
+  // 문을 열기 전일 수 있는 달만 비었으면 하시던 대로 두고, 개업한 달을 고르시게 한다. 이미 아는 가게에는 여쭙지 않는다
+  const born = r => r.detail.blocks.find(b => b.id === 'born')?.fields[0], b = on({ before: ['2026-07', '2026-08'], sure: false }); assert.deepEqual([go(b), told(b)[0], born(b).options.map(o => o.value).slice(-3)], [['파일 만들고 메일 쓰기'], '9월보다 앞의 거래는 장부에 없습니다. 그 전에도 장사하셨으면 그때의 파일을 넣어 주세요.', ['2026-08', '2026-09', '2025']]); assert.match(b.line, /내면 됩니다/); assert.equal(born(on({ before: ['2026-07'], sure: false }, {}, '2027-01-20', { born: '2025' })), undefined);
+  // 세무사님께 드리는 글도 같은 것을 말한다
+  const mail = g => on(g).detail.blocks.find(b => b.id === 'text').fields[0].value; assert.match(mail({ late: all }), /원입니다\. 자료는 12월 19일에 받은 것까지라 그 뒤의 거래는 들어 있지 않습니다\. 아직 정하지 못한/); assert.match(mail({ thin: [{ months: ['2026-12'], kinds: ['card'] }] }), /12월 카드 매출은 아직 들어 있지 않습니다\./); assert.doesNotMatch(mail(null), /들어 있지/);
+});
+test('지난달 자료가 달 가운데까지면 무엇이 언제까지인지 말하고 그달을 처음부터 다시 받으시게 한다', () => {
+  const r = (since, today = '2026-12-19') => taxRows(snap({ today, need: 'rest', since }), ui()).find(v => v.id === 'ops:tax-files'), a = r({ kinds: ['card', 'bank'], day: '2026-11-17', all: true }); assert.deepEqual([a.title, a.line], ['11월 홈택스와 통장 파일 넣기', '11월 17일 뒤의 거래가 아직 장부에 없습니다.']); assert.match(a.detail.lead, /^11월을 1일부터 말일까지로 다시 받아 .* 겹쳐도 한 번만 셉니다\.$/);
+  assert.deepEqual([r({ kinds: ['card'], day: '2026-11-17', all: false }).line, r({ kinds: ['io', 'ii'], day: '2026-12-03', all: false }, '2027-01-16').line], ['11월 17일 뒤의 카드 매출이 아직 장부에 없습니다.', '12월 3일 뒤의 매출 세금계산서와 매입 세금계산서가 아직 장부에 없습니다.']);
+});
+test('기한이 지난 신고는 오늘 내면 붙는 가산세와 덜어 주는 기간을 말하고, 맡기시든 직접 하시든 「신고했어요」로 적는다', () => {
+  const on = (more, u, days = 3, due = file.vat.due) => { const h = { ...file, vat: { ...file.vat, due }, late: { days, months: days > 31 ? 2 : 1, fine: due ? 11550 : 0 }, ...more }; return taxRows(snap({ today: '2027-01-28', filing: h, cover: true }), ui(u)).find(r => r.id === 'ops:tax-file'); }, alert = r => r.detail.blocks.find(b => b.t === 'alerts').rows[0].text, own = r => r.detail.acts.filter(a => !a.block).map(a => a.label);
+  const r = on(); assert.deepEqual(validateItem(r), []); assert.deepEqual(r.detail.blocks[0].lines, ['1월 25일 기한이 지났습니다', '오늘 신고하고 내시면 가산세가 약 11,600원 더 붙습니다']); assert.deepEqual([own(r), own(on({}, { way: 'b' }))], [['파일 만들고 메일 쓰기', '신고했어요', '장부 보기'], ['홈택스 열기', '신고했어요', '장부 보기']]);
+  assert.deepEqual([3, 20, 40].map(d => alert(on({}, {}, d)).split(' 홈택스')[0]), ['늦은 신고 가산세는 기한 뒤 일주일 안에 신고하시면 4분의 3을, 한 달 안이면 절반을 덜어 줍니다.', '늦은 신고 가산세는 기한 뒤 한 달 안에 신고하시면 절반을 덜어 줍니다.', '늦은 신고 가산세는 기한 뒤 석 달 안에 신고하시면 30%를 덜어 줍니다.']);
+  const none = on({}, {}, 3, 0); assert.deepEqual([alert(none), none.detail.blocks[0].lines.length], ['홈택스에서는 「기한후신고」로 신고합니다.', 1]); assert.match(none.detail.lead, /낼 부가세가 없어도 신고는 하셔야 합니다/); assert.match(on({ part: true, key: '2026H1' }).detail.lead, /^간이과세자도 상반기에 세금계산서를 발급하셨으면/);
+  // 기한이 지난 기간의 부가세는 낼 달로 부르지 않는다
+  const asks = taxRows(snap({ today: '2027-01-28', filing: { ...file, late: { days: 3, months: 1, fine: 1 } }, cover: true }), ui()).find(r => r.id === 'ops:tax-asks'); assert.match(asks.detail.lead, /고르실 때마다 하반기 부가세가 바로 바뀝니다/); assert.equal(asks.detail.blocks[0].label, '하반기 부가세 예상');
 });
 test('뒤에 남은 물음 수는 정하지 않은 것만 세고, 문을 연 달은 앞 해의 달까지 1월에도 다 고를 수 있다', async () => {
   const q = i => ({ ...half().asks[0], key: 'k' + i, title: '가게 ' + i, open: false, pick: half().asks[0].a[0] }), r = asksRow(snap({ now: half({ asks: Array.from({ length: 15 }, (_, i) => q(i)) }) }), ui());
@@ -530,13 +596,16 @@ test('장부를 여는 중이거나 못 열었을 때는 「/」가 가려진 �
   const e = new MiniKeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }); st.document.dispatchEvent(e); assert.equal(e.defaultPrevented, false); st.view.dispose();
 });
 test('한 번 못 읽은 장부도 거래를 바꾸거나 그 해를 다시 누르면 다시 읽는다', async () => {
-  const asked = []; let bad = false; const api = { snapshot: async () => ({ ok: true, ...snap() }), ledger: async i => { asked.push(i.year || ''); return bad ? { ok: false } : { ...book(ROWS), year: i.year || '2026', years: ['2025', '2026'] }; }, act: async () => ({ ok: true, snap: snap() }), drop: async () => ({ ok: false }), onChanged: () => () => {} };
+  const asked = [], did = []; let bad = false; const api = { snapshot: async () => ({ ok: true, ...snap() }), ledger: async i => { asked.push(i.year || ''); return bad ? { ok: false } : { ...book(ROWS), year: i.year || '2026', years: ['2025', '2026'] }; }, act: async i => { did.push(i); return { ok: true, snap: snap() }; }, drop: async () => ({ ok: false }), onChanged: () => () => {} };
   const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(r => setImmediate(r)); }, ctl = createTaxCtl({ api, account: () => 'm', now: () => 1e12, render: () => {}, openBook: () => true, setTimer: () => 0, clearTimer: () => {} });
   const see = async () => { ctl.bookScene(); await settle(); return ctl.bookScene(); };
   ctl.start(); await settle(); await see(); await see(); bad = true; ctl.book({ act: 'year', year: '2025' }); await see(); assert.equal((await see()).state, 'failed');
   const n = asked.length; await see(); assert.equal(asked.length, n, '못 읽은 채로 혼자 거푸 읽지 않는다');
   bad = false; ctl.book({ act: 'year', year: '2025' }); await see(); assert.ok(asked.length > n, '그 해를 다시 누르면 읽는다'); assert.equal((await see()).year, '2025');
-  bad = true; ctl.book({ act: 'year', year: '2026' }); await see(); await see(); bad = false; const k = asked.length; ctl.book({ act: 'own', id: 'a', value: 'own' }); await settle(); await see(); assert.ok(asked.length > k, '거래를 바꾸면 다시 읽는다'); ctl.dispose?.();
+  bad = true; ctl.book({ act: 'year', year: '2026' }); await see(); await see(); bad = false; const k = asked.length; ctl.book({ act: 'own', id: 'a', value: 'own' }); await settle(); await see(); assert.ok(asked.length > k, '거래를 바꾸면 다시 읽는다');
+  // 계산서 대금인지 따로 쓴 돈인지 바로잡으신 것도 같은 길로 간다
+  for (const [value, on, say] of [['apart', true, '따로 쓴 돈으로 바꿨습니다.'], ['due', false, '계산서 대금으로 되돌렸습니다.']]) { const m = asked.length; ctl.book({ act: 'apart', id: 'a', value }); await settle(); assert.deepEqual(did.at(-1), { do: 'apart', id: 'a', on }); assert.equal((await see()).toast.text, say); assert.ok(asked.length > m, value); }
+  ctl.dispose?.();
 });
 test('칸을 바꾸셔도 옆으로 밀어 두신 표는 그 자리에 있다', () => {
   const st = stage(createTodayListView), u = { id: 'u1', name: '표.csv', head: ['일자', '금액', '비고'], sample: [['2026-12-01', '1000', '긴 글']] }, draw = x => { const r = taxRows(snap({ unknown: [u] }), x)[0]; st.view.render(listOf([r], { ui: { sel: r.id, week: true } })); };
@@ -550,6 +619,12 @@ test('파일을 읽는 중에 또 놓으신 파일은 받지 않았다고 말한
   // 오늘 목록은 그 말을 알림으로 보이고, 줄을 옮기지 않는다
   let say = { say: '파일을 읽고 있습니다.' }; const list = createTodayListCtl({ now: () => 1e12, setTimer: () => 0, clearTimer: () => {}, render: () => {}, account: () => 'm', store: { get: () => null, set: () => true }, run: { drop: () => say } }), msg = { act: 'drop', files: [{ name: '나.csv' }] };
   list.scene(); assert.equal(list.handle(msg), true); assert.equal(list.scene().toast?.text, say.say); say = null; assert.equal(list.handle(msg), false); list.dispose();
+});
+test('지난 날은 다른 해로 읽힐 만큼 오래되었을 때만 해까지 말한다', () => {
+  const day = (d, today) => dayIn(d, today);
+  assert.deepEqual([day('2026-12-17', '2027-01-05'), day('2026-11-10', '2027-01-20'), day('2026-11-10', '2027-05-20'), day('2027-01-10', '2026-12-19'), day('2027-02-10', '2027-11-20'), day('2027-01-10', '2027-12-20')],
+    ['12월 17일', '11월 10일', '2026년 11월 10일', '1월 10일', '2월 10일', '2027년 1월 10일']);
+  assert.deepEqual([monthIn('2026-12', '2027-01-05'), monthIn('2026-10', '2027-01-20'), monthIn('2026-10', '2027-05-20'), monthIn('2027-03', '2027-11-20')], ['12월', '10월', '2026년 10월', '3월']);
 });
 test('좁은 장부의 아래 줄은 금액부터 보이고, 금액이 없을 때만 건수를 적는다', () => {
   const left = rows => buildBook({ data: book(rows), snap: snap(), ui: bui({ narrow: true }) }).foot.left;
@@ -580,7 +655,7 @@ test('적는 칸을 여시면 앞의 일을 마쳤다는 알림은 내려가고,
 });
 test('직접 고르신 일의 종류는 창 폭이 바뀌거나 다른 거래를 보고 오셔도 그대로다', () => {
   let sized; const st = stage(createTaxBookView, w => { w.ResizeObserver = class { constructor(f) { sized = f; } observe() {} disconnect() {} }; }), draw = v => st.view.render({ ...buildBook({ data: { ...book([]), wageRate: 2 }, snap: snap(), ui: bui({ form: { kind: 'pay', fail: '', v } }) }), account: 'm' }), all = () => [...st.host.querySelectorAll('.tb-form [data-k]')], at = k => all().find(n => n.dataset.k === k), type = (k, v) => { const n = at(k); n.value = v; n.dispatchEvent(new st.window.Event(k === 'sort' ? 'change' : 'input', { bubbles: true })); };
-  draw(null); type('work', '보조 촬영비'); type('sort', 'keep'); const was = at('sort'); st.window.innerWidth = 700; sized(); assert.equal(at('sort') === was, false, '칸을 다시 지었다'); type('work', '보조 촬영비 둘째 날'); assert.equal(at('sort').value, 'keep');
+  draw(null); type('work', '보조 촬영비'); type('sort', 'keep'); const was = at('sort'); st.window.innerWidth = 700; sized(); assert.ok(at('sort') === was, '적으시던 칸은 그대로 둔다'); type('work', '보조 촬영비 둘째 날'); assert.equal(at('sort').value, 'keep');
   // 다른 거래를 누르시면 고르신 표시도 함께 건넨다. 짐작과 같은 것을 고르셨어도 고르신 것이다
   st.view.dispose();
   const s2 = stage(createTaxBookView), go = v => s2.view.render({ ...buildBook({ data: { ...book([]), wageRate: 2 }, snap: snap(), ui: bui({ form: { kind: 'pay', fail: '', v } }) }), account: 'm' }), box = k => [...s2.host.querySelectorAll('.tb-form [data-k]')].find(n => n.dataset.k === k);

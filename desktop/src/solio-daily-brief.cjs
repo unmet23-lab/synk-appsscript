@@ -90,7 +90,7 @@ function brief({ledger,finance,routine,growth,orders:quotes=[],unit=()=>'개'}){
     ()=>'재료와 작업 일정을 확인한 뒤 새 견적을 준비하세요.',o=>o.monthly.date+' '+(o.monthly.blocked||'견적 준비'));
   const {shortage,overdue}=finance;
   if(shortage)add('cash','balance','모자라는 돈 미리 확인하기',shortage.date+'에 '+won(-shortage.balance)+'이 모자랄 수 있습니다.',
-    overdue?['처리했는지 적을 지난 일정  '+overdue+'건']:[],'돈 보기',{tab:'money',id:'cash'});
+    overdue?['처리했는지 적을 지난 일정  '+overdue+'건']:[],'돈 보기',{tab:'money',id:'cash'},stamp,{short:true});
   else if(overdue)add('cash','balance','지난 수입과 지출 '+overdue+'건 적기','적어 둔 날이 지났습니다. 실제로 들어오고 나갔는지 적어 주세요.',[],'돈 보기',{tab:'money',id:'cash'});
   const jobs=routine.jobs.filter(r=>r.next<=today&&!r.paused);
   if(jobs.length)add('job','work',jobs.length===1?jobs[0].title.slice(0,40)+' 끝내기':'오늘 할 일 '+jobs.length+'가지 끝내기',

@@ -39,10 +39,10 @@ export const KNOWN = path.join(os.homedir(), '.ssh', 'known_hosts_synk_auto');
 export const ALIAS = 'synk-auto';
 const NODE_MODULE = path.join(REPO, 'tools', '자동화서버', '노드.mjs');
 const PREP = path.join(HERE, '서버준비.sh');
-// 서버에 올리는 파일은 아래 목록으로만 고른다(작업본에 남은 운영 설정 사본 같은 다른 파일이 섞이지 않게). 단위가 돌리는 입구 셋과 그
+// 서버에 올리는 파일은 아래 목록으로만 고른다(작업본에 남은 운영 설정 사본 같은 다른 파일이 섞이지 않게). 단위가 돌리는 입구 넷과 그
 // 코드가 상대 경로로 부르는 tools 안 코드, 서버 코드가 읽는 자료(목록 · 스키마 · 카드 규칙 · 판정 틀, 목록의 일마다 요청문, 칸마다
 // 조건표), systemd 단위가 전부다. 서버 코드가 새 자료를 읽게 되면 여기에 더한다.
-const ENTRIES = ['bin/줄.mjs', 'bin/선별.mjs', 'bin/올리기.mjs'];
+const ENTRIES = ['bin/줄.mjs', 'bin/선별.mjs', 'bin/올리기.mjs', 'bin/목록보기.mjs'];
 const DATA = ['목록.json', '카드스키마.json', '판정스키마.json', '요청문/_카드규칙.md', '요청문/판정.md'];
 const SECTIONS = ['contest', 'content', 'info', 'benchmark', 'lecturer'];
 const PROMPT = /^요청문\/[^/\\]+\.md$/;

@@ -25,6 +25,7 @@ import { installNativeViews } from './orb-face/native-views.mjs';
 import { installEntry } from './orb-face/entry.mjs';
 import { installSpaces } from './orb-face/spaces.mjs';
 import { installReads } from './orb-face/reads.mjs';
+import { installEveningMoon } from './orb-face/evening-moon.mjs';
 
 export {
   ORB_LOOK, SOLIO_PROGRAMS, ORB_TIMING, SWEEP_TIMING, ORB_RETURNING_KEY, SOLIO_TODO_KEY, SOLIO_CUSTOM_MENU_KEY, PULSE_BAND,
@@ -53,7 +54,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   Object.assign(core, { render, releaseNavigationHold });
   const inits = [
     installState, installTodayDeck, installOpsAgenda, installScenes, installTodo, installNavigation, installShop, installCheckup, installOfficeBots,
-    installOfficeSweep, installRoomScene, installNativeViews, installEntry, installSpaces, installReads,
+    installOfficeSweep, installRoomScene, installNativeViews, installEntry, installSpaces, installReads, installEveningMoon,
   ].map(install => install(core));
   for (const init of inits) init?.();
 
@@ -89,6 +90,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (core.pendingFill && !core.fillDrain) core.fillDrain = setTimer(() => { core.fillDrain = null; if (core.drainStoreFill()) render(); }, 0);
     if (core.pendingBackupTopic && !core.backupDrain) core.backupDrain = setTimer(() => { core.backupDrain = null; if (core.drainBackupTopic()) render(); }, 0);
     core.syncClock(scene);
+    core.syncMoon();
     core.syncSchedule();
     core.syncAuthRecheck(scene);
     // 「한 번에 처리」 줄에 원클릭 일이 있으면 원클릭 방이 아니어도 읽는다. 엔진 창에서 끝낸 일이 줄에서 빠져야 카드가 넘어간다(Fable F1)
@@ -433,7 +435,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const hadBusyInvite = core.busyAction === 'invite';
       core.disposed = true;
       core.talkAs = ''; core.talkKey = null; core.overlayAs = ''; core.overlayKey = null;
-      core.productRooms.closeAll(); core.relayUi.dispose();
+      core.productRooms.closeAll(); core.relayUi.dispose(); core.disposeMoon();
       core.navigationHoldActive = false;
       core.asyncSeq += 1;
       core.busyAction = null;

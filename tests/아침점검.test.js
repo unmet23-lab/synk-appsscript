@@ -395,7 +395,7 @@ test('오래된사본점검은 14일 넘은 C 사본만 잡고 주 저장소·�
   }
 });
 
-test('현장 노트 자동 이관은 마른실행이 아닐 때만 불러 올린 절 수를 archivedNotes에 남기고, 성공과 옮길 것이 없어 건너뜀은 알리지 않으며 멈춤만 1줄로 알린다', async () => {
+test('현장 노트 자동 이관은 한 통을 보낸 뒤에만 돌아 올린 절 수를 archivedNotes에 남기고, 성공과 건너뜀은 알리지 않으며 멈춘 까닭만 다음 한 통에 1줄로 싣는다', async () => {
   const 환경 = 임시장환경();
   try {
     const sent = [];
@@ -418,7 +418,9 @@ test('현장 노트 자동 이관은 마른실행이 아닐 때만 불러 올린
     };
 
     const 올림 = await 아침점검.실행({ ...공통, fieldNoteArchiveFn: async (o) => { 받은.push(o); return { 옮긴총수: 12, 올림: { 결과: '올림', 커밋: 'abc123456' } }; } });
-    assert.deepEqual(받은, [{ 실행: true, 오늘: '2026-12-01', 최소: 1 }]);
+    const { 마감, ...이관인자 } = 받은[0];
+    assert.deepEqual(이관인자, { 실행: true, 오늘: '2026-12-01', 최소: 1 });
+    assert.ok(마감 > Date.now() && 마감 <= Date.now() + 7 * 60_000, '예약 한도 14분의 앞 절반에서만 새로 시작한다');
     assert.equal(올림.archivedNotes, 12);
     assert.equal(올림.status, 'ok');
     assert.equal(sent.length, 0);
@@ -437,10 +439,22 @@ test('현장 노트 자동 이관은 마른실행이 아닐 때만 불러 올린
 
     const 멈춤 = await 아침점검.실행({ ...공통, fieldNoteArchiveFn: async () => { throw new Error('origin을 받지 못했다'); } });
     assert.equal(멈춤.archivedNotes, 0);
-    assert.deepEqual(멈춤.attentionIds, ['field-note-archive']);
-    assert.equal(멈춤.status, 'sent');
-    assert.equal(sent.length, 1);
+    assert.equal(멈춤.status, 'ok');
+    assert.equal(sent.length, 0);
+
+    // 다음 회차: 지난번 까닭이 실린 한 통이 먼저 나가고, 이관은 그 뒤에 시작한다
+    let 이관전보낸수 = null;
+    const 다음 = await 아침점검.실행({ ...공통, fieldNoteArchiveFn: async () => { 이관전보낸수 = sent.length; return { 옮긴총수: 2, 올림: { 결과: '올림' } }; } });
+    assert.deepEqual(다음.attentionIds, ['field-note-archive']);
+    assert.equal(다음.status, 'sent');
+    assert.equal(다음.archivedNotes, 2);
+    assert.equal(이관전보낸수, 1);
     assert.match(sent[0].text, /현장 노트 자동 이관이 멈춤\n {2}origin을 받지 못했다/);
+
+    // 그 이관이 잘 끝났으니 더는 알리지 않는다
+    const 그다음 = await 아침점검.실행({ ...공통, fieldNoteArchiveFn: async () => ({ 미룸: true }) });
+    assert.deepEqual(그다음.attentionIds, []);
+    assert.equal(sent.length, 1);
   } finally {
     환경.지우기();
   }

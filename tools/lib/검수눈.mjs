@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { 검수자환경 } from './검수돌리기.mjs';
 import { 공용뿌리 } from './검수사본.mjs';
@@ -82,6 +82,46 @@ export function 눈띄우기(누가, { 자리, 지시문파일, 기록파일 }) 
     자식.on('error', (e) => { fs.appendFileSync(기록파일, e.message); 마침(-1); });
     자식.on('close', 마침);
   });
+}
+
+/** 글로만 묻는다. Fable부터 구독 계정을 차례로 돌고, 모두 막히면 Opus가 답한다 → 답 글 */
+async function 글로묻기(부탁md) {
+  const 곳 = 워커자리(), { 차례고르기, 차례로맡기기 } = await import(pathToFileURL(path.join(곳, '페이블다른계정.mjs')).href);
+  const { 답파일 } = await 차례로맡기기({ 부탁md, 계정들: 차례고르기(require(path.join(곳, 'lib/클로드구독계정.js')).클로드구독계정조회().계정들), 분: 5 });
+  return fs.readFileSync(답파일, 'utf8');
+}
+/**
+ * 찾은 눈은 제가 찾은 흠을 자주 겪을 일로 부풀린다. 12-25에 304개를 다시 매겨 보니, 실제로 새어 나가 사람이 겪은 74개 가운데 처음 보는 눈이
+ * 드물다고 한 것은 하나뿐인데, 검수자가 「가끔」이라 적은 150개는 쉰 개 넘게 드묾이었다. 그래서 제목과 장면만 다른 눈에게 보여 한 번 더 묻는다.
+ * → 지적들의 차례대로 '흔함' | '가끔' | '드묾'. 답을 못 받으면 빈 목록이고, 그때는 적힌 대로 둔다.
+ */
+export async function 얼마나겪나(지적들, { 폴더, 배경 = '', 묻기 = 글로묻기 }) {
+  const 부탁md = path.join(폴더, '얼마나.md'), 부탁 = `소프트웨어를 고친 뒤 다른 검수자가 찾은 흠의 목록이다. 너는 이 흠을 찾은 사람이 아니다. 흠마다 사람이 실제로 얼마나 겪을지 하나를 고른다. 얼마나 심한지는 따지지 않고 그 일이 일어날 가능성만 본다. 다른 파일은 열지 않는다.
+
+- 흔함: 보통 쓰는 사람이 첫 주 안에 겪는다.
+- 가끔: 애써 찾지 않아도 석 달 안에 누군가는 겪는다. 조건이 하나이거나, 여럿이어도 늘 함께 오는 것들이다.
+- 드묾: 서로 상관없는 조건이 둘 넘게 한꺼번에 맞아야 하거나, 일부러 그렇게 해야 하거나, 그렇게 쓰는 사람이 거의 없다.
+
+SYNK는 아직 손님이 많지 않은 작은 회사다. 회사 안에서 쓰는 도구는 여러 AI 세션이 하루에도 수백 번 돌린다. 이번 변경은 이런 것이다:
+${배경.trim().slice(0, 900)}
+
+답은 맨 끝에 아래 꼴의 json 코드 블록 하나로 낸다. 번호를 빠뜨리지 않고, 설명은 쓰지 않는다.
+
+\`\`\`json
+{"often":{"1":"가끔"},"endMarker":"끝"}
+\`\`\`
+
+목록:
+
+${지적들.map((f, i) => `${i + 1}. ${f.제목}${f.장면 ? `\n   장면: ${f.장면}` : ''}`).join('\n\n')}
+`;
+  try {
+    fs.mkdirSync(폴더, { recursive: true });
+    fs.writeFileSync(부탁md, 부탁);
+    const 답 = JSON.parse([...(await 묻기(부탁md)).matchAll(/```json\s*\n([\s\S]*?)```/g)].at(-1)[1]).often, 값 = 지적들.map((_, i) => 답?.[i + 1]);
+    if (값.some((x) => !['흔함', '가끔', '드묾'].includes(x))) throw new Error('번호마다 답하지 않았다'); // 하나라도 비면 차례가 밀린 답일 수 있다
+    return 값;
+  } catch (e) { console.log(`얼마나 겪을지 다른 눈에게 묻지 못했다. 찾은 눈이 적은 대로 둔다: ${String(e.message).slice(0, 160)}`); return []; }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === 나) {

@@ -3,7 +3,7 @@ const path=require('node:path');
 const {fail,sha256,sameKey,fsp,memberBase,memberFile,readMemberJson,writeAtomic}=require('./solio-member-file.cjs');
 const ROOT='SolioChief', LIMIT=6*1024*1024;
 const tag=kind=>'solio-agenda-v1-'+kind;
-const names=['events','grant'].map(k=>path.basename(memberFile('',tag(k))));
+const names=['events','grant','moon'].map(k=>path.basename(memberFile('',tag(k))));
 const owned=name=>names.some(n=>name===n||name.startsWith('.'+n+'.')&&/^[0-9a-f-]{36}\.tmp$/i.test(name.slice(n.length+2)));
 function createAgendaStorage(userData,safeStorage){
   const bases=new Map();

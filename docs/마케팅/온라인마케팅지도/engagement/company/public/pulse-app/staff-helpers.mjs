@@ -55,7 +55,7 @@ export const ADDON_META=Object.freeze({
   'monthly-hooks':{name:'월간 숏폼 훅 변형과 성과 점검',badge:'월간 관리',priceHint:'월간 협의'},
   'goods-print-kit':{name:'실물 굿즈와 패키지 마스터 키트',badge:'굿즈 인쇄',priceHint:'협의 안내'},
   'cs-sticker-pack':{name:'CS와 SNS 전용 브랜드 스티커 12종 팩',badge:'고객 접점',priceHint:'협의 안내'},
-  'ai-compliance-kit':{name:'2026 AI 기본법과 매체 심의 안심 키트',badge:'안심 심의',priceHint:'협의 안내'},
+  'ai-compliance-kit':{name:'가상인물 광고 표시 가이드',badge:'광고 표시',priceHint:'협의 안내'},
   'global-localization-pack':{name:'영, 일, 중 다국어 현지화 캠페인 팩',badge:'해외 진출',priceHint:'언어별 안내'},
   'brand-rulebook-tuning':{name:'브랜드 모델 운영 룰북과 30일 튜닝 보장',badge:'품질 관리',priceHint:'협의 안내'},
 });

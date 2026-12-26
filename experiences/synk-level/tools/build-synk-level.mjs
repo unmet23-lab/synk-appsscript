@@ -17,6 +17,7 @@ const HERE = path.join(import.meta.dirname, '..'), ROOT = path.resolve(HERE, '..
 export const DIST = path.join(HERE, 'dist');
 // 몽골어 글자가 든 가변 굵기 정본. 지문이 다르면 다른 글꼴을 조용히 싣지 않고 멈춘다
 const FONT = { file: 'docs/브랜드_폰트/InterTight/InterTight-Variable.woff2', sha: '1dcfd7cf59c0d8f20fbadc6326dd1bc2389dddfc42082978490d8c818206a743' };
+const THINGS = 'experiences/play-common/word-ids.json'; // 말마다의 공통 번호. 열린 단원의 것만 싣는다
 const ICON = 'docs/디자인/앱아이콘_20261218/svg/level/level-favicon.svg';
 const HELLO = 'experiences/mongle-app/assets/voice/s/hana/1u0je2e141sreb.mp3'; // 「안녕하세요」
 const full = (data) => crypto.createHash('sha256').update(data).digest('hex');
@@ -71,6 +72,7 @@ export function build(out = DIST, { draft = false, fake = null, fakeTeacher = fa
       units[data.unit] = `./units/${data.unit}.json?v=${mark(text)}`;
     }
 
+    const things = Object.fromEntries(Object.entries(JSON.parse(read(THINGS)).map).filter(([id]) => units[id.slice(0, 3)]));
     const marks = new Map();
     const rooms = new Set(packs.flatMap(({ data }) => roomsOf(data))); // 장소 사진은 실은 단원이 부르는 것만 싣는다
     const images = fs.readdirSync(path.join(HERE, 'img')).filter((name) => /\.(webp|jpg)$/.test(name) && (!name.startsWith('room-') || rooms.has(name.split('-')[1])));
@@ -86,7 +88,7 @@ export function build(out = DIST, { draft = false, fake = null, fakeTeacher = fa
     put('app.css', css);
     const shots = Object.fromEntries(images.filter((name) => name.endsWith('.webp')).map((name) => [name, marks.get(name)]));
     const bundle = buildSync({ entryPoints: [path.join(HERE, 'app.mjs')], outdir: path.join(HERE, 'js'), absWorkingDir: HERE, bundle: true, write: false, splitting: true, metafile: true, format: 'esm', target: ['es2022', 'safari15'], charset: 'utf8', legalComments: 'none', minify: true, logLevel: 'warning', chunkNames: '[name]-[hash]',
-      define: { __SHOTS__: JSON.stringify(shots), __CHECK__: JSON.stringify(`./check.json?v=${made.rev}`), __HELLO__: JSON.stringify(`./audio/hello.mp3?v=${mark(hello)}`), __WEEKS__: JSON.stringify(weeks), __UNITS__: JSON.stringify(units), __OPEN__: String(packs.length > 0), ...teacherOf(fakeTeacher) } });
+      define: { __SHOTS__: JSON.stringify(shots), __CHECK__: JSON.stringify(`./check.json?v=${made.rev}`), __HELLO__: JSON.stringify(`./audio/hello.mp3?v=${mark(hello)}`), __WEEKS__: JSON.stringify(weeks), __UNITS__: JSON.stringify(units), __OPEN__: String(packs.length > 0), __THINGS__: JSON.stringify(things), ...teacherOf(fakeTeacher) } });
     // 몽골에는 iOS 15에서 멈춘 아이폰이 남아 있다. 뒤돌아보는 정규식 하나면 그 사파리에서는 앱이 통째로 서지 않는다
     for (const file of bundle.outputFiles) if (/\(\?<[=!]/.test(file.text)) throw new Error(`옛 사파리가 읽지 못하는 정규식이 있다: ${path.basename(file.path)}. lib/text.mjs의 splitAfter처럼 나눈다`);
     for (const file of bundle.outputFiles) put(path.basename(file.path), file.contents); // 조각의 이름에는 내용 지문이 들어 있어 ?v=가 필요 없다
