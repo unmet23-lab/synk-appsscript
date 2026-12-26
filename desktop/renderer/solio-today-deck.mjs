@@ -258,7 +258,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
 
   /* ── 인사: 카드를 준비한 친구마다 한 번. 카드가 서는 차례 그대로다. 이번 주에 볼 것만 챙겨 둔 친구는 그 뒤에 카드 없이 한마디 한다.
      turns는 말하는 차례이고 앞의 beat개는 이미 말했다. 남은 차례는 그때그때 지금 있는 일로 다시 세운다. 말한 뒤에 맨 앞 카드가 바뀌어 할 말이 달라진 친구(밤새 온 문의가 늦게 도착했다)는
-     다른 친구들의 첫마디 뒤에 한 번 더 말한다. say는 지금 할 말이고, said와 top은 말풍선에 마지막으로 선 말과 그때의 맨 앞 카드다 ── */
+     다른 친구들의 첫마디 뒤에 한 번 더 말한다. say는 지금 할 말이고, said와 top은 말풍선에 마지막으로 선 말과 그때의 맨 앞 카드다. 말풍선에는 지금도 있는 일만 선다 ── */
   const spoke = b => st.turns.slice(0, st.beat).includes(b), allSpoke = () => st.beats.every(x => spoke(x.bot));
   function addBeats(rows) {
     const had = new Map(st.beats.map(x => [x.bot, x])), has = new Map();
@@ -270,10 +270,16 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
       const ids = st.put?.[b]?.ids;
       if (Array.isArray(ids) && ids.length && !has.has(b)) has.set(b, { ids: [], week: ids.length, say: WEEK[b](ids.length, kindOf(ids[0].id)) });
     }
+    for (const [b, x] of had) {
+      const y = has.get(b);
+      if (y?.ids.includes(x.top)) continue;
+      // 말한 카드가 없어졌다. 다시 서면 새 일로 보고, 말하던 친구는 그 자리에서 고쳐 말한다
+      x.top = '';
+      if (y && b === st.turns[st.beat - 1]) x.said = '';
+    }
     const pick = fn => [...has.keys()].filter(b => fn(b, has.get(b), had.get(b)));
     st.turns = [...st.turns.slice(0, st.beat), ...pick((b, x) => !x.week && !spoke(b)), ...pick((b, x, was) => !x.week && spoke(b) && was.said && x.ids[0] !== was.top && x.say !== was.said), ...pick((b, x) => x.week && !spoke(b))];
     st.beats = [...new Set(st.turns)].map(b => ({ bot: b, said: had.get(b)?.said || '', top: had.get(b)?.top || '', ...(has.get(b) || { ids: [], week: 0, say: '' }) }));
-    return st.turns.length > st.beat;
   }
   /* n번째 차례까지 말한다. 차례가 온 친구의 말풍선은 지금 할 말로 새로 선다 */
   function speak(n) {
@@ -289,6 +295,15 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     if (st.mode !== 'hello' || st.beat >= st.turns.length) return;
     speak(st.beat + 1);
     if (st.beat < st.turns.length) after(st.kind === 'first' ? FIRST_BEAT_MS : HELLO_BEAT_MS, tick);
+  }
+  /* 듣는 사이에 일이 바뀐 인사를 이어 간다. 말하던 친구의 일이 없어졌으면 기다리지 않고 다음 친구가 말하고, 남은 차례가 없으면 시계를 거둔다. 부른 친구가 대답하는 동안에는 그 대답이 끝난 뒤에 잇는다 */
+  function carryOn(rows) {
+    addBeats(rows);
+    if (reduced()) speak(st.turns.length);
+    else if (st.poke) return;
+    else if (st.beat >= st.turns.length) drop(st);
+    else if (st.beat && !st.beats.find(x => x.bot === st.turns[st.beat - 1]).say) { drop(st); tick(); }
+    else if (st.timer == null) after(HELLO_BEAT_MS, tick);
   }
   function go(id = null) {
     drop(st);
@@ -474,7 +489,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
       else if (st.mode === 'hello' && st.late && first) startHello('first', rows);
       // 거꾸로 첫날의 인사를 듣는 사이 직접 하실 일이 늦게 왔으면 그 일부터 보인다
       else if (st.mode === 'hello' && st.kind === 'first' && real) startHello(d.hi ? 'again' : 'day', rows);
-      else if (st.mode === 'hello' && st.kind !== 'first' && addBeats(rows)) { if (reduced()) speak(st.turns.length); else if (st.timer == null) after(HELLO_BEAT_MS, tick); }
+      else if (st.mode === 'hello' && st.kind !== 'first') carryOn(rows);
       phase = st.mode === 'hello' ? 'hello' : st.cheer ? 'cheer' : 'card';
     }
 

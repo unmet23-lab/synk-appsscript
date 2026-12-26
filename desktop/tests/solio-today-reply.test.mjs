@@ -839,6 +839,31 @@ test('인사하는 사이에 섰던 문의가 사라지면 남은 카드를 말�
   assert.deepEqual([h.deck.room.speak, lines(), h.say(), h.deck.room.listed], ['money', [OWED], '', 1]);
 });
 
+test('말하던 친구의 일이 사라지면 말풍선을 비워 두지 않고 다음 친구가 바로 말한다. 남은 차례가 사라지면 시계도 거둔다', () => {
+  const to = (rows, n, next, mail = null) => { const h = deck({ reading: true, mail: null }, { rows }); h.pass(BOOT_MS + 40); h.pass(HELLO_FIRST_MS + HELLO_BEAT_MS * (n - 1)); h.rows = next; h.extra = { reading: false, mail }; h.draw(); return h; };
+  const now = h => [h.deck.room.speak, h.deck.room.rows.find(r => r.bot === h.deck.room.speak).say, h.timers.size];
+  assert.deepEqual(now(to([HANDOVER, TAKE], 1, [TAKE])), ['money', OWED, 0], '첫 친구의 일이 사라졌다');
+  assert.deepEqual(now(to([TAKE], 1, [LETTERS], MAIL)), ['guest', NIGHT, 0], '하나뿐이던 일이 문의로 바뀌었다');
+  assert.deepEqual(now(to([HANDOVER, TAKE], 2, [LETTERS], MAIL)), ['guest', NIGHT, 0], '둘 다 사라지고 문의만 남았다');
+  // 말하던 친구의 카드가 다른 카드로 바뀌었으면 그 자리에서 고쳐 말하고, 다음 친구 뒤에 되풀이하지 않는다
+  const swap = to([HANDOVER, TAKE], 1, [LETTERS, TAKE], MAIL);
+  assert.deepEqual(now(swap).slice(0, 2), ['guest', NIGHT]);
+  assert.deepEqual([beats(swap, 3), swap.timers.size], [['money', 'money', 'money'], 0]);
+  const calm = to([HANDOVER, TAKE], 2, [LETTERS, HANDOVER, TAKE], MAIL);
+  assert.equal(calm.timers.size, 1);
+  calm.rows = [HANDOVER, TAKE]; calm.extra = { reading: false, mail: null }; calm.draw();
+  assert.deepEqual(now(calm), ['money', OWED, 0]);
+});
+
+test('밤새 온 문의를 다 끝낸 뒤 다른 문의가 새로 서면, 떠났다 돌아오셨어도 몽글이 새로 말한다', () => {
+  const h = deck({ mail: { ...MAIL, n: 1, made: 1, quotes: 0 } }, { rows: [LETTERS, TAKE] });
+  h.pass(HELLO_FIRST_MS + HELLO_BEAT_MS);
+  h.ctl.leave(); h.rows = [TAKE]; h.extra = { reading: true, mail: null }; h.draw();
+  assert.deepEqual([h.deck.room.speak, h.deck.hello.lines.map(x => x.bot)], ['money', ['money']]);
+  arrive(h, [LETTERS, TAKE]);
+  assert.deepEqual([h.deck.room.speak, beats(h, 3), h.say(), h.timers.size], ['money', ['guest', 'guest', 'guest'], NIGHT, 0]);
+});
+
 test('문의와 다른 친구의 일이 함께 서면 그 친구의 첫마디 뒤에 몽글이 다시 말하고, 이번 주 일은 맨 뒤다. 할 말이 같으면 다시 말하지 않는다', () => {
   const h = deck({ reading: true, mail: null, put: { grant: { ids: [{ id: 'collect:n1' }] } } }, { rows: [HANDOVER, TAKE] });
   h.pass(BOOT_MS + 40); h.pass(HELLO_FIRST_MS + HELLO_BEAT_MS);
