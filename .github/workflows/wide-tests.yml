@@ -277,12 +277,20 @@ jobs:
           echo "SYNK_PYTHON=$venv_dir/bin/python" >> "$GITHUB_ENV"
           export PYTHONPATH="$site_dir${PYTHONPATH:+:$PYTHONPATH}"
           echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
-      - name: setup Go for remote-ops-go tests
+      # Go는 기계에 이미 깔려 있어 찾기만 한다. actions/setup-go처럼 한 묶음만 쓰는 것을 uses로 적으면, GitHub이 if를 보기 전에 여덟 묶음
+      # 모두에서 그 꾸러미를 내려받는다. 거기서 연결이 멈춰 시험을 하나도 못 돌리고 깨졌다(12-26 두 번, 현장노트 배포_공개 gate-fetch-stall-1226).
+      - name: find Go for remote-ops-go tests
         if: matrix.bundle == '루트'
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: SYNK-appsscript/tools/remote-ops-go/go.mod
-          cache: false
+        run: |
+          want="$(awk '$1 == "go" { print $2; exit }' tools/remote-ops-go/go.mod)"
+          go_root="$RUNNER_TOOL_CACHE/go/$want/x64"
+          # 기계가 바뀌어 이 판이 없으면 깔려 있는 Go가 똑같은 판을 받아 온다. 받은 것은 Go가 해시로 확인한다.
+          for try in 1 2 3; do
+            if [ -x "$go_root/bin/go" ]; then break; fi
+            go_root="$(GOTOOLCHAIN="go$want" timeout 120 go env GOROOT || echo "$go_root")"
+          done
+          "$go_root/bin/go" version | grep -F "go$want "
+          echo "$go_root/bin" >> "$GITHUB_PATH"
       - name: build remote-ops-go binary for root tests
         if: matrix.bundle == '루트'
         run: |

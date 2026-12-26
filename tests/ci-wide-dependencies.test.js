@@ -51,6 +51,37 @@ test('루트 묶음의 시험용 파이썬에는 컷표 검사가 시작 그림�
   assert.match(설치, /"\$venv_dir\/bin\/python" -I -c 'import [^'\n]*\bPIL\b[^'\n]*'/, '설치가 안 됐으면 시험 전에 멈춘다');
 });
 
+// 12-26 넓은 시험이 하루에 두 번 시험을 하나도 못 돌리고 깨졌다. GitHub은 if를 보기 전에 모든 묶음에서 uses의 꾸러미를 내려받는데, 루트만 쓰는
+// actions/setup-go를 받다 연결이 멈췄다. 한 번은 Go를 쓰지도 않는 desktop 묶음이었다.
+test('한 묶음만 쓰는 준비물은 uses로 적지 않는다: 쓰지도 않는 묶음까지 그것을 받다 깨진다', () => {
+  const 쓰는것 = workflow.split(/^      - /m).map(칸 => ({ uses: 칸.match(/^(?:        )?uses: (\S+)/m)?.[1], 묶음만: /^        if: .*matrix\.bundle/m.test(칸) })).filter(칸 => 칸.uses);
+  const 모두 = new Set(쓰는것.filter(칸 => !칸.묶음만).map(칸 => 칸.uses));
+  assert.ok(모두.has('actions/checkout@v5'));
+  assert.deepEqual(쓰는것.filter(칸 => 칸.묶음만 && !모두.has(칸.uses)).map(칸 => 칸.uses), []);
+});
+
+test('루트 묶음의 Go는 기계에 깔린 판을 쓰고, 없을 때만 깔린 Go로 같은 판을 세 번까지 받는다', t => {
+  const 칸 = workflow.split(/^      - /m).find(칸 => 칸.startsWith('name: find Go for remote-ops-go tests')) || '';
+  assert.match(칸, /^        if: matrix\.bundle == '루트'$/m);
+  const 대본 = 칸.match(/        run: \|\n((?: {10}.*\n)+)/)[1].replace(/^ {10}/gm, '');
+  for (const { 깔림, 실패, 부름, 끝 } of [{ 깔림: true, 실패: 0, 부름: 0, 끝: 0 }, { 깔림: false, 실패: 1, 부름: 2, 끝: 0 }, { 깔림: false, 실패: 9, 부름: 3, 끝: 1 }]) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-wide-go-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const 놓기 = (rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text, { mode: 0o755 }); };
+    const 판 = "#!/bin/sh\necho 'go version go9.8.7 linux/amd64'\n", 깔린자리 = 'cache/go/9.8.7/x64', 받은자리 = 'got/go9.8.7';
+    놓기('tools/remote-ops-go/go.mod', 'module x\n\ngo 9.8.7\n');
+    놓기(깔림 ? 깔린자리 + '/bin/go' : 받은자리 + '/bin/go', 판);
+    // 길에 있는 Go. 부를 때마다 받아 달라고 한 판을 적고, 정한 만큼 실패한 뒤 받은 자리를 알려 준다.
+    놓기('bin/go', `#!/bin/sh\necho "$GOTOOLCHAIN $*" >> "$ROOT/calls"\nn=0; while read -r _; do n=$((n+1)); done < "$ROOT/calls"\n[ "$n" -gt ${실패} ] || exit 1\necho "$ROOT/${받은자리}"\n`);
+    const r = spawnSync(bash, ['-e', '-c', 'export PATH="$ROOT/bin:$PATH"\n' + 대본], { cwd: root, encoding: 'utf8', windowsHide: true,
+      env: { ...process.env, ROOT: posix(root), RUNNER_TOOL_CACHE: posix(path.join(root, 'cache')), GITHUB_PATH: posix(path.join(root, 'path')) } });
+    assert.equal(r.status, 끝, r.stderr);
+    const 읽기 = name => fs.existsSync(path.join(root, name)) ? fs.readFileSync(path.join(root, name), 'utf8').trim().split('\n') : [];
+    assert.deepEqual(읽기('calls'), Array(부름).fill('go9.8.7 env GOROOT'));
+    assert.deepEqual(읽기('path'), 끝 ? [] : [`${posix(root)}/${깔림 ? 깔린자리 : 받은자리}/bin`]);
+  }
+});
+
 test('experiences runs inside Xvfb and other bundles use node directly, preserving the baseline argument', t => {
   const section = workflow.match(/      - name: run tests[^\n]*\n([\s\S]*?)(?=      - name: verify sparse)/)?.[1];
   const body = section?.match(/        run: \|\n([\s\S]*)/)?.[1].split('\n').map(line => line.slice(10)).join('\n');
