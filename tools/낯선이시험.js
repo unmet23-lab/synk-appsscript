@@ -347,6 +347,13 @@ function pickPrevious(account, { exclude = null, roots = [ROOT, 공용작업본(
   return [...found.values()].sort((a, b) => b.time - a.time || a.name.localeCompare(b.name)).slice(0, n);
 }
 
+/** --지난에 준 말을 견줄 편으로 푼다. 「자동」은 이야기 편을 고르므로 퀴즈 틀에서는 견주지 않는다. */
+function previousList(want, { 틀, 계정, ...고르기 } = {}) {
+  if (want === '없음' || (want === '자동' && 틀 === '퀴즈')) return [];
+  if (want === '자동') return pickPrevious(계정, 고르기);
+  return want.split(',').map((x) => x.trim()).filter(Boolean).map((x) => previousVideo(x, 계정));
+}
+
 function previousVideo(arg, account = null) {
   const p = path.resolve(arg);
   if (fs.existsSync(p) && fs.statSync(p).isFile()) return { name: episodeOf(p) || path.basename(p, path.extname(p)), video: p };
@@ -508,9 +515,7 @@ function main(argv) {
   const sheets = makeSheets(src, shots, info.landscape ? 가로칸 : 세로칸, (k) => path.join(out, `정지컷_${String(k).padStart(2, '0')}.jpg`));
 
   const want = args['지난'] === undefined ? '없음' : String(args['지난']);
-  const prevList = want === '없음' ? [] : want === '자동'
-    ? pickPrevious(who.계정, { exclude: episodeOf(src) })
-    : want.split(',').map((x) => x.trim()).filter(Boolean).map((x) => previousVideo(x, who.계정));
+  const prevList = previousList(want, { 틀: args['틀'], 계정: who.계정, exclude: episodeOf(src) });
   const previous = prevList.map((p, i) => {
     const d = probe(p.video).duration;
     const times = [];
@@ -522,7 +527,7 @@ function main(argv) {
 
   const speech = path.join(out, '말.txt');
   fs.writeFileSync(speech, readSpeech(path.resolve(args['말'])));
-  if (args['틀'] === '퀴즈' && ['자동', '없음'].includes(want)) console.log('  --틀 퀴즈: 9번은 --지난 <그 계정의 지난 퀴즈 편 영상 둘>을 줄 때만 묻는다(자동은 이야기 편을 고른다)');
+  if (args['틀'] === '퀴즈' && ['자동', '없음'].includes(want)) console.log('  --틀 퀴즈: 9번은 --지난 <그 계정의 지난 퀴즈 편 영상 둘>을 줄 때만 묻는다. 이번에는 묻지 않는다');
   const 그래픽질문 = args['그래픽질문끔'] !== true;
   fs.writeFileSync(path.join(out, '질문.md'), buildPrompt({ brand: args['브랜드'], sheets, speech, cuts, previous, 틀: args['틀'] || null, 중간: args['중간'] === true }, { 그래픽질문 }));
   fs.writeFileSync(path.join(out, '볼이유_질문.md'), buildWorthPrompt({ brand: args['브랜드'], sheets, speech, cuts }));
@@ -643,4 +648,4 @@ if (require.main === module) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
 
-module.exports = { 무음안내, 무음관문켬, 편폴더, 첫3초무음재료, 중간관문, 첫컷인자, 화면글먼저, 화면글언어, srtToLines, readSpeech, buildPrompt, buildWorthPrompt, parseCuts, cutShots, shotTimes, sceneTimes, addCutShots, detectCuts, 자동칸, pickPrevious, episodeOf, 시청자, 답처리줄, 다음글 };
+module.exports = { 무음안내, 무음관문켬, 편폴더, 첫3초무음재료, 중간관문, 첫컷인자, 화면글먼저, 화면글언어, srtToLines, readSpeech, buildPrompt, buildWorthPrompt, parseCuts, cutShots, shotTimes, sceneTimes, addCutShots, detectCuts, 자동칸, pickPrevious, previousList, episodeOf, 시청자, 답처리줄, 다음글 };

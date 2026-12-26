@@ -433,6 +433,65 @@ test('⑭ 계정 표(인자 없음) — 묵은 막힘은 실시간 한도가 열
   assert.strictEqual(장부().find((a) => a.이름 === 'full').막힘까지, 먼날);
 });
 
+/* 답하지 않는 계정(12-27): MUTE에 적은 폴더는 app-server가 그 번수만큼 답 없이 끝난다. ~/.codex는 임시 집의 빈 폴더라 진짜 설정을 읽지 않는다. */
+function 답없는판(t, 계정들, 답없음) {
+  const 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'codex계정-답없음-'));
+  t.after(() => fs.rmSync(집, { recursive: true, force: true }));
+  const bin = path.join(집, 'mute-codex.js');
+  fs.writeFileSync(bin, `
+const fs = require('fs'), path = require('path');
+const home = process.env.CODEX_HOME ? path.basename(process.env.CODEX_HOME) : 'main';
+if (process.argv[2] === 'login') process.exit(0);
+const 셈파일 = path.join(${JSON.stringify(집)}, home + '.n'), 번 = fs.existsSync(셈파일) ? Number(fs.readFileSync(셈파일, 'utf8')) : 0;
+fs.writeFileSync(셈파일, String(번 + 1));
+if (번 < (${JSON.stringify(답없음)}[home] || 0)) process.exit(1);
+require('readline').createInterface({ input: process.stdin }).on('line', (줄) => {
+  const m = JSON.parse(줄);
+  if (m.id === 0) console.log(JSON.stringify({ id: 0, result: {} }));
+  else if (m.method === 'account/read') console.log(JSON.stringify({ id: m.id, result: { account: home === 'loggedout' ? null : { email: (home === 'twin' ? 'main' : home) + '@example.com', planType: 'pro' } } }));
+  else if (m.id) console.log(JSON.stringify({ id: m.id, result: {} }));
+});`);
+  const 뿌리 = path.join(집, '계정들');
+  fs.mkdirSync(뿌리);
+  for (const a of 계정들) fs.mkdirSync(path.join(뿌리, a.이름), { recursive: true });
+  fs.writeFileSync(path.join(뿌리, '계정.json'), JSON.stringify({ 계정: 굽기우선명시(계정들) }));
+  const env = { ...process.env, CODEX_BAKE_DIR: 뿌리, CODEX_BIN: bin, USERPROFILE: 집, HOME: 집 };
+  delete env.CODEX_HOME;
+  return {
+    부르기: (...인자) => spawnSync(process.execPath, [도구, ...인자], { env, encoding: 'utf8', timeout: 60000 }),
+    칸: (이름) => JSON.parse(fs.readFileSync(path.join(뿌리, '계정.json'), 'utf8')).계정.find((a) => a.이름 === 이름),
+  };
+}
+
+test('⑭-1 계정 표는 답이 없는 것과 로그인이 풀린 것을 가른다 — PC가 붐빌 때 멀쩡한 계정을 다시 로그인하게 하지 않는다(12-27)', (t) => {
+  const { 부르기 } = 답없는판(t, [{ 이름: 'late' }, { 이름: 'loggedout' }], { late: 9 });
+  const r = 부르기();
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^late .*답이 없어 로그인 상태를 모름/m);
+  assert.doesNotMatch(r.stdout, /^late .*로그인 필요/m);
+  assert.match(r.stdout, /^loggedout .*로그인 필요/m);
+});
+
+test('⑭-2 로그인을 마친 뒤 첫 확인에 답이 없으면 한 번 더 묻고 넣는다. 예비로 넣을 때도 같다(12-27)', (t) => {
+  const { 부르기, 칸 } = 답없는판(t, [{ 이름: 'late', 메일: 'late@example.com' }], { late: 1 });
+  const r = 부르기('--추가', 'late');
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.strictEqual(칸('late').로그인필요, false);
+  const 끝내없음 = 답없는판(t, [{ 이름: 'late' }], { late: 9 }).부르기('--예비', 'late');
+  assert.notStrictEqual(끝내없음.status, 0);
+  assert.match(끝내없음.stderr, /로그인 확인에 답이 없다/);
+  assert.doesNotMatch(끝내없음.stderr, /로그인돼 있지 않다/);
+});
+
+test('⑭-3 본 계정의 답이 없으면 「겹치지 않는다」로 읽지 않는다 — 본 계정과 같은 계정이 굽기 돌림에 들어가지 않는다(12-27)', (t) => {
+  const 답함 = 답없는판(t, [], {}), 답없음 = 답없는판(t, [], { main: 9 });
+  assert.match(답함.부르기('--추가', 'twin').stdout, /본 계정과 같은 계정/);
+  const r = 답없음.부르기('--추가', 'twin');
+  assert.notStrictEqual(r.status, 0);
+  assert.match(r.stderr, /본 계정의 로그인 확인에 답이 없다/);
+  assert.strictEqual(답없음.칸('twin'), undefined);
+});
+
 test('⑮ 종료 3 안내는 모든 계정이 한도인지, 로그인 필요 · 실패가 섞였는지 밝힌다 — 부르는 쪽이 「모두 한도」일 때만 API 크레딧으로 잇는다(12-03 GA1)', () => {
   const 한도만 = 판([{ 이름: 'bake1', 메일: 'bakeone@example.com' }]);
   const r = 한도만.부르기();
