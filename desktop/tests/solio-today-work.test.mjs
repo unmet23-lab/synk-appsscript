@@ -155,6 +155,62 @@ test('안 보낸 견적은 답할 주소가 든 글을 복사한 뒤 보냈다�
   assert.equal(h.finished.length, 2);
 });
 
+test('받는 날 하루 앞 낮이면 몇 분께 확인 글을 보낼지 한 줄로 선다. 글을 복사하면 확인했다고 적을 차례가 되고, 되돌리면 그 글이 다시 선다', async t => {
+  const h = await rig(t, async h => {
+    for (const [item, price, count, date, time, paid] of [['딸기 케이크 1호', 42000, 2, '2026-12-23', '14:00', 62000], ['치즈 케이크 1호', 39000, 1, '2026-12-23', '16:00'], ['레몬 케이크 1호', 45000, 1, '2026-12-28', '11:00', 45000]]) await h.book(await h.make(item, price, count, date, time), paid);
+  });
+  assert.equal(h.row('day-eve'), undefined, '오전에는 서지 않는다');
+  h.s.to(22, 13); h.data = (await h.s.api.snapshot()).data; h.draw();
+  assert.equal(h.row('day-eve').title, '내일 건넬 두 분께 확인 글 보내기');
+  h.pick('day-eve');
+  const asks = () => h.scene.detail.asks.map(a => [a.who, a.when]), text = '안녕하세요, 약속한 날이 다가와 한 번 더 확인드립니다.\n12월 23일 수요일 오후 2시, 딸기 케이크 1호 2개입니다.\n남은 금액은 22,000원입니다.\n그대로 준비해도 괜찮을까요? 바뀐 점이 있으면 편하게 말씀해 주세요.';
+  assert.deepEqual([h.scene.detail.lead, h.scene.detail.more, asks()], ['글은 써 두었습니다. 하나씩 복사해 보내면 됩니다.', '함께 보낼 글', [['딸기 케이크 1호 2개', '내일 오후 2시'], ['치즈 케이크 1호', '내일 오후 4시']]]);
+  assert.deepEqual(h.acts(), ['확인 글 복사!', '이미 확인했어요', '바꾸거나 취소한대요', '오늘은 넘기기']);
+  assert.deepEqual([h.scene.detail.draft.text, h.scene.detail.asks[1].lead], [text, '내일 오후 4시에 건넬 주문입니다. 약속을 잊지 않으시게 아래 글을 보내 주세요. 받은 돈을 적으면 남은 금액도 글에 들어갑니다.']);
+  await h.press('확인 글 복사');
+  assert.deepEqual([h.copied, asks().length], [[text], 2], '복사만으로는 끝나지 않는다');
+  h.s.clock.at = new Date(h.s.clock.at.getTime() + 1000); h.draw();
+  assert.deepEqual(h.acts(), ['확인 글 복사', '확인했어요!', '바꾸거나 취소한대요', '오늘은 넘기기']);
+  // 보내기 전에 돈을 더 받은 것으로 적으면 남은 금액이 달라진다. 앞에 복사한 글은 낡았으니 새 글을 다시 복사하게 한다
+  const reread = async () => { h.data = (await h.s.api.snapshot()).data; h.draw(); }, first = h.data.cards.find(c => c.id.startsWith('day-eve-')).jobs[0];
+  assert.equal(h.scene.detail.note, SAID.copied);
+  await h.edit(first, { op: 'deposit', amount: 2000, due: '' });
+  await reread();
+  assert.deepEqual([h.acts().slice(0, 2), h.scene.detail.note, /남은 금액은 20,000원입니다/.test(h.scene.detail.draft.text)], [['확인 글 복사!', '이미 확인했어요'], '', true]);
+  await h.press('확인 글 복사');
+  h.s.clock.at = new Date(h.s.clock.at.getTime() + 1000); await reread();
+  assert.deepEqual([/20,000원/.test(h.copied.at(-1)), h.acts()[1], h.scene.detail.note], [true, '확인했어요!', SAID.copied], '글이 그대로면 다시 읽어도 복사한 것으로 남는다');
+  await h.press('확인했어요');
+  assert.deepEqual([h.scene.toast.text, h.finished.at(-1).how, h.row('day-eve').title], ['약속을 확인했다고 적었습니다.', 'eve', '치즈 케이크 1호 확인 글 보내기']);
+  h.ctl.handle({ act: 'c', id: 'undo' });
+  for (let i = 0; i < 400 && !h.undone.length; i++) await new Promise(r => setTimeout(r, 4));
+  h.draw();
+  assert.equal(h.row('day-eve').title, '내일 건넬 두 분께 확인 글 보내기');
+  // 바꾸거나 취소해 달라는 손님은 그 주문을 열어 정한다
+  h.pick('day-eve');
+  await h.press('바꾸거나 취소한대요');
+  assert.deepEqual([h.opened.open.tab, h.opened.open.id], ['orders', h.data.cards.find(c => c.id.startsWith('day-eve-')).jobs[0].id]);
+  await h.press('오늘은 넘기기');
+  assert.equal(h.row('day-eve').title, '치즈 케이크 1호 확인 글 보내기');
+});
+
+test('확인 글의 제목은 건넬 날과 몇 분인지로 부른다. 같은 손님의 주문은 한 분이고, 날이 섞이면 곧이라고 한다', () => {
+  const job = (id, over = {}) => ({ id, version: 1, item: '딸기 케이크 1호', count: 1, kinds: 1, date: '2026-12-23', time: '15:00', amount: 42000, paid: 42000, due: '', payments: [], claim: null, step: 'booked', can: ['deliver', 'part', 'edit', 'cancel', 'eve'], left: null, parts: [], confirmed: true, sentAt: 1, draft: '글', ...over });
+  const title = (...jobs) => { const p = fromOps({ cards: [{ id: 'day-eve-20261222', kind: 'delivery', title: '곧 건넬 주문', detail: '설명', label: '주문 보기', open: { tab: 'orders', id: 'a' }, jobs }], asOf: TODAY }).packs[0]; return p.many(p.jobs.length, p.jobs); };
+  assert.equal(title(job('a'), job('b'), job('c')), '내일 건넬 세 분께 확인 글 보내기');
+  assert.equal(title(job('a', { code: '단골' }), job('b', { code: '단골' }), job('c')), '내일 건넬 두 분께 확인 글 보내기');
+  assert.equal(title(job('a', { date: '2026-12-28' }), job('b', { date: '2026-12-28' })), '12월 28일에 건넬 두 분께 확인 글 보내기');
+  assert.equal(title(job('a'), job('b', { date: '2026-12-24' })), '곧 건넬 두 분께 확인 글 보내기');
+  assert.deepEqual([12, 13].map(n => title(...Array.from({ length: n }, (_, i) => job('j' + i)))), ['내일 건넬 열두 분께 확인 글 보내기', '내일 건넬 손님 13명께 확인 글 보내기']);
+  // 일부를 먼저 건넨 주문은 남은 수량으로 부르고, 돈을 적을 주문도 여기서는 건넬 약속만 본다
+  const [part, paid] = workPack({ id: 'day-eve-20261222', label: '주문 보기', open: { tab: 'orders', id: 'a' }, jobs: [job('a', { count: 3, left: 2, parts: [{ date: '2026-12-20', qty: [1] }] }), job('b', { step: 'paid', paid: null, can: ['deposit', 'payment', 'deliver', 'edit', 'cancel', 'eve'] })] }, TODAY).jobs;
+  assert.deepEqual([part.who, part.table.find(([k]) => k === '남은 수량')], ['딸기 케이크 1호 2개', ['남은 수량', '2개']]);
+  assert.deepEqual([paid.acts.map(a => a.label), paid.table.at(-1)], [['확인 글 복사', '이미 확인했어요', '바꾸거나 취소한대요', '오늘은 넘기기'], ['받은 돈', '아직 적지 않음']]);
+  // 같은 상품을 같은 시각에 받는 손님은 적어 두신 이름으로 가린다. 보낼 글에는 이름을 넣지 않는다
+  const same = workPack({ id: 'day-eve-20261222', label: '주문 보기', open: { tab: 'orders', id: 'a' }, jobs: ['초록공방', '파랑꽃집', ''].map((code, i) => job('j' + i, { code })) }, TODAY).jobs;
+  assert.deepEqual(same.map(j => [j.lead.split('.')[0], j.draft.text]), [['초록공방 손님께 내일 오후 3시에 건넬 주문입니다', '글'], ['파랑꽃집 손님께 내일 오후 3시에 건넬 주문입니다', '글'], ['내일 오후 3시에 건넬 주문입니다', '글']]);
+});
+
 test('정해 둔 일은 단계를 하나씩 누르지 않고 한 번에 끝내며 다음 차례를 말한다. 되돌리면 눌러 둔 단계까지 그대로 돌아온다', async t => {
   const h = await rig(t, async h => { await h.s.daily('routine', { op: 'add', industry: '공방', title: '크림과 과일 발주', steps: ['남은 재료 세기', '거래처에 수량 보내기'], every: 7, date: TODAY }); h.s.to(22, 8); const j = (await h.s.studio('open')).model.daily.routine.jobs[0]; await h.s.daily('routine', { op: 'check', id: j.id, next: j.next, index: 0, checked: true }); });
   const jobs = async () => (await h.s.studio('open')).model.daily.routine.jobs[0];

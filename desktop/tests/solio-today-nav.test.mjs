@@ -9,6 +9,7 @@ import { officeState } from '../renderer/office-model.mjs';
 import { buildCommandPalette } from '../renderer/solio-oneclick-hub.mjs';
 import { INBOX_KEY } from '../renderer/solio-inbox.mjs';
 import { FIRSTRUN_KEY } from '../renderer/solio-firstrun.mjs';
+import { TODAY_SCHEDULE_KEY } from '../renderer/solio-today-schedule.mjs';
 import { snap as taxSnap } from './helpers/solio-tax-snap.mjs';
 
 const ACCOUNT = '40000000-0000-4000-8000-000000000004';
@@ -560,6 +561,71 @@ const workBridge = (seed = {}) => {
   return x;
 };
 const at = h => [h.room().prog, h.room().subnav?.back.key ?? null, h.room().subnav?.here ?? null];
+
+/* 앱을 켜 둔 하루. go(날, 시, 분, 초)는 그때까지 시계를 옮기고 [가게를 읽은 횟수, 서 있는 줄]을 준다 */
+async function daylong(t, x) {
+  const clock = { at: new Date(2026, 11, 22, 9).getTime() }, beats = new Set();
+  // 저절로 도는 점검도 끝나면 다시 읽는다. 여기서는 꺼 두고 시계만 본다
+  const off = { [TODAY_SCHEDULE_KEY + ACCOUNT]: JSON.stringify({ v: 2, on: false, time: '09:00', picked: true, since: clock.at - 3 * D }) };
+  const h = await enter(t, { productBridges: { solioOps: x.api } }, { storage: greeted(off), now: () => clock.at, setInterval: fn => { beats.add(fn); return fn; }, clearInterval: fn => { beats.delete(fn); } });
+  assert.ok(beats.size > 0);
+  return { h, go: async (day, hour, min = 0, sec = 0) => { clock.at = new Date(2026, 11, day, hour, min, sec).getTime(); for (const f of [...beats]) f(); await settle(18); return [x.reads, opsRows(h).length]; } };
+}
+test('처음에 가게의 줄을 읽지 못했으면 다음 반나절에 저절로 다시 읽는다. 그때도 읽지 못하면 1분마다 다시 읽는다', async t => {
+  const x = workBridge();
+  x.answer = { ok: false };
+  const { h, go } = await daylong(t, x);
+  assert.deepEqual([x.reads, opsRows(h).length, await go(22, 9, 5), await go(22, 11, 59)], [1, 0, [1, 0], [1, 0]], '그 반나절에는 다시 누르실 때까지 기다린다');
+  assert.deepEqual([await go(22, 12), await go(22, 12, 0, 30)], [[2, 0], [2, 0]]);
+  x.answer = null;
+  assert.deepEqual([await go(22, 12, 1), await go(22, 12, 2), await go(22, 23, 59)], [[3, 2], [3, 2], [3, 2]]);
+});
+test('앱을 켜 둔 채 낮 12시나 날이 바뀌는 때를 지나면 가게의 줄을 저절로 한 번 다시 읽는다. 읽지 못하면 서 있던 줄을 그대로 두고 1분 뒤에 다시 읽는다', async t => {
+  const x = workBridge(), { h, go } = await daylong(t, x);
+  assert.deepEqual([x.reads, opsRows(h).length], [1, 2]);
+  assert.deepEqual([await go(22, 10), await go(22, 11, 59)], [[1, 2], [1, 2]]);
+  x.data = { ...x.data, revision: 'r2', cards: [owed('b1')] };
+  assert.deepEqual([await go(22, 12), await go(22, 12, 1), await go(22, 23, 59)], [[2, 1], [2, 1], [2, 1]], '낮에 선 줄이 그 자리에서 바뀌고, 저녁까지 다시 읽지 않는다');
+  x.answer = { ok: false };
+  assert.deepEqual([await go(23, 0), await go(23, 0, 0, 30), h.room().today.foot.failLine], [[3, 1], [3, 1], ''], '읽지 못해도 서 있던 줄은 그대로다');
+  x.answer = { get ok() { throw new Error('끊김'); } };
+  assert.deepEqual(await go(23, 0, 1), [4, 1]);
+  x.answer = null;
+  assert.deepEqual([await go(23, 0, 2), await go(23, 0, 3), await go(23, 11)], [[5, 1], [5, 1], [5, 1]]);
+});
+test('저절로 다시 읽을 때 업무 폴더가 잠시 끊겨 주문이 빠진 답이면 서 있던 줄을 지키고 1분 뒤에 다시 읽는다. 로그인이 풀렸거나 계정이 바뀌었다는 답이면 거둔다', async t => {
+  const x = workBridge(), full = x.data;
+  full.cards[1].choices = [{ id: 'sent', label: '직접 연락했어요' }];
+  const { h, go } = await daylong(t, x);
+  x.data = { ...full, revision: 'r2', orders: null, cards: [] };
+  assert.deepEqual([await go(22, 12), await go(22, 12, 0, 30), await go(22, 12, 1)], [[2, 2], [2, 2], [3, 2]]);
+  // 그사이 서 있던 줄을 누르셔서 지금 자료로 바뀌어도, 폴더가 돌아올 때까지 다시 읽는 것은 멈추지 않는다
+  x.api.run = async () => ({ ok: false, code: 'STALE', message: '자료가 바뀌었습니다.' });
+  tap(h, 'row:ops:b1'); assert.equal(tap(h, 'act:ops:b1:ch0'), true); await settle();
+  assert.deepEqual([x.reads, opsRows(h).length], [4, 0]);
+  x.data = full;
+  assert.deepEqual([await go(22, 12, 2), await go(22, 12, 3)], [[5, 2], [5, 2]]);
+  x.data = { ...full, revision: 'r3', orders: 0, cards: [] };
+  assert.deepEqual([await go(23, 0), await go(23, 0, 1)], [[6, 0], [6, 0]], '주문이 정말 없는 것은 그대로 받는다');
+  let day = 24, reads = 6;
+  for (const code of ['SIGN_IN_REQUIRED', 'AUTH_CHANGED']) {
+    x.data = full; x.answer = null;
+    assert.deepEqual(await go(day, 0), [++reads, 2]);
+    x.answer = { ok: false, code };
+    assert.deepEqual(await go(day, 12), [++reads, 0], code);
+    x.answer = null;
+    assert.deepEqual(await go(day, 12, 1), [++reads, 2], '다시 로그인되면 1분 뒤에 읽는다');
+    day += 1;
+  }
+  assert.equal(h.room().today.foot.failLine, '');
+});
+test('켤 때부터 업무 폴더가 끊겨 있었으면, 낮 12시에 저절로 읽은 뒤로 이어질 때까지 1분마다 다시 읽는다', async t => {
+  const full = workBridge().data, x = workBridge({ orders: null, cards: [] }), { h, go } = await daylong(t, x);
+  assert.deepEqual([x.reads, opsRows(h).length, await go(22, 11, 59)], [1, 0, [1, 0]]);
+  assert.deepEqual([await go(22, 12), await go(22, 12, 0, 30), await go(22, 12, 1)], [[2, 0], [2, 0], [3, 0]]);
+  x.data = full;
+  assert.deepEqual([await go(22, 12, 2), await go(22, 12, 3), await go(22, 23, 59)], [[4, 2], [4, 2], [4, 2]]);
+});
 
 test('가게 업무: 오늘의 줄은 그 탭의 그 주문을 골라 열고 「‹ 오늘」로 돌아오며, 같은 줄을 다시 눌러도 새 부탁으로 간다', async t => {
   const x = workBridge();

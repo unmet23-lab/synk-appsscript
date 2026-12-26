@@ -105,7 +105,9 @@ export const restOf = r => (r.own ? r.amount - (int(r.paid) ?? 0) : int(r.balanc
 export const claimOf = r => (r.claim && r.claim.label !== '남은 금액' ? { name: r.claim.label, amount: r.claim.amount } : { name: '', amount: restOf(r) });
 /* 이 주문에 든 비용. 직접 적은 것이 먼저고, 없으면 업무 폴더의 원가표로 셈한 것이다. 모르면 null */
 export const spentOn = (w, id) => int(w.finance.rows.find(x => x.id === id)?.cost);
-const NOW = Object.freeze(['late', 'today', 'change', 'heard', 'amend', 'due', 'paid', 'quiet', 'unsent']);
+const NOW = Object.freeze(['late', 'today', 'change', 'heard', 'amend', 'due', 'paid', 'eve', 'quiet', 'unsent']);
+/* 받는 날을 앞두고 확인 글을 보낼 주문(eve)은 건넬 예정이어도 지금 할 일이다. 돈을 적을 주문이면 그 일이 먼저다 */
+const todo = r => (r.step === 'booked' && r.eve === 'ask' ? 'eve' : r.step);
 const PAST = Object.freeze(['over', 'done', 'off']);
 const live = r => !PAST.includes(r.step) && (r.own ? r.confirmed : ['booked', 'today', 'late'].includes(r.step));
 export const isOwed = r => live(r) && restOf(r) > 0;
@@ -135,11 +137,11 @@ export function owedBy(w) {
 
 /* ── 목록 ── */
 export const GROUPS = Object.freeze([['now', '지금 할 일'], ['booked', '건넬 예정'], ['wait', '기다리는 중'], ['past', '지난 주문']]);
-export const groupOf = r => (NOW.includes(r.step) ? 'now' : ['booked', 'hold'].includes(r.step) ? 'booked' : ['wait', 'owing'].includes(r.step) ? 'wait' : 'past');
+export const groupOf = r => (NOW.includes(todo(r)) ? 'now' : ['booked', 'hold'].includes(r.step) ? 'booked' : ['wait', 'owing'].includes(r.step) ? 'wait' : 'past');
 /* 줄을 세우는 날: 돈을 기다리면 받기로 한 날, 건넨 주문은 건넨 날, 나머지는 받는 날 */
 const dayOf = r => (r.step === 'owing' ? r.due : r.done || r.date) || '';
 const byTime = (a, b) => `${dayOf(a)}${a.time || ''}`.localeCompare(`${dayOf(b)}${b.time || ''}`);
-const WHAT = Object.freeze({ late: '건넸는지 적기', today: '건네기', change: '조건 바꿔 답하기', heard: '답 확인하기', amend: '바꾼 조건 정하기', due: '남은 돈 확인하기', paid: '받은 돈 적기', quiet: '다시 연락하기', unsent: '견적 보내기' });
+const WHAT = Object.freeze({ late: '건넸는지 적기', today: '건네기', change: '조건 바꿔 답하기', heard: '답 확인하기', amend: '바꾼 조건 정하기', due: '남은 돈 확인하기', paid: '받은 돈 적기', eve: '확인 글 보내기', quiet: '다시 연락하기', unsent: '견적 보내기' });
 /* 묶음은 「첫 품목 외 N가지」로 부른다. 여러 품목을 더한 수량은 무엇이 몇 개인지 말하지 못하므로 붙이지 않는다 */
 const goodsOf = o => list(o.lines).filter(l => !l.fee);
 /* 여러 품목을 더한 수는 한 가지 말로 셀 수 없어 「개」로 둔다 */
@@ -151,12 +153,12 @@ export const orderName = r => {
 const sentWords = (r, today) => (r.sentAt ? `${dayKo(localDay(r.sentAt), today)} 보냄` : '');
 const gaveWords = (r, today) => `${r.done ? `${dayShort(r.done, today)} ` : ''}건넴`;
 export function orderLine(r, today) {
-  const who = r.own ? r.code : r.source, when = whenKo(r, today), ready = [r.left ? `남은 ${totalKo(r.left, r)}` : '', r.made ? '다 만듦' : ''].filter(Boolean).join(', '), part = r.step === 'due' ? claimOf(r).name : '';
-  const sub = r.step === 'today' ? [`${when} ${WHAT.today}`, ready] : r.step === 'late' ? [when, WHAT.late, r.left ? `남은 ${totalKo(r.left, r)}` : ''] : r.step === 'booked' ? [when, ready] : r.step === 'hold' ? [when, '바꾼 조건의 답 기다림', ready] : r.step === 'wait' ? [when, sentWords(r, today)]
-    : r.step === 'owing' ? [`${dayShort(r.due, today)} 받기로 함`, gaveWords(r, today)] : NOW.includes(r.step) ? [part ? `${part} 확인하기` : WHAT[r.step], r.delivered ? gaveWords(r, today) : when, ready]
+  const who = r.own ? r.code : r.source, when = whenKo(r, today), step = todo(r), ready = [r.left ? `남은 ${totalKo(r.left, r)}` : '', r.made ? '다 만듦' : ''].filter(Boolean).join(', '), part = r.step === 'due' ? claimOf(r).name : '';
+  const sub = r.step === 'today' ? [`${when} ${WHAT.today}`, ready] : r.step === 'late' ? [when, WHAT.late, r.left ? `남은 ${totalKo(r.left, r)}` : ''] : step === 'booked' ? [when, ready] : r.step === 'hold' ? [when, '바꾼 조건의 답 기다림', ready] : r.step === 'wait' ? [when, sentWords(r, today)]
+    : r.step === 'owing' ? [`${dayShort(r.due, today)} 받기로 함`, gaveWords(r, today)] : NOW.includes(step) ? [part ? `${part} 확인하기` : WHAT[step], r.delivered ? gaveWords(r, today) : when, ready]
       : r.step === 'done' && r.done ? [gaveWords(r, today)] : [when, { done: '건넴', off: '취소', over: '답할 기한 지남' }[r.step]];
   return { key: r.key, title: orderName(r), sub: [...sub, who].filter(Boolean).join(', '), right: int(r.amount) === null ? '' : won(r.amount), note: moneyWords(r),
-    tone: r.step === 'late' ? 'bad' : NOW.includes(r.step) ? 'ask' : '', quiet: PAST.includes(r.step) };
+    tone: r.step === 'late' ? 'bad' : NOW.includes(step) ? 'ask' : '', quiet: PAST.includes(r.step) };
 }
 const plain = s => str(s).normalize('NFKC').replace(/\s/g, '').toLowerCase();
 /* 지난 주문은 쌓이기만 하므로 최근 것만 세우고, 나머지는 「더 보기」나 찾기로 본다. hide는 접어 둔 건수다 */
@@ -166,7 +168,7 @@ export function orderGroups(w, { q = '', filter = '', past = false } = {}) {
     .filter(r => !want || [r.item, r.code, r.id, r.source, r.date, dayKo(r.date, w.today), r.amount, ...(r.kinds > 1 ? list(orderOf(w, r.id)?.lines).map(l => l.item) : [])].some(v => plain(String(v ?? '')).includes(want)));
   return GROUPS.map(([key, title]) => {
     const own = rows.filter(r => groupOf(r) === key);
-    own.sort(key === 'now' ? (a, b) => NOW.indexOf(a.step) - NOW.indexOf(b.step) || byTime(a, b) : key === 'past' ? (a, b) => byTime(b, a) : byTime);
+    own.sort(key === 'now' ? (a, b) => NOW.indexOf(todo(a)) - NOW.indexOf(todo(b)) || byTime(a, b) : key === 'past' ? (a, b) => byTime(b, a) : byTime);
     const hide = key === 'past' && !want && !past ? Math.max(0, own.length - LATEST) : 0;
     return { key, title, rows: hide ? own.slice(0, LATEST) : own, hide };
   }).filter(g => g.rows.length);
@@ -213,7 +215,7 @@ const changeWords = (a, b, today) => ['조건을 바꿈', ...changesOf(a, b, tod
 /* ── 고른 주문 한 건 ── */
 /* 단추마다 본체의 can 가운데 무엇이 있어야 하는가. 빈 것은 화면만 옮기는 일이라 본체에 묻지 않는다 */
 export const NEEDS = Object.freeze({ copyQuote: 'copy', copyFollow: 'follow', sent: 'sent', follow: 'follow', agree: 'answer', reply: 'answer', answer: 'answer', edit: 'edit', drop: 'drop', decline: 'cancel', cancel: 'cancel',
-  pay: 'deposit', payPart: 'deposit', unpaid: 'correct', plan: 'plan', fix: 'correct', revision: 'revision', delay: 'delay', again: '', bill: '', deliver: 'deliver', handOnly: 'deliver', hand: 'deliver', fixDate: 'correctDate', cost: 'cost', memo: 'link', phone: 'mobile', remove: 'remove', partly: 'part', restOff: 'closeRest', giveBack: 'refundPart', together: 'deposit' });
+  pay: 'deposit', payPart: 'deposit', unpaid: 'correct', plan: 'plan', fix: 'correct', revision: 'revision', delay: 'delay', again: '', bill: '', deliver: 'deliver', handOnly: 'deliver', hand: 'deliver', fixDate: 'correctDate', cost: 'cost', memo: 'link', phone: 'mobile', remove: 'remove', partly: 'part', restOff: 'closeRest', giveBack: 'refundPart', together: 'deposit', copyEve: 'eve', eve: 'eve' });
 /* 손님께 보낼 견적 글. 「오늘」의 답장과 가게 업무의 견적이 같은 글로 나간다. 물건을 파는 가게도 예약을 받는 가게도 그대로 보낼 수 있는 말이다.
    주소는 누를 때 본체가 새로 내준다. 바꾼 조건이면 이미 주신 돈을 빼고 얼마가 남는지, 더 주셨으면 얼마를 돌려드리는지까지 적는다.
    예약금처럼 먼저 지킬 조건을 적어 두었거나 조건을 바꾸는 글이면, 답만 하면 잡아 둔다고 하지 않는다 */
@@ -272,6 +274,14 @@ export function orderPlan(r, w, { copied = false, made = false } = {}) {
     if (text) p.draft = { label: r.step === 'owing' ? '남은 돈을 알려 드릴 글' : '남은 돈을 여쭐 글', text, side: true };
     put(side, 'payPart', split ? '다르게 받았어요' : '일부만 받았어요');
     put(side, split ? 'plan' : 'unpaid', later);
+  } else if (todo(r) === 'eve') {
+    // 받는 날을 앞두고는 확인 글부터 보낸다. 돈을 적는 단추는 곁에 둔다
+    p.kicker = `${onShort(r.date, today)} 건넬 주문`;
+    p.lead = `${whenKo(r, today)}에 건넬 주문입니다. 약속을 잊지 않으시게 아래 글을 보내 주세요.${int(r.paid) === null ? ' 받은 돈을 적으면 남은 금액도 글에 들어갑니다.' : ''}`;
+    p.draft = { label: '보낼 확인 글', text: str(r.draft) };
+    if (copied) { put(go, 'eve', '확인했어요'); put(side, 'copyEve', '글 다시 복사'); } else { put(go, 'copyEve', '확인 글 복사'); put(side, 'eve', '이미 확인했어요'); }
+    if (rest > 0) { put(side, 'payPart', '받은 돈 적기'); put(side, split ? 'plan' : 'unpaid', later); }
+    put(more, 'hand', '미리 건넸어요');
   } else if (r.step === 'booked') {
     if (rest > 0) {
       p.lead = r.due ? `${what}은 ${onDay(r.due, today)} 받기로 했습니다.` : `남은 ${won(rest)}을 언제 받을지 아직 정하지 않았습니다.`;
@@ -283,6 +293,7 @@ export function orderPlan(r, w, { copied = false, made = false } = {}) {
       p.lead = '돈은 다 받으셨습니다. 받는 날에 건네면 됩니다.';
       put(side, 'deliver', '미리 건넸어요', { rest: false, date: today });
     }
+    if (r.eve === 'done') p.lead = `약속을 한 번 더 확인한 주문입니다. ${p.lead}`;
   } else if (r.step === 'hold' || r.step === 'amend') {
     const ask = has('agree');
     p.lead = r.step === 'hold' ? `${asked.mail ? '바꾼 견적을 메일로 보냈습니다. ' : ''}손님이 답하기 전까지 지금 약속은 그대로입니다. ${asked.mail ? '' : '바꾼 견적을 보내고, '}답이 오면 아래에서 눌러 주세요.`
@@ -349,6 +360,8 @@ export function orderPlan(r, w, { copied = false, made = false } = {}) {
     p.why = [guide, stop].filter(Boolean).join(' ');
   }
   p.said = said();
+  // 확인 글을 받은 손님이 바꾸거나 취소해 달라고 하면 여기서 바로 잇는다. 일부를 건넨 주문은 아래의 「남은 약속 바꾸기」가 맡는다
+  if (r.step === 'booked' && r.eve) { put(p.answer, 'edit', '바꿔 달래요'); put(p.answer, 'cancel', '취소해 달래요'); }
   // 바꾼 조건은 돈을 받는 날과 겹쳐도 늘 함께 보이고, 답도 그 자리에서 적는다
   if (r.amend) {
     if (has('agree')) p.answer = p.said;
@@ -361,8 +374,11 @@ export function orderPlan(r, w, { copied = false, made = false } = {}) {
   p.side = side;
   if (r.step === 'unsent') put(more, 'answer', '손님이 벌써 답했어요');
   if (r.step === 'wait') put(more, 'copyQuote', '견적 글 다시 복사');
-  if (!r.amend && !side.some(x => x.act === 'edit') && !['change', 'over', 'wait', 'quiet', 'heard'].includes(r.step)) put(more, 'edit', '조건 바꾸기');
-  if (['paid', 'due'].includes(r.step)) put(more, 'hand', '벌써 건넸어요');
+  if (!r.amend && ![...side, ...p.answer].some(x => x.act === 'edit') && !['change', 'over', 'wait', 'quiet', 'heard'].includes(r.step)) put(more, 'edit', '조건 바꾸기');
+  if (['paid', 'due'].includes(r.step)) {
+    put(more, 'hand', '벌써 건넸어요');
+    if (r.eve === 'ask') { put(more, 'copyEve', '확인 글 복사'); put(more, 'eve', '약속을 확인했어요'); }
+  }
   put(more, 'partly', '일부만 건넸어요');
   if (!side.some(x => x.act === 'plan')) put(more, 'plan', split ? '나눠 받기 고치기' : '나눠 받기');
   put(more, 'revision', '수정 요청 적기');
@@ -390,7 +406,7 @@ export const lastRework = w => [...w.rows].reverse().find(r => r.rework)?.rework
 /* 「2번, 그냥 해 드리는 3번 가운데」, 「4번, 추가로 고친 1번은 10,000원」 */
 export const reworkSay = k => `${num(k.used)}번, ${k.used > k.free ? `추가로 고친 ${num(k.used - k.free)}번은 ${won((k.used - k.free) * k.price)}` : `${num(k.free)}번까지 그냥 해 드림`}`;
 export function orderTable(r, w) {
-  const o = orderOf(w, r.id), today = w.today, cost = r.own ? spentOn(w, r.id) : null, t = [[r.left ? '남은 것 건넬 날' : '받는 날', whenKo(r, today)]], goods = list(r.goods), back = list(r.returns).reduce((n, x) => n + x.amount, 0) + (r.closed?.refund || 0);
+  const o = orderOf(w, r.id), today = w.today, cost = r.own ? spentOn(w, r.id) : null, t = [[r.left ? '남은 것 건넬 날' : '받는 날', `${whenKo(r, today)}${r.eve === 'done' ? ', 손님과 확인함' : ''}`]], goods = list(r.goods), back = list(r.returns).reduce((n, x) => n + x.amount, 0) + (r.closed?.refund || 0);
   if (r.left || r.closed) for (const g of goods) t.push([goods.length > 1 ? `건넨 ${g.item}` : '건넨 수량', `${countKo(g.count, g)} 가운데 ${countKo(g.count - g.left, g)}${r.closed && g.left ? ', 나머지는 안 하기로 함' : ''}`]);
   if (r.done) t.push(['건넨 날', dayKo(r.done, today)]);
   if (int(r.amount) !== null) t.push(['금액', int(r.original) !== null && r.original !== r.amount ? `${won(r.amount)}, 처음에는 ${won(r.original)}` : list(o?.lines).length ? won(r.amount) : o && o.count > 1 ? `${won(r.amount)} (${won(o.price)} ${countKo(o.count, o)}${o.rush ? `, 급행 ${o.rate}%` : ''})` : `${won(r.amount)}${o?.rush ? ` (급행 ${o.rate}%)` : ''}`]);
@@ -461,7 +477,7 @@ export const qrPath = grid => list(grid).map((line, y) => [...str(line).matchAll
    받은 돈은 이번에 받은 만큼만 보내고(더하는 것은 본체다), 건넨 뒤의 받을 날과 합계는 까닭을 남기는 정정으로 보낸다 */
 export const ASK = Object.freeze({
   sent: () => ({ op: 'sent' }),
-  follow: (r, f) => ({ op: 'follow', result: f.result }),
+  follow: (r, f) => ({ op: 'follow', result: f.result }), eve: () => ({ op: 'eve' }),
   pay: (r, f) => ({ op: 'deposit', amount: f.add, due: '' }),
   payPart: (r, f) => { const amount = numOf(f.add); return { op: 'deposit', amount, received: f.on, due: restOf(r) > amount ? f.due : '' }; },
   unpaid: (r, f) => ({ op: r.delivered ? 'correct' : 'payment', paid: int(r.paid) ?? 0, due: f.due, ...(r.delivered ? { reason: '받을 날 정함' } : {}) }),

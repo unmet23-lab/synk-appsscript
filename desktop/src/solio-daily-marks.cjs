@@ -48,7 +48,7 @@ const known=(data,rows)=>{const made=new Map(data.orders.map(o=>[o.id,o]));retur
 /* 주문과 정해 둔 일마다 해낸 것의 셈. 열쇠는 「종류:번호」이고 0이면 싣지 않는다.
    다른 방에 다녀온 사이에 카드가 없어졌을 때, 화면은 이 셈이 늘었는지로만 그 일을 정말 끝냈는지 안다(renderer/solio-today-done.mjs).
    앞뒤를 견주기만 하므로 단위는 종류마다 달라도 된다: hand는 건넸다고 적은 횟수, money는 오늘 받았다고 적은 돈, send와 book은 오늘 보내고 확정한 때,
-   quiet는 다시 연락했는지, job은 오늘 끝냈는지, cash는 실제로 들어오고 나갔다고 적은 일정의 수다.
+   quiet는 다시 연락했는지, eve는 받는 날을 앞두고 약속을 확인했는지, job은 오늘 끝냈는지, cash는 실제로 들어오고 나갔다고 적은 일정의 수다.
    돈만은 오늘 적은 것이 있으면 0이나 음수여도 싣는다. 앞서 잘못 적은 돈을 오늘 0원으로 바로잡으면 음수이고, 그 뒤에 진짜 받은 돈은 거기서부터 는다 */
 function tasks(data,rows,today){
   const out={},made=new Map(data.orders.map(o=>[o.id,o])),on=ms=>dayOf(ms)===today;
@@ -63,6 +63,7 @@ function tasks(data,rows,today){
     if(took.length)out['money:'+r.id]=took.reduce((n,h)=>n+h.after-(h.before??0),0);
     put('send',r.id,on(r.sentAt)?r.sentAt:0);
     put('quiet',r.id,r.follow==='done'?1:0);
+    put('eve',r.id,r.eve==='done'?1:0);
     put('book',r.id,Math.max(0,...[r.confirmed?o.confirmedAt:0,...(r.changes||[]).map(c=>c.at)].filter(on)));
   }
   for(const r of data.daily.routine||[])put('job',r.id,r.last===today?1:0);
