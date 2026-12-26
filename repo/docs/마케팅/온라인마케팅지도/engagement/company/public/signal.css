@@ -1,0 +1,152 @@
+/* SYNK Workspace — 밝은 판(#FFFFFF) Normalization Bridge & Carried-Over Accessibility Rules
+ * Keeps untouched feature stylesheets clean on #FFFFFF / #F6F6F7 and enforces WCAG 1.4.11 >= 3:1 borders.
+ */
+
+/* Strip decorative textures and artwork from feature modules */
+.wr-workroom,
+.wr-desk-start,
+.wr-desk-recent,
+.wr-desk-check,
+.wr-desk-guide,
+.mt-poster,
+.maker-tabs,
+.mt-badge,
+.mt-pill,
+.cd-button,
+.cd-tag,
+.wp-cloud,
+.bq-tag,
+.client-desk,
+.cps-overview-heading {
+  background-image: none !important;
+}
+
+.mt-poster-art,
+.wr-desk-check > img,
+.wr-desk-guide > summary > img {
+  display: none !important;
+}
+
+/* Keep interactive borders >= 3:1 across feature controls */
+.cd-button,
+.mt-pill,
+.wr-workroom select,
+.wr-workroom input:not([type="checkbox"]):not([type="radio"]),
+.wr-workroom textarea,
+.client-desk select,
+.client-desk input:not([type="checkbox"]):not([type="radio"]),
+.client-desk textarea,
+.snsw-root select,
+.snsw-root input:not([type="checkbox"]):not([type="radio"]),
+.snsw-root textarea,
+.snss-root select,
+.snss-root input:not([type="checkbox"]):not([type="radio"]),
+.snss-root textarea {
+  border-color: var(--ws-control-line);
+}
+
+/* Demo banner normalization */
+.demo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+  border: 1px solid var(--ws-accent-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-accent-soft);
+  color: var(--ws-ink);
+  font-size: 13px;
+}
+
+.demo-banner-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.demo-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ws-accent);
+  color: var(--ws-cta-ink);
+  font: 650 11.5px/1.3 var(--ws-latin);
+}
+
+/* ==========================================================================
+ * Carried-Over Accessibility & Small-Viewport Rules
+ * ========================================================================== */
+
+/* 1. Prevent mobile iOS/Android input zoom on <= 700px */
+@media (max-width: 700px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* 2. Single-column filter fallback on <= 420px */
+@media (max-width: 420px) {
+  .gh-custom label,
+  .wr-daily-filters {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* 3. Narrow date-control & tag wrapping on <= 520px */
+@media (max-width: 520px) {
+  .marketing-context-bar .date-control {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    width: 100%;
+    gap: 6px;
+  }
+
+  .marketing-context-bar .date-control > span {
+    display: none;
+  }
+
+  .marketing-context-bar .date-control input[type="date"] {
+    width: 100%;
+    grid-column: 2;
+  }
+
+  .cps-overview-heading > .cd-tag {
+    white-space: normal;
+    align-self: flex-start;
+  }
+}
+
+/* 4. Forced-colors high-contrast mode */
+@media (forced-colors: active) {
+  :focus-visible,
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+
+  .chart-point:focus-visible .chart-dot {
+    stroke: Highlight !important;
+  }
+}
+
+/* 5. Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

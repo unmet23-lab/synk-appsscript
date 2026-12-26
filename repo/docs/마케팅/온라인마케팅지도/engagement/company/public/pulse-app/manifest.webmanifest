@@ -1,0 +1,17 @@
+{
+  "id": "/pulse-app/",
+  "name": "SYNK PULSE",
+  "short_name": "PULSE",
+  "description": "15초 광고 초안부터 진행 시안, 완성본 파일까지 편하게 확인해요.",
+  "lang": "ko",
+  "start_url": "/pulse-app/",
+  "scope": "/pulse-app/",
+  "display": "standalone",
+  "background_color": "#3E6287",
+  "theme_color": "#3E6287",
+  "icons": [
+    {"src":"./icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"./icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"./icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}

@@ -1,0 +1,144 @@
+/* SYNK Workspace 로비 겉(2026-11-26 유호님 「여기 전체적으로 프론트가 너무 촌스럽고 ai 슬롭티 팍팍나거든? 우리 지금 만들어가고있는 시안처럼
+   여기도 전체적으로 시안느낌으로 재구성해줬으면 좋겠어」 · 「싱ㅋ 이것도 이제 별로야. 삭제시켜줘」).
+   시안: docs/디자인/워크스페이스_다시짓기_20261124/시안2/3-사원증.html(사원증과 하루 카드, 애플 결 카드 더미).
+   솔리오 노랑 바탕 위에 맑은 유리 판을 얹는다. 먹 면은 그 순간 먼저 할 일 단추 하나이고, 글자 로고는 영문 SYNK다.
+   글자: 시계 · 「Workspace」 = Noto Serif Display 300(애플 잠금 화면의 세리프 시계 결) / 인사 · 카드 제목 = Noto Serif KR 300 / 본문 · 단추 = SUIT / 작은 수 · 날짜 = Inter Tight
+   index.html의 맨 끝 스타일이다. 모든 선택자는 .synk-workspace · .auth-layout · #app.boot-shell 아래에 둔다. */
+@font-face{font-family:'WS Serif';src:url('/pulse-app/assets/NotoSerifKR-300.woff2') format('woff2');font-weight:300;font-display:swap}
+@font-face{font-family:'WS Display';src:url('/pulse-app/assets/NotoSerifDisplay-Light-latin.woff2') format('woff2');font-weight:300;font-display:swap;unicode-range:U+0000-00FF}
+
+.synk-workspace,.auth-layout,#app.boot-shell{
+  --lobby-y:#FED027;--lobby-ink:#141414;
+  /* 입구(로그인 로비 · 부트 화면)는 언제나 SYNK 노랑이다(2026-12-06 유호님 확정). 아래 값이 입구의 바탕 · 글 · 끈 · 먹 단추이고,
+     워크스페이스 안(.synk-workspace)은 바로 다음 블록이 종이(기본) · 검정 두 바탕으로 덮는다 */
+  --lobby-bg:#FED027;--lobby-fg:#141414;--lobby-mute:rgba(20,20,20,.68);--lobby-fg2:rgba(20,20,20,.74);--lobby-soft:rgba(20,20,20,.07);--lobby-line:rgba(20,20,20,.12);--lobby-tagline:rgba(20,20,20,.22);
+  --lobby-chip:rgba(255,255,255,.64);--lobby-rowhover:rgba(255,255,255,.48);--lobby-off:rgba(255,255,255,.42);--lobby-off-fg:rgba(20,20,20,.6);
+  --lobby-solid:#141414;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:90,64,0;--lobby-sel:rgba(20,20,20,.16);
+  /* 유리 판은 애플 지갑 · 알림 결: 순백 95%, 큰 모서리, 0.5px 테, 겹친 부드러운 그림자 */
+  --lobby-glass:rgba(255,255,255,.95);--lobby-paper:#FFFFFF;--lobby-label:#0B0B0B;--lobby-label2:rgba(38,38,42,.82);--lobby-label3:rgba(38,38,42,.72);--lobby-hair:rgba(0,0,0,.08);
+  --lobby-lift:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.05),0 10px 24px -12px rgba(var(--lobby-shade),.32),0 36px 64px -36px rgba(var(--lobby-shade),.5);
+  --lobby-float:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.05),0 8px 18px -12px rgba(var(--lobby-shade),.36);
+  --lobby-raise:0 0 0 .5px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.06),0 14px 26px -14px rgba(var(--lobby-shade),.5);
+  --lobby-serif:'WS Serif','Noto Serif KR',serif;--lobby-num:'Inter Tight','SUIT Variable',system-ui,sans-serif;--lobby-clock:'WS Display','Noto Serif Display',Georgia,serif;
+  /* 주 단추와 결정 단추는 먹 면에 노란 글자 한 가지다(시안의 「먹 면 = 지금 할 일 단추 하나」) */
+  --ws-cta:#141414;--ws-cta-hover:#000;--ws-cta-ink:#FED027;--ws-decide:#141414;--ws-decide-hover:#000;--ws-decide-ink:#FED027;
+  --ws-accent:#141414;--ws-accent-hover:#000;
+}
+/* 워크스페이스 안 바탕(12-13 클라이언트 틀): 바탕 위의 값은 workspace-client.css의 한 벌 토큰(--cl-*, 검정 기본과 흰 판)을 가리킨다.
+   판 안(유리, 종이, 판 글 색)은 두 판 모두 그대로다. 사람 화면(member-organization.css)처럼 옛 이름을 쓰는 화면도 이 값을 따라간다.
+   var()의 대체값은 토큰이 없을 때를 위한 것이라 기본 판(검정)의 값으로 둔다(카본 J2) */
+.synk-workspace{
+  --lobby-bg:var(--cl-bg,#0a0a0a);--lobby-fg:var(--cl-ink,#fff);--lobby-mute:var(--cl-mute,rgba(255,255,255,.64));--lobby-fg2:var(--cl-body,rgba(255,255,255,.86));--lobby-soft:var(--cl-sel,rgba(255,255,255,.08));--lobby-line:var(--cl-line2,rgba(255,255,255,.14));--lobby-tagline:var(--cl-faint,rgba(255,255,255,.5));
+  --lobby-chip:var(--cl-raise,#151515);--lobby-rowhover:var(--cl-hover,rgba(255,255,255,.04));--lobby-off:var(--cl-hover,rgba(255,255,255,.04));--lobby-off-fg:var(--cl-faint,rgba(255,255,255,.5));
+  --lobby-solid:var(--cl-btn,#fff);--lobby-solid-fg:var(--cl-btnink,#0a0a0a);--lobby-logo:none;--lobby-shade:42,38,30;--lobby-sel:var(--cl-sel,rgba(255,255,255,.08));
+}
+/* 판 표시가 없을 때(테마 대본이 붙기 전)도 검정이 기본이라, 검정 보조 토큰은 흰 판이 아닐 때 건다(카본 J1) */
+html:not([data-lobby-theme="paper"]) .synk-workspace{
+  --lobby-logo:invert(1);--lobby-shade:0,0,0;
+  /* 유리 판이 검은 바탕을 조금 비쳐 어두워지므로 판 안의 가장 흐린 글만 한 단계 진하게 한다 */
+  --lobby-label3:rgba(38,38,42,.8);
+}
+/* 쪽 바탕(쪽 끝 · 스크롤 너머)도 틀 바탕과 같다. 입구는 늘 노랑, 안은 검정(기본) · 흰 판이다(카본 A1: 고른 바탕이 기본값보다 특이도가 높아야 이긴다) */
+html:has(.auth-layout),html:has(.boot-shell){--lobby-page:#FED027;background:var(--lobby-page)}
+html:has(.synk-workspace){--lobby-page:#0a0a0a;background:var(--lobby-page)}
+html[data-lobby-theme="paper"]:has(.synk-workspace){--lobby-page:#fff}
+html[data-lobby-theme="night"]:has(.synk-workspace){--lobby-page:#0a0a0a}
+/* 검정(판 표시가 없을 때 포함, 카본 J1)에서는 스크롤 손잡이(style.css의 검정 18%)가 검은 바탕에 묻힌다. 검은 바탕과 밝은 판 위에서 모두 보이는 중간 회색으로 둔다. 쪽 전체 스크롤은 html이 맡는다. 입구는 노랑이라 빠진다 */
+html:not([data-lobby-theme="paper"]):has(.synk-workspace),html:not([data-lobby-theme="paper"]) .synk-workspace *{scrollbar-color:rgba(170,170,170,.6) transparent}
+html:not([data-lobby-theme="paper"]):has(.synk-workspace)::-webkit-scrollbar-thumb,html:not([data-lobby-theme="paper"]) .synk-workspace *::-webkit-scrollbar-thumb{background:rgba(170,170,170,.6)}
+html:not([data-lobby-theme="paper"]):has(.synk-workspace)::-webkit-scrollbar-thumb:hover,html:not([data-lobby-theme="paper"]) .synk-workspace *::-webkit-scrollbar-thumb:hover{background:rgba(200,200,200,.8)}
+body:has(.synk-workspace){background:var(--lobby-page,#0a0a0a)}
+body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
+.synk-workspace ::selection,.auth-layout ::selection{background:var(--lobby-sel)}
+
+
+/* 바탕 고르기: 휴대폰 「더보기」 시트의 동그란 색 둘(흰 판 · 검정). 넓은 화면은 상태줄 단추 하나다(workspace-client.css) */
+.synk-workspace .ws-theme{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 2px;padding:0 6px 0 10px}
+.synk-workspace .ws-theme-k{font:500 12px/1 var(--ws-sans);color:var(--lobby-mute)}
+.synk-workspace .ws-theme-picks{display:flex;gap:2px;padding:2px;border-radius:12px;background:var(--lobby-soft)}
+.synk-workspace .ws-theme-pick{display:grid;place-items:center;width:32px;height:28px;padding:0;border:0;border-radius:10px;background:transparent;cursor:pointer;transition:background-color .15s,box-shadow .15s}
+.synk-workspace .ws-theme-pick:hover{background:var(--lobby-soft)}
+.synk-workspace .ws-theme-pick[aria-checked="true"]{background:var(--lobby-glass);box-shadow:var(--lobby-float)}
+.synk-workspace .ws-theme-pick i{display:block;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+.synk-workspace .ws-theme-pick[data-lobby-theme-pick="paper"] i{background:#fff}
+.synk-workspace .ws-theme-pick[data-lobby-theme-pick="night"] i{background:#0a0a0a;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.synk-workspace .ws-theme-pick:focus-visible{outline:2px solid var(--lobby-fg);outline-offset:1px}
+/* 「더보기」 시트는 클라이언트 틀의 뜬 면(--cl-float)이라 글과 고름도 틀 토큰을 쓴다(카본 I2: 검정 시트 위의 검은 글) */
+.synk-workspace .ws-tools-drawer .ws-theme{margin:4px 0 6px;padding:10px 12px}
+.synk-workspace .ws-tools-drawer .ws-theme-k{font-size:14px;color:var(--cl-body,var(--lobby-label))}
+.synk-workspace .ws-tools-drawer .ws-theme-picks{background:var(--cl-sel,rgba(20,20,20,.06))}
+.synk-workspace .ws-tools-drawer .ws-theme-pick{width:44px;height:36px}
+.synk-workspace .ws-tools-drawer .ws-theme-pick:hover{background:var(--cl-hover,rgba(20,20,20,.06))}
+.synk-workspace .ws-tools-drawer .ws-theme-pick[aria-checked="true"]{background:var(--cl-raise,#fff);box-shadow:inset 0 0 0 1px var(--cl-line2,rgba(0,0,0,.08))}
+.synk-workspace .ws-tools-drawer .ws-theme-pick i{width:20px;height:20px}
+.synk-workspace .ws-tools-drawer .ws-theme-pick:focus-visible{outline-color:var(--cl-ring,var(--lobby-ink))}
+
+/* ── 들어오기 전: 목에 거는 사원증 ── */
+#app.boot-shell{background:var(--lobby-bg)}
+/* 불러오기 실패 화면도 노랑 위 유리 판이다(Fable F2) */
+#app.boot-shell .initial-loading{background:transparent;min-height:0;padding:0;gap:16px}
+#app.boot-shell .initial-loading .ws-motion-stage{margin:0 auto -14px}
+#app.boot-shell .initial-loading .brand-logo{width:auto;height:28px;margin:2px 0;filter:var(--lobby-logo)}
+#app.boot-shell .initial-loading .empty{width:min(420px,calc(100vw - 48px));padding:28px 26px;border:0;border-radius:24px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label)}
+/* 첫 진입 카드: 글이 둥근 모서리 밖으로 새지 않게 안쪽 여백과 폭을 준다. 로고 SVG는 위 32% · 아래 26%가 빈 자리라 음수 여백으로 글과의 간격을 맞춘다 */
+#app.boot-shell .boot-card{width:min(340px,calc(100vw - 48px));padding:28px 32px 26px;gap:14px;border:0;border-radius:26px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label);text-align:center}
+/* 몽글 · 솔리오 듀오 무대(높이 96px) → 로고 → 글 → 시머 막대 */
+#app.boot-shell .boot-card .ws-motion-stage{width:160px;height:96px;margin:0 auto -2px}
+#app.boot-shell .boot-card .ws-motion-stage .ws-char-svg{width:100%;height:100%}
+#app.boot-shell .boot-card .brand-logo{width:auto;height:28px;margin:2px 0;filter:var(--lobby-logo)}
+#app.boot-shell .boot-card p{margin:0;font:500 14px/1.5 var(--ws-sans);letter-spacing:-.015em;color:var(--lobby-label2);word-break:keep-all}
+#app.boot-shell .boot-card .loading-line{width:132px;max-width:100%;height:3px;border-radius:999px;background:linear-gradient(90deg,rgba(20,20,20,.08) 0%,rgba(230,110,86,.65) 45%,rgba(20,20,20,.45) 55%,rgba(20,20,20,.08) 100%);background-size:200% 100%}
+/* 동작 줄이기: 위 막대 규칙보다 뒤에 둬야 흐르는 바탕까지 멈춘 회색으로 덮인다 */
+@media (prefers-reduced-motion:reduce){#app.boot-shell .boot-card .loading-line{animation:none;background:rgba(20,20,20,.18)}}
+.auth-layout{position:relative;overflow:hidden;background:var(--lobby-bg);color:var(--lobby-fg);padding:96px 18px 120px}
+.auth-layout::after{content:"Workspace" / "";position:absolute;left:clamp(20px,3.4vw,52px);bottom:-.16em;font:300 clamp(96px,13.5vw,200px)/1 'WS Display','Noto Serif Display',Georgia,serif;letter-spacing:-.05em;color:var(--lobby-fg);pointer-events:none;white-space:nowrap;z-index:0}
+.auth-layout .auth-shell-inner{position:static;max-width:420px;gap:0}
+/* 머리 줄은 쪽과 함께 올라가고(고정하지 않는다) 끈보다 앞에 선다(카본 A1) */
+.auth-layout .auth-brand-head{position:absolute;top:22px;left:32px;right:32px;z-index:2;padding:0}
+.auth-layout .auth-brand{gap:8px;color:var(--lobby-fg);font:500 15px/1 var(--lobby-num)}
+.auth-layout .auth-brand .brand-logo{width:auto;height:22px;margin:0;filter:var(--lobby-logo)}
+.auth-layout .auth-brand-badge{border:0;background:var(--lobby-glass);box-shadow:var(--lobby-float);color:var(--lobby-label);padding:6px 12px;font:500 12px/1 var(--ws-sans)}
+/* 끈 둘과 집게가 사원증을 위에서 문다 */
+.auth-layout .auth-form-card{position:relative;z-index:1;margin-top:120px;padding:34px 30px 26px;border:0;border-radius:26px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label)}
+/* 끈은 사원증 윗변에서 끝난다. 유리 카드가 따로 쌓여 z-index로 뒤에 숨길 수 없어 카드 안으로 들이지 않는다(카본 A2) */
+.auth-layout .auth-form-card::before,.auth-layout .auth-form-card::after{content:"";position:absolute;bottom:100%;width:15px;height:62vh;background:var(--lobby-solid);border-radius:2px;transform-origin:50% 100%;pointer-events:none;z-index:-1}
+.auth-layout .auth-form-card::before{left:calc(50% - 40px);transform:rotate(-17deg)}
+.auth-layout .auth-form-card::after{left:calc(50% + 25px);transform:rotate(17deg)}
+.auth-layout .auth-card-head{position:relative}
+.auth-layout .auth-card-head::before{content:"";position:absolute;left:50%;top:-50px;width:58px;height:30px;transform:translateX(-50%);border-radius:7px;background:linear-gradient(#D2CFC8,#8E8B85);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+.auth-layout .auth-card-head .eyebrow{font:700 11px/1 var(--ws-sans);letter-spacing:.08em;color:var(--lobby-label3)}
+.auth-layout .auth-card-head h1,.auth-layout .auth-card-head h2{margin-top:6px;font:700 28px/1.24 var(--ws-sans);letter-spacing:-.03em;color:var(--lobby-label)}
+.auth-layout .auth-card-head p{font-size:14px;color:var(--lobby-label2)}
+/* 사원증 위 솔리오(12-08): 머리 오른쪽 위에 떠 있고, 제목 · 집게와 겹치지 않게 머리 글은 그 폭만큼 비켜 선다 */
+.auth-layout .auth-card-head:has(.ws-auth-solio) .eyebrow,.auth-layout .auth-card-head:has(.ws-auth-solio) h1,.auth-layout .auth-card-head:has(.ws-auth-solio) h2{padding-right:52px}
+.auth-layout .ws-auth-solio{position:absolute;top:-6px;right:-6px;width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 50% 46%,rgba(255,255,255,.7),rgba(255,255,255,0) 70%);pointer-events:none}
+.auth-layout .ws-auth-solio .ws-motion-stage{width:46px;margin:0}
+.auth-layout .ws-auth-solio .ws-s-eyes{animation:none}
+.auth-layout .ws-auth-solio[data-pose="look"] .ws-s-eyes{transform:translate(-1.2px,2.6px)}
+.auth-layout .ws-auth-solio[data-pose="shy"] .ws-s-eyes{transform:translate(1.4px,1.6px)}
+.auth-layout .ws-auth-solio[data-pose="shy"] .ws-s-blink{animation:none;opacity:0}
+.auth-layout .ws-auth-solio[data-pose="shy"] .ws-s-lids{opacity:1}
+.auth-layout .ws-auth-solio[data-pose="scan"] .ws-s-eyes{animation:ws-solio-scan 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.auth-layout .ws-auth-solio *{animation:none!important;transition:none!important}}
+.auth-layout .auth-company-disclosure,.auth-layout .auth-secondary-actions{border-top:.5px solid var(--lobby-hair)}
+.auth-layout .auth-company-disclosure>summary{color:var(--lobby-label)}
+.auth-layout .auth-company-disclosure>summary::after{color:var(--lobby-label3)}
+.auth-layout .field{color:var(--lobby-label)}
+.auth-layout .field input{border-radius:12px}
+.auth-layout .btn.primary{background:var(--lobby-ink);border-color:var(--lobby-ink);color:var(--lobby-y);border-radius:12px;min-height:50px}
+.auth-layout .btn.primary:hover{background:#000;border-color:#000}
+.auth-layout .text-button{color:var(--lobby-label)}
+.auth-layout .auth-form-footer{color:var(--lobby-label2)}
+@media (max-width:760px){
+  .auth-layout{padding:84px 16px 96px}
+  .auth-layout .auth-brand-head{left:16px;right:16px;top:16px}
+  /* 좁은 화면은 끈을 머리 줄 아래에서 시작한다(위쪽이 흐려지며 들어온다). 브랜드 글자를 가로지르지 않는다(카본 A1) */
+  .auth-layout .auth-form-card::before,.auth-layout .auth-form-card::after{height:104px;-webkit-mask-image:linear-gradient(to top,#000 70%,transparent);mask-image:linear-gradient(to top,#000 70%,transparent)}
+  .auth-layout .auth-form-card{margin-top:84px;padding:30px 22px 22px}
+  .auth-layout::after{display:none}
+}
+@media (max-height:700px){.auth-layout::after{display:none}}
+/* 알림 글 앞 살아 있는 작은 상태 점: 보일 때만 숨 쉬고, 글 색(종이 #FED027 · 검정 #141414)을 그대로 따른다 */
+body:has(.synk-workspace) #toast::before{content:"";width:7px;height:7px;border-radius:50%;flex:none;background:currentColor}
+body:has(.synk-workspace) #toast.visible::before,body:has(.synk-workspace) #toast.show::before{animation:ws-spark-pulse 1.8s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){body:has(.synk-workspace) #toast.visible::before,body:has(.synk-workspace) #toast.show::before{animation:none}}

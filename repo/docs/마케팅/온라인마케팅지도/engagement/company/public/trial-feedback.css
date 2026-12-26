@@ -1,0 +1,85 @@
+/* 말 랠리 체험 의견 결과 — 밝은 판(#FFFFFF) Workspace (CSP style-src 'self' 준수, 인라인 스타일 없음) */
+@font-face{font-family:SUIT;src:url(/font.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Inter Tight";src:url(/inter.ttf) format("truetype");font-weight:400;font-display:swap;unicode-range:U+0021-007E,U+00A0-00B6,U+00B8-00FF}
+@font-face{font-family:"Inter Tight";src:url(/inter-semibold.ttf) format("truetype");font-weight:600 800;font-display:swap;unicode-range:U+0021-007E,U+00A0-00B6,U+00B8-00FF}
+@font-face{font-family:"DM Mono";src:url(/mono.ttf) format("truetype");font-weight:400 700;font-display:swap;unicode-range:U+0021-007E,U+00A0-00FF}
+:root{
+  --ws-canvas:#FFFFFF;--ws-surface:#F6F6F7;--ws-subtle:#EDEDEF;
+  --ws-ink:#0B0B0C;--ws-ink-2:#46464A;--ws-muted:#6B6B6E;
+  --ws-line:rgba(11,11,12,.08);--ws-line-strong:rgba(11,11,12,.15);--ws-control-border:#8E8E93;
+  --ws-accent:#0B0B0C;--ws-accent-hover:#26262A;--ws-accent-soft:#F6F6F7;--ws-accent-border:rgba(11,11,12,.15);
+  --ws-warn:#7A5300;--ws-warn-soft:rgba(251,191,36,.10);--ws-warn-border:rgba(251,191,36,.32);
+  --ws-sans:"Inter Tight",SUIT,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --ws-mono:"DM Mono",SUIT,ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--ws-canvas);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;min-height:100vh;background:var(--ws-canvas);color:var(--ws-ink);font:400 15px/1.6 var(--ws-sans);word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--ws-accent);outline-offset:2px}
+.tf-page{max-width:1120px;margin:0 auto;padding:28px 20px 64px;display:grid;gap:16px}
+.tf-main{display:grid;gap:16px;min-width:0}
+.tf-bar{display:grid;gap:8px;padding-bottom:16px;border-bottom:1px solid var(--ws-line)}
+.tf-back{justify-self:start;min-height:44px;padding:0 12px;border:1px solid var(--ws-control-border);border-radius:8px;background:var(--ws-canvas);color:var(--ws-ink-2);font-size:14px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px;transition:background-color .14s ease,border-color .14s ease}
+.tf-back:hover{background:var(--ws-subtle);border-color:var(--ws-ink)}
+h1{margin:4px 0 0;font-size:clamp(22px,2.8vw,28px);font-weight:700;line-height:1.25;letter-spacing:-.02em;color:var(--ws-ink)}
+.tf-sub,.tf-unit{margin:0;color:var(--ws-ink-2)}
+.tf-unit{padding:12px 16px;border:1px solid var(--ws-accent-border);border-radius:10px;background:var(--ws-accent-soft);color:var(--ws-ink-2);font-size:14px;line-height:1.55}
+.tf-unit b{color:var(--ws-ink);font-weight:700}
+.tf-filter{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--ws-line);border-radius:10px;background:var(--ws-surface)}
+.tf-filter label{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--ws-ink);min-height:44px}
+.tf-filter select{min-height:44px;padding:6px 12px;border:1px solid var(--ws-control-border);border-radius:8px;background:var(--ws-canvas);color:var(--ws-ink);font:500 15px/1.3 var(--ws-sans);cursor:pointer;color-scheme:light}
+.tf-filter select:hover{border-color:var(--ws-ink)}
+.tf-data{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0;padding:0;border:0}
+.tf-data legend{float:left;margin-right:8px;font-size:14px;font-weight:600;color:var(--ws-ink-2);line-height:44px}
+.tf-data input[type="radio"]{width:18px;height:18px;margin:0;accent-color:var(--ws-accent);cursor:pointer}
+.tf-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:1px solid #0B0B0C;border-radius:8px;background:#0B0B0C;color:#F6F6F7;font:600 14px/1 var(--ws-sans);text-decoration:none;cursor:pointer;transition:background-color .14s ease,border-color .14s ease}
+.tf-btn:hover{background:var(--ws-accent-hover);border-color:var(--ws-accent-hover);color:#F6F6F7}
+#filter .tf-btn{margin-left:auto;background:var(--ws-canvas);color:var(--ws-ink);border-color:var(--ws-control-border)}
+#filter .tf-btn:hover{background:var(--ws-subtle);border-color:var(--ws-ink)}
+.tf-banner{margin:0;padding:12px 16px;border:1px solid var(--ws-warn-border);border-radius:10px;background:var(--ws-warn-soft);color:var(--ws-warn);font-size:14px;font-weight:700}
+#out{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);min-width:0}
+.tf-state,.tf-when{margin:0;font-size:13px;color:var(--ws-muted)}
+.tf-when{font-family:var(--ws-mono)}
+.tf-card{min-width:0;padding:18px 20px;border:1px solid var(--ws-line);border-radius:12px;background:var(--ws-surface)}
+.tf-card h2{margin:0 0 12px;font-size:17px;font-weight:700;line-height:1.35;letter-spacing:-.015em;color:var(--ws-ink)}
+.tf-card h2 small{margin-left:8px;font-size:13px;font-weight:500;color:var(--ws-muted)}
+.tf-empty{background:var(--ws-surface)}
+.tf-empty h2{margin-bottom:6px}
+.tf-empty p{margin:8px 0 0;color:var(--ws-ink-2)}
+.tf-fine{margin:10px 0 0;font-size:13px;line-height:1.55;color:var(--ws-muted)}
+.tf-denoms dl,.tf-perf{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0}
+.tf-denoms dl div,.tf-perf div{padding:12px 14px;border:1px solid var(--ws-line);border-radius:8px;background:var(--ws-canvas)}
+dt{font-size:13px;font-weight:600;color:var(--ws-ink-2)}
+dd{margin:4px 0 0;font:700 24px/1.2 var(--ws-sans);color:var(--ws-ink);font-variant-numeric:tabular-nums}
+dd small{display:block;margin-top:4px;font-size:13px;font-weight:500;color:var(--ws-muted)}
+.tf-bars{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.tf-bars li{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(72px,1fr) auto auto;align-items:center;gap:10px;font-size:14px}
+.tf-bl{color:var(--ws-ink)}
+.tf-track{height:8px;border-radius:4px;background:var(--ws-subtle);border:1px solid var(--ws-line);overflow:hidden}
+.tf-track i{display:block;height:100%;width:0;background:var(--ws-accent);border-radius:3px}
+.tf-bars b{font-weight:700;color:var(--ws-ink);font-variant-numeric:tabular-nums}
+.tf-bars small{min-width:42px;text-align:right;font-family:var(--ws-mono);font-size:13px;color:var(--ws-muted);font-variant-numeric:tabular-nums}
+.tf-scroll{overflow-x:auto;border:1px solid var(--ws-line);border-radius:8px;scrollbar-width:thin;scrollbar-color:rgba(11,11,12,.15) transparent}
+.tf-scroll::-webkit-scrollbar{height:4px}
+.tf-scroll::-webkit-scrollbar-thumb{background:rgba(11,11,12,.15);border-radius:2px}
+.tf-scroll::-webkit-scrollbar-button{display:none}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:460px;background:var(--ws-canvas)}
+th,td{padding:10px 12px;border-bottom:1px solid var(--ws-line);text-align:left;vertical-align:top;font-variant-numeric:tabular-nums}
+tbody tr:last-child th,tbody tr:last-child td{border-bottom:0}
+thead th{background:var(--ws-surface);font-size:13px;font-weight:600;color:var(--ws-ink-2)}
+tbody th{font-weight:600;color:var(--ws-ink)}
+td small{color:var(--ws-muted);font-size:13px}
+.tf-wait{display:block;margin-top:2px;color:var(--ws-warn)!important;font-weight:600}
+.tf-comments{margin:0;padding:0;list-style:none;display:grid;gap:8px;counter-reset:tf-item}
+.tf-comments li{padding:12px 14px;border:1px solid var(--ws-line);border-radius:8px;background:var(--ws-canvas)}
+.tf-comments p{margin:0;color:var(--ws-ink);font-size:14.5px;line-height:1.55}
+.tf-comments small{display:block;margin-top:4px;font-size:13px;color:var(--ws-muted)}
+@media (min-width:900px){#out{grid-template-columns:repeat(2,minmax(0,1fr))}.tf-denoms,.tf-wide,.tf-when,.tf-empty{grid-column:1 / -1}}
+@media (max-width:640px){.tf-filter select{font-size:16px}#filter .tf-btn{margin-left:0;width:100%}}
+@media (max-width:520px){table{min-width:0;font-size:13px}th,td{padding:8px;word-break:keep-all}}
+@media (max-width:420px){.tf-page{padding:16px 12px 44px}h1{font-size:21px}.tf-card{padding:16px}.tf-bars li{grid-template-columns:minmax(0,1fr) auto auto}.tf-track{grid-column:1 / -1;grid-row:2}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
+@media (forced-colors:active){.tf-card,.tf-filter,.tf-unit,.tf-banner,.tf-btn,.tf-back,.tf-track{border:1px solid CanvasText}.tf-track i{background:Highlight}}

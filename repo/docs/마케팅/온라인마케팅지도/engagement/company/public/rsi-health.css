@@ -1,0 +1,888 @@
+/* 시스템 건강(2026-12-02). 11-14 개편 토큰(--ws-*)만 쓰고 .rsi-health 아래에 가둔다. 수집 자료(collected.css)와 같은 결.
+   그래프는 docs/디자인/그래프_문법.md: 각진 가로 막대 12px(모서리 2px), 답이 되는 막대와 선만 강조색, 나머지는 회색, 그라데이션과 그림자 없음. */
+
+.rsi-health {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  min-width: 0;
+  color: var(--ws-ink);
+  font-family: var(--ws-sans);
+}
+.rsi-health *,
+.rsi-health *::before,
+.rsi-health *::after {
+  box-sizing: border-box;
+}
+/* 화면에는 숨기고 화면 낭독기만 읽는 글. 서랍의 수에도 쓰여 .rsi-health 밖에도 건다. */
+.rh-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.rh-drawer-badge {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 머리 */
+.rsi-health .rh-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--ws-line);
+}
+.rsi-health .rh-head-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.rsi-health .rh-eyebrow {
+  margin: 0 0 6px;
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.4;
+}
+.rsi-health h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  word-break: keep-all;
+}
+.rsi-health .rh-desc {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  color: var(--ws-ink-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.rsi-health .rh-head-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+.rsi-health .rh-head-slot {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+.rsi-health .rh-state {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.rsi-health .rh-state.is-ok {
+  border-color: var(--ws-ok-line);
+  background: var(--ws-ok-bg);
+  color: var(--ws-ok);
+}
+.rsi-health .rh-state.is-warn,
+.rsi-health .rh-state.is-paused {
+  border-color: var(--ws-warn-line);
+  background: var(--ws-warn-bg);
+  color: var(--ws-warn);
+}
+.rsi-health .rh-state.is-off {
+  color: var(--ws-ink-muted);
+}
+.rsi-health .rh-fresh {
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rsi-health .rh-fresh.is-stale {
+  color: var(--ws-warn);
+  font-weight: 600;
+}
+.rsi-health .segmented > button,
+.rsi-health .btn.small {
+  min-height: 36px;
+}
+
+/* 알림 띠 */
+.rsi-health .rh-banner {
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  border: 1px solid var(--ws-warn-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-warn-bg);
+  color: var(--ws-warn);
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.rsi-health .rh-banner.is-off {
+  border-color: var(--ws-line);
+  background: var(--ws-surface);
+  color: var(--ws-ink-secondary);
+}
+.rsi-health .rh-banner p {
+  margin: 0;
+}
+.rsi-health .rh-banner .rh-banner-reason {
+  margin-top: 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.rsi-health .rh-note,
+.rsi-health .rh-stale-note,
+.rsi-health .rh-inline-error {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--ws-warn-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-warn-bg);
+  color: var(--ws-warn);
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* 상태 글 */
+.rsi-health .rh-state-box,
+.rsi-health .rh-empty {
+  margin: 16px 0 0;
+  padding: 18px;
+  border: 1px dashed var(--ws-line);
+  border-radius: var(--ws-radius-lg);
+  color: var(--ws-ink-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.rsi-health .rh-state-box {
+  margin-top: 28px;
+}
+.rsi-health .rh-state-box p {
+  margin: 0 0 4px;
+}
+.rsi-health .rh-state-box.is-error {
+  border-style: solid;
+  border-color: var(--ws-danger-line);
+  background: var(--ws-danger-bg);
+  color: var(--ws-danger);
+}
+
+/* 구역 */
+.rsi-health .rh-section {
+  margin-top: 28px;
+  min-width: 0;
+}
+.rsi-health .rh-section-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 12px;
+}
+.rsi-health .rh-section-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 680;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+.rsi-health .rh-count-lead {
+  color: var(--ws-warn);
+  font-size: 13.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.rsi-health .rh-section-note {
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+}
+
+/* 재설계 제안 카드 */
+.rsi-health .rh-filter {
+  max-width: 100%;
+  margin: 0 0 14px;
+  overflow-x: auto;
+}
+.rsi-health .rh-filter-count {
+  margin-left: 6px;
+  color: var(--ws-ink-muted);
+  font: 620 12px/1 var(--ws-latin);
+  font-variant-numeric: tabular-nums;
+}
+.rsi-health .rh-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+}
+.rsi-health .rh-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-lg);
+  background: var(--ws-surface);
+}
+.rsi-health .rh-card.is-decided {
+  background: transparent;
+}
+.rsi-health .rh-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.rsi-health .rh-area {
+  color: var(--ws-ink-secondary);
+  font-weight: 650;
+}
+.rsi-health .rh-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  color: var(--ws-ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+.rsi-health .rh-card[data-rh-card-status="승인"] .rh-badge {
+  border-color: var(--ws-ok-line);
+  background: var(--ws-ok-bg);
+  color: var(--ws-ok);
+}
+.rsi-health .rh-card[data-rh-card-status="안 함"] .rh-badge {
+  color: var(--ws-ink-muted);
+}
+.rsi-health .rh-card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 660;
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.rsi-health .rh-card-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.rsi-health .rh-card-facts > div {
+  display: grid;
+  grid-template-columns: minmax(52px, 64px) minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+.rsi-health .rh-card-facts dt {
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.rsi-health .rh-card-facts dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13.5px;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.rsi-health .rh-question {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 0 0;
+  color: var(--ws-ink);
+  font-size: 14.5px;
+  font-weight: 620;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.rsi-health .rh-ox {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-xs);
+  color: var(--ws-ink-muted);
+  font: 650 11.5px/1.4 var(--ws-latin);
+}
+.rsi-health .rh-decision {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--ws-line);
+}
+.rsi-health .rh-status {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.rsi-health .rh-decision-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rsi-health .rh-note-inline,
+.rsi-health .rh-note-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.rsi-health .rh-note-inline input,
+.rsi-health .rh-note-form input {
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  font: inherit;
+  font-size: 13.5px;
+}
+.rsi-health .rh-note-inline input:focus-visible,
+.rsi-health .rh-note-form input:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 1px;
+}
+.rsi-health .rh-saved-note {
+  margin: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.rsi-health .rh-saved-note span {
+  color: var(--ws-ink-muted);
+  font-weight: 600;
+}
+.rsi-health .rh-locked {
+  margin: 0;
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+}
+
+/* 건강 숫자 네 칸: 큰 숫자와 한 줄 뜻 */
+.rsi-health .rh-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 12px;
+}
+.rsi-health .rh-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-lg);
+}
+.rsi-health .rh-tile p {
+  margin: 0;
+}
+.rsi-health .rh-tile-title {
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+.rsi-health .rh-tile-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.rsi-health .rh-tile-number {
+  color: var(--ws-ink);
+  font: 700 30px/1.1 var(--ws-latin);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.rsi-health .rh-tile-number.is-warn {
+  color: var(--ws-warn);
+}
+.rsi-health .rh-tile-unit {
+  margin-left: 2px;
+  font-family: var(--ws-sans);
+  font-size: 16px;
+  font-weight: 650;
+}
+.rsi-health .rh-tile-none {
+  color: var(--ws-ink-muted);
+  font-family: var(--ws-sans);
+  font-size: 18px;
+  font-weight: 650;
+}
+.rsi-health .rh-tile-label {
+  color: var(--ws-ink-secondary);
+  font-size: 13.5px;
+  font-weight: 620;
+  word-break: keep-all;
+}
+.rsi-health .rh-tile-line {
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.rsi-health .rh-tile p.rh-tile-sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--ws-line);
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+}
+.rsi-health .rh-tile-sub b {
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rsi-health .rh-tile-sub b.is-warn {
+  color: var(--ws-warn);
+}
+.rsi-health .rh-tile-sub .rh-tile-unit {
+  font-size: 13px;
+}
+.rsi-health .rh-tile-sub .rh-tile-none {
+  font-size: 13px;
+}
+
+/* 군살 막대와 14일 추이 */
+.rsi-health .rh-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 14px;
+}
+.rsi-health .rh-chart {
+  min-width: 0;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-lg);
+}
+.rsi-health .rh-chart-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 680;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.rsi-health .rh-chart-q {
+  margin: 2px 0 12px;
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.rsi-health .rh-chart .rh-empty {
+  margin-top: 4px;
+}
+.rsi-health .rh-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rsi-health .rh-bar-row {
+  min-width: 0;
+}
+.rsi-health .rh-bar-label {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0 0 4px;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.rsi-health .rh-bar-name {
+  min-width: 0;
+  color: var(--ws-ink);
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+.rsi-health .rh-bar-dir {
+  color: var(--ws-ink-muted);
+  font-weight: 500;
+}
+.rsi-health .rh-bar-parts {
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+}
+/* 값 글이 막대 끝 바로 옆에 붙도록 오른쪽 자리를 비워 둔다. SVG 밖으로 나간 글은 이 자리에 그려진다. */
+.rsi-health .rh-bar-track {
+  padding-right: 56px;
+}
+.rsi-health .rh-bar-svg {
+  display: block;
+  overflow: visible;
+}
+.rsi-health .rh-bar-fill {
+  fill: var(--ws-ink-faint);
+}
+.rsi-health .rh-bar-fill.is-top {
+  fill: var(--ws-accent);
+}
+.rsi-health .rh-bar-value {
+  fill: var(--ws-ink-secondary);
+  font: 620 13px var(--ws-latin);
+  font-variant-numeric: tabular-nums;
+}
+.rsi-health .rh-bar-value.is-top {
+  fill: var(--ws-ink);
+  font-weight: 700;
+}
+.rsi-health .rh-trend-answer {
+  margin: 0 0 6px;
+  color: var(--ws-ink-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.rsi-health .rh-trend-answer b {
+  color: var(--ws-ink);
+  font-weight: 700;
+}
+.rsi-health .rh-trend-answer b.is-good {
+  color: var(--ws-ok);
+}
+.rsi-health .rh-trend-answer b.is-warn {
+  color: var(--ws-warn);
+}
+/* 마지막 값 글이 점 오른쪽에 붙도록 오른쪽 자리를 비워 둔다. */
+.rsi-health .rh-trend-box {
+  min-width: 0;
+  padding: 0 52px 0 2px;
+}
+.rsi-health .rh-trend-svg {
+  display: block;
+  overflow: visible;
+}
+.rsi-health .rh-trend-line {
+  stroke: var(--ws-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.rsi-health .rh-trend-dot {
+  fill: var(--ws-accent);
+}
+.rsi-health .rh-trend-value {
+  fill: var(--ws-ink-muted);
+  font: 600 13px var(--ws-latin);
+  font-variant-numeric: tabular-nums;
+}
+.rsi-health .rh-trend-value.is-last {
+  fill: var(--ws-ink);
+  font-weight: 700;
+}
+.rsi-health .rh-trend-date {
+  fill: var(--ws-ink-muted);
+  font: 500 12.5px var(--ws-sans);
+}
+
+/* 무인 실행 이력 */
+.rsi-health .rh-runs-wrap {
+  min-width: 0;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-lg);
+  overflow-x: auto;
+}
+.rsi-health .rh-runs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.rsi-health .rh-runs th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ws-line);
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: left;
+  white-space: nowrap;
+}
+.rsi-health .rh-runs td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ws-line);
+  vertical-align: top;
+}
+.rsi-health .rh-runs tbody tr:last-child td {
+  border-bottom: 0;
+}
+.rsi-health .rh-run-date {
+  color: var(--ws-ink-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rsi-health .rh-run-files {
+  min-width: 120px;
+}
+.rsi-health .rh-run-file {
+  display: block;
+  color: var(--ws-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rsi-health .rh-run-none {
+  color: var(--ws-ink-muted);
+}
+.rsi-health .rh-run-state {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  color: var(--ws-ink-secondary);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.rsi-health .rh-run-state.is-ok {
+  border-color: var(--ws-ok-line);
+  color: var(--ws-ok);
+}
+.rsi-health .rh-run-state.is-warn {
+  border-color: var(--ws-warn-line);
+  color: var(--ws-warn);
+}
+.rsi-health .rh-runs code,
+.rsi-health .rh-lessons code {
+  color: var(--ws-ink-secondary);
+  font: 500 12.5px var(--ws-mono);
+}
+.rsi-health .rh-run-body {
+  min-width: 200px;
+  color: var(--ws-ink-secondary);
+  overflow-wrap: anywhere;
+}
+.rsi-health .rh-run-summary,
+.rsi-health .rh-run-lesson {
+  display: block;
+}
+.rsi-health .rh-run-lesson {
+  margin-top: 2px;
+  color: var(--ws-warn);
+  font-size: 13px;
+}
+.rsi-health .rh-run-mobile-meta {
+  display: none;
+}
+.rsi-health .rh-lessons {
+  margin-top: 14px;
+}
+.rsi-health .rh-lessons h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 680;
+}
+.rsi-health .rh-lessons ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rsi-health .rh-lessons li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.rsi-health .rh-lesson-date {
+  color: var(--ws-ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rsi-health .rh-lesson-reason {
+  color: var(--ws-ink);
+}
+.rsi-health .rh-lesson-files {
+  color: var(--ws-ink-muted);
+}
+
+/* PC 연결 토큰: 실행 이력 아래의 조용한 카드. 발급한 토큰은 닫을 때까지 한 번만 보인다. */
+.rsi-health .rh-token {
+  padding: 16px 18px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-lg);
+}
+.rsi-health .rh-token .rh-section-head {
+  margin-bottom: 6px;
+}
+.rsi-health .rh-token .rh-section-head h2 {
+  font-size: 15px;
+}
+.rsi-health .rh-token-status {
+  color: var(--ws-ink-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.rsi-health .rh-token-status.is-on {
+  color: var(--ws-ok);
+}
+.rsi-health .rh-token-desc,
+.rsi-health .rh-token-warn {
+  margin: 0 0 10px;
+  color: var(--ws-ink-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.rsi-health .rh-token-warn {
+  color: var(--ws-warn);
+}
+.rsi-health .rh-token-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rsi-health .rh-token-issued {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ws-ok-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-ok-bg);
+}
+.rsi-health .rh-token-issued-title {
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 13px;
+  font-weight: 680;
+}
+.rsi-health .rh-token-value {
+  display: block;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-xs);
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  font: 500 13px/1.5 var(--ws-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.rsi-health .rh-token-value:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 1px;
+}
+.rsi-health .rh-token-guide {
+  margin: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.rsi-health .rh-token-guide code {
+  color: var(--ws-ink);
+  font: 500 12px var(--ws-mono);
+}
+
+/* 좁은 판(휴대폰 390px): 표는 줄마다 두 줄 카드(대상 파일과 결과 / 날짜, 커밋, 요약)로 바꾼다. */
+@media (max-width: 560px) {
+  .rsi-health h1 {
+    font-size: 24px;
+  }
+  .rsi-health .segmented > button {
+    min-height: 40px;
+  }
+  .rsi-health .rh-card,
+  .rsi-health .rh-chart,
+  .rsi-health .rh-token {
+    padding: 14px;
+  }
+  .rsi-health .rh-tile-number {
+    font-size: 26px;
+  }
+  .rsi-health .rh-runs-wrap {
+    overflow-x: visible;
+  }
+  .rsi-health .rh-runs,
+  .rsi-health .rh-runs tbody {
+    display: block;
+  }
+  .rsi-health .rh-runs thead {
+    display: none;
+  }
+  .rsi-health .rh-runs tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "files state" "body body";
+    gap: 4px 10px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--ws-line);
+  }
+  .rsi-health .rh-runs tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .rsi-health .rh-runs td {
+    padding: 0;
+    border: 0;
+  }
+  .rsi-health .rh-run-date,
+  .rsi-health .rh-run-commit {
+    display: none;
+  }
+  .rsi-health .rh-run-files {
+    grid-area: files;
+    min-width: 0;
+  }
+  .rsi-health .rh-run-state-cell {
+    grid-area: state;
+  }
+  .rsi-health .rh-run-body {
+    grid-area: body;
+    min-width: 0;
+  }
+  .rsi-health .rh-run-mobile-meta {
+    display: inline;
+    margin-right: 8px;
+    color: var(--ws-ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .rsi-health .rh-run-summary {
+    display: inline;
+  }
+}

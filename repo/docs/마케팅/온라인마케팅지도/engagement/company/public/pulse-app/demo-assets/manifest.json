@@ -1,0 +1,65 @@
+{
+  "kind": "fictional-advertising-project-demo",
+  "brand": "도담중공업",
+  "disclaimer": "PULSE 체험용 · 가상 브랜드로 만든 자체 작품",
+  "origin": "자체 작품 「이 아이를 보냅니다」 도담중공업 기업 홍보영상의 실제 제작 자료(12-05에 반려견 구명조끼 예시에서 바꿈). 1차 시안은 최종본 앞의 11-08 15:08 판을 1920×1080 원본에서 1280×720으로 줄였고, 2차 시안과 최종본은 완성 광고 본편(assets/films/dodam-heavy-v1.mp4, 1920×1080)을 그대로 쓴다. 그림은 assets/request의 도담 장면(sheet-dodam-01~11, w-dodam, file-dodam-cover, file-dodam-hall)이다.",
+  "outsideGit": [
+    "dodam-v1.mp4",
+    "dodam-cut-01.mp4",
+    "dodam-cut-02.mp4",
+    "dodam-cut-03.mp4",
+    "dodam-cut-04.mp4"
+  ],
+  "durationSeconds": {
+    "v1": 60.05,
+    "v2": 61.27
+  },
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "versions": {
+    "v1": "11-08 15:08 판: 자막이 화면 아래 고딕 한 줄이고, 운전석 장면이 최종본과 다른 판이며, 끝 로고가 1초 남짓 지나간다",
+    "v2": "자막을 명조로 바꾸고 운전석 장면을 다시 만들고 끝에 회사 로고를 2초 넘게 세운 최종본"
+  },
+  "cuts": "제작 장면에서 컷마다 움직이는 것을 보일 때만 쓰는 짧은 조각이다. 1차 시안(dodam-v1.mp4)에서 위아래 검은 띠를 걷고(crop=1280:634:0:43) 소리 없이 잘랐다.",
+  "assets": [
+    {
+      "file": "dodam-v1.mp4",
+      "bytes": 9458080,
+      "sha256": "b75ea207f0af9e8ae43964de5075d91471d769e28b891ea34f6bfe5ffca9f011"
+    },
+    {
+      "file": "dodam-cut-01.mp4",
+      "bytes": 265222,
+      "sha256": "6154802fbf0020512c36b2a96c6e27231139d177d47d0a01b833f2262498ac45",
+      "from": "dodam-v1.mp4",
+      "startSeconds": 0,
+      "seconds": 3
+    },
+    {
+      "file": "dodam-cut-02.mp4",
+      "bytes": 587937,
+      "sha256": "9539954046ed84919ce19c07ceeb2960eda4af068958ee54b5d9d2a663b47202",
+      "from": "dodam-v1.mp4",
+      "startSeconds": 3.05,
+      "seconds": 3.7
+    },
+    {
+      "file": "dodam-cut-03.mp4",
+      "bytes": 604870,
+      "sha256": "0e5b17b568fdb899632d44a3013f60f776487aa5208dd4178f96e52e61233b2b",
+      "from": "dodam-v1.mp4",
+      "startSeconds": 12.43,
+      "seconds": 3.7
+    },
+    {
+      "file": "dodam-cut-04.mp4",
+      "bytes": 288574,
+      "sha256": "9a2bf2291f51dd726c06f2815e4b18605b971f330179f4eb50071e9679f217f4",
+      "from": "dodam-v1.mp4",
+      "startSeconds": 19.22,
+      "seconds": 2.5
+    }
+  ],
+  "kept": "반려견 구명조끼 예시의 그림과 영상(preview-v1.mp4, preview-v2.mp4, reference-*.png, scene-*.png)은 이 폴더에 그대로 두고 서버 공개 목록에서만 뺐다. 크기와 지문은 git 기록에 있는 이 파일의 11-26 판에 있다."
+}

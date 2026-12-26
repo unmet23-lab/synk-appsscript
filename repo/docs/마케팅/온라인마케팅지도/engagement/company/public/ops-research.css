@@ -1,0 +1,56 @@
+/* SYNK Workspace 통합 운영 현황 & 통합 수집함 (2026-12-07) */
+.opsr-page{display:flex;flex-direction:column;gap:18px;max-width:1360px;margin:0 auto;padding:6px 0 36px}
+.opsr-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+.opsr-head h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.025em;color:#1C1B18}
+.opsr-head p{margin:4px 0 0;font-size:14px;color:#5D5A53}
+
+.opsr-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:6px;border-radius:15px;background:rgba(255,255,255,.72);border:1px solid rgba(28,27,24,.09)}
+.opsr-tab{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;border:1px solid transparent;background:transparent;color:#4C4A44;font-size:13.5px;font-weight:600;cursor:pointer}
+.opsr-tab:hover{background:rgba(28,27,24,.05);color:#1C1B18}
+.opsr-tab.is-active{background:#1C1B18;color:#FFFFFF;border-color:#1C1B18}
+
+.opsr-stale-banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px;border-radius:14px;background:#FEF1EE;border:1px solid rgba(184,53,36,.32);color:#7E1D12;font-size:13.5px}
+.opsr-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.opsr-kpi{background:#FFFFFF;border:1px solid rgba(28,27,24,.1);border-radius:16px;padding:16px 18px}
+.opsr-kpi small{display:block;font-size:12.5px;font-weight:600;color:#5D5A53}
+.opsr-kpi strong{display:block;margin-top:6px;font-size:26px;font-weight:700;color:#1C1B18}
+.opsr-kpi.is-alert{border-color:rgba(184,53,36,.32);background:#FFF8F6}
+.opsr-kpi.is-alert strong{color:#B83524}
+.opsr-kpi.is-warn{border-color:rgba(176,120,0,.28);background:#FFFDF4}
+.opsr-kpi.is-warn strong{color:#8D5B00}
+.opsr-kpi.is-ok strong{color:#1F6A3B}
+
+.opsr-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.opsr-card{display:flex;flex-direction:column;gap:8px;text-align:left;background:#FFFFFF;border:1px solid rgba(28,27,24,.1);border-radius:16px;padding:16px 18px;transition:border-color .15s}
+.opsr-card:hover{border-color:#1C1B18}
+.opsr-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.opsr-card h2{margin:0;font-size:15.5px;font-weight:700;color:#1C1B18}
+.opsr-card-metric{font-size:22px;font-weight:700;color:#1C1B18}
+.opsr-card-sub{margin:0;font-size:13px;color:#5D5A53;flex:1}
+.opsr-card-actions{margin-top:4px}
+.opsr-pill{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:#F1EFEA;color:#4C4A44}
+.opsr-pill.is-alert{background:#FEF1EE;color:#B83524}
+.opsr-pill.is-warn{background:#FFF6DF;color:#8D5B00}
+.opsr-pill.is-ok{background:#EAF6EE;color:#1F6A3B}
+
+.opsr-alerts{background:#FFFFFF;border:1px solid rgba(28,27,24,.1);border-radius:16px;padding:18px}
+.opsr-alerts h2{margin:0 0 12px;font-size:16px;font-weight:700;color:#1C1B18}
+.opsr-alert-list{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.opsr-alert-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border-radius:12px;background:#FAF9F6;border:1px solid rgba(28,27,24,.08)}
+.opsr-alert-main{min-width:0;flex:1}
+.opsr-alert-main strong{display:block;font-size:14px;color:#1C1B18}
+.opsr-alert-main p{margin:3px 0 0;font-size:12.5px;color:#5D5A53}
+
+/* 워크플로우 계기판 안의 생뚱맞은 초보자 안내 탭 숨김 */
+.opsr-workflow-host [data-wf-view="guide"],.opsr-workflow-host [data-wb-tab="guide"],.opsr-workflow-host [data-wfb-action="beginner"],.opsr-workflow-host [data-wfb-tab="guide"]{display:none}
+
+html[data-lobby-theme="night"] .opsr-head h1{color:#F5F2EB}
+html[data-lobby-theme="night"] .opsr-head p{color:#C8C2B8}
+html[data-lobby-theme="night"] .opsr-tabs{background:rgba(28,27,24,.88);border-color:rgba(245,242,235,.14)}
+html[data-lobby-theme="night"] .opsr-tab{color:#D5CFC4}
+html[data-lobby-theme="night"] .opsr-tab.is-active{background:#F5F2EB;color:#181715;border-color:#F5F2EB}
+html[data-lobby-theme="night"] .opsr-stale-banner{background:rgba(184,53,36,.24);border-color:rgba(248,144,132,.42);color:#FFD6D0}
+
+@media (max-width:900px){
+  .opsr-kpis,.opsr-cards{grid-template-columns:1fr}
+}

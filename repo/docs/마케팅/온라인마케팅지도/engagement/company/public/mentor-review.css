@@ -1,0 +1,79 @@
+/* 솔리오 멘토 피드백 화면(mentor-review.js). 검정 바탕과 종이 글, 1px 선. 흰 알약은 그 순간 할 일 하나.
+   의뢰 자료 칸은 고를 수 없고(복사 억제), 인쇄하면 아무것도 나오지 않는다. 화면 전체에 멘토 별칭과 열람 시각의 옅은 대각 워터마크를 깐다 */
+@font-face{font-family:'SUIT';src:url('/font.woff2') format('woff2');font-weight:100 900;font-display:swap}
+:root{--paper:#F3F1EC;--soft:rgba(243,241,236,.74);--dim:rgba(243,241,236,.52);--hair:rgba(243,241,236,.12);--box:#0A0A09;--pit:#0C0C0B;--butter:#F5C445;
+  --sans:SUIT,'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;--serif:"Noto Serif KR","Nanum Myeongjo","Batang",serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:#000;color:var(--paper);font:400 15px/1.6 var(--sans);word-break:keep-all;overflow-wrap:break-word;color-scheme:dark}
+p{margin:0}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid rgba(243,241,236,.6);outline-offset:3px}
+.mr-top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:28px clamp(20px,6vw,80px) 0}
+.mr-brand{font:500 12.5px/1 var(--sans);letter-spacing:.18em;color:var(--soft)}
+.mr-who{font:400 13px/1.4 var(--sans);color:var(--dim)}
+.mr-tabs{display:flex;flex-wrap:wrap;gap:6px;width:min(860px,calc(100% - 40px));margin:20px auto 0;padding-bottom:14px;border-bottom:1px solid var(--hair)}
+.mr-tablist{display:flex;flex-wrap:wrap;gap:6px}
+.mr-tabs[hidden]{display:none}
+.mr-tab{min-height:38px;padding:0 16px;border-radius:999px;background:transparent;color:var(--dim);font:500 14px/1 var(--sans);border:1px solid transparent}
+.mr-tab:hover{color:var(--paper)}
+.mr-tab[aria-selected="true"]{background:var(--paper);color:#0B0B0A;font-weight:600}
+.mr-badges{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.mr-badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font:500 12px/1.3 var(--sans);border:1px solid var(--hair);color:var(--soft);background:rgba(243,241,236,.04)}
+.mr-badge-strong{border-color:rgba(243,241,236,.36);color:var(--paper)}
+.mr-item-main{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 280px}
+.mr-item-title{font:500 15px/1.45 var(--sans);color:var(--paper)}
+.mr-item-meta{font:400 13px/1.45 var(--sans);color:var(--dim)}
+.mr-item-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mr-select{min-height:36px;padding:0 12px;border:0;border-radius:10px;background:var(--pit);box-shadow:inset 0 0 0 1px var(--hair);color:var(--paper);font:400 13.5px/1.4 var(--sans)}
+.mr-dl{margin:12px 0 0;display:grid;gap:14px}
+.mr-dl-row{display:grid;gap:4px;padding-top:12px;border-top:1px solid var(--hair)}
+.mr-dl-row:first-child{padding-top:0;border-top:0}
+.mr-dl-k{font:600 12.5px/1.4 var(--sans);color:var(--dim)}
+.mr-dl-v{font:400 14.5px/1.65 var(--sans);color:var(--paper);white-space:pre-wrap}
+.mr-steps-ul{margin:6px 0 0;padding-left:20px;color:var(--paper);font:400 14.5px/1.65 var(--sans)}
+.mr-code{margin:8px 0 0;padding:12px 14px;border-radius:10px;background:var(--pit);box-shadow:inset 0 0 0 1px var(--hair);font:400 13px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-x:auto}
+.mr-check-row{display:flex;align-items:flex-start;gap:10px;margin-top:16px;font:400 13.5px/1.5 var(--sans);color:var(--soft);cursor:pointer}
+.mr-check-row input{margin-top:3px;flex:none}
+.mr-reply-item{padding:14px 0;border-top:1px solid var(--hair)}
+.mr-reply-item:first-child{padding-top:0;border-top:0}
+.mr-divider{margin:28px 0 0;padding-top:22px;border-top:1px solid var(--hair)}
+.mr-main{position:relative;z-index:1;width:min(860px,calc(100% - 40px));margin:0 auto;padding:28px 0 80px}
+.mr-h{margin:0;font:300 clamp(24px,2.4vw,32px)/1.3 var(--sans);letter-spacing:-.02em}
+.mr-sub{margin-top:10px;color:var(--soft)}
+.mr-detail{margin-top:8px;font-size:13.5px;color:var(--soft)}
+.mr-slot:empty{display:none}
+.mr-notice{margin-top:16px;padding:12px 16px;border-radius:14px;background:rgba(197,214,245,.08)}
+.mr-row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:20px}
+.mr-pill{min-height:44px;padding:0 22px;border-radius:999px;background:var(--paper);color:#0B0B0A;font-weight:500}
+.mr-ghost{min-height:36px;padding:0 16px;border-radius:999px;background:rgba(243,241,236,.08)}
+.mr-card{margin-top:22px;padding:18px 20px;border-radius:18px;background:var(--box);box-shadow:inset 0 0 0 1px var(--hair)}
+.mr-list{margin:16px 0 0;padding:0;list-style:none}
+.mr-list li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 0;border-top:1px solid var(--hair)}
+.mr-label{display:block;margin-top:18px;font:600 13px/1.45 var(--sans)}
+.mr-input{display:block;width:100%;margin-top:8px;padding:10px 12px;border:0;border-radius:12px;background:var(--pit);box-shadow:inset 0 0 0 1px var(--hair);color:var(--paper);font:400 14.5px/1.55 var(--sans)}
+textarea.mr-input{resize:vertical;min-height:72px}
+.mr-grid{display:grid;grid-template-columns:minmax(140px,1fr) 2fr;gap:8px 12px}
+@media (max-width:520px){.mr-top{padding:20px 16px 0}.mr-tabs,.mr-main{width:calc(100% - 32px)}.mr-grid{grid-template-columns:1fr}}
+/* 의뢰 자료: 글로만, 고르기 · 끌기 막음 */
+.mr-packet{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.mr-packet .mr-serif{margin-top:10px;font:400 15px/1.8 var(--serif);white-space:pre-wrap}
+/* 워터마크는 본문(.mr-main z-index:1)과 의뢰 자료 카드(.mr-card)보다 위에 깐다. 글자색만 옅게 두고 누르기 · 고르기는 아래로 통과시킨다 */
+.mr-mark{position:fixed;inset:-20%;z-index:50;pointer-events:none;display:flex;flex-wrap:wrap;align-content:flex-start;gap:72px 96px;padding:40px;transform:rotate(-28deg);user-select:none}
+.mr-mark span{font:500 15px/1 var(--sans);color:rgba(243,241,236,.09);white-space:nowrap}
+/* 처음 불러오는 동안: 달빛 테를 두른 솔리오가 가운데에서 살피고, 아래 옅은 막대가 흐른다(mentor-review.js의 show()가 통째로 바꾼다) */
+.mr-loading-stage{display:flex;flex-direction:column;align-items:center;padding:56px 0 24px;text-align:center}
+.mr-loading-stage .mr-sub{margin-top:14px}
+.mr-solio{display:block;width:64px;line-height:0;pointer-events:none}
+.mr-solio svg{display:block;width:100%;height:auto;overflow:visible}
+.mr-solio :is(.ws-s-wrap,.ws-s-eyes,.ws-s-blink){transform-box:fill-box;transform-origin:50% 50%}
+.mr-solio .ws-s-wrap{animation:mr-solio-float 3.2s ease-in-out infinite}
+.mr-solio .ws-s-eyes{animation:mr-solio-scan 2.6s ease-in-out infinite}
+.mr-solio .ws-s-blink{animation:mr-eye-blink 3.4s ease-in-out .6s infinite}
+.mr-loading-line{display:block;width:120px;height:2px;margin-top:16px;border-radius:999px;background:linear-gradient(90deg,rgba(243,241,236,.06) 0%,rgba(243,241,236,.46) 50%,rgba(243,241,236,.06) 100%);background-size:200% 100%;animation:mr-loading-line 1.4s ease-in-out infinite}
+@keyframes mr-solio-float{0%,100%{transform:translateY(2px)}50%{transform:translateY(-5px)}}
+@keyframes mr-solio-scan{0%,100%{transform:translateX(0)}22%,38%{transform:translateX(-2.6px)}62%,78%{transform:translateX(2.6px)}}
+@keyframes mr-eye-blink{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.1)}}
+@keyframes mr-loading-line{0%{background-position:100% 0}100%{background-position:-100% 0}}
+/* 인쇄: 문서 전체와 본문 칸(#mr-main) · 자료 카드를 모두 비운다 */
+@media print{html,body,.mr-main,.mr-packet{display:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

@@ -1,0 +1,467 @@
+/* Dialogs, Drawers & Command Palette (z-index: 70, sticky actions for 1024x560 & 390x844) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--ws-scrim, rgba(11,11,12,.32));
+}
+
+.modal-backdrop.drawer-backdrop {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0;
+}
+
+.modal {
+  width: min(540px, 100%);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ws-line-muted);
+  border-radius: var(--ws-radius-lg);
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  box-shadow: var(--ws-shadow-lg);
+  overflow: hidden;
+}
+
+.modal.wide {
+  width: min(760px, 100%);
+}
+
+.modal.drawer {
+  width: min(520px, 100%);
+  height: 100dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-left: 1px solid var(--ws-line-muted);
+  border-radius: 0;
+}
+
+.modal-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--ws-line);
+  background: var(--ws-surface);
+}
+
+.modal-head h2 {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.modal-head p {
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--ws-ink-muted);
+  line-height: 1.5;
+}
+
+.modal-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ws-radius-xs);
+  background: transparent;
+  color: var(--ws-ink-muted);
+}
+
+.modal-close:hover {
+  background: var(--ws-surface-subtle);
+  border-color: var(--ws-line-muted);
+  color: var(--ws-ink);
+}
+
+.modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px;
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ws-line);
+}
+
+/* Keep form primary/cancel actions reachable on low-height viewports (1024x560, 390x844) */
+.modal-body form .modal-actions {
+  position: sticky;
+  bottom: -20px;
+  z-index: 10;
+  margin: 18px -20px -20px;
+  padding: 13px 20px;
+  background: var(--ws-surface);
+  border-top: 1px solid var(--ws-line);
+}
+
+.link-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.link-row input {
+  flex: 1 1 180px;
+  min-width: 0;
+  font: 400 13px/1.4 var(--ws-mono);
+}
+
+/* Invite & Password Reset One-Time Result */
+.invite-result {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Login Info Modal */
+.login-info {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  margin-bottom: 16px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-subtle);
+}
+
+.login-info > div {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+}
+
+.login-info dt {
+  color: var(--ws-ink-muted);
+  font-weight: 550;
+}
+
+.login-info dd {
+  color: var(--ws-ink);
+  overflow-wrap: anywhere;
+}
+
+.login-info-differs {
+  margin-bottom: 16px;
+}
+
+/* Command Search (Ctrl+K) */
+.command-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--ws-control-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-subtle);
+}
+
+.command-input:focus-within {
+  background: var(--ws-canvas);
+  border-color: var(--ws-accent);
+  box-shadow: 0 0 0 3px var(--ws-accent-soft);
+}
+
+.command-input svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--ws-ink-muted);
+}
+
+.command-input input {
+  border: 0;
+  background: transparent;
+  padding: 10px 0;
+  box-shadow: none !important;
+}
+
+.command-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 12px;
+  max-height: min(360px, 52dvh);
+  overflow-y: auto;
+}
+
+.command-label {
+  padding: 8px 8px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ws-ink-muted);
+}
+
+.command-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--ws-radius-sm);
+  background: transparent;
+  color: var(--ws-ink);
+  text-align: left;
+}
+
+.command-item:hover,
+.command-item:focus-visible {
+  background: var(--ws-accent-soft);
+  border-color: var(--ws-accent-line);
+}
+
+.command-item > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.command-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: #D23A1C;
+  color: #fff;
+}
+
+.command-item strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 580;
+}
+
+.command-item small {
+  display: block;
+  font-size: 13px;
+  color: var(--ws-ink-muted);
+}
+
+.command-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ws-ink-muted);
+}
+
+.command-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ws-line);
+  font-size: 13px;
+  color: var(--ws-ink-muted);
+}
+
+/* Account & Workspace Utility Menu List */
+.workspace-settings-list,
+.workspace-management-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.workspace-settings-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-subtle);
+  color: var(--ws-ink);
+  text-align: left;
+  text-decoration: none;
+}
+
+.workspace-settings-link:hover {
+  background: rgba(11,11,12,.05);
+  border-color: var(--ws-control-line);
+  color: var(--ws-ink);
+  text-decoration: none;
+}
+
+.workspace-settings-link > span:not(.ws-nav-glyph) {
+  flex: 1;
+  min-width: 0;
+}
+
+.workspace-settings-link strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.workspace-settings-link small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ws-ink-muted);
+}
+
+.workspace-settings-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ws-line);
+}
+
+/* Drawers: Day / Post / History / Owner Options */
+.owner-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-subtle);
+}
+
+.day-metrics,
+.post-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.day-metric,
+.post-metric-grid article {
+  padding: 12px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-subtle);
+}
+
+.day-metric .label,
+.post-metric-grid article > span {
+  font-size: 13px;
+  color: var(--ws-ink-muted);
+}
+
+.day-metric .number,
+.post-metric-grid article > strong {
+  display: block;
+  margin: 4px 0;
+  font: 650 20px/1.2 var(--ws-latin);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-current,
+.handoff-card {
+  padding: 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-subtle);
+}
+
+.history-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-left: 14px;
+  border-left: 2px solid var(--ws-line);
+}
+
+.history-date {
+  font: 400 12px/1.4 var(--ws-mono);
+  color: var(--ws-ink-muted);
+}
+
+@media (max-width: 700px) {
+  .modal-backdrop {
+    padding: 10px;
+    align-items: flex-end;
+  }
+
+  .modal {
+    width: 100%;
+    max-height: calc(100dvh - 16px);
+    border-radius: var(--ws-radius-lg);
+  }
+
+  .modal-head {
+    padding: 14px 16px;
+  }
+
+  .modal-body {
+    padding: 16px;
+  }
+
+  .modal-body form .modal-actions {
+    bottom: -16px;
+    margin: 16px -16px -16px;
+    padding: 12px 16px;
+  }
+
+  .login-info > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+/* 창 등장(12-08 디테일 마감): 바탕은 옅게 깔리고, 창은 8px 아래 · 97%에서 또렷하게 안착하고, 서랍은 오른쪽에서 미끄러져 들어온다.
+   불러오는 창을 내용 창으로 갈아 끼울 때(workspace-jelly.js가 data-wj-swap을 단다)는 다시 움직이지 않는다. */
+.modal-backdrop {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: ws-backdrop-in 160ms ease-out both;
+}
+
+.modal {
+  animation: ws-modal-in 220ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.modal.drawer {
+  animation: ws-drawer-in 240ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.modal-backdrop[data-wj-swap],
+.modal-backdrop[data-wj-swap] .modal {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .modal,
+  .modal.drawer {
+    animation: none;
+  }
+}

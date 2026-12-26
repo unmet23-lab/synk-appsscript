@@ -1,0 +1,733 @@
+/* SYNK Workspace Shell: 아래 탭과 「더보기」 시트(휴대폰), 화면 안 하위 메뉴, 도구 서랍, 겹쳐 띄우는 메신저와 통화 자리.
+   12-13부터 넓은 화면의 제목줄, 사이드바, 상태줄과 칸 스크롤은 workspace-client.css가 맡는다(옛 232px 메뉴와 64px 그림 줄은 걷어 냈다). */
+.app-shell.synk-workspace {
+  display: grid;
+  grid-template-columns: var(--ws-side-w) minmax(0, 1fr);
+  align-items: start;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--ws-canvas);
+  color: var(--ws-ink);
+}
+
+/* 아래 탭(휴대폰만) */
+.ws-tabbar {
+  display: none;
+}
+
+.ws-nav-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: currentColor;
+}
+
+.ws-nav-glyph .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.messenger-unread,
+.nav-badge,
+.nav-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ws-accent);
+  color: var(--ws-cta-ink);
+  font: 660 11px/1 var(--ws-latin);
+  font-variant-numeric: tabular-nums;
+}
+
+.messenger-unread[hidden] {
+  display: none !important;
+}
+
+/* Inline Domain Sub-Navigation (.ws-subnav — Workroom / Social / Demo across all viewports) */
+.ws-subnav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--ws-line);
+  background: var(--ws-canvas);
+  overflow-x: auto;
+}
+
+.ws-subnav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ws-subnav-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--ws-line-muted);
+  border-radius: 999px;
+  background: var(--ws-surface);
+  color: var(--ws-ink-secondary);
+  font: 550 13px/1.3 var(--ws-sans);
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.ws-subnav-tab:hover {
+  background: var(--ws-surface-subtle);
+  border-color: var(--ws-control-line);
+  color: var(--ws-ink);
+}
+
+.ws-subnav-tab.active,
+.ws-subnav-tab[aria-current="page"] {
+  background: var(--ws-cta);
+  border-color: var(--ws-cta);
+  color: var(--ws-cta-ink);
+  font-weight: 620;
+}
+
+.ws-subnav-tab.active .nav-count {
+  background: var(--ws-cta-ink);
+  color: var(--ws-cta);
+}
+
+.workspace-sections {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.workspace-sections > button {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--ws-control-line);
+  border-radius: 999px;
+  background: var(--ws-surface);
+  color: var(--ws-ink-secondary);
+  font: 550 13px/1.3 var(--ws-sans);
+}
+
+.workspace-sections > button.active {
+  background: var(--ws-cta);
+  border-color: var(--ws-cta);
+  color: var(--ws-cta-ink);
+}
+
+/* Unified Tools Drawer (#ws-tools-scrim z-index: 48, #ws-tools-drawer z-index: 50) */
+.ws-tools-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  border: 0;
+  padding: 0;
+  background: var(--ws-scrim, rgba(11,11,12,.32));
+  cursor: pointer;
+}
+
+.ws-tools-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  width: min(360px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  background: var(--ws-surface);
+  border-left: 1px solid var(--ws-line-muted);
+  box-shadow: var(--ws-shadow-lg);
+  color: var(--ws-ink);
+}
+
+.ws-tools-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--ws-line);
+}
+
+.ws-tools-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ws-tools-user > div {
+  min-width: 0;
+}
+
+.ws-tools-user strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 630;
+  color: var(--ws-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-tools-user small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ws-ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-tools-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ws-tools-scope {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ws-line);
+}
+
+.ws-tools-scope label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ws-ink-secondary);
+}
+
+.ws-tools-scope select {
+  min-height: 36px;
+  font-size: 13px;
+  background: var(--ws-canvas);
+}
+
+.ws-tools-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ws-tools-group + .ws-tools-group {
+  padding-top: 12px;
+  border-top: 1px solid var(--ws-line);
+}
+
+.ws-tools-group-title {
+  padding: 0 8px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ws-ink-muted);
+}
+
+.ws-tools-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--ws-radius-sm);
+  background: transparent;
+  color: var(--ws-ink-secondary);
+  font: 530 13.5px/1.35 var(--ws-sans);
+  text-align: left;
+  text-decoration: none;
+}
+
+.ws-tools-link:hover {
+  background: var(--ws-surface-subtle);
+  border-color: var(--ws-line);
+  color: var(--ws-ink);
+  text-decoration: none;
+}
+
+.ws-tools-link.active,
+.ws-tools-link[aria-current="page"] {
+  background: var(--ws-surface-subtle);
+  border-color: var(--ws-control-line);
+  color: var(--ws-ink);
+  font-weight: 620;
+}
+
+.ws-tools-link-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.ws-tools-link-main > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-tools-link > .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--ws-ink-muted);
+}
+
+/* Main Content Area & Full-Bleed Embedded Views */
+.workspace-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ws-canvas);
+}
+
+.workspace-page-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.workspace-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface);
+  font-size: 13px;
+  color: var(--ws-ink-secondary);
+}
+
+.workspace-main {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+}
+
+.workspace-main > .page-body {
+  min-width: 0;
+  width: 100%;
+}
+
+.synk-workspace[data-view="messenger"] {
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+}
+
+.synk-workspace[data-view="messenger"] .workspace-body {
+  flex: 1;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.synk-workspace[data-view="messenger"] .workspace-main {
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.synk-workspace[data-view="messenger"] .workspace-main > .page-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Embedded Messenger Slot & Host (z-index: 18) */
+.messenger-slot,
+.messenger-module-slot {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  background: var(--ws-canvas);
+}
+
+.messenger-module-loading {
+  max-width: 360px;
+  width: calc(100% - 32px);
+  padding: 22px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-md);
+  background: var(--ws-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.messenger-module-loading[hidden] {
+  display: none !important;
+}
+
+.messenger-module-loading p {
+  font-size: 13.5px;
+  color: var(--ws-ink-secondary);
+}
+
+.workspace-messenger-host,
+.workspace-messenger {
+  position: fixed;
+  z-index: 18;
+  background: var(--ws-canvas);
+  overflow: hidden;
+}
+
+.workspace-messenger.is-geometry-pending {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workspace-messenger-host.is-hidden,
+.workspace-messenger[hidden] {
+  display: none !important;
+}
+
+.workspace-messenger-frame,
+.workspace-messenger > iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: var(--ws-canvas);
+}
+
+/* Floating Voice Call Dock (#workspace-call, z-index: 36) */
+.workspace-call-dock,
+.workspace-call {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 36;
+  width: min(380px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid var(--ws-control-line);
+  border-radius: var(--ws-radius-lg);
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  box-shadow: var(--ws-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.workspace-call[hidden] {
+  display: none !important;
+}
+
+.workspace-call-dock.is-ringing,
+.workspace-call.is-ringing {
+  border-color: var(--ws-accent);
+  box-shadow: 0 0 0 3px var(--ws-accent-soft), var(--ws-shadow-lg);
+}
+
+.workspace-call-ring,
+.workspace-call-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.workspace-call-ring-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--ws-accent-soft);
+  color: var(--ws-accent);
+}
+
+.workspace-call-ring-icon svg,
+.workspace-call-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.workspace-call-chip {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--ws-accent-soft);
+  color: var(--ws-accent);
+  font: 620 12px/1.3 var(--ws-sans);
+}
+
+.workspace-call-pill[data-tone="live"] .workspace-call-chip {
+  background: var(--ws-good-bg);
+  color: var(--ws-good);
+}
+
+.workspace-call-pill[data-tone="warn"] .workspace-call-chip {
+  background: var(--ws-warn-bg);
+  color: var(--ws-warn);
+}
+
+.workspace-call-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.workspace-call-text strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 630;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-call-text > span {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ws-ink-muted);
+}
+
+.workspace-call-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: none;
+}
+
+.workspace-call-button {
+  min-height: 32px;
+  padding: 5px 11px;
+  border: 1px solid var(--ws-control-line);
+  border-radius: var(--ws-radius-xs);
+  background: var(--ws-surface-subtle);
+  color: var(--ws-ink);
+  font: 580 13px/1.3 var(--ws-sans);
+}
+
+.workspace-call-button.primary {
+  background: var(--ws-cta);
+  border-color: var(--ws-cta);
+  color: var(--ws-cta-ink);
+}
+
+.workspace-call-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--ws-line-muted);
+  border-radius: var(--ws-radius-xs);
+  background: var(--ws-surface-subtle);
+  color: var(--ws-ink-secondary);
+}
+
+.workspace-call-icon:hover {
+  border-color: var(--ws-control-line);
+  color: var(--ws-ink);
+}
+
+.workspace-call-icon.muted {
+  background: var(--ws-warn-bg);
+  border-color: var(--ws-warn-line);
+  color: var(--ws-warn);
+}
+
+.workspace-call-icon.danger {
+  background: var(--ws-danger-bg);
+  border-color: var(--ws-danger-line);
+  color: var(--ws-danger);
+}
+
+@media (max-width: 960px) {
+  .workspace-main {
+    padding: 20px 20px 40px;
+  }
+
+  .ws-subnav {
+    padding: 8px 16px;
+  }
+}
+
+/* 760px 이하: 왼쪽 메뉴 대신 아래 탭 다섯, 「더보기」는 아래 시트 */
+@media (max-width: 760px) {
+  .app-shell.synk-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+
+  .ws-side {
+    display: none;
+  }
+
+  .ws-subnav {
+    display: flex;
+    padding: 7px 12px;
+  }
+
+  .workspace-main {
+    padding: 18px 16px calc(32px + env(safe-area-inset-bottom));
+  }
+
+  .synk-workspace[data-view="messenger"] .workspace-main {
+    padding: 0;
+  }
+
+  .synk-workspace[data-view="messenger"] {
+    padding-bottom: 0;
+  }
+
+  .synk-workspace[data-view="messenger"] .workspace-body {
+    height: calc(100dvh - 60px - env(safe-area-inset-bottom));
+  }
+
+  .synk-workspace[data-view="messenger"][data-messenger-view="room"] .workspace-body {
+    height: 100dvh;
+  }
+
+  .ws-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    height: calc(60px + env(safe-area-inset-bottom));
+    padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+    background: var(--ws-rail);
+    border-top: 1px solid var(--ws-line);
+  }
+
+  /* 메신저 방 안에서는 아래 탭을 숨겨 입력 칸을 가리지 않는다. */
+  .synk-workspace[data-view="messenger"][data-messenger-view="room"] .ws-tabbar {
+    display: none;
+  }
+
+  .ws-tab {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ws-ink-muted);
+    font: 400 11px/1.2 var(--ws-sans);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .ws-tab:hover {
+    color: var(--ws-ink);
+    text-decoration: none;
+  }
+
+  .ws-tab[aria-current="page"] {
+    color: var(--ws-ink);
+    font-weight: 600;
+  }
+
+  .ws-tab .ws-glyph {
+    width: 22px;
+    height: 22px;
+  }
+
+  .ws-tab .ws-turn-count,
+  .ws-tab .messenger-unread {
+    position: absolute;
+    top: 6px;
+    left: calc(50% + 6px);
+    min-width: 18px;
+    height: 16px;
+    padding: 0 5px;
+    font-size: 11px;
+  }
+
+  .ws-tab .messenger-unread {
+    background: var(--ws-ink);
+    color: #FFFFFF;
+  }
+
+  /* 「더보기」 시트: 지금 도구 서랍을 아래에서 올린다(inert · 초점 가두기 · Esc 처리 그대로). */
+  .ws-tools-drawer {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: none;
+    max-height: min(86dvh, 680px);
+    border-left: 0;
+    border-top: 1px solid var(--ws-line);
+    border-radius: 14px 14px 0 0;
+    background: var(--ws-canvas);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .ws-tools-scrim {
+    z-index: 49;
+  }
+
+  .ws-tools-drawer {
+    z-index: 51;
+  }
+
+  .ws-tools-link {
+    min-height: 44px;
+  }
+
+  .workspace-call-dock,
+  .workspace-call {
+    right: 12px;
+    left: 12px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    width: auto;
+  }
+}
