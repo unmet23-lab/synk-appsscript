@@ -206,20 +206,24 @@ void main() {
   o = vec4(c, 1.0);
 }`;
 
-const make = (gl, type, src) => {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, src); gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + '\n' + src.split('\n').map((l, i) => `${i + 1} ${l}`).slice(0, 60).join('\n'));
-  return s;
-};
-const program = (gl, vs, fs) => {
-  const p = gl.createProgram();
-  gl.attachShader(p, make(gl, gl.VERTEX_SHADER, vs)); gl.attachShader(p, make(gl, gl.FRAGMENT_SHADER, fs));
+/** 셰이더를 그림 장치에 맡기기만 한다. 곧바로 결과를 물으면 다 지을 때까지 화면이 통째로 굳는다 */
+const start = (gl, vs, fs) => {
+  const p = gl.createProgram(), parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
+    return s;
+  });
   gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  const at = {};
-  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const u = gl.getActiveUniform(p, i); at[u.name] = gl.getUniformLocation(p, u.name); }
-  return { p, at };
+  return { p, at: {}, parts };
+};
+/** 다 지었다는 신호를 틈틈이 살피고, 그 뒤에야 결과와 값의 자리를 묻는다. 신호를 모르는 기기에서는 하나 물을 때마다 화면을 한 번 놓아준다 */
+const finish = async (gl, sign, made) => {
+  for (const { p, at, parts } of made) {
+    const until = performance.now() + 20000;
+    do await new Promise((k) => setTimeout(k, 8)); while (sign && performance.now() < until && !gl.isContextLost() && !gl.getProgramParameter(p, sign.COMPLETION_STATUS_KHR));
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error([...parts.map((s) => gl.getShaderInfoLog(s)), gl.getProgramInfoLog(p)].filter(Boolean).join('\n') || 'webgl2');
+    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const u = gl.getActiveUniform(p, i); at[u.name] = gl.getUniformLocation(p, u.name); }
+  }
 };
 
 export const LOOK = {
@@ -241,11 +245,7 @@ export class Picture {
     if (!gl) throw new Error('webgl2');
     this.half = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
     if (!this.half) throw new Error('float');
-    Object.assign(this, { gl, canvas, water, shape });
-    this.floor = program(gl, FULL_VS, FLOOR_FS);
-    this.top = program(gl, FULL_VS, TOP_FS);
-    this.net = program(gl, NET_VS, NET_FS);
-    this.view = program(gl, FULL_VS, VIEW_FS);
+    Object.assign(this, { gl, canvas, water, shape, sign: gl.getExtension('KHR_parallel_shader_compile'), built: null, able: false });
     this.quad = gl.createVertexArray(); gl.bindVertexArray(this.quad);
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -254,8 +254,14 @@ export class Picture {
     this.white = this.tex(gl.R8, 1, 1, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([255]), gl.LINEAR);
     this.black = this.tex(gl.RGBA8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]), gl.LINEAR);
     this.pics = { moon: this.black, twig: this.white, a: this.empty, b: this.empty };
-    this.pour(water, shape);
+    this.floor = start(gl, FULL_VS, FLOOR_FS);              // 맡기는 것은 맨 끝에 한다. 짓는 동안 다른 일을 시키면 그 일이 다 지을 때까지 화면을 붙든다
+    this.top = start(gl, FULL_VS, TOP_FS);
+    this.net = start(gl, NET_VS, NET_FS);
+    this.view = start(gl, FULL_VS, VIEW_FS);
   }
+
+  /** 셰이더가 다 지어지면 그림판을 짜고 풀린다. 그 전에는 draw()를 부르지 않는다 */
+  ready() { return this.built ||= finish(this.gl, this.sign, [this.floor, this.top, this.net, this.view]).then(() => { this.able = true; this.pour(this.water, this.shape); }); }
 
   tex(inner, w, h, format, type, data, filter) {
     const gl = this.gl, t = gl.createTexture();
@@ -289,6 +295,7 @@ export class Picture {
   pour(water, shape) {
     const gl = this.gl;
     this.water = water; this.shape = shape;
+    if (!this.able) return;                                  // 여는 동안 화면을 돌리면 새 크기만 받아 두고, 짜는 일은 ready()가 한다
     for (const k of ['sim', 'topTex', 'lightTex']) if (this[k]) gl.deleteTexture(this[k]);
     const { nx, ny } = water;
     this.sim = this.tex(gl.RG32F, nx, ny, gl.RG, gl.FLOAT, null, gl.NEAREST);
