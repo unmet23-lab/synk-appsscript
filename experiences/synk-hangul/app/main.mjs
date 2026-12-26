@@ -76,14 +76,14 @@ async function open() {
   /** 배경음악은 첫 불이 켜지는 순간 함께 들어오고, 물을 만들면 물속처럼 먹먹해진다 */
   let heard = ''; const band = () => { const on = story.now !== first || !/^(fire|left)$/.test(first.at), deep = on && !story.now?.drawTable && letters.word() === '물', k = `${on} ${deep}`; if (k !== heard) { heard = k; sound.song(on ? 1 : 0, { deep, sec: on ? 1.8 : 0.8 }); } };
   function frame(now) {
-    if (!last) last = now; const raw = (now - last) / 1000; last = now; draw.tick(now / 1000); const dt = Math.min(raw, 0.05); t += dt; shown.step(dt);
+    if (!last) last = now; const raw = (now - last) / 1000; last = now;
+    frames += 1; if (frames > 40 && raw < 0.2) { slow = raw > 0.024 ? slow + 1 : Math.max(0, slow - 2); if (slow > 50 && quality > 0.55) { quality *= 0.82; slow = 0; frames = 0; size(); } }      // 느린 기기에서는 촘촘함을 낮춘다. 크기를 바꾸면 그림판이 지워지니 그리기 전에 한다
+    draw.tick(now / 1000); const dt = Math.min(raw, 0.05); t += dt; shown.step(dt);
     if (menu.open) story.now?.touch?.(); letters.step(dt); clock.step(dt); story.now?.step(dt); stage.step(dt); yard.step(dt); menu.step(dt); band(); const under = clamp(menu.k.x); if (story.now?.drawTable) board = story.now; desk.to = story.now?.drawTable ? 1 : 0; desk.step(dt);
     if (plate) {
       stage.draw(draw, view, v, plate); const a = Math.max(desk.x, under), b = Math.max(1 - desk.x, under); if (a < 0.985) drawTable(draw, down(a), v, art, letters, stage, t); if (board && b < 0.985) board.drawTable(draw, down(b)); menu.draw(draw, view); stage.drawBits(draw, view, true);
       draw.finish({ glowing: 0.085, cut: 1.05, seed: Math.floor(t * 12) % 61, dim: 0.42, exposure: shown.x * 1.18, edge, vig: [0.5, v.side ? 0.55 : 0.6, 0.42, 1.2] });
     }
-    // 느린 기기에서는 촘촘함을 낮춘다
-    frames += 1; if (frames > 40 && raw < 0.2) { slow = raw > 0.024 ? slow + 1 : Math.max(0, slow - 2); if (slow > 50 && quality > 0.55) { quality *= 0.82; slow = 0; frames = 0; size(); } }
     requestAnimationFrame(frame);
   }
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => location.reload());      // 기기가 그림판을 거둬 갔다 돌려주면 하던 자리에서 다시 연다
