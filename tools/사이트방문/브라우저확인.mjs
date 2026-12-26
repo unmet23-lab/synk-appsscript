@@ -1,6 +1,6 @@
-// synk.im 사이트 방문 기록(SYNK-website site-v10/visit-count.js)을 빌드한 쪽에서 실제 브라우저로 확인한다(2026-11-17).
+// synk.im 사이트 방문 기록(synk-policy의 assets/v10/visit-count.js)을 빌드한 쪽에서 실제 브라우저로 확인한다(2026-11-17).
 // synk.im 이름을 로컬 서버로 돌리고, 설문지로 가는 요청은 붙잡아 내용만 읽고 보내지 않는다. 바깥으로는 아무것도 나가지 않는다.
-//   node tools/사이트방문/브라우저확인.mjs <SYNK-website의 dist 폴더>
+//   node tools/사이트방문/브라우저확인.mjs <확인할 홈페이지 폴더>
 // 이 PC의 Playwright에 판이 맞는 브라우저가 없으면 SYNK_PLAYWRIGHT_CHROMIUM에 실행 파일 경로를 준다.
 // 떠날 때의 요청은 Playwright route가 못 봐서, 쪽 안에서 보낸 몸을 synk.im 저장소에 같이 적어 읽는다(현장 노트 시험_화면확인).
 import http from 'node:http';
