@@ -285,7 +285,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
         mine.ui.next[owner] = { id: r.next, fp: JSON.stringify(rec.fp ?? null), run: JSON.stringify(to?.act?.run ?? null) };
       }
       if (r.ok === false) mine.ui.notes[owner] = { text: str(r.note) || LIST_TEXT.cant, fail: true };
-      else if (str(r.note)) mine.ui.notes[owner] = { text: r.note, fail: false };
+      else if (str(r.note)) mine.ui.notes[owner] = { text: r.note, fail: false, copied: r.copied === true };
       const back = r.ok !== false && isObj(r.undo) ? { call: r.undo, via } : null;
       // 이 줄의 원천이 끝냄을 모르는 일(가게 업무 카드의 받았어요)은 목록 장부에도 적는다. 되돌리면 그 표시도 함께 지운다
       if (r.ok !== false && ends && str(a.run?.done)) {

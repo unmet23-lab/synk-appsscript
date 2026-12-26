@@ -95,12 +95,11 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
     let ok = false;
     try { ok = copy ? await copy(text) !== false : (await win.navigator.clipboard.writeText(text), true); } catch { ok = false; }
     if (dead || mine !== s) return false;
-    // 답을 기다리는 사이 다른 주문을 여셨거나 글이 달라졌으면 그 글을 지금 화면에 내놓지 않는다
-    const fits = at === here() && !(still && !still(w));
-    if (at === here()) s.hand = ok || !fits ? null : { at, text, still };
+    // 답을 기다리는 사이 다른 주문을 여셨거나 그 글이 달라졌으면, 복사가 됐든 막혔든 지금 보시는 일의 것이 아니다
+    if (at !== here() || still && !still(w)) { say('그사이 화면이 바뀌었습니다. 보낼 글을 다시 복사해 주세요.', 'bad'); return false; }
+    s.hand = ok ? null : { at, text, still };
     draw();
     if (ok) return true;
-    if (!fits) { say('앞에서 누르신 글을 복사하지 못했습니다. 다시 눌러 주세요.', 'bad'); return false; }
     const box = root.querySelector('[data-hand] [data-draft]');
     box?.scrollIntoView?.({ block: 'nearest' });
     try { const range = doc.createRange(), pick = win.getSelection(); range.selectNodeContents(box); pick.removeAllRanges(); pick.addRange(range); } catch {}

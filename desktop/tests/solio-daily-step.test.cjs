@@ -130,6 +130,9 @@ test('확인 글에는 날과 시각, 품목과 수량, 그날까지 받을 돈�
   assert.deepEqual(say({},plan('2026-12-20','2026-12-24','2026-12-30')).slice(1),['그날까지 보내 주실 금액은 9,000원입니다.']);
   assert.deepEqual(say({},plan('2026-12-20','2026-12-22','2026-12-24')).slice(1),['남은 금액은 21,000원입니다.']);
   assert.deepEqual(say({},plan('2026-12-20','2026-12-26','2026-12-30')).slice(1),[]);
+  // 옛 가격표에 적힌 「티셔츠 1벌」이 이름으로 남은 주문도 수량을 한 번만 말한다. 「1호」는 규격이라 그대로다
+  const five=item=>say({item,count:5,price:3000,amount:15000},()=>{},{pricing:item+' 3,000원'})[0].slice(when.length);
+  assert.deepEqual(['티셔츠 1벌','수제 쿠키 1개','프로필 촬영 1인','딸기 케이크 1호','수제 쿠키'].map(five),['티셔츠 5벌입니다.','수제 쿠키 5개입니다.','프로필 촬영 5명입니다.','딸기 케이크 1호 5개입니다.','수제 쿠키 5개입니다.']);
   const lines=[{item:'머그컵',price:15000,count:2},{item:'접시',price:8000,count:1},{item:'배달',price:5000,count:1,fee:true}];
   assert.deepEqual(say({lines,count:3,amount:43000}),[when+'아래 내용입니다.','머그컵 2개','접시']);
   assert.deepEqual(say({item:'티셔츠',count:30,time:'11:30'},()=>{},{pricing:'티셔츠 1벌 15,000원'}),['12월 24일 목요일 오전 11시 30분, 티셔츠 30벌입니다.']);

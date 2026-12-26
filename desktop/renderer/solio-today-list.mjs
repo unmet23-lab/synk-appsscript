@@ -796,7 +796,7 @@ const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => str(v[k]));
    collect: { snap, state }   setup: { canon, form, opsNoFolder, firstrunDue, firstrunOpen, state }
    bots: { snap, values }(정해진 때에 스스로 한 일의 판과 켜기 칸에 고른 값. 다섯 원천에 넣지 않으므로 읽지 못해도 「읽지 못한 곳」으로 세지 않는다)
    ledger: 목록 장부. sched: { ask, askSay, line, lineKind, ranOnce, first, next }(조정기가 매일 점검 모듈의 scheduleLine, askWords, nextSlotWords로 채운다)
-   ui: { sel, week, open, narrow, menu, ask, toast: { text, undo }, busy: { '<임자>#<동작>': true }, notes: { '<임자>': { text, fail } }, copied: { '<임자>': 때 }, wrote: { '<임자>': { id: '<동작 id>', text: textKey } }, next: { '<임자>': { id: '<동작 id>', fp, run } }, storeNote }
+   ui: { sel, week, open, narrow, menu, ask, toast: { text, undo }, busy: { '<임자>#<동작>': true }, notes: { '<임자>': { text, fail, copied } }, copied: { '<임자>': 때 }, wrote: { '<임자>': { id: '<동작 id>', text: textKey } }, next: { '<임자>': { id: '<동작 id>', fp, run } }, storeNote }
    임자는 줄 열쇠이고, 문의 묶음 안에서는 문의 열쇠다.
    std는 솔리오 표준의 판({ snap, ask, state }, fromStandard)이다. 점검 원천의 줄로 선다.
    state는 원천마다 ready, loading, failed, partial(일부만 읽음: 읽은 줄은 서고 읽지 못한 곳으로 센다), none(이 계정이 쓰지 않는 원천, 읽은 것으로 친다)
@@ -938,7 +938,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const inner = [];
   // 복사한 뒤에 그 글이 달라졌다. 복사했다는 표시와 말은 앞 글의 것이라 거두고, 새 글을 다시 복사하시게 한다
   const rewrote = (acts, owner) => isObj(wrote[owner]) && acts.some(a => a.id === wrote[owner].id && textKey(a) !== wrote[owner].text);
-  const noteAt = (acts, owner) => { const n = notes[owner]; return isObj(n) && (n.fail === true || !rewrote(acts, owner)) ? n : null; };
+  const noteAt = (acts, owner) => { const n = notes[owner]; return isObj(n) && !(n.copied === true && rewrote(acts, owner)) ? n : null; };
   // fp: 그 임자의 지문. 조정기가 끝냄과 넘기기를 장부에 적을 때 resolve가 함께 준다(3-4)
   const putActs = (acts, owner, fp) => {
     const consentOn = acts.some(a => isObj(a.consent));

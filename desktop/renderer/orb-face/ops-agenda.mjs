@@ -56,12 +56,12 @@ export function installOpsAgenda(core) {
       .then((res) => {
         if (res === opsSkip || !opsOk()) return;
         const got = res && res.ok && res.data && typeof res.data === 'object' ? res.data : null;
-        // 업무 폴더가 잠시 끊기면 본체는 가게의 주문을 뺀 답을 준다(orders가 비어 있다). 저절로 읽은 것이면 읽지 못한 것과 같이 보고 서 있던 목록을 지킨다
-        const lost = turn && !!got && got.orders == null && core.opsData?.orders != null;
-        if (got && !lost) {
+        // 업무 폴더가 끊기면 본체는 가게의 주문을 뺀 답을 준다(orders가 비어 있다). 저절로 읽은 것이면 아직 다 읽은 것이 아니라 1분 뒤에 다시 읽고, 주문이 서 있던 목록은 지킨다
+        const lost = turn && !!got && got.orders == null;
+        if (got && !(lost && core.opsData?.orders != null)) {
           core.opsData = got;
           core.opsStatus = 'ready';
-          half = at;
+          if (!lost) half = at;
         } else if (turn && core.opsData && !OPS_OUT.includes(res?.code)) {
           core.opsStatus = 'ready';
         } else {

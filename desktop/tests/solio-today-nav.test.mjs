@@ -611,6 +611,13 @@ test('저절로 다시 읽을 때 업무 폴더가 잠시 끊겨 주문이 빠�
   }
   assert.equal(h.room().today.foot.failLine, '');
 });
+test('켤 때부터 업무 폴더가 끊겨 있었으면, 낮 12시에 저절로 읽은 뒤로 이어질 때까지 1분마다 다시 읽는다', async t => {
+  const full = workBridge().data, x = workBridge({ orders: null, cards: [] }), { h, go } = await daylong(t, x);
+  assert.deepEqual([x.reads, opsRows(h).length, await go(22, 11, 59)], [1, 0, [1, 0]]);
+  assert.deepEqual([await go(22, 12), await go(22, 12, 0, 30), await go(22, 12, 1)], [[2, 0], [2, 0], [3, 0]]);
+  x.data = full;
+  assert.deepEqual([await go(22, 12, 2), await go(22, 12, 3), await go(22, 23, 59)], [[4, 2], [4, 2], [4, 2]]);
+});
 
 test('가게 업무: 오늘의 줄은 그 탭의 그 주문을 골라 열고 「‹ 오늘」로 돌아오며, 같은 줄을 다시 눌러도 새 부탁으로 간다', async t => {
   const x = workBridge();

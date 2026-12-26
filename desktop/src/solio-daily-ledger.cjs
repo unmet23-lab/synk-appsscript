@@ -5,7 +5,7 @@ const cycle=require('./solio-daily-cycle.cjs');
 const {validDay}=require('./solio-order-shop.cjs');
 const {hash,localDay}=require('./solio-ops-sources.cjs');
 const {whenKo}=require('./solio-when-text.cjs');
-const {contact,payAsk,payFirst,closedDays,counter}=require('./solio-studio-orders.cjs');
+const {contact,payAsk,payFirst,closedDays,calls,counter}=require('./solio-studio-orders.cjs');
 const {record,worth,archived,installments,replan,dueOf,goods,title}=require('./solio-studio-flow.cjs');
 const {hourly}=require('./solio-daily-advisor.cjs');
 const {makeLink}=require('./solio-studio-confirm.cjs');
@@ -56,11 +56,11 @@ function eveOf(ctx,o,r,shut){
   if(from>today||!shut(today)&&!(nowHHmm>=NOON))return '';
   return localDay(new Date(at))===today?'':'ask';
 }
-// 손님께 보낼 확인 글. 물건을 파는 가게도 예약을 받는 가게도 그대로 보낼 수 있는 말이고, 하루 뒤에 읽으실 수도 있어 「내일」이라고 하지 않고 날과 요일로 적는다. per는 그 상품을 세는 말이다.
+// 손님께 보낼 확인 글. 물건을 파는 가게도 예약을 받는 가게도 그대로 보낼 수 있는 말이고, 하루 뒤에 읽으실 수도 있어 「내일」이라고 하지 않고 날과 요일로 적는다. per는 그 상품을 세는 말이고, call은 옛 가격표의 「티셔츠 1벌」이 이름으로 남은 주문을 「티셔츠」로 부른다(「티셔츠 5벌」).
 // 돈은 그날까지 받을 것만 말한다. 받은 돈을 아직 적지 않았으면 얼마가 남았는지 모르고, 받는 날 뒤에 받기로 한 돈은 이 글에서 여쭐 것이 아니다
-function eveNote(o,r,kept,payments,per){
+function eveNote(o,r,kept,payments,per,call){
   const {date,time}=visit(o,r),left=kept.filter(g=>g.left>0),many=left.length>1,rest=r.parts?.length?'앞서 드리고 남은 ':'';
-  const say=g=>g.item+(g.left>1?' '+g.left.toLocaleString('ko-KR')+per(g.item):'');
+  const say=g=>call(g.item)+(g.left>1?' '+g.left.toLocaleString('ko-KR')+per(g.item):'');
   const owed=Number.isSafeInteger(r.paid)?worth(o,r)-r.paid:0;
   const by=payments.length?payments.filter(p=>p.date<=date).reduce((n,p)=>n+p.left,0):r.due>date?0:owed;
   return ['안녕하세요, 약속한 날이 다가와 한 번 더 확인드립니다.',
@@ -236,7 +236,7 @@ function view(ctx,data,now){
       amend:p?{version:p.version,item:title(p),amount:p.amount,expires:p.expires,change:!!p.change,payAsk:payAsk(p.terms),payFirst:payFirst(p.terms),
         mail:!!next.mail,answered:!!next.answered,reply:next.reply||'',unread:!!next.unread,job:next.job||''}:null,
       draft:pending?'안녕하세요. 보내드린 '+title(o)+' 견적을 확인하셨을까요? '+whenKo(o.date,o.time)+' 일정으로 진행을 원하시면 가능 여부를 다시 확인해 드릴게요.':
-        eve==='ask'?eveNote(o,r,kept,payments,per):told&&ctx.dailyLeads?.get(told.job)?.answer||''};
+        eve==='ask'?eveNote(o,r,kept,payments,per,calls(ctx)):told&&ctx.dailyLeads?.get(told.job)?.answer||''};
   });
   const external=[];
   for(const [key,o] of Object.entries(ctx.state)){
