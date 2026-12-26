@@ -34,8 +34,8 @@ test('사장님 업무실', {timeout:200000}, async t => {
   const server = live ? null : await start(0);
   if(server) t.after(()=>server.close());
   const origin=live?'https://synk.im':'http://127.0.0.1:'+server.address().port;
-  async function visit(t,width=390,id='home',init=null){
-    const context=await browser.newContext({viewport:{width,height:width===1440?900:844},serviceWorkers:'block',
+  async function visit(t,width=390,id='home',init=null,hasTouch=false){
+    const context=await browser.newContext({viewport:{width,height:width===1440?900:844},hasTouch,serviceWorkers:'block',
       reducedMotion:'reduce',timezoneId:'America/New_York',locale:'ko-KR',permissions:['clipboard-read','clipboard-write']});
     const p=await context.newPage();
     const errors=[];
@@ -579,6 +579,19 @@ test('사장님 업무실', {timeout:200000}, async t => {
       assert.ok(await open('.today-plan'),width+' 예시 채우기');
       assert.equal((await read())[0],'꽃집');
     }
+  });
+
+  await t.test('휴대폰에서는 조금 벌어진 두 번 누르기도 거르고, 바로 옆에 원래 있던 칸은 곧바로 이어 눌러도 듣는다',async t=>{
+    const p=await visit(t,390,'promo',null,true),box=sel=>p.locator(sel).boundingBox();
+    const s=await box('#btn-search'),at=[s.x+s.width/2-7,s.y+s.height/2-6];
+    await p.mouse.click(...at);await p.waitForTimeout(150);await p.mouse.click(at[0]+14,at[1]+12);
+    assert.ok(await p.locator('#search-modal').isVisible());
+    await p.keyboard.press('Escape');await p.waitForTimeout(620);
+    await p.locator('#p-product').scrollIntoViewIfNeeded();
+    const a=await box('#p-shop'),b=await box('label[for="p-product"]');
+    assert.ok(b.y+5-(a.y+a.height-3)<28,'두 자리가 손가락 하나 폭 안이다');
+    await p.mouse.click(a.x+40,a.y+a.height-3);await p.waitForTimeout(100);await p.mouse.click(a.x+40,b.y+5);
+    assert.equal(await p.evaluate(()=>document.activeElement.id),'p-product');
   });
 
   await t.test('지우거나 버리는 물음은 두 번 누르기나 Enter 두 번에 저절로 넘어가지 않는다',async t=>{

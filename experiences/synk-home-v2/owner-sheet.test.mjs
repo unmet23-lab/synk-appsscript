@@ -179,6 +179,9 @@ test('화면', { timeout: 600000 }, async t => {
     if (clock) await p.clock.setFixedTime(new Date(clock));
     await p.goto(`${origin}/ai/owners/sheet/${path}`);
     await p.waitForSelector('.cam.set', { state: 'attached' });
+    // 사람보다 빨리 이어 누르면 화면이 두 번 누르는 버릇으로 여겨 거른다. 바뀐 화면을 볼 틈을 두고 누른다
+    const click = p.click.bind(p); let at = 0;
+    p.click = async (...a) => { await p.waitForTimeout(Math.max(0, at + 620 - Date.now())); await click(...a); at = Date.now(); };
     t.after(async () => { await c.close(); assert.deepEqual(errors, []); });
     return { p, sent };
   }
@@ -560,7 +563,7 @@ test('화면', { timeout: 600000 }, async t => {
       for (const id of ['price', 'terms', 'worry']) await answer(p, id);
       await p.fill('#answer', SHOP.why); await twice('[data-next]');
       assert.deepEqual([await seen('.v-send'), await p.locator('#agree').isChecked(), await p.locator('#send-err').innerText()], [true, false, ''], `${at} 동의는 직접 누른 때만 된다`);
-      await p.click('.top [data-go=sheet]'); await p.waitForTimeout(620); await p.click('.top [data-go=paste]'); await p.fill('#pasted', '값: 1호 45,000원\n파는 것: 쿠키');
+      await p.click('.top [data-go=sheet]'); await p.click('.top [data-go=paste]'); await p.fill('#pasted', '값: 1호 45,000원\n파는 것: 쿠키');
       await twice('[data-take]');
       assert.deepEqual([await seen('.v-clash'), await p.locator('.pair input:checked').evaluateAll(all => all.map(e => e.value))], [true, ['mine', 'mine']], `${at} 고르는 화면을 지나치거나 저절로 고르지 않는다`);
       await twice('[data-settle]'); assert.ok(await seen('.v-sheet'), `${at} 채운 한 장을 보고 간다`);
