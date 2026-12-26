@@ -103,22 +103,31 @@ function 들이기(자리, 폴더들) {
   git(자리, ['read-tree', '-mu', 'HEAD']);
 }
 
-/** 바뀐 파일에서 상대 경로로 닿는 곳 가운데 사본에 없는 파일 */
+/**
+ * 바뀐 코드가 글자로 적어 부르는 곳 가운데 사본에 없는 파일. 상대 경로는 부르는 꼴(require, import, new URL, createRequire)을 가리지 않고 닿는 파일까지 따라간다.
+ * 시험은 path.join(뿌리, 'docs', '표.json')처럼 저장소 뿌리에서 적은 것도 본다. 폴더를 적었으면 그 앱을 꺼내되, docs/마케팅 같은 큰 갈래째는 4GB가 딸려 오므로 뺀다.
+ */
 function 빠진파일(자리, 커밋, 파일들) {
-  const 본 = new Set(), 줄 = 파일들.filter((p) => /\.[cm]?[jt]sx?$/.test(p)), 빠짐 = new Set();
+  const 본 = new Set(), 줄 = 파일들.filter((p) => /\.[cm]?[jt]sx?$/.test(p)), 시험 = new Set(줄.filter((p) => /\.test\.[cm]?[jt]s$/.test(p))), 빠짐 = new Set();
   while (줄.length && 본.size < 400) {
     const p = 줄.shift();
     if (본.has(p)) continue;
     본.add(p);
     let 글; try { 글 = fs.readFileSync(path.join(자리, p), 'utf8'); } catch { continue; }
-    for (const [, 대상] of 글.matchAll(/(?:require\(|from|import\(|import)\s*['"](\.\.?\/[^'"]+)['"]/g)) {
+    for (const [, 대상] of 글.matchAll(/(?:\(|from|import)\s*['"`](\.\.?\/[^'"`\n]+)['"`]/g)) {
       const 곳 = path.posix.normalize(path.posix.join(path.posix.dirname(p), 대상));
       if (곳.startsWith('..')) continue;
-      const 있음 = ['', '.js', '.cjs', '.mjs', '.ts', '.json', '/index.js'].map((x) => 곳 + x).find((x) => fs.statSync(path.join(자리, x), { throwIfNoEntry: false })?.isFile());
-      if (있음) 줄.push(있음); else 빠짐.add(곳);
+      const 후보 = ['', '.js', '.cjs', '.mjs', '.ts', '.json', '/index.js'].map((x) => 곳 + x), 있음 = 후보.find((x) => fs.statSync(path.join(자리, x), { throwIfNoEntry: false })?.isFile());
+      if (있음) 줄.push(있음); else 후보.forEach((x) => 빠짐.add(x));
+    }
+    if (시험.has(p)) for (const [적힌] of 글.matchAll(/(['"`])[^'"`\n$]+\1(?:\s*,\s*(['"`])[^'"`\n$]+\2)*/g)) {
+      const 토막 = [...적힌.matchAll(/(['"`])([^'"`\n$]+)\1/g)].map((m) => m[2]);
+      for (const x of [토막.join('/'), ...토막]) 빠짐.add(path.posix.normalize(x).replace(/^(?:\.\.\/)+/, ''));
     }
   }
-  return 목록(빠짐.size ? git(자리, ['ls-tree', '-r', '--name-only', '-z', 커밋, '--', ...빠짐]) : '');
+  const 곳들 = [...빠짐].map((p) => p.replace(/\/$/, '')).filter((p) => p.includes('/') && !fs.existsSync(path.join(자리, p)));
+  const 꼴 = 곳들.length ? git(자리, ['cat-file', '--batch-check=%(objecttype)'], { input: 곳들.map((p) => `${커밋}:${p}\n`).join('') }).split('\n') : [];
+  return 곳들.flatMap((p, i) => (꼴[i] === 'blob' ? [p] : 꼴[i] === 'tree' && p.split('/').length > (p.startsWith('docs/') ? 2 : 1) ? [`${p}/x`] : []));
 }
 
 /** 폴더 안의 것. 검수자의 샌드박스 계정이 만든 폴더 가운데는 그 계정만 열 수 있는 것이 있다. 지우기도 그 안에는 못 들어가므로 빈 것으로 본다. */

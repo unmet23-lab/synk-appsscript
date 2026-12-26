@@ -390,6 +390,28 @@ test('깨 보고, 고치고, 닫는다', async (t) => {
   assert.ok(!fs.existsSync(path.join(집, '기록/one')));
 });
 
+test('함께 낸 시험이 부르는 곳은 어떤 꼴로 적었든 사본에 함께 꺼내 닫고, 통과하지 못했거나 앞 판에서 깨지지 않았으면 까닭을 말한 뒤 검수자를 부른다', async (t) => {
+  const { 저장소, 작업, g, 말 } = 무대(t);
+  const 제품 = (철, 곱) => `import {readFileSync} from 'node:fs';\nexport const 값=()=>Number(readFileSync(new URL('../${철}/값.json',import.meta.url),'utf8'))*${곱};\n`;
+  짓기(저장소, { 'app/a.mjs': 제품('가을', 1), 'app/package.json': '{}', '가을/값.json': '5', '겨울/값.json': '5', 'tax/세금.js': "module.exports=require('./율.cjs');\n", 'tax/율.cjs': 'module.exports=10;\n', 'docs/표/이번/글.html': '12', 'experiences/놀이/점수.txt': '3' });
+  g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+  g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
+  const 시험 = (바람) => `import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import path from 'node:path';import {createRequire} from 'node:module';import {값} from './a.mjs';
+const 세금=createRequire(import.meta.url)('../tax/세금'),글=readFileSync(new URL('../docs/표/이번/글.html',import.meta.url),'utf8'),점수=readFileSync(path.join(import.meta.dirname, '..', 'experiences', '놀이', '점수.txt'),'utf8');
+test('t',()=>assert.deepEqual([값(),세금,글,점수],[${바람},10,'12','3']));`;
+  const { 실행 } = await 불러오기('검수.mjs');
+  let 부름 = 0;
+  const 치기 = (이름, 철, 곱, 바람) => { 짓기(작업, { 'app/a.mjs': 제품(철, 곱), 'app/a.test.mjs': 시험(바람) }); 말.length = 0; return 실행(['깨보기', 이름, '--배경', '값을 바꾼다'], { 띄우기: async () => { 부름 += 1; return { 됨: false, 까닭: '한도', 분: 0 }; } }); };
+  console.log = (x) => 말.push(String(x));
+  process.chdir(작업);
+  assert.deepEqual([await 치기('small', '겨울', 2, 10), 부름], [0, 0], 말.join('\n'));
+  assert.match(말.join('\n'), /앞 판에서는 깨지고 지금은 통과한다: app\/a\.test\.mjs/);
+  await assert.rejects(() => 치기('same', '겨울', 1, 5), /검수자가 모두 막혔다/); // 앞 판이 읽는 폴더가 사본에 없어 깨진 것을 고친 것으로 세지 않는다
+  assert.match(말.join('\n'), /앞 판에서 깨지지 않아 .*app\/a\.test\.mjs 초록/);
+  await assert.rejects(() => 치기('bad', '겨울', 1, 6), /검수자가 모두 막혔다/);
+  assert.match(말.join('\n'), /통과하지 못해 검수자를 부른다: app\/a\.test\.mjs 어긋남\(/);
+});
+
 test('얼마나 겪을지는 다른 눈이 한 번 더 매기고, 드물다고 하면 닫는 데 걸리지 않는다', async (t) => {
   const { 집, 저장소, 작업, g, 말, 기록 } = 무대(t);
   짓기(저장소, { 'app/a.cjs': 'exports.a=()=>1;\n', 'app/package.json': '{}' });
