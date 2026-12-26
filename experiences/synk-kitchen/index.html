@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#04060d">
+<title>부엌</title>
+<style>
+html,body{margin:0;height:100%;background:#04060d;color:#fff;overflow:hidden;overscroll-behavior:none}
+#game{position:fixed;inset:0}
+.day,.day #game{background:#e6e6e6;color:#0a0a0a}
+</style>
+</head>
+<body>
+<main id="game"></main>
+<script type="module">
+import { mount } from './game.mjs';
+import { ALL } from './core/orders.mjs';
+const q = new URLSearchParams(location.search), name = q.get('deck') ?? 'hangul-w8';
+const deck = /^[\w-]+$/.test(name) ? await fetch(`../synk-games/decks/${name}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
+document.documentElement.lang = q.get('lang') ?? 'mn';
+if ((q.get('skin') ?? deck?.app) === 'level') { document.body.classList.add('day'); document.querySelector('meta[name=theme-color]').content = '#e6e6e6'; }
+try {
+  window.kitchen = await mount(document.getElementById('game'), { deck, orders: q.has('guest') ? q.get('guest').split(',').map((k) => ALL.find((o) => o.id === k) ?? ALL.find((o) => o.id === k + '-1')).filter(Boolean) : null, best: q.has('night') ? { night: Number(q.get('night')) - 1 } : null, skin: q.get('skin'), lang: q.get('lang') ?? 'mn', calm: q.has('calm') || matchMedia('(prefers-reduced-motion:reduce)').matches, mute: q.has('mute'), onEnd: (r) => { window.result = r; }, onLeave: () => { if (history.length > 1) history.back(); } });
+  document.title = 'ready';
+} catch (e) { document.title = 'error'; console.error(e); document.getElementById('game').innerHTML = '<p style="font:600 17px/1.5 system-ui,sans-serif;position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px">화면을 열지 못했습니다.<br>브라우저를 새로 고쳐 주세요.</p>'; }
+</script>
+</body>
+</html>

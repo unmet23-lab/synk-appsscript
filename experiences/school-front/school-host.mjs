@@ -58,7 +58,7 @@ export function safeState(state){
   day:object(s.day)?{...s.day,week:rows(s.day.week)}:null};
 }
 // 호스트에 없는 일은 { unavailable:true }로 돌아온다 — 화면은 막힌 단추 대신 그 자리 안내를 연다.
-export const HOST_METHODS=Object.freeze(['open','setLang','setLevel','setDream','setPeopleEnabled','setMuted','setSound','markSeen','markVisited','saveGoal','saveReminder','saveAnnounced','keep4Save','keep4NeedDates','keep4Choose','keep4ClearPlanned','keep4Answer','keep4Get4','keep4Recover','keep4Weekly','recordTopik4','answerExam','reviewDone','exit']);
+export const HOST_METHODS=Object.freeze(['open','setLang','setLevel','setDream','setPeopleEnabled','setMuted','setSound','markSeen','markVisited','saveGoal','skipDay','saveReminder','saveAnnounced','keep4Save','keep4NeedDates','keep4Choose','keep4ClearPlanned','keep4Answer','keep4Get4','keep4Recover','keep4Weekly','recordTopik4','answerExam','reviewDone','exit']);
 export function wrapHost(host){
  const call=async(name,...args)=>{
   if(typeof host?.[name]!=='function')return {unavailable:true};

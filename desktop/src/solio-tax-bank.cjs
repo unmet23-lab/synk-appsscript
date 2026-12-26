@@ -2,11 +2,11 @@
 // 솔리오 장부의 셋째 단계: 통장. 이미 적은 거래의 돈이 오간 줄은 그 거래에 붙이고, 남는 줄만 새 거래가 된다.
 // 이름까지 닿거나 짝이 하나뿐일 때만 혼자 합치고, 금액만 같은 것은 여쭙는다. 답을 읽는 길은 A(solio-tax-answers.cjs) 하나다.
 const {gap, shift, kindAt, periodOf, between, index, sum} = require('./solio-tax-days.cjs');
-const {OWN_MOVE, MINE_IN, LOAN, INTEREST, MAN, strip, mallOf, placeKey, near, calledOf, catOf, told, quiet, ownMove, isBack, isCard, marketOf, taxLine, billLine, pays} = require('./solio-tax-words.cjs');
+const {OWN_MOVE, MINE_IN, LOAN, INTEREST, WAGE, isMan, strip, mallOf, placeKey, near, calledOf, catOf, told, undated, quiet, ownMove, isBack, isCard, marketOf, taxLine, taxTold, ODD_TAX, billLine, pays} = require('./solio-tax-words.cjs');
 const {entry, inVat, kept, byAmounts, owes, seats, byNear} = require('./solio-tax-papers.cjs');
+const {isBill, payable, payees, sellerOf, homed, settle, DRAWN, DEPOSIT} = require('./solio-tax-dues.cjs');
 
-const bankless = e => !e.raws.some(r => r.kind === 'bank'), away = (a, b) => Math.abs(gap(a.date, b.date));
-
+const bankless = e => !e.raws.some(r => r.kind === 'bank'), away = (a, b) => Math.abs(gap(a.date, b.date)), byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 /* 내 계좌끼리 옮긴 돈일 수 있는 짝: 다른 계좌에서 같은 날 같은 금액이 나가고 들어왔고, 내 돈이라는 근거가 있다. 날짜와 금액만 같은 것은 손님이 보낸 돈일 수 있다 */
 function selfPairs(bank, me) {
   const came = index(bank.filter(b => b.dir === 'in'), b => b.date + '|' + b.g);
@@ -111,12 +111,12 @@ function deposits(rows, cards, backs, memo) {
 
 /* ── 서로 닿을 수 있는 거래와 통장 줄 한 묶음 맞추기 ── */
 /* list: 거래(고쳐도 되는 새 것), bank: 통장 줄, pairs: 내 계좌끼리일 수 있는 짝, copies: 세지 않기로 하신 매출. 거래와 줄은 날짜순이다. → 통장에서 새로 선 거래까지 더한 목록 */
-function attach({list, bank, pairs}, A, {copies, kinds, me, hasBiz}) {
+function attach({list, bank, pairs}, A, {copies, kinds, me, hasBiz, spans}) {
   const used = new Set(), free = () => bank.filter(b => !used.has(b.id)), take = (e, b) => { e.raws = [...e.raws, b]; used.add(b.id); }, make = (b, more) => { used.add(b.id); const e = entry(b, more); list.push(e); return e; };
-  const mine = new Map(), owned = b => { let v = mine.get(b.id); if (v === undefined) mine.set(b.id, v = A.mine(b)); return v; }, personal = e => A.of(e.id)?.own === true, left = (e, date) => kept(e, e.back, date), selfish = b => !!me.boss && strip(b.name) === me.boss;
+  const mine = new Map(), owned = b => { let v = mine.get(b.id); if (v === undefined) mine.set(b.id, v = A.mine(b)); return v; }, personal = e => A.of(e.id)?.own === true, apart = b => A.of(b.id)?.apart === true, left = (e, date) => kept(e, e.back, date), selfish = b => !!me.boss && strip(b.name) === me.boss;
   // 끊은 지 사흘 안에 다 물린 것은 잘못 끊은 것이라 다른 증빙과 견주지 않는다
   const alive = e => left(e, shift(e.date, 3)) > 0;
-  const papers = [...list], of = kind => papers.filter(e => e.raws[0]?.kind === kind), bills = of('io'), slips = papers.filter(e => e.slip && !e.month && e.g > 0 && !e.wait && !copies.has(e.id));
+  const papers = [...list], of = kind => papers.filter(e => e.raws[0]?.kind === kind), bills = of('io'), dueTo = payees(papers.filter(isBill)), slips = papers.filter(e => e.slip && !e.month && e.g > 0 && !e.wait && !copies.has(e.id));
   for (const [a, b] of selfMoves(pairs, A)) { take(make(a, {io: 'out', cat: '개인', own: true, why: '내 계좌끼리', name: '내 계좌끼리 옮긴 돈'}), b); }
   // 프리랜서에게 보낸 돈은 세금을 뗀 금액으로 나간다. 다른 이름이 적힌 출금은 그분에게 보낸 돈이 아니다
   for (const e of papers) if (e.pay) {
@@ -130,17 +130,39 @@ function attach({list, bank, pairs}, A, {copies, kinds, me, hasBiz}) {
     const e = (undone.get(b.g) || []).find(x => { const n = gap(x.date, b.date), card = x.raws.some(r => r.kind === 'biz'); return bankless(x) && ((card && n >= -3 && n <= 14) || (n >= -30 && n <= 60 && near(x.name, told(b), true))); });
     if (e) take(e, b);
   }
-  // 이름까지 닿는 것을 붙이고, 나머지를 붙이는 일은 돌려준다. lone: 이름이 달라도 그 금액의 증빙이 그 며칠 안에 하나뿐이면 붙인다(나간 돈에만 준다)
-  const pair = (from, dir, {before, after, lone = -1}) => {
-    const sums = byAmounts(from.filter(e => !e.month && e.g > 0 && bankless(e)).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)));
+  const home = b => payable(b) && homed(b, dueTo, left);
+  // 이름까지 닿는 것을 붙이고, 나머지를 붙이는 일은 돌려준다. lone: 이름이 달라도 그 금액의 증빙이 그 며칠 안에 하나뿐이면 붙인다(나간 돈에만 준다). often: 다달이 같은 금액을 내는 것도 잇는다
+  const pair = (from, dir, {before, after, lone = -1, often = false}) => {
+    const sums = byAmounts(from.filter(e => !e.month && e.g > 0 && bankless(e)).sort(byDate));
     if (!sums.size) return () => {};
-    const flow = free().filter(x => x.dir === dir && sums.has(x.g) && !taxLine(x) && !isBack(x) && !(dir === 'in' && (owned(x) || held.has(x.id)))), rivals = index(flow, x => x.g);
+    const flow = free().filter(x => x.dir === dir && sums.has(x.g) && !taxLine(x) && !isBack(x) && !(dir === 'in' ? owned(x) || held.has(x.id) : apart(x))), loose = flow.filter(x => !WAGE.test(told(x))), rivals = index(loose, x => x.g);
     // 이름까지 닿는 것은 날이 가까운 짝부터 앉힌다. 개인 돈이라고 정하신 출금은 다른 출금이 다 앉은 뒤에 본다
-    const fitsOf = b => between(sums.get(b.g), shift(b.date, -after), shift(b.date, before)).filter(e => bankless(e) && owes(e, b.date, b.g)), wants = new Map(flow.map(b => { const say = told(b), l = []; for (const [n, e] of byNear(fitsOf(b).map(e => [away(e, b), e]))) if (l.length < 200 && near(calledOf(e), say, dir === 'in')) l.push([n, e]); return [b, l]; }));
-    const {of, near: sitNear, move} = seats(wants); for (const list of [flow.filter(b => !owned(b)), flow.filter(owned)]) { sitNear(list); move(list); }
+    const fitsOf = b => between(sums.get(b.g), shift(b.date, -after), shift(b.date, before)).filter(e => bankless(e) && owes(e, b.date, b.g)), named = new Set(), wants = new Map(flow.map(b => {
+      // 「3월 월세」「KT 요금」처럼 받는 곳을 달리 적은 돈은 그곳의 계산서까지 본다(payees). 같은 건물주에게 달마다 다른 이름으로 보냈거나 두 호실을 빌리셨어도 월세가 두 번 적히지 않는다
+      const say = told(b), to = often && payable(b) ? dueTo(b).shops : [], l = [];
+      for (const [n, e] of byNear(fitsOf(b).map(e => [away(e, b), e]))) if (l.length < 200) { const his = near(calledOf(e), say, dir === 'in'); if (his) named.add(b); if (his || to.some(s => s.key === sellerOf(e))) l.push([n, e]); }
+      return [b, l];
+    }));
+    const {of, near: sitNear, move} = seats(wants); for (const list of [flow.filter(b => named.has(b) && !owned(b)), flow.filter(b => !named.has(b) && !owned(b)), flow.filter(owned)]) { sitNear(list); move(list); }
     for (const [b, e] of of) take(e, b);
-    // 이름이 닿지 않으면 양쪽 다 하나뿐일 때만 같은 거래로 본다
-    return () => { if (lone >= 0) for (const b of flow) if (!used.has(b.id) && !owned(b)) { const fits = fitsOf(b); if (fits.length === 1 && away(fits[0], b) <= lone && rivals.get(b.g).filter(x => (of.has(x) || !used.has(x.id)) && away(x, fits[0]) <= lone).length === 1) take(fits[0], b); } };
+    return () => {
+      // 이름이 닿지 않으면 양쪽 다 하나뿐일 때만 같은 거래로 본다. 급여라고 적힌 돈은 금액이 같아도 물건값이 아니고, 받는 곳의 계산서로 다 풀리는 돈(home)은 남의 계산서에 붙이지 않는다
+      if (lone >= 0) for (const b of loose) if (!used.has(b.id) && !owned(b) && !home(b)) { const fits = fitsOf(b); if (fits.length === 1 && away(fits[0], b) <= lone && rivals.get(b.g).filter(x => (of.has(x) || !used.has(x.id)) && away(x, fits[0]) <= lone).length === 1) take(fits[0], b); }
+      if (often) monthly(loose.filter(b => !used.has(b.id) && !owned(b) && !home(b)), b => fitsOf(b).filter(e => away(e, b) <= lone));
+    };
+  };
+  // 다달이 같은 금액을 내는 돈에는 계산서를 끊은 곳의 이름 대신 건물주 같은 사람의 이름이 적히기도 한다. 그 무렵 그 금액의 계산서를 끊은 곳이 하나뿐이고 그 금액이 두 번 넘게 나간 곳도 하나뿐이면, 가까운 날의 짝부터 하나씩 잇는다. 잇지 않으면 월세 한 번이 계산서와 통장으로 두 번 적힌다.
+  // 나간 곳이 여럿이면 계산서와 같은 분류로 읽히는 곳이 먼저고, 그것도 여럿이면 잇지 않는다. 다른 분류로 읽히는 돈, 카드로 이미 낸 계산서, 물건값이 아니라고 적힌 출금은 보지 않는다.
+  // 그렇게 두 번 넘게 이어진 상대는, 같은 금액의 계산서를 끊은 곳이 우연히 더 있는 달에도 그곳으로 본다
+  const monthly = (rows, fitsOf) => {
+    const wants = new Map(), sellers = new Map(), groups = [], kin = (b, e) => { const p = catOf(told(b)), q = catOf(e.name, e.note); return p && q ? (p === q ? 2 : 0) : 1; };
+    for (const b of rows) if (payable(b)) {
+      const by = index(byNear(fitsOf(b).filter(e => !e.raws.some(r => r.kind === 'biz')).map(e => [away(e, b), e])), ([, e]) => sellerOf(e)), to = placeKey(undated(quiet(b) ? told(b) : b.name));
+      for (const [no, l] of by) { const k = b.g + '|' + no, at = sellers.get(k) || new Map(); sellers.set(k, at); at.set(to, [...(at.get(to) || []), {b, l, only: by.size === 1}]); }
+    }
+    for (const at of sellers.values()) { const [a, b] = [...at.values()].filter(l => l.filter(x => x.only).length > 1).map(l => [kin(l[0].b, l[0].l[0][1]), l]).filter(([n]) => n).sort((x, y) => y[0] - x[0]); if (a && a[0] !== b?.[0]) { for (const x of a[1]) wants.set(x.b, [...(wants.get(x.b) || []), ...x.l]); groups.push(a[1].map(x => x.b)); } }
+    const {of, near: sitNear, move} = seats(wants); for (const list of groups) { sitNear(list); move(list); }
+    for (const [b, e] of of) take(e, b);
   };
   const billed = byAmounts(bills.filter(e => e.g > 0 && !personal(e))), ioAt = new Map(bills.map(e => [e.id, e])), about = (l, b, n, m) => between(l || [], shift(b.date, -m), shift(b.date, n));
   // 일부만 취소한 현금영수증은 입금한 날에 남아 있던 금액으로 견준다. 그 뒤에 물린 것은 앞의 입금을 바꾸지 않는다
@@ -156,7 +178,7 @@ function attach({list, bank, pairs}, A, {copies, kinds, me, hasBiz}) {
   for (const e of slips) if (e.raws[0].kind !== 'cash' && fixed(e.id) && alive(e)) hold(e.id, billsAt(e, 14));
   pair(bills.filter(e => !personal(e) && !taken.has(e.id)), 'in', {before: 60, after: 120});
   // 금액만 같은 것은 카드로 산 것과 계산서를 받은 것이 모두 이름으로 제 출금을 찾은 뒤에 본다
-  for (const rest of [pair(papers.filter(e => e.raws[0]?.kind === 'biz' && (e.io === 'out' || e.dead) && !e.raws[0].month), 'out', {before: 0, after: 3, lone: 3}), pair(of('ii'), 'out', {before: 60, after: 120, lone: 45})]) rest();
+  for (const rest of [pair(papers.filter(e => e.raws[0]?.kind === 'biz' && (e.io === 'out' || e.dead) && !e.raws[0].month), 'out', {before: 0, after: 3, lone: 3}), pair(of('ii'), 'out', {before: 60, after: 120, lone: 45, often: true})]) rest();
 
   /* 같은 매출일 수 있는 증빙. 증빙 하나에 같은 금액이 여럿이면 하나씩 여쭙는다. 「따로 판 것」이라고 하시면 그 증빙은 다음 것에 견준다 */
   const asked = new Set(), kin = new Map();
@@ -199,7 +221,13 @@ function attach({list, bank, pairs}, A, {copies, kinds, me, hasBiz}) {
     const fits = slipsAt(b, 1);
     if (fits.length === 1 && !asked.has(fits[0].id) && A.said(b.id, 'dup', fits[0].id) !== 'other' && about(flow, fits[0], 1, 1).length === 1) { const x = dup(fits, b.id, b.date, () => 'c:현금영수증'); if (x) pairs1.set(b.id, x); }
   }
-  for (const b of free()) make(b, rest(b, {kinds, hasBiz, self: selfish(b), twin: () => (owned(b) || isBack(b) ? null : pairs1.get(b.id) || (selfish(b) && !kin.has(b.id) ? null : billOf(b)))}));
+  // 계산서와 따로 쓴 돈이라고 하신 출금(apart)은 대금으로 보지 않는다
+  const cut = settle(free().filter(b => payable(b) && !owned(b) && !selfish(b) && !apart(b)).sort(byDate), {dueTo, left, spans});
+  for (const b of free()) {
+    const e = make(b, rest(b, {kinds, hasBiz, self: selfish(b), twin: () => (owned(b) || isBack(b) ? null : pairs1.get(b.id) || (selfish(b) && !kin.has(b.id) ? null : billOf(b)))})), {g, of} = cut.get(b.id) || {};
+    if (g) e.dues = [...of].sort(byDate).map(x => ({date: x.date, name: calledOf(x), g: x.g})); else if (apart(b)) e.apart = true;
+    if (g === b.g) { delete e.ask; delete e.group; Object.assign(e, {io: 'move', why: '계산서로 이미 적은 지출'}); } else if (g) Object.assign(e, {cut: g, g: e.g - g});
+  }
   // 아직 입금을 못 맞춘 세금계산서는 카드나 현금영수증으로 받은 매출일 수도 있다. 정하시기 전까지는 따로 센다
   compare(14, true);
   return list;
@@ -208,14 +236,14 @@ function attach({list, bank, pairs}, A, {copies, kinds, me, hasBiz}) {
 /* 이름만으로 매출이 아닌 줄 아는 입금. 묻지 않고 매출에서 빼는 자리라, 보낸 분의 이름이 따로 있으면 메모에 적힌 말(「○○저축은행」)로 정하지 않는다 */
 function asideOf(b) {
   const say = quiet(b) ? told(b) : b.name;
-  if (INTEREST.test(say) && !MAN.test(strip(b.name))) return {own: true, cat: '개인', why: '예금 이자'};
+  if (INTEREST.test(say) && !isMan(b.name)) return {own: true, cat: '개인', why: '예금 이자'};
   if (LOAN.test(say) || MINE_IN.test(say)) return {own: true, cat: '개인', why: '매출이 아닌 돈'};
   // 「지원금속」처럼 상호에 든 글자는 지원금이 아니다
   return /(?:지원금|보조금|장려금)(?:\s*(?:지급|입금|교부))?(?![가-힣])/.test(say) ? {cat: '지원금', free: true, why: '지원금'} : null;
 }
 /* 어느 거래에도 붙지 못한 통장 줄이 무엇인가. twin: 같은 금액의 증빙이 있으면 그것을 여쭐 것 */
 function rest(b, {kinds, hasBiz, self, twin}) {
-  const word = told(b), person = MAN.test(strip(b.name)), place = placeKey(b.name), base = {place};
+  const word = told(b), person = isMan(b.name), place = placeKey(b.name), base = {place};
   if (self && b.dir === 'out') return {...base, io: 'out', own: true, cat: '개인', why: '내 계좌끼리'};
   if (taxLine(b)) return b.dir === 'in' ? {...base, io: 'move', cat: '세금', why: '돌려받은 세금'} : {...base, io: 'tax', cat: '세금', ...taxPaid(b, word, kinds)};
   if (b.dir === 'in') {
@@ -225,9 +253,11 @@ function rest(b, {kinds, hasBiz, self, twin}) {
     return {...base, io: 'in', cat: '매출', vat: inVat(b.g), ...(twin() || {ask: 'in', group: 'i:' + place})};
   }
   if (billLine(b)) return {...base, io: 'move', cat: '카드값', why: hasBiz(b.date.slice(0, 7)) ? '카드 내역에 이미 적은 지출' : '카드 내역이 오면 적을 지출'};
-  if (OWN_MOVE.test(word) || LOAN.test(word) && !INTEREST.test(word) || /atm|현금\s*(?:인출|출금)|cd출금/i.test(word)) return {...base, io: 'out', own: true, cat: '개인', why: LOAN.test(word) ? '빌린 돈' : '내가 쓴 돈'};
+  if (OWN_MOVE.test(word) || LOAN.test(word) && !INTEREST.test(word) || DRAWN.test(word)) return {...base, io: 'out', own: true, cat: '개인', why: LOAN.test(word) ? '빌린 돈' : '내가 쓴 돈'};
+  // 보증금은 나중에 돌려받는 돈이라 비용이 아니다
+  if (DEPOSIT.test(word) && !INTEREST.test(word)) return {...base, io: 'out', own: true, cat: '개인', why: '돌려받을 보증금'};
   if (INTEREST.test(word) && !person) return {...base, io: 'out', cat: '수수료', why: '이자'};
-  if (/급여|월급|알바|상여/.test(word)) return {...base, io: 'out', cat: '급여', why: '인건비'};
+  if (WAGE.test(word)) return {...base, io: 'out', cat: '급여', why: '인건비'};
   const cat = catOf(b.name, b.memo);
   if (cat && !person && cat !== '식사' && !mallOf(b.name)) return {...base, io: 'out', cat, why: cat === '보험' || cat === '수수료' ? '면세' : '영수증 없음'};
   return {...base, io: 'out', cat: '그 밖에', why: '영수증 없음', ask: 'out', group: 'o:' + place};
@@ -238,7 +268,7 @@ function taxPaid(b, word, kinds) {
   const m = Number(b.date.slice(5, 7)), d = Number(b.date.slice(8)), y = b.date.slice(0, 4), kind = kindAt(kinds, b.date);
   const season = kind === 'free' ? false : periodOf(b.date, kinds).key === y + 'Y' ? m === 7 : kind === 'simple' ? false : (m === 4 || m === 10) || (m === 5 || m === 11) && d <= 5, vatty = /부가/.test(word), fresh = kind === 'normal' && kindAt(kinds, shift(periodOf(b.date, kinds).from, -1)) !== 'normal', early = fresh || (m === 4 || m === 10) && d < 10 && !/예정|고지/.test(word);
   // 「2기 확정분」처럼 이번에 미리 낸 것이 아니라고 적힌 세금은 빼지 않는다. 적힌 해나 기가 이번과 다르면 여쭙는다
-  const late = /확정|체납|가산|기한\s*후|수정/.test(word), years = [...word.matchAll(/(?<!\d)(?:20(\d{2})(?=\D|$|(?:0[1-9]|1[0-2])(?:\d{2})?(?!\d))|(\d{2})(?=\s*년|\s*[.\-/]?\s*[12]\s*기))/g)].map(x => x[1] || x[2]), term = /(?<!\d)([12])\s*기/.exec(word)?.[1], other = /전년|작년|지난\s*해|전기|직전/.test(word) || years.some(x => x !== y.slice(2)) || (term && m !== 7 && term !== (m <= 6 ? '1' : '2'));
+  const late = /확정/.test(word) || ODD_TAX.test(word), {years, half: term} = taxTold(word), other = /전년|작년|지난\s*해|전기|직전/.test(word) || years.some(x => x !== y) || (term && m !== 7 && term !== (m <= 6 ? '1' : '2'));
   return !season || late ? {} : vatty && !other && !early ? {prepaid: true} : vatty || /국세|세무서|홈택스/.test(word) ? {ask: 'tax', group: 't:' + b.id} : {};
 }
 module.exports = {selfPairs, selfMoves, deposit, deposits, attach};

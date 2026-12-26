@@ -11,7 +11,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildForm, readParts } from '../experiences/topik-mock/tools/합치기.mjs';
-import { vendorLoads, embedPage, EMBED_PAGE_META } from '../experiences/topik-mock/build.mjs';
+import { vendorLoads, embedPage, EMBED_PAGE_META, SHARED } from '../experiences/topik-mock/build.mjs';
 import {
   itemsOf, advance, startClock, submitSection, skipBreak, choose, setWriting, setSelfScore, scoreSection, writingSelfScore,
   broadcastPlan, broadcastStep, notePos, serialize, restore, recordBook, createSeat, webNames, STORAGE_KEY,
@@ -333,10 +333,11 @@ test('약속 모듈 옮기기: 약속은 다른 파일을 부르지 않고, embe
 });
 
 // 앱 안 입구(embed.html): 공개 사본은 방문 셈을 index.html에만 넣으므로, 앱의 틀이 여는 이 쪽에서 푼 회는 웹 시험장의 방문과 완주로 세지 않는다.
-test('앱 안 입구: index.html에 검색 제외와 측정 제외 두 줄만 CSP 바로 뒤에 더하고, 지은 dist의 embed.html이 그 꼴이며 셈을 싣지 않는다', () => {
+test('앱 안 입구: index.html에 검색 제외와 측정 제외 두 줄을 CSP 바로 뒤에 더하고 공용 상자 한 줄을 빼며, 지은 dist의 embed.html이 그 꼴이며 셈을 싣지 않는다', () => {
   for (const nl of ['\n', '\r\n']) {
     const page = ['<!doctype html>', '<head>', '<meta charset="utf-8">', `<meta http-equiv="Content-Security-Policy" content="default-src 'none'">`, '<title>t</title>', '<script type="module" src="app.mjs"></script>', '</head>', ''].join(nl);
     const made = embedPage(page);
+    assert.equal(embedPage(page.replace('<script type', `<script defer src="${SHARED}"></script>${nl}<script type`)), made, '앱 안에서는 공용 상자를 부르지 않는다');
     assert.equal(made, page.replace(`'none'">${nl}`, `'none'">${nl}${EMBED_PAGE_META.join(nl)}${nl}`));
     assert.equal(made.split(nl).length, page.split(nl).length + 2, '두 줄만 더한다');
   }

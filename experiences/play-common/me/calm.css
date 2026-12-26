@@ -1,0 +1,2 @@
+/* 어느 앱에서든 움직임을 줄여 두신 분께 me.js가 붙인다. 아예 없애면 나타나는 움직임이 끝나야 보이는 글이 숨은 채로 남고, 끝나기를 기다리는 스크립트가 멈춘다. 그래서 눈에 띄지 않게 짧게만 한다 */
+*, *::before, *::after, *::backdrop { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }

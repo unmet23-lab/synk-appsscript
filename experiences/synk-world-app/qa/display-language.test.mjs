@@ -141,6 +141,28 @@ test('app-shell: 첫 화면 언어 단추를 selectLanguage로 잇고, 고른 �
  assert.doesNotMatch(shell,/createLanguageChoice/,'캐시에 남은 옛 display-language-sync.mjs에 없는 이름을 부르지 않는다');
 });
 
+// 셸 전체는 브라우저가 있어야 돌아서, 말을 다루는 두 토막(상자 준비와 계정 복원)만 글자 그대로 떼어 돌린다.
+test('LEVEL에서 방금 고르신 몽골어는 학교 계정에 옛 한국어가 남아 있어도, 계정 기록이 오기 전에 닫으셔도 그대로다',async()=>{
+ const fs=await import('node:fs'),vm=await import('node:vm'),{start,SESSION}=await import('../../play-common/me/me.mjs');
+ const read=name=>fs.readFileSync(new URL(`../${name}`,import.meta.url),'utf8'),shell=read('app-shell.mjs');
+ const cut=(from,to)=>{const a=shell.indexOf(from),b=shell.indexOf(to);assert.ok(a>=0&&b>a,from);return shell.slice(a,b);};
+ const setup=cut('const languageChoice=','if(dramaInvite.language)'),restore=cut('function restoreTutor(){','async function prepareTutor(');
+ const storage=memory(),device={localStorage:storage,navigator:{languages:['ko-KR']},location:{search:''}},level=()=>start('level',device);let account='ko';
+ storage.setItem(SESSION,JSON.stringify({user:{id:OWNER}}));storage.setItem('synk.world.lang','ko');
+ const open=ready=>{
+  const window={...device};window.SynkMe={start:app=>start(app,window)};
+  vm.runInNewContext(read('world-me.js'),{window,localStorage:storage,location:window.location,URLSearchParams});
+  const progress={status:()=>({scoped:ready,phase:ready?'ready':'loading'}),displayLanguage:()=>account,setDisplayLanguage:value=>{account=value;}};
+  new Function('window','localStorage','deviceLang','restoreDisplayLanguage','restoreTutorSelection','life','home',`${setup}\n${restore}\nrestoreTutor();`)(window,storage,lang.deviceLang,restoreDisplayLanguage,()=>{},{progress,owner:OWNER},{});
+ };
+ const had=globalThis.localStorage;globalThis.localStorage=storage;
+ try{
+  open(true);level().pick('lang','mn');
+  open(false);assert.equal(level().lang(),'mn');
+  open(true);assert.deepEqual([level().lang(),account],['mn','mn']);
+ }finally{globalThis.localStorage=had;}
+});
+
 test('계정에 아직 언어가 없으면 이 기기에서 고른 언어로 채워 보낸다',async t=>{
  const f=await fixture({});t.after(()=>f.port.dispose());
  lang.setLang('en');

@@ -3,7 +3,7 @@
 // 인라인 스타일 속성을 쓰지 않는다(CSP) — 자리 값은 data-st에 두고 paint()가 CSSOM으로 옮긴다.
 import {SCHOOL_PEOPLE,PEOPLE_ORDER,MOMENT_NAMES,ASK_QUESTIONS,ASK_BASIS,STATUS_TEXT,selectSchoolSpeech,askSeoha,metPerson,createSaidStore,dayKey,deviceOffset,lay} from './school-people-lines.mjs';
 import {ROOMS,DREAMS,LANG_NAMES,PLATE,LIT_PIECES,litSrc,placesFor,roomOf,itemId,sayOf,stampOf,computeCampusLights,beenTo,roomOfRoute,itemOfRoute,firstMeet,personView,doesView} from './school-data.mjs';
-import {UI as T4,loadBank,mountTopik4,mountMock,cleanAnswers,bankSummary,createAided,STATUSES} from './school-topik4.mjs';
+import {UI as T4,loadBank,mountTopik4,mountMock,cleanAnswers,bankSummary,createAided,keepDate,STATUSES} from './school-topik4.mjs';
 import {connectHost,safeState} from './school-host.mjs';
 import {K4,keep4Model,keep4CardHtml,mountKeep4,cannotDownload} from './keep4-view.mjs';
 import {loadTopikCalendar} from '../play-common/topik-calendar.mjs';
@@ -34,7 +34,7 @@ const TXT={
  peopleOn:t('학교 사람들이 먼저 말 걸기','School people speak first','Хүмүүс эхэлж яриа өдөх'),peopleNote:t('꺼도 기능은 모두 그대로예요.','Everything else stays the same.','Унтраасан ч бусад нь хэвээр.'),muted:t('그만하기로 한 말','Things you asked to stop','Зогсоосон үгс'),mutedNone:t('없어요.','None.','Байхгүй.'),restore:t('다시 켜기','Turn back on','Дахин асаах'),on:t('켜짐','On','Асаалттай'),off:t('꺼짐','Off','Унтраалттай'),sound:t('소리','Sound','Дуу'),
  account:t('계정 · 로그아웃','Account · sign out','Бүртгэл · Гарах'),
  position:t('내 위치','My level','Миний түвшин'),positionNone:t('아직 기록이 적어요. 몇 번 더 해 보면 여기에 보여요.','Not much on record yet. It’ll show here after a few tries.','Одоохондоо тэмдэглэл цөөн. Хэд дахин хийвэл энд харагдана.'),positionForms:t('4급 문형','Level 4 grammar','4-р түвшний дүрэм'),check:t('짧게 확인하기','Short check','Товч шалгах'),
- goal:t('학습 목표 · 시험 정보','Goal · exam','Зорилго · Шалгалт'),goalQ:t('한국어로 무엇을 하고 싶어요?','What do you want to do in Korean?','Солонгос хэлээр юу хийхийг хүсэж байна?'),examDate:t('시험 보는 날','Exam date','Шалгалтын өдөр'),examNote:t('적지 않아도 돼요.','Optional.','Заавал биш.'),
+ goal:t('학습 목표 · 시험 정보','Goal · exam','Зорилго · Шалгалт'),goalQ:t('한국어로 무엇을 하고 싶어요?','What do you want to do in Korean?','Солонгос хэлээр юу хийхийг хүсэж байна?'),examDate:t('시험 보는 날','Exam date','Шалгалтын өдөр'),examNote:t('적지 않아도 돼요.','Optional.','Заавал биш.'),useDay:t('이 날로 적기','Use this date','Энэ өдрийг сонгох'),skipDay:t('원래대로','Undo','Буцаах'),
  idCard:t('학생증','Student ID','Оюутны үнэмлэх'),school:t('새솔대학교','Saesol University','Сэсол их сургууль'),idNone:t('학생증은 서울행에서 만들어요.','You make your ID on the road to Seoul.','Үнэмлэхээ Сөүл рүү явах замд хийнэ.'),name:t('이름','Name','Нэр'),change:t('꿈 · 언어 바꾸기','Change dream or language','Мөрөөдөл, хэлээ солих'),
  week:t('이번 주 계획','This week','Энэ долоо хоног'),weekNone:t('이번 주 계획이 아직 없어요. 목표를 적으면 생겨요.','No plan yet. Add a goal to get one.','Төлөвлөгөө алга. Зорилгоо бичвэл гарна.'),
  review:t('다시 보기','Review','Давталт'),reviewNone:t('지금은 다시 볼 말이 없어요.','Nothing to review right now.','Одоогоор давтах үг алга.'),reviewTap:t('뜻을 떠올린 뒤 눌러 보세요.','Think of the meaning, then tap.','Утгыг бодоод дараарай.'),got:t('떠올렸어요','I remembered','Санаанд орсон'),later:t('다음에 다시','Again later','Дараа дахин'),
@@ -483,14 +483,18 @@ const PANELS={
  },
  goal(body){
   title(TXT.goal);
-  put(body,`<div class="slim sets"><section><h2>${esc(ui(TXT.goalQ))}</h2><div class="opts wrap">${GOALS.map(([k,o])=>choice(S.goal.goal===k,`data-goal="${k}"`,o)).join('')}</div></section><label class="field"><span>${esc(ui(TXT.examDate))}</span><input type="date" id="gdate" min="${esc(today())}" value="${esc(S.goal.examDate||'')}"><small>${esc(ui(TXT.examNote))}</small></label></div>`);
+  const known=S.goal.examDate?null:S.goal.known;
+  put(body,`<div class="slim sets"><section><h2>${esc(ui(TXT.goalQ))}</h2><div class="opts wrap">${GOALS.map(([k,o])=>choice(S.goal.goal===k,`data-goal="${k}"`,o)).join('')}</div></section><label class="field"><span>${esc(ui(TXT.examDate))}</span><input type="date" id="gdate" min="${esc(today())}" value="${esc(S.goal.examDate||'')}"><small>${esc(ui(TXT.examNote))}</small></label>${known?`<div class="field" id="gknown"><span>${esc(keepDate(known.day,S.lang))}</span><small>${esc(known.say)}</small><div class="k-acts"><button type="button" class="line-btn" data-known="use"><b>${esc(ui(TXT.useDay))}</b></button><button type="button" class="link" data-known="skip">${esc(ui(TXT.skipDay))}</button></div></div>`:''}</div>`);
+  const settled=()=>{S.goal={...S.goal,known:null};$('#gknown')?.remove();}; // 날을 적으셨거나 쓰지 않으시겠다고 하셨으면 다른 앱의 날은 거둔다
   // 바뀐 칸만 보낸다 — 목표만 눌렀는데 화면에 남은 옛 날짜를 계정에 다시 쓰지 않게.
   // 틀의 답을 받은 뒤에만 화면을 바꾼다. 앱의 학습 목표 창을 열었으면(opened) 아직 저장한 것이 아니니 토스트도 고른 표시도 두지 않는다 — 창이 닫히면 returned()가 다시 그린다.
   // 저장하지 못하면 undo로 화면 칸을 마지막으로 저장된 값에 되돌린다. 날짜 칸에 못 적은 날짜가 남아 저장된 것처럼 보이지 않게.
   const save=async(patch,mark,undo)=>{const mine=here(),r=await host.saveGoal(patch);if(r?.opened)return;if(failed(r)){if(mine())undo?.();saveNote(r);return;}
-   S.goal={...S.goal,...patch};S.facts={...S.facts,examDate:S.goal.examDate||null};if(mine())mark?.();saveNote(r);};
+   S.goal={...S.goal,...patch};S.facts={...S.facts,examDate:S.goal.examDate||null};if('examDate' in patch)settled();if(mine())mark?.();saveNote(r);};
   $$('[data-goal]',body).forEach(b=>b.addEventListener('click',()=>save({goal:b.dataset.goal},()=>$$('[data-goal]',body).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on));}))));
   $('#gdate').addEventListener('change',e=>save({examDate:e.target.value||null},null,()=>{e.target.value=S.goal.examDate||'';}));
+  $('[data-known="use"]',body)?.addEventListener('click',()=>save({examDate:known.day},()=>{$('#gdate').value=known.day;$('#gdate').focus();}));
+  $('[data-known="skip"]',body)?.addEventListener('click',()=>{void host.skipDay?.();settled();$('#gdate').focus();});
  },
  id(body){
   title(TXT.idCard);

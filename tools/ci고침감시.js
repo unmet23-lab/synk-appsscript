@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * GitHub 시험이 두 번 이어 같은 자리에서 깨지면 AI 회차를 불러 고치게 한다(2026-12-22 유호님 「웅」).
+ * GitHub 시험이 두 번 이어 같은 자리에서 깨지거나, 통과했다 깨졌다를 되풀이하면 AI 회차를 불러 고치게 한다(2026-12-22 유호님 「웅」).
  *
  * 왜: 12-19부터 올리기 전에는 직접 이어진 시험만 돌고 나머지는 올린 뒤 GitHub가 확인한다(tools/lib/올리기전좁히기.cjs). 그런데 빨개지면
  *   알려 주던 10분 예약(tools/ci빨간불.js --알림)은 12-02에 꺼져 있었다. 12-22 새벽 04:44부터 시험 하나가 깨진 채 여섯 시간 넘게 남았다.
@@ -18,6 +18,13 @@
  *   시험 이름이 없는 실패는 깨진 단계 이름으로 견준다. 한 번만 깨진 시험은 그새 고쳐졌거나 우연일 수 있어 다음 실행을 기다린다.
  *   작업의 시간 한도에 걸려 끊긴 실행은 GitHub가 취소로 적어도 빨강이다(12-23, tools/ci빨간불.js 끊김까지판정). 이어 끊긴 것을 한 사건으로 맡기고,
  *   끊기기 전에 깨진 시험은 따로 견준다. 뒤의 시험이 돌지 않은 실행이라 거기 안 보이는 시험을 풀렸다고 닫지 않는다.
+ * 가끔 깨지는 시험도 맡긴다(12-26): 사흘 안에 통과했다가 다시 깨진 것이 세 번이면 이어 깨지지 않아도 한 사건이다.
+ *   12-25에 시험 하나가 하루에 일곱 번 깨졌는데 사이마다 초록이 있어 아무도 맡지 않았다.
+ *   끝난 실행의 성패를 실행 번호마다 마지막 시도로 사흘 치 남겨 센다(성패). 모르는 빨강의 로그는 최신 빨강의 것까지 합쳐 한 번에 넷이 될 때까지만 더 받는다.
+ *   스무 개 넘게 깨진 실행은 환경이 통째로 깨진 것이라 세지 않고, 이번에 목록을 못 읽은 워크플로는 판정하지 않는다.
+ *   이어 깨진 사건과 섞이지 않게 id를 「가끔:」으로 따로 연다. 함께 보는 것은 그 시험을 마지막으로 맡기거나 적은 때뿐이고, 그 뒤에 만들어진 실행만 새로 센다.
+ *   한 시험을 둘이 함께 맡기지 않는다 — 이어 깨진 사건이 열려 있으면 가끔 사건을 열지 않고, 나중에 이어 깨지기 시작하면 그쪽이 넘겨받는다.
+ *   결과를 적으면 닫고, 「못 고침」은 사흘 동안 한 번도 안 깨졌을 때 닫는다.
  * 되풀이를 막는 규칙:
  *   - 「고침」 · 「이미 풀림」 · 「맡은 곳 있음」 뒤에는 그 기록보다 나중에 만들어진 실행 둘이 또 깨져야 다시 맡긴다(고치기 전 판의 결과로 다시 부르지 않게).
  *   - 맡은 회차가 결과를 적지 못하면 네 시간 뒤 다시 맡긴다. 한 사건에 세 번까지만 맡기고 그다음은 「못 고침」이다.
@@ -47,6 +54,7 @@ const 회차한도ms = 4 * 시간;      // 예약 한도 150분 + 실행기 여�
 const 못읽음알림ms = 12 * 시간;
 const 닫은것보관ms = 14 * 24 * 시간;
 const 한회차사건 = 12;
+const 가끔 = Object.freeze({ 머리: '가끔:', 창ms: 72 * 시간, 번: 3, 지금ms: 24 * 시간, 로그: 4, 많음: 20, 실행: 8, 발췌: 1200 });
 const 고침한도 = Object.freeze({ 파일: 6, 줄: 400, 바이트: 200e3 });
 const 발췌줄 = 30;
 const 발췌글자 = 2500;
@@ -66,6 +74,7 @@ function 상태읽기(파일) {
   const s = JSON.parse(글.replace(/^\uFEFF/, ''));
   const 묶음 = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
   if (!묶음(s) || !묶음(s.사건) || (s.실행 !== undefined && !묶음(s.실행)) || (s.맡길 !== undefined && !Array.isArray(s.맡길))
+    || (s.성패 !== undefined && (!묶음(s.성패) || Object.values(s.성패).some((x) => !Array.isArray(x))))
     || Object.values(s.사건).some((e) => !묶음(e) || !Array.isArray(e.맡음))) throw new Error(`상태 파일 꼴이 다르다: ${파일}`);
   return { ...s, 실행: s.실행 || {} };
 }
@@ -109,6 +118,9 @@ function 발췌기(로그) {
   };
 }
 
+/** 같은 실행을 다시 돌리면 번호는 그대로이고 결과와 로그만 바뀐다. */
+const 실행열쇠 = (run, 시도) => (시도 > 1 ? `${run}.${시도}` : String(run));
+
 /** 마지막 오류 줄까지의 끝 몇 줄. 통째로 받은 로그의 맨 끝은 뒷정리라 거기서 자르면 멈춘 자리가 안 보인다. */
 function 꼬리글(로그) {
   const 줄들 = String(로그 || '').replace(/\r/g, '').split('\n');
@@ -140,8 +152,9 @@ function 실행실패(로그결과, 단계읽기, 끊김 = null) {
 /**
  * GitHub를 읽어 워크플로마다 { 워크플로, 색, 실행들: [{ run, sha, 시각, url, 제목, 읽음 }] }를 낸다(빨강이면 최신 빨강 둘까지).
  * 이미 읽은 실행(앞실행)은 로그를 다시 받지 않는다. 목록을 하나도 못 읽으면 { 못읽음 }.
+ * 지금을 주면 사흘 치 성패(성패읽기)와 이번에 목록을 읽은 워크플로 이름(읽은흐름)도 낸다.
  */
-function 깃허브읽기({ sh: 원래sh, 앞실행 = {}, 파일들 = 흐름파일들, 시계 = Date.now }) {
+function 깃허브읽기({ sh: 원래sh, 앞실행 = {}, 앞성패 = {}, 지금 = null, 파일들 = 흐름파일들, 시계 = Date.now }) {
   const 끝낼때 = 시계() + 읽기한도ms;
   const 줄인 = (ms) => Math.max(1000, Math.min(ms, 끝낼때 - 시계()));
   const sh = (cmd, args, 옵션 = {}) => (시계() >= 끝낼때 ? { ok: false, 사유: '시간 한도' } : 원래sh(cmd, args, { ...옵션, timeout: 줄인(옵션.timeout || 30e3) }));
@@ -172,8 +185,10 @@ function 깃허브읽기({ sh: 원래sh, 앞실행 = {}, 파일들 = 흐름파�
     else if (w.상태 === '빨강') 흐름들.push({ 워크플로: w.워크플로, 색: '빨강', 첫빨강: w.첫빨강, 첫빨강확실: w.첫빨강확실, 실행들: w.빨강들.slice(0, 2) });
     else if (w.상태 === '초록') 흐름들.push({ 워크플로: w.워크플로, 색: '초록', 실행들: [w.최신] });
   }
-  for (const w of 흐름들) for (const r of w.실행들) r.열쇠 = 재시도.has(r.run) ? `${r.run}.${재시도.get(r.run)}` : String(r.run);
-  const 받을 = 흐름들.filter((w) => w.색 === '빨강').flatMap((w) => w.실행들).filter((r) => !앞실행[r.열쇠]);
+  for (const w of 흐름들) for (const r of w.실행들) r.열쇠 = 실행열쇠(r.run, 재시도.get(r.run));
+  const 아는 = { ...앞실행 }; // 가끔 깨지는 것을 세느라 이미 읽은 실행도 다시 받지 않는다
+  for (const r of Object.values(앞성패).flat()) if (Array.isArray(r.실패) && r.실패.length) 아는[실행열쇠(r.run, r.시도)] ||= { 시험수: r.실패.length, 실패: r.실패 };
+  const 받을 = 흐름들.filter((w) => w.색 === '빨강').flatMap((w) => w.실행들).filter((r) => !아는[r.열쇠]);
   const 로그들 = 여럿(받을.map((r) => ['run', 'view', String(r.run), '--repo', repo, 빨간불.로그종류(r.run, 캐시)]), { timeout: 읽기한도ms, 전체ms: 읽기한도ms });
   const 새실행 = {};
   받을.forEach(({ run: id, 열쇠 }, i) => {
@@ -188,13 +203,70 @@ function 깃허브읽기({ sh: 원래sh, 앞실행 = {}, 파일들 = 흐름파�
     if (읽음.못읽음) 못본.push(`run ${id}: ${읽음.못읽음}`);
     else 새실행[열쇠] = 읽음;
   });
-  for (const w of 흐름들) for (const r of w.실행들) r.읽음 = w.색 === '빨강' ? 앞실행[r.열쇠] || 새실행[r.열쇠] || null : null;
-  return { 흐름들, 못본 };
+  for (const w of 흐름들) for (const r of w.실행들) r.읽음 = w.색 === '빨강' ? 아는[r.열쇠] || 새실행[r.열쇠] || null : null;
+  if (!지금) return { 흐름들, 못본 };
+  // 더 받는 로그는 위에서 받은 것까지 합쳐 넷이고, 시간이 얼마 안 남았으면 다음 회차로 미룬다. 위에서 받아 본 실행은 못 읽었어도 이번에 또 받지 않는다
+  const 받아본 = new Set(받을.map((r) => r.run)), 몇까지 = 끝낼때 - 시계() > 20e3 ? Math.max(0, 가끔.로그 - 받을.length) : 0;
+  const { 성패, 모르는 } = 성패읽기({ 모든실행, 앞성패, 읽은: { ...아는, ...새실행 }, 지금ms: 지금.getTime() });
+  const 더받을 = 모르는.filter((x) => !받아본.has(x.run)).slice(0, 몇까지);
+  여럿(더받을.map((x) => ['run', 'view', String(x.run), '--repo', repo, 빨간불.로그종류(x.run, 캐시)]), { timeout: 읽기한도ms, 전체ms: 읽기한도ms }).forEach((로그, i) => {
+    if (!로그 || !로그.ok) { 더받을[i].못받음 += 1; 못본.push(`run ${더받을[i].run}: ${(로그 && 로그.사유) || '로그를 못 받았다'}`); return; }
+    더받을[i].실패 = 줄인실패(실행실패(로그, () => ({ 못읽음: '시험 이름이 없다' }))); // 시험 이름이 없으면 준비 단계에서 멈춘 것이라 다시 받지 않는다
+  });
+  return { 흐름들, 못본, 성패, 읽은흐름: [...new Set(모든실행.map((r) => r.workflowName))] };
+}
+
+/** 실행 하나에서 깨진 시험들을 줄여 남긴다 — 세지 않을 실행은 까닭만('많음' 통째로 깨짐, '시험없음' 시험이 돌기 전에 멈춤). */
+const 줄인실패 = ({ 실패 = [], 시험수 = 0 }) => (실패.length > 가끔.많음 ? '많음' : !시험수 ? '시험없음'
+  : 실패.map(({ id, 이름, 위치, 발췌 }) => ({ id, 이름, 위치, 발췌: String(발췌 || '').slice(0, 가끔.발췌) })));
+
+/**
+ * 사흘 치 성패 = { 워크플로: [{ run, 시도, 시각, 실패, 못받음, sha, url, 제목 }] }. 실행 번호마다 마지막 시도 하나만 만든 때 차례로 둔다.
+ * 실패 = [] 통과, 목록 = 깨진 시험들, 글 = 세지 않을 까닭, null = 아직 로그를 못 읽음. 모르는 = 못 읽은 것들(덜 헛걸음한 것부터, 새것부터).
+ * 앞서 모은 것에 이번 목록을 먼저 얹고 고른다 — 목록 밖으로 밀려난 실행도 잊지 않고, 다시 돌린 실행의 옛 결과는 남기지 않는다.
+ */
+function 성패읽기({ 모든실행, 앞성패, 읽은, 지금ms }) {
+  const 합 = new Map(Object.entries(앞성패).map(([이름, 줄들]) => [이름, new Map(줄들.map((x) => [x.run, x]))]));
+  for (const r of 모든실행) {
+    if (!합.has(r.workflowName)) 합.set(r.workflowName, new Map());
+    const 칸 = 합.get(r.workflowName), run = r.databaseId, 시도 = r.attempt || 1, 앞 = 칸.get(run);
+    if (r.status !== 'completed' || !['success', 'failure'].includes(r.conclusion)) { 칸.delete(run); continue; } // 취소됐거나 다시 도는 중이다
+    if (앞 && 앞.시도 === 시도 && 앞.실패) continue;
+    const 본것 = 읽은[실행열쇠(run, 시도)];
+    칸.set(run, { run, 시도, 시각: r.createdAt, 실패: r.conclusion === 'success' ? [] : 본것 ? 줄인실패(본것) : null, 못받음: 앞 && 앞.시도 === 시도 ? 앞.못받음 : 0,
+      ...(r.conclusion === 'success' ? {} : { sha: String(r.headSha || ''), url: r.url, 제목: String(r.displayTitle || '').split('\n')[0] }) });
+  }
+  const 성패 = {}, 때 = (x) => Date.parse(x.시각);
+  for (const [이름, 칸] of 합) {
+    const 줄들 = [...칸.values()].filter((x) => 지금ms - 때(x) < 가끔.창ms).sort((a, b) => 때(a) - 때(b));
+    if (줄들.length) 성패[이름] = 줄들;
+  }
+  return { 성패, 모르는: Object.values(성패).flat().filter((x) => !x.실패).sort((a, b) => a.못받음 - b.못받음 || 때(b) - 때(a)) };
 }
 
 // ── 판정(순수) ─────────────────────────────────────────────────────────────────
 
 const 마지막 = (사건) => 사건.맡음[사건.맡음.length - 1] || null;
+
+/** 통과했다가 다시 깨진 실행들(이어 깨진 것은 한 번). 실행들은 만든 때 차례이고, 뒤ms보다 나중에 만들어진 것만 센다. */
+function 다시깨짐(실행들, 시험id, 뒤ms = 0) {
+  let 통과 = false;
+  return 실행들.filter((r) => {
+    if (!Array.isArray(r.실패)) return false;
+    const 깨짐 = r.실패.some((x) => x.id === 시험id), 다시 = 깨짐 && 통과 && Date.parse(r.시각) > 뒤ms;
+    통과 = !깨짐;
+    return 다시;
+  });
+}
+
+/** 이 사건을 마지막으로 부르거나 맡거나 적은 때(ms). */
+const 손댄때 = (e) => Math.max(0, ...[e.부른때, ...e.맡음.flatMap((m) => [m.시작, m.끝])].filter(Boolean).map((x) => Date.parse(x)));
+
+/** 같은 시험의 다른 쪽 사건 id — 이어 깨진 것이면 가끔 깨진 것, 가끔 깨진 것이면 이어 깨진 것. */
+const 짝id = (id) => (id.startsWith(가끔.머리) ? id.slice(가끔.머리.length) : `${가끔.머리}${id}`);
+
+/** 사건들에 적힌 결과를 때 차례로. */
+const 적힌결과 = (...사건들) => 사건들.filter(Boolean).flatMap((e) => [...(e.지난 || []), ...e.맡음.filter((m) => m.결과)]).sort((a, b) => Date.parse(a.끝) - Date.parse(b.끝));
 
 /** 이 사건을 지금 맡길 수 있나 → null(맡긴다) 또는 기다리는 까닭. 둘째 = 두 빨강 실행 가운데 먼저 만들어진 것의 시각. */
 function 기다릴까닭(사건, 둘째시각, 지금ms) {
@@ -224,8 +296,14 @@ function 판정({ 앞, 읽음, 지금 = new Date() }) {
     새.못읽음 = { 처음: (앞.못읽음 && 앞.못읽음.처음) || 때, 회수: ((앞.못읽음 && 앞.못읽음.회수) || 0) + 1, 까닭: String(읽음.못본[0]).slice(0, 200) };
   } else delete 새.못읽음;
   const 맡길 = [], 기다림 = [], 첫깨짐 = [], 남길실행 = {};
+  const 맡기기 = (id, e, 까닭) => {
+    if (까닭) { 기다림.push({ id, 까닭 }); return; }
+    if (e.맡음.length >= 맡음한도) e.못고침 = { 때, 글: `${맡음한도}번 맡겼지만 다시 깨집니다` };
+    else if (e.부름 >= 부름한도) e.못고침 = { 때, 글: `${부름한도}번 불렀지만 고칠 회차가 시작하지 못했습니다` };
+    if (e.못고침) 기다림.push({ id, 까닭: '못 고침으로 남겼다' }); else 맡길.push(id);
+  };
   for (const w of 읽음.흐름들) {
-    const 내사건 = Object.entries(새.사건).filter(([, e]) => e.워크플로 === w.워크플로 && !e.닫힘);
+    const 내사건 = Object.entries(새.사건).filter(([, e]) => e.워크플로 === w.워크플로 && !e.닫힘 && !e.가끔); // 가끔 깨지는 것은 초록 한 번으로 닫지 않는다
     if (w.색 === '초록') {
       for (const [, e] of 내사건) { e.닫힘 = 때; e.지금깨짐 = false; }
       continue;
@@ -249,25 +327,48 @@ function 판정({ 앞, 읽음, 지금 = new Date() }) {
     for (const [id, x] of 새실패) {
       if (!앞실패.has(id)) { if (!새.사건[id] || 새.사건[id].닫힘) 첫깨짐.push(x.이름); continue; }
       let e = 새.사건[id];
+      const 짝 = 새.사건[짝id(id)];
       if (!e || e.닫힘) {
         // 닫혔다가 다시 깨진 시험은 앞 회차들의 결과를 이어 보인다 — 흔들리는 시험이 「이미 풀림」만 되풀이하지 않게
-        const 지난 = e ? [...(e.지난 || []), ...e.맡음.filter((m) => m.결과)].slice(-5) : [];
-        e = 새.사건[id] = { 워크플로: w.워크플로, 이름: x.이름, 위치: x.위치, 처음: 때, 부름: 0, 맡음: [], 지난, 못고침: null, 닫힘: null };
+        e = 새.사건[id] = { 워크플로: w.워크플로, 이름: x.이름, 위치: x.위치, 처음: 때, 부름: 0, 맡음: [], 지난: 적힌결과(e).slice(-5), 못고침: null, 닫힘: null };
       }
       Object.assign(e, { 이름: x.이름, 위치: x.위치, 발췌: x.발췌, 지금깨짐: true, 미기동: Boolean(새것.읽음.미기동),
         실행: [새것, 앞것].map((r) => ({ run: r.run, sha: r.sha, 시각: r.시각, url: r.url, 제목: r.제목 })),
         첫빨강: w.첫빨강 ? { sha: w.첫빨강.sha, 시각: w.첫빨강.시각, 제목: w.첫빨강.제목 } : null });
       if (새것.읽음.미기동 && !e.못고침) e.못고침 = { 때, 글: 'GitHub 실행이 시작하지 못했습니다. 코드가 아니라 결제나 사용 한도 쪽입니다' };
-      const 까닭 = 기다릴까닭(e, 앞것.시각, 지금ms);
-      if (까닭) { 기다림.push({ id, 까닭 }); continue; }
-      if (e.맡음.length >= 맡음한도) e.못고침 = { 때, 글: `${맡음한도}번 맡겼지만 다시 깨집니다` };
-      else if (e.부름 >= 부름한도) e.못고침 = { 때, 글: `${부름한도}번 불렀지만 고칠 회차가 시작하지 못했습니다` };
-      if (e.못고침) { 기다림.push({ id, 까닭: '못 고침으로 남겼다' }); continue; }
-      맡길.push(id);
+      // 가끔 깨지는 것으로 이미 맡겼거나 적은 시험이면 그 회차와 그 고침도 기다리고, 기다릴 것이 없으면 이쪽이 넘겨받는다
+      const 까닭 = 기다릴까닭(e, 앞것.시각, 지금ms) || (짝 && !(짝.닫힘 && 짝.못고침) ? 기다릴까닭(짝, 앞것.시각, 지금ms) : null);
+      if (!까닭 && 짝 && !짝.닫힘) Object.assign(짝, { 닫힘: 때, 지금깨짐: false });
+      맡기기(id, e, 까닭);
+    }
+  }
+  if (읽음.성패) 새.성패 = 읽음.성패;
+  for (const 워크플로 of 읽음.읽은흐름 || []) {
+    const 실행들 = (새.성패 || {})[워크플로] || [];
+    const 시험들 = new Map(실행들.flatMap((r) => (Array.isArray(r.실패) ? r.실패.map((x) => [x.id, x]) : []))); // 같은 시험은 나중 실행의 글이 남는다
+    for (const [시험id, x] of 시험들) {
+      const id = `${가끔.머리}${워크플로}:${시험id}`, 이어 = 새.사건[짝id(id)];
+      let e = 새.사건[id];
+      if (!e || e.닫힘) {
+        if (이어 && !이어.닫힘) continue; // 이어 깨진 사건으로 이미 보고 있다
+        const 뒤ms = Math.max(...[이어, e].map((y) => (y ? 손댄때(y) : 0)));
+        if (다시깨짐(실행들, 시험id, 뒤ms).length < 가끔.번) continue;
+        e = 새.사건[id] = { 워크플로, 처음: 때, 부름: 0, 맡음: [], 지난: 적힌결과(e).slice(-5), 못고침: null, 닫힘: null };
+      }
+      const 깨진것 = 실행들.filter((r) => Array.isArray(r.실패) && r.실패.some((y) => y.id === 시험id));
+      Object.assign(e, { 이름: x.이름, 위치: x.위치, 발췌: x.발췌, 지금깨짐: true, 첫빨강: null,
+        가끔: { 끝난실행: 실행들.length, 깨짐: 깨진것.length, 다시: 다시깨짐(실행들, 시험id).length },
+        실행: 깨진것.slice(-가끔.실행).reverse().map(({ run, sha, 시각, url, 제목 }) => ({ run, sha, 시각, url, 제목 })) });
+      맡기기(id, e, 기다릴까닭(e, null, 지금ms));
+    }
+    for (const [id, e] of Object.entries(새.사건)) {
+      if (!e.가끔 || e.닫힘 || e.워크플로 !== 워크플로) continue;
+      const 이어 = 새.사건[짝id(id)]; // 새 실행이 없어 아직 빨간 채인 것은 닫지 않는다
+      if (!시험들.has(짝id(id).slice(워크플로.length + 1)) && !(이어 && !이어.닫힘)) Object.assign(e, { 닫힘: 때, 지금깨짐: false });
     }
   }
   const 이번 = 맡길.slice(0, 한회차사건); // 넘친 것은 세지 않고 두어 다음 회차가 맡는다
-  for (const id of 이번) 새.사건[id].부름 += 1;
+  for (const id of 이번) Object.assign(새.사건[id], { 부름: 새.사건[id].부름 + 1, 부른때: 때 });
   새.맡길 = 이번;
   새.실행 = 남길실행; // 지금 보는 실행의 것만 남긴다
   for (const [id, e] of Object.entries(새.사건)) if (e.닫힘 && 지금ms - Date.parse(e.닫힘) > 닫은것보관ms) delete 새.사건[id];
@@ -288,8 +389,8 @@ function 볼것(상태, { 시작 = false, 지금 = new Date() } = {}) {
   }
   return ids.map((id) => {
     const e = 상태.사건[id];
-    return { id, 워크플로: e.워크플로, 시험: e.이름, 위치: e.위치, 맡은횟수: e.맡음.length, 앞결과: [...(e.지난 || []), ...e.맡음.filter((m) => m.결과)].map((m) => ({ 때: m.끝, 결과: m.결과, 커밋: m.커밋 || null, 글: m.글 })),
-      실행: e.실행, 첫빨강: e.첫빨강, 오류: e.발췌 };
+    return { id, 워크플로: e.워크플로, 시험: e.이름, 위치: e.위치, 맡은횟수: e.맡음.length, 앞결과: 적힌결과(e, 상태.사건[짝id(id)]).map((m) => ({ 때: m.끝, 결과: m.결과, 커밋: m.커밋 || null, 글: m.글 })),
+      실행: e.실행, 첫빨강: e.첫빨강, 오류: e.발췌, ...(e.가끔 ? { 가끔: `사흘 동안 끝난 실행 ${e.가끔.끝난실행}개 가운데 ${e.가끔.깨짐}개에서 깨졌고, 통과했다가 다시 깨진 것이 ${e.가끔.다시}번이다` } : {}) };
   });
 }
 
@@ -317,6 +418,7 @@ function 기록하기(상태, 입력, { 지금 = new Date(), 원격에있나 }) 
     Object.assign(m, { 끝, 결과: x.결과, 글, ...(x.커밋 ? { 커밋: String(x.커밋) } : {}) });
     e.부름 = 0;
     if (x.결과 === '못 고침') e.못고침 = { 때: 끝, 글 };
+    else if (e.가끔) Object.assign(e, { 닫힘: 끝, 지금깨짐: false }); // 그 뒤에 다시 세 번 깨지면 새로 연다
     새.맡길 = (새.맡길 || []).filter((id) => id !== x.id); // 적은 것은 다음 --볼것에 다시 나오지 않는다
   }
   return 새;
@@ -373,7 +475,8 @@ function 점검({ 상태파일 = 상태경로(), 지금 = new Date() } = {}) {
   let s;
   try { if (!fs.existsSync(상태파일)) return []; s = 상태읽기(상태파일); } catch { return ['GitHub 시험 고침 감시의 상태 파일을 읽지 못했습니다']; }
   const 문제 = [], 지금ms = new Date(지금).getTime();
-  const 남은 = Object.values(s.사건).filter((e) => e.못고침 && !e.닫힘 && e.지금깨짐);
+  // 가끔 깨지는 것은 마지막으로 깨진 지 하루가 안 됐을 때만 싣는다
+  const 남은 = Object.values(s.사건).filter((e) => e.못고침 && !e.닫힘 && (e.가끔 ? 지금ms - Date.parse(e.실행[0].시각) < 가끔.지금ms : e.지금깨짐));
   for (const e of 남은.slice(0, 3)) 문제.push(`GitHub에서 깨지는 시험을 AI가 고치지 못했습니다: ${String(e.이름).slice(0, 80)} (${String(e.못고침.글).slice(0, 120)})`);
   if (남은.length > 3) 문제.push(`AI가 고치지 못한 GitHub 시험이 그 밖에 ${남은.length - 3}개 더 있습니다`);
   if (s.못읽음 && 지금ms - Date.parse(s.못읽음.처음) > 못읽음알림ms) {
@@ -415,12 +518,12 @@ function 실행(argv, { 환경 = process.env, 지금 = new Date(), sh: 준sh = n
     return { code: 0, out: { 기록: '적었다', 상태파일: 파일 } };
   }
   const 앞 = 상태읽기(파일);
-  const 읽음 = 읽기({ sh, 앞실행: 앞.실행 });
+  const 읽음 = 읽기({ sh, 앞실행: 앞.실행, 앞성패: 앞.성패 || {}, 지금 });
   const r = 판정({ 앞, 읽음, 지금 });
   const 작업 = 값('--작업');
   if (작업) 상태쓰기(파일, r.새상태);
   const 까닭 = 읽음.못읽음 ? `GitHub를 못 읽었다: ${읽음.못읽음}`
-    : r.맡길.length ? `두 번 이어 깨진 시험 ${r.맡길.length}개`
+    : r.맡길.length ? `두 번 이어 깨졌거나 깨졌다 말았다 하는 시험 ${r.맡길.length}개`
       : `맡길 것 없음(한 번 깨짐 ${r.첫깨짐.length} · 기다림 ${r.기다림.length})`;
   const 공통 = { 작업: 작업 || 작업이름, 까닭, 맡길: r.맡길.map((id) => r.새상태.사건[id].이름), 기다림: r.기다림.map((x) => ({ 시험: r.새상태.사건[x.id].이름, 까닭: x.까닭 })),
     첫깨짐: r.첫깨짐, 못본: 읽음.못본 || [] };

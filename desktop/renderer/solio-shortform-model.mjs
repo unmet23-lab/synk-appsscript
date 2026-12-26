@@ -176,9 +176,9 @@ export function disclosureView(d) {
   return {
     mode: 'ai', title: SF_TEXT.disclosureTitle, state: d.manualToggleState || 'required', compliant: d.c2paAiLabelCompliant === true,
     rows: [
-      { platform: 'YouTube', fact: '파일 확인: AI로 만든 자료나 문구가 들어 있습니다.', action: '올릴 때: 변경되거나 합성된 콘텐츠 항목을 예로 고르세요.' },
+      { platform: 'YouTube', fact: '파일 확인: AI로 만든 자료나 문구가 들어 있습니다.', action: '올릴 때: 유튜브 스튜디오 「속성」의 「AI 사용」에서 「예」를 고르세요.' },
       { platform: 'TikTok', fact: tiktokFact, action: '올릴 때: AI 생성 콘텐츠 표시를 직접 켜세요.' },
-      { platform: 'Instagram', fact: instaFact, action: '올릴 때: AI 정보 표시를 켜세요.' },
+      { platform: 'Instagram', fact: instaFact, action: '올릴 때: 인스타그램 앱에서 「AI 레이블 추가」를 켜세요.' },
     ],
   };
 }

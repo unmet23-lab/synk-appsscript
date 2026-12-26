@@ -137,7 +137,7 @@ function summarize(active,month,today,leadDays,receivables,settled) {
     if(type==='입금')g.todayPaid+=amount;
     if(type==='감액')g.todayCredit+=amount;
     if(type!=='비용')g[types[type]]+=amount;
-    if(type==='매출')g.due=e.due;
+    if(type==='매출'){g.due=e.due;g.on=date;}
     const signature=[type,date,e.amount].join('|');
     const other=type==='환불'?['감액','반환']:['감액','반환'].includes(type)?['환불']:[];
     const like=[type,...other].find(k=>g.seen.has([k,date,e.amount].join('|'))),twin=like&&g.seen.get([like,date,e.amount].join('|'));
@@ -164,9 +164,9 @@ function summarize(active,month,today,leadDays,receivables,settled) {
     if(due<=0n)continue;
     const days=(Date.parse(g.due)-Date.parse(today))/86400000;
     const reopened=g.afterSale<=0n?0n:(g.afterSale<due?g.afterSale:due);
-    if(!reopened && receivables)receivables.push({currency,due:g.due,amount:due});
-    // left는 정하지 않은 반환 몫까지 든 장부의 남은 돈 전부다. 오늘 목록의 「잔금 확인하기」가 이 금액과 기한(due)을 보인다
-    if(reopened>0n)warn('reopened','반환 후 남은 금액 '+fmt(reopened)+'의 감액 여부와 새 기한을 확인하세요.',{left:decimal(due,currency),due:g.due});
+    if(!reopened && receivables)receivables.push({ref,currency,on:g.on,due:g.due,amount:due,sale:g.sales});
+    // left는 정하지 않은 반환 몫까지 든 장부의 남은 돈 전부다. 오늘 목록의 「잔금 확인하기」가 이 금액과 기한(due)을 보인다. 매출일(on)과 처음 금액(sale)은 세금계산서와 견줄 때 쓴다
+    if(reopened>0n)warn('reopened','반환 후 남은 금액 '+fmt(reopened)+'의 감액 여부와 새 기한을 확인하세요.',{left:decimal(due,currency),due:g.due,on:g.on,sale:decimal(g.sales,currency)});
     for(const b of buckets(g.row)){
       b.outstanding+=due;
       if(days<0)b.overdue+=due-reopened;

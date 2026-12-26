@@ -15,6 +15,8 @@
  * 12-10 좀비 지혈(마스터 설계 2-3절 3번): 브랜드마다 ego 연결 끊김 · 타임아웃(돌리기가 던짐)을 <공용임시/수요스캔>/릴스_재시도상태.json에 센다.
  * 첫 실패부터 6시간(RETRY_TTL_MS) 창 안에 같은 브랜드가 MAX_RETRIES(2)번 연달아 죽으면 expired_dead_letter로 격리하고, 창이 끝날 때까지
  * 그 브랜드는 ego를 띄우지 않고 바로 건너뛴다(30~40분 블로킹 재실행을 끊는다). 읽히면 그 브랜드 기록을 지운다. --강제는 격리도 푼다.
+ * 12-26 멈춤(유호님 「멈춰 둬」): 설정/릴스_멈춤.json이 있는 동안에는 읽기도 받기도 인스타를 열지 않는다. --강제로도 풀리지 않고, 다시 켤 때는
+ * 그 파일을 지워 올린다. 건너뛴 회차의 릴스.json · 릴스.md에는 쉬는 까닭을 적어, 읽는 회차가 유호님께 로그인을 부탁하지 않게 한다.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -25,6 +27,7 @@ const { 공용작업본 } = require('../lib/공용작업본.js');
 const { OS잠금 } = require('../lib/OS잠금.js');
 
 const 저장소 = path.resolve(__dirname, '..', '..');
+const 멈춤파일 = path.join(__dirname, '설정', '릴스_멈춤.json');
 const 일시정지이름 = '릴스_로그아웃_일시정지.json';
 const 일시정지창 = 24 * 3600_000;
 const 로그아웃꼴 = /로그아웃 화면|로그인 화면/;
@@ -78,6 +81,16 @@ function 실패더하기(앞, 까닭, 지금 = Date.now()) {
   const 기록 = { 실패수, 첫실패때: 창안 ? 앞.첫실패때 : new Date(지금).toISOString(), 마지막실패때: new Date(지금).toISOString(), 까닭: String(까닭 || '').slice(0, 300) };
   if (실패수 >= MAX_RETRIES) 기록.상태 = 만료상태;
   return 기록;
+}
+
+/** 유호님이 멈추신 동안이면 쉬는 까닭 한 줄, 아니면 null. 파일이 있는데 못 읽으면 멈춘 것으로 본다(모르는 채로 인스타를 열지 않는다). */
+function 멈춤읽기(파일 = 멈춤파일) {
+  try {
+    const j = JSON.parse(fs.readFileSync(파일, 'utf8'));
+    return `유호님이 멈추심(${j.날짜} 「${j.말씀}」) — ${j.까닭}`;
+  } catch (e) {
+    return e.code === 'ENOENT' ? null : `멈춤 표시를 읽지 못해 쉰다(${path.basename(파일)} · ${e.message})`;
+  }
 }
 
 // 로그아웃 일시정지 — 24시간 안에 로그아웃으로 막힌 기록이면 그 기록을, 아니면 null(파일이 없거나 깨지면 null)
@@ -137,7 +150,8 @@ function 글(결과, 날짜, { 내용표 = false } = {}) {
   if (내용표) 줄.push('>', '> 튄 편을 열어 본 내용 표가 같은 폴더 `릴스_내용.md`에 있다. 후보를 고를 때 함께 본다.');
   for (const [b, s] of Object.entries(결과)) {
     줄.push('', `## ${b}`, '');
-    if (s.막힘) 줄.push(`**막힘 — ${s.막힘}.** 남은 계정은 부르지 않았다(유호님 손 — 확인 창은 누르지 않는다).`, '');
+    if (s.멈춤) 줄.push(`**쉼 — ${s.막힘}.** 유호님께 로그인을 부탁하거나 다시 켤지 여쭙지 않는다.`, '');
+    else if (s.막힘) 줄.push(`**막힘 — ${s.막힘}.** 남은 계정은 부르지 않았다(유호님 손 — 확인 창은 누르지 않는다).`, '');
     for (const a of s.계정) {
       if (a.상태 !== '됨') { 줄.push(`- @${a.핸들} — ${a.상태}${a.까닭 ? `(${a.까닭})` : ''}`); continue; }
       // 창 안에 새 릴스가 없으면 멈춘 계정일 수 있다(11-18: 넷 가운데 셋이 5~6월에 멈춘 채 19일 동안 목록에 남았다)
@@ -202,6 +216,10 @@ function 읽기(브랜드들, o = {}) {
   const 시각 = () => (typeof o.지금 === 'function' ? o.지금() : Number.isFinite(o.지금) ? o.지금 : Date.now());
   const 지금 = 시각();
   const 재시도파일 = o.재시도파일 || path.join(path.dirname(일시정지파일), 재시도이름);
+  if (o.멈춤) {
+    const 요청 = Object.fromEntries(브랜드들.map((b) => [b, { 막힘: o.멈춤, 멈춤: true, 계정: [] }]));
+    return { 출력, 결과: 기록병합쓰기(출력, 오늘, 요청, { 일시정지: o.멈춤 }), 막힘: o.멈춤, 일시정지건너뜀: true };
+  }
   if (o.강제) {
     // --강제는 로그인 일시정지를 풀고, 재시도 장부에서는 이번에 요청한 브랜드 줄만 지운다(다른 브랜드의 6시간 격리는 그대로)
     fs.rmSync(일시정지파일, { force: true });
@@ -298,9 +316,9 @@ function 받기(arg) {
   return { file: saveAs, 주소: `https://www.instagram.com/reel/${code}/`, rec };
 }
 
-function main(argv) {
+function main(argv, { 멈춤 = 멈춤읽기() } = {}) {
   const [cmd, ...rest] = argv;
-  const o = {};
+  const o = { 멈춤 };
   const 대상 = [];
   for (let i = 0; i < rest.length; i += 1) {
     const a = rest[i];
@@ -319,6 +337,7 @@ function main(argv) {
     return r.막힘 || r.격리 ? 3 : 0;
   }
   if (cmd === '받기' && 대상[0]) {
+    if (멈춤) { console.log(`건너뜀 — ${멈춤}`); return 3; }
     const r = 받기(대상[0]);
     console.log(`받음: ${r.file}(git 밖)\n다음: node tools/오마주.js 분해 ${r.file} --주소 ${r.주소} --편 <편 폴더>`);
     return 0;
@@ -332,4 +351,4 @@ if (require.main === module) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (error) { console.error(`❌ ${error.message}`); process.exitCode = 1; }
 }
 
-module.exports = { 계정판정, 읽기, 글, 코드올린때, 일시정지읽기, 일시정지이름, main, 재시도이름, RETRY_TTL_MS, MAX_RETRIES, 만료상태, 재시도읽기, 격리판정, 실패더하기 };
+module.exports = { 계정판정, 읽기, 글, 코드올린때, 멈춤읽기, 일시정지읽기, 일시정지이름, main, 재시도이름, RETRY_TTL_MS, MAX_RETRIES, 만료상태, 재시도읽기, 격리판정, 실패더하기 };

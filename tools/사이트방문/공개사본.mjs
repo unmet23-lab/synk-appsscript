@@ -15,6 +15,7 @@ const 도구폴더 = import.meta.dirname;
 const { sayAudio: 관용구소리이름 } = createRequire(import.meta.url)('../build-idiom-daily.js');
 const 임시루트 = path.resolve(도구폴더, '../../.tmp');
 const 방문자산 = '/assets/v10/visit-count.js?v=37cff7e301e4';
+const 함께쓰는상자 = '/assets/me/me.js'; // SYNK 앱들이 함께 쓰는 상자(experiences/play-common/me). 사본 밖에 한 벌만 놓는다
 const 관용구 = '/korean/idioms/';
 const 업무 = '/shift/ai-one-task/';
 const 진단 = '/studio/fit/';
@@ -140,7 +141,7 @@ function 모의시험주입(코드, 문장들) {
 const 만료확인표시 = [['markResult', 'showResult', 'topik_expiry_result'], ['markCalendar', 'saveCalendar', 'topik_expiry_calendar'],
   ['markLevel', 'openLevel', 'topik_expiry_level']];
 const 이름표시 = [['markSave', 'showCard', 'name_hangul_card_save'], ['markReserve', 'openReserve', 'name_hangul_to_reserve'],
-  ['markGift', 'openGift', 'name_hangul_gift_quote']];
+  ['markGift', 'openGift', 'name_hangul_gift_quote'], ['markGiftSent', 'showGiftSent', 'name_hangul_gift_sent']];
 function 여러행동주입(코드, 문장들, 표시목록) {
   const 수정 = 표시목록.map(([표시, 부르는함수, 행동]) => {
     const 함수 = 하나(문장들.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === 표시), 표시);
@@ -296,9 +297,12 @@ export const 화면규칙 = new Map([
   }],
   [한글이름, {
     이름: '몽골어 이름 한글 카드', 행동: 'name_hangul_card_save', 방문필수: false,
-    보조행동: ['name_hangul_to_reserve', 'name_hangul_gift_quote'], 앱파일: 'app.mjs',
-    필수파일: ['index.html', 'app.mjs', 'ink.mjs', 'engine.mjs', 'style.css', 'hangul-strokes.mjs', 'name-ink.mjs', 'gift.webp',
+    보조행동: ['name_hangul_to_reserve', 'name_hangul_gift_quote', 'name_hangul_gift_sent'], 앱파일: 'app.mjs',
+    필수파일: ['index.html', 'app.mjs', 'gift-form.mjs', 'ink.mjs', 'engine.mjs', 'style.css', 'hangul-strokes.mjs', 'name-ink.mjs', 'gift.webp',
       'fonts/InterTight-Variable.woff2', 'fonts/InterTight-OFL.txt', 'fonts/SUIT-Variable.woff2', 'fonts/SUIT-OFL.txt'],
+    허용API: {
+      GIFT_FORM_URL: { 모듈: 'gift-form.mjs', 주소: 'https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse' },
+    },
     공용자산: ['data:,'], 맨상대주소: true, 줄끝유지: true,
     앱주입: (코드, 문장들) => 여러행동주입(코드, 문장들, 이름표시),
   }],
@@ -843,7 +847,7 @@ export function 화면HTML(문서, 파일들, 쪽) {
     if (공식주소(n) || 대체주소(n)) continue;
     for (const 이름 of ['src', 'href']) {
       const url = 속성(n, 이름);
-      if (url && url !== 방문자산) 자산확인(url, n.tagName);
+      if (url && url !== 방문자산 && !(n.tagName === 'script' && url === 함께쓰는상자)) 자산확인(url, n.tagName);
     }
     const 후보 = 속성(n, 'srcset');
     if (후보 !== undefined && ['img', 'source'].includes(n.tagName)) srcset주소들(후보).forEach(url => 자산확인(url, n.tagName));

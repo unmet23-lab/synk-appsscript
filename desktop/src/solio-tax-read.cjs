@@ -20,7 +20,7 @@ const NAMES = Object.freeze({
   buyer: ['공급받는자사업자등록번호', '공급받는자등록번호', '공급받는자사업자번호'],
   shopNo: ['가맹점사업자등록번호', '가맹점사업자번호', '사업자등록번호', '사업자번호', '가맹점번호'],
   shop: ['가맹점명', '이용가맹점명', '이용가맹점', '가맹점상호', '가맹점', '사용처', '이용처', '이용하신곳', '상호명', '상호', '거래처명', '거래처'],
-  desc: ['거래기록사항', '기재내용', '의뢰인수취인', '의뢰인수취인명', '보낸분받는분', '받는분보내는분', '보내는분받는분', '입금자수취인', '상대계좌예금주명', '상대예금주명', '예금주명', '거래상대', '적요내용', '거래내용', '내용', '적요', '거래내역', '받는분', '보낸분', '의뢰인', '통장메모', '메모', '비고'],
+  desc: ['거래기록사항', '기재내용', '의뢰인수취인', '의뢰인수취인명', '보낸분받는분', '받는분보낸분', '받는분보내는분', '보내는분받는분', '입금자수취인', '상대계좌예금주명', '상대예금주명', '예금주명', '거래상대', '거래상대방', '적요내용', '거래내용', '내용', '적요', '거래내역', '받는분', '보낸분', '의뢰인', '통장메모', '메모', '비고'],
   out: ['출금액', '출금금액', '찾으신금액', '지급금액', '인출금액', '지급액', '출금'],
   inn: ['입금액', '입금금액', '맡기신금액', '예입금액', '입금'],
   flow: ['입출금구분', '입출구분', '입금출금', '입출금', '거래구분', '구분'],
@@ -394,14 +394,14 @@ function readRows({kind, at: said0, rows, body, head: names, title, name: called
   const at = kind === 'bank' ? flowAt(said0, names, rows.slice(body)) : said0, cell = (r, k) => (at[k] === undefined ? '' : String(r[at[k]] ?? '').trim()), unit = unitOf(title, true) || 1, by = Object.fromEntries(Object.entries(at).map(([k, c]) => [k, k === 'count' ? 1 : unitOf(names[c]) || unit])), num = (r, k) => amount(cell(r, k), by[k]);
   // 세금계산서에는 「상호」가 두 번 나온다. 사업자번호 칸 바로 뒤부터 다음 사업자번호 칸 앞까지에 있는 것이 그 번호의 상호다
   const head = names.map(squash), ends = ['seller', 'buyer'].map(k => at[k]).filter(c => c !== undefined);
-  const isName = h => /^(?:상호|상호명|법인명|상호법인명|법인명상호)$/.test(h), upward = ends.length === 2 && !head.some((h, i) => i > Math.max(...ends) && isName(h)) && head.some((h, i) => i < Math.min(...ends) && isName(h));
+  const isName = h => /^(?:상호|상호명|법인명|상호법인명|법인명상호)$/.test(h), isBoss = h => /^(?:대표자명?|대표자성명|성명대표자|성명)$/.test(h), upward = ends.length === 2 && !head.some((h, i) => i > Math.max(...ends) && isName(h)) && head.some((h, i) => i < Math.min(...ends) && isName(h));
   // 「공급자 상호」처럼 누구의 것인지 적혀 있으면 그것이다. 상호가 번호보다 앞에 서는 표는 바로 앞의 것이다
-  const nameAfter = k => {
+  const nameAfter = (k, is = isName) => {
     if (at[k] === undefined) return -1;
-    const tag = k === 'seller' ? '공급자' : '공급받는자', full = head.findIndex(h => h.startsWith(tag) && isName(h.slice(tag.length)));
+    const tag = k === 'seller' ? '공급자' : '공급받는자', full = head.findIndex(h => h.startsWith(tag) && is(h.slice(tag.length)));
     if (full >= 0) return full;
     const [from, to] = upward ? [Math.max(-1, ...ends.filter(c => c < at[k])) + 1, at[k]] : [at[k] + 1, Math.min(head.length, ...ends.filter(c => c > at[k]))];
-    for (let i = from; i < to; i++) if (isName(head[i])) return i;
+    for (let i = from; i < to; i++) if (is(head[i])) return i;
     return -1;
   };
   // 승인번호 칸의 「-」와 「없음」, 0뿐인 것은 번호가 아니다
@@ -434,6 +434,8 @@ function readRows({kind, at: said0, rows, body, head: names, title, name: called
   const taxed = (vat, g) => Number.isSafeInteger(vat) && vat * g >= 0 && Math.abs(vat) <= Math.abs(g) / 5 + 10;
   // 면세 계산서 목록인가. 파일 이름은 사람마다 세금계산서를 「계산서」라고도 줄여 적어서 표 제목만 믿는다
   const exempt = /계산서/.test(title) && !/세금계산서/.test(squash(title));
+  // 상대의 대표자는 상호 대신 그 이름으로 오간 돈을 알아보는 데 쓴다(solio-tax-bank.cjs의 payees, solio-bill-find.cjs). 메일과 영수 표시는 끊어 드린 것에만 남긴다. 다음에 그곳에 끊을 때 채우고, 이미 받고 끊은 것을 못 받은 돈으로 말하지 않는다
+  const buyers = kind === 'io' || kind === 'ii' ? {boss: nameAfter('buyer', isBoss), seller: nameAfter('seller', isBoss), mail: head.findIndex(h => /^공급받는자이메일1?$/.test(h)), claim: head.findIndex(h => /^영수청구(?:구분)?$/.test(h))} : null, about = (r, k, n) => (buyers[k] < 0 ? '' : String(r[buyers[k]] ?? '').trim().slice(0, n));
   let unsure = 0, strange = 0;
   const via = kind === 'card' ? viaOf(title, called) : '';
   // 매입사 옆에 발급사가 따로 적혀 있고 같은 망이면 발급사를 쓴다. 우리카드와 하나카드는 둘 다 비씨로 매입돼도 다른 매출이다. 매입사 칸이 비었거나 「신용」처럼 카드의 종류만 적혀 있어도 발급사를 쓴다.
@@ -498,6 +500,8 @@ function readRows({kind, at: said0, rows, body, head: names, title, name: called
       t.vat = vat; t.g = total ?? (t.supply === null ? null : t.supply + vat);
       t.no = bizNo(cell(r, other)); t.name = (n >= 0 ? r[n] : at.shop === mineAt ? '' : cell(r, 'shop')) || t.no || '상호 없음'; t.item = cell(r, 'item'); t.ap = apNo(r);
       if (vat === 0 && (exempt || at.vat === undefined)) t.free = true;
+      const boss = about(r, t.kind === 'io' ? 'boss' : 'seller', 30); if (boss) t.boss = boss;
+      if (t.kind === 'io') { const mail = about(r, 'mail', 80); Object.assign(t, mail ? {mail} : {}, squash(about(r, 'claim', 10)) === '영수' ? {paid: true} : {}); }
       // 승인번호는 계산서마다 하나다. 품목마다 줄을 나누고 계산서 전체의 금액을 되풀이해 적은 표에서는 한 번만 센다. 품목의 금액 칸이 따로 없으면 겹쳐 적은 줄로 알린다
       if (t.ap) { const once = [t.kind, t.ap, t.date, t.no, t.g, t.vat].join('|'); if (bills.has(once)) { if (!head.some(h => /^품목.*(?:가액|금액|세액)/.test(h))) skipped.push(line); return; } bills.add(once); }
       key = t.ap || [t.date, t.no, t.g].join('|');
