@@ -46,7 +46,8 @@ const ok = (name, yes, more = '') => { if (!yes) bad++; console.log(`${yes ? '�
   if (kind === '아이폰밀기') {
     const cdp = await ctx.newCDPSession(page); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 120, y: 520 }] });
     for (let i = 1; i < 14; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 120 + i * 12, y: 520 }] }); await page.waitForTimeout(16); }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(1200); a = await see();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(600);
+    await page.waitForFunction(() => document.getElementById('hint').className === 'on', null, { timeout: 6000 }).catch(() => {}); a = await see();      // 바쁜 PC에서는 안내가 1.2초보다 늦게 돌아온다. 손님도 안내를 보고 누른다
     ok('밀었다 떼면 안내가 다시 뜬다', /물이 손을 따라와요/.test(a.hint) && a.way === 'tilt', a.hint); await page.evaluate(() => { window.__밀림 = false; });
   }
   if (quiet) { /* 한 번도 누르지 않고 기울이기만 한다 */ } else if (phone) await page.touchscreen.tap(200, 520); else await page.mouse.click(700, 420);
@@ -86,6 +87,12 @@ const ok = (name, yes, more = '') => { if (!yes) bad++; console.log(`${yes ? '�
     ok('눕혔다 세워도 사라진 글이 돌아오지 않는다', await page.evaluate(() => __물.words() < 0.02));
   }
   if (a.again) { await page.waitForTimeout(700); if (phone) await page.tap('#again'); else await page.click('#again'); await page.waitForTimeout(quiet ? 1500 : 400); a = await see(); ok('처음으로 돌아간다', a.step === 'hold' && !a.again, a.step); if (quiet) ok('처음부터를 누른 손길에 소리도 켜진다', a.sound); }
+  if (kind === '손끝') {                                      // 소리 장치를 여느라 화면이 붙들리면 click이 1초 넘게 늦게 온다. 그래도 한 손길은 한 번만 듣는다
+    await page.evaluate(() => document.getElementById('sound').addEventListener('pointerup', () => { const t = performance.now(); while (performance.now() - t < 1300); }));
+    const was = await page.getAttribute('#sound', 'aria-pressed'); await page.tap('#sound'); await page.waitForTimeout(400); const now = await page.getAttribute('#sound', 'aria-pressed');
+    ok('click이 늦게 와도 소리 단추는 한 번만 듣는다', was !== now, `${was} → ${now}`);
+    await page.focus('#sound'); await page.keyboard.press('Enter'); await page.waitForTimeout(200); const key = await page.getAttribute('#sound', 'aria-pressed'); ok('글쇠로도 켜고 끈다', key === was, `${now} → ${key}`);
+  }
   const f = await page.evaluate(() => __장.sort((x, y) => x - y)); 
   console.log(`    한 장의 간격 가운데 ${f[f.length >> 1].toFixed(1)}, 느린 5% ${f[Math.floor(f.length * 0.95)].toFixed(1)}밀리초, ${f.length}장(이 PC, 다른 일이 도는 중)`);
   ok('콘솔에 탈이 없다', !logs.length, logs.join(' / ').slice(0, 500));
