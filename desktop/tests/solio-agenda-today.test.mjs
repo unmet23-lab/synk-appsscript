@@ -14,11 +14,14 @@ import { COPY_GUARD_MS } from '../renderer/solio-today-list.mjs';
 const zone = 'Asia/Seoul', on = (d, h) => wallTime(d, h, zone);
 async function rig(t) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agenda-today-')), kept = new Map();
-  const h = { now: on('2027-01-13', '10:00'), broken: false, copied: [], finished: [], passed: 0, scene: null };
+  const h = { now: on('2027-01-13', '10:00'), broken: false, busy: 0, copied: [], finished: [], passed: 0, scene: null };
   const service = createAgenda({ userData, zone, now: () => h.now, safeStorage: { isEncryptionAvailable: () => true, encryptString: v => Buffer.from(v), decryptString: v => v.toString() },
     getAuthState: () => ({ signedIn: true, account: { synk_user_id: 'alice' }, sessionGeneration: 1 }) });
   t.after(() => { service.close(); fs.rmSync(userData, { recursive: true, force: true }); });
-  const core = { options: { solioChief: { agenda: v => (h.broken ? Promise.resolve({ ok: false, code: 'STORAGE' }) : service.invoke(v)) } }, setTimer: (f, ms) => setTimeout(f, ms), machine: { read: () => ({ accountKey: 'a1' }) },
+  /* 다른 자리(저녁달, 일정 방)가 막 다른 약속을 적은 순간 */
+  const elsewhere = async () => { const l = await service.invoke({ action: 'list', compartment: 'company' }); await service.invoke({ action: 'save', compartment: 'company', session: l.session, revision: l.revision, title: '크림 발주', start: on('2027-01-20', '09:00'), minutes: 60, before: 0, after: 0, notes: '' }); };
+  const agenda = async v => { if (h.broken) return { ok: false, code: 'STORAGE' }; if (h.busy && ['step', 'result'].includes(v.action)) { h.busy -= 1; await elsewhere(); } return service.invoke(v); };
+  const core = { options: { solioChief: { agenda } }, setTimer: (f, ms) => setTimeout(f, ms), machine: { read: () => ({ accountKey: 'a1' }) },
     memberShown: () => true, clientMode: () => 'app', space: 'solio', disposed: false, sol: { account: 'a1' }, view: { copyText: async x => h.copied.push(x) > 0 }, render: () => h.draw?.() };
   installOpsAgenda(core);
   const ctl = createTodayListCtl({ now: () => h.now, store: { get: k => kept.get(k) ?? null, set: (k, v) => { kept.set(k, v); return true; } }, setTimer: () => 0, clearTimer() {}, account: () => 'a1', render: () => h.draw(),
@@ -29,7 +32,7 @@ async function rig(t) {
   h.go = async (d, time) => { h.now = on(d, time); core.agendaStatus = 'idle'; core.requestAgendaToday?.(true); core.refreshAgendaToday(); await new Promise(r => setTimeout(r, 30)); await h.until(() => core.agendaStatus === 'ready', '일정 읽기'); };
   h.press = id => { h.draw(); const a = h.scene.detail.acts.find(x => x.id.endsWith(':' + id)); assert.ok(a, id + ' 단추가 없다'); assert.equal(ctl.handle({ act: 'c', id: 'act:' + a.id }), true); };
   h.undo = () => ctl.handle({ act: 'c', id: 'undo' });
-  h.event = async () => (await service.invoke({ action: 'list', compartment: 'company' })).events[0];
+  h.event = async () => (await service.invoke({ action: 'list', compartment: 'company' })).events.find(e => e.title === '다온상점 미팅');
   const l = await service.invoke({ action: 'list', compartment: 'company' });
   const s = await service.invoke({ action: 'save', compartment: 'company', session: l.session, revision: l.revision, title: '다온상점 미팅', start: on('2027-01-14', '15:00'), minutes: 60, before: 0, after: 0, notes: '' });
   assert.equal(s.ok, true, JSON.stringify(s));
@@ -47,6 +50,9 @@ test('준비는 「챙겼어요」 한 번으로 일정에 적히고 다음 준�
   assert.equal(h.undo(), true);
   await h.until(() => /상담 내용/.test(h.scene.detail?.lead), '되돌린 준비');
   assert.deepEqual((await h.event()).steps.map(x => x.done), [false, false, false]);
+  h.busy = 1; h.press('ready');
+  await h.until(() => /제안과 견적/.test(h.scene.detail?.lead), '누르는 순간 다른 약속이 적혀도 한 번 더 읽어 적는다');
+  assert.deepEqual((await h.event()).steps.map(x => x.done), [true, false, false]);
 });
 
 test('끝난 미팅은 카드에서 답한다. 자료를 보내기로 했으면 보낼 글이 서고, 복사하고 보냈다고 하면 끝난다', async t => {

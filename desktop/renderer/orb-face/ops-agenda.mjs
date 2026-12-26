@@ -230,10 +230,14 @@ export function installOpsAgenda(core) {
     if (copy) return Promise.resolve(core.view?.copyText?.(copy)).catch(() => false).then(ok => (ok ? { ok: true, copied: true, note: '글을 복사했습니다. 붙여 넣어 보내 주세요.' } : no('복사하지 못했습니다. 글을 직접 골라 복사해 주세요.')));
     const api = getAgendaApi(), ask = v => Promise.resolve().then(() => api.agenda({ compartment: 'company', ...v })).catch(() => null);
     if (!api || !agendaAllowed()) return no('일정에 적지 못했습니다. 다시 눌러 주세요.');
-    const seen = await ask({ action: 'list' });
-    if (!still()) return { stale: true };
-    const res = seen?.ok === true ? await ask({ ...input, session: seen.session, revision: seen.revision }) : null;
-    if (!still()) return { stale: true };
+    // 읽고 적는 사이에 다른 자리가 일정을 고쳤으면 한 번만 다시 읽는다
+    let res = { code: 'STALE' };
+    for (let i = 0; i < 2 && res?.code === 'STALE'; i += 1) {
+      const seen = await ask({ action: 'list' });
+      if (!still()) return { stale: true };
+      res = seen?.ok === true ? await ask({ ...input, session: seen.session, revision: seen.revision }) : null;
+      if (!still()) return { stale: true };
+    }
     // 적지 못했으면 줄을 그대로 두고 까닭을 말한다
     if (res?.ok !== true) return no('일정에 적지 못했습니다. 다시 눌러 주세요.');
     core.agendaRows = core.agendaRows.filter(x => x.id !== input.id || x.kind === 'go');
