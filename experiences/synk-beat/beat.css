@@ -40,7 +40,7 @@
 .beat[data-state='title'] .b-hint { opacity: .86 }
 
 /* 딱, 빨라, 늦어의 뜻. 판마다 처음 두 번만 판정 글자 옆에 붙는다 */
-.b-mean { position: absolute; left: 0; top: 0; font-size: 16px; font-weight: 600; line-height: 1.2; white-space: nowrap; color: rgba(255, 255, 255, .86); pointer-events: none; opacity: 0; transition: opacity .2s }
+.b-mean { position: absolute; left: 0; top: 0; font-size: calc(16px * var(--near, 1)); font-weight: 600; line-height: 1.2; white-space: nowrap; color: rgba(255, 255, 255, .86); pointer-events: none; opacity: 0; transition: opacity .2s }
 .b-mean[data-on] { opacity: 1; transition-duration: .05s }
 .beat:not([data-state='play']) .b-mean { opacity: 0 }
 
@@ -105,7 +105,7 @@
   .b-sum { font-size: clamp(22px, 2.2vw, 34px) } .b-sub { font-size: 17px }
   .b-acts { display: flex; flex-wrap: wrap; justify-content: flex-start; margin-top: 26px; width: auto } .b-acts button { order: 1; padding: 78px 16px 0 } .b-acts .b-jelly { order: 0; margin: 0 6px 0 -8px; padding: 78px 0 0 }
   .b-back { padding-bottom: 9vh } .b-menu { gap: 2px }
-  .b-front { font-size: 18px } .b-front button { padding: 0 20px } .b-mean { font-size: 17px }
+  .b-front { font-size: 18px } .b-front button { padding: 0 20px } .b-mean { font-size: calc(17px * var(--near, 1)) }
 }
 .b-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 /* 작은 세로 화면(아이폰 SE)에서는 멈춤의 젤리가 종이의 뜻을 덮지 않게 내려앉고, 포스터를 줄여 단추 글이 다 보이게 한다 */
