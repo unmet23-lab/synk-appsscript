@@ -16,7 +16,7 @@ const path = require('node:path');
 const D = require('./solio-tax-days.cjs');
 const C = require('./solio-wage-calc.cjs');
 const R = require('./solio-wage-rates.cjs');
-const {text, may, KEY, INT, BOOL, WON, DAY, MONTH, one: only, list: some, rows: lines} = require('./solio-tax-takes.cjs');
+const {text, may, KEY, INT, BOOL, WON, DAY, SINCE, MONTH, one: only, list: some, rows: lines} = require('./solio-tax-takes.cjs');
 const {near, told, quiet} = require('./solio-tax-words.cjs');
 const {workbook} = require('./solio-tax-pack.cjs');
 
@@ -396,7 +396,7 @@ const FIELDS = Object.keys(READ), WRONG = Object.freeze({work: '일한 시간을
 const AHEAD = '아직 오지 않은 날입니다. 보내신 날을 골라 주세요.', CLASH = Object.freeze({over: '더 일한 시간', night: '밤에 일한 시간', holi: '쉬는 날에 일한 시간'}), clashKo = k => (k === 'both' ? '더 일한 시간과 쉬는 날에 일한 시간을 더하면 일한 시간보다 깁니다. 쉬는 날에 일한 시간은 더 일한 시간에 넣지 말고 적어 주세요.' : k ? `${CLASH[k]}이 일한 시간을 모두 더한 것보다 깁니다. 일한 시간에는 그 시간까지 더해서 적어 주세요.` : '');
 /* 동작마다 받는 칸. 꼴은 장부의 것을 쓴다(solio-tax-takes.cjs) */
 const AGE = only('', 'old', 'late'), takes = Object.freeze({
-  staff: {id: may(KEY), name: text(40), kind: only('month', 'hour'), pay: WON, meal: may(WON), days: text(30), mins: text(20), payday: INT, lag: BOOL, start: DAY, from: may(MONTH), age: AGE, end: may(text(10)), family: may(INT), kids: may(INT), base: may(WON), on: may(MONTH)},
+  staff: {id: may(KEY), name: text(40), kind: only('month', 'hour'), pay: WON, meal: may(WON), days: text(30), mins: text(20), payday: INT, lag: BOOL, start: SINCE, from: may(MONTH), age: AGE, end: may(text(10)), family: may(INT), kids: may(INT), base: may(WON), on: may(MONTH)},
   daily: {id: may(KEY), name: text(40), pay: WON, n: INT, first: may(DAY), last: DAY, mins: may(text(20)), age: may(AGE)}, remove: {id: KEY}, drop: {id: KEY},
   draft: {id: KEY, k: only(...FIELDS, 'date'), v: text(60)}, keep: {id: KEY}, sent: {id: KEY, date: DAY}, sentAll: {id: KEY, to: MONTH}, sentEach: {list: lines({id: KEY, date: DAY, send: WON})}, off: {id: KEY}, back: {id: KEY},
   crew: {on: BOOL}, long: {id: KEY, on: BOOL}, enrolled: {id: KEY, on: BOOL}, edge: {id: KEY, on: BOOL}, cover: {id: KEY, k: only('np', 'hi', 'ei'), on: BOOL}, raise: {id: KEY, month: MONTH, pay: WON}, rise: {month: MONTH},
