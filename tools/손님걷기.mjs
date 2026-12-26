@@ -24,17 +24,22 @@ import { 브라우저열기, 시나리오, 시험주소, 정적서버, 콘솔오
 
 const require = createRequire(import.meta.url);
 const { 화면시험, 닫기 } = require('./lib/화면시험.cjs');
+const { 숫자빼고, 흠이름 } = require('./lib/걷기흠.cjs');
 
 export const 폭들 = {
   390: { 높이: 844, 손: true, 누름: 24 }, 1440: { 높이: 900, 누름: 24 },
   320: { 높이: 568, 손: true, 누름: 8 }, 820: { 높이: 1180, 손: true, 누름: 8 }, 1024: { 높이: 768, 누름: 8 }, 1366: { 높이: 650, 누름: 8 },
 };
 const 기본폭 = [390, 1440];
+/** 마우스를 치워 둘 자리. 그냥 두면 어떤 브라우저는 왼쪽 위 모서리에 있는 것으로 쳐서, 같은 화면이 서버에 따라 마우스를 올린 모습으로 보인다. */
+const 창밖 = { x: -1, y: -1 };
 const 지역 = { ko: 'ko-KR', en: 'en-US', mn: 'mn-MN' };
 const 측정곳 = /(^|\.)(clarity\.ms|google-analytics\.com|googletagmanager\.com|doubleclick\.net|facebook\.(com|net)|cloudflareinsights\.com)$/;
 const 쉼 = (ms) => new Promise((r) => setTimeout(r, ms));
 const 둘레 = ({ x, y }) => ({ x: x - 30, y: y - 16, w: 60, h: 32 });
 const 한줄 = (e) => String(e?.message || e).split('\n')[0].slice(0, 160);
+/** 두 번 잰 흠이 같은 자리의 같은 것인가 */
+const 같은자리 = (a, b) => a.종류 === b.종류 && a.글 === b.글 && Math.abs(a.칸.x - b.칸.x) < 4 && Math.abs(a.칸.y - b.칸.y) < 4;
 /** 우리 시험 표시와 광고가 붙인 꼬리표만 다른 주소는 같은 쪽이다. */
 const 쪽이름 = (주소) => {
   const u = new URL(주소);
@@ -156,19 +161,22 @@ async function 열기(page, 주소) {
 
 class 걸음 {
   constructor({ browser, 도우미, 칸, 답들, 폴더, 끝, 만 = null, 막힘 }) {
-    Object.assign(this, { browser, 도우미, 칸, 답들, 폴더, 끝, 만, 막힘, 규격: 폭들[칸.폭], 보낸수: new Map(), 올려본꼴: new Set() });
+    Object.assign(this, { browser, 도우미, 칸, 답들, 폴더, 끝, 만, 막힘, 규격: 폭들[칸.폭], 보낸수: new Map(), 올려본꼴: new Map() });
     this.결과 = { 이름: 칸.이름, 길: 칸.길.이름, 흠: [], 서버: [], 가로챔: [], 링크: [], 누름: 0, 덜봄: [], 느림: false };
   }
 
   눈(이름, ...값) { return this.page.evaluate(([n, v]) => window.__손님눈[n](...v), [이름, 값]); }
   남음() { return Date.now() < this.끝; }
 
-  async 흠({ 종류, 글, 칸, 자리, 꼴 }) {
+  /** 흠 한 줄을 적고 캡처를 남긴다. 같은 자리(꼴)에서 다른 글이 함께 걸리면 여섯까지 적고, 같은 글이면 앞말(어떻게 했을 때인지)이 달라도 한 번만 적는다. */
+  async 흠({ 종류, 글, 칸, 자리, 꼴, 앞말 = '' }) {
     if (/그림|영상/.test(종류) && this.결과.서버.some((x) => new URL(x.주소).pathname === 글)) return; // 서버가 멈춰 못 받은 그림은 서버 사정으로만 적는다
-    const 열쇠 = [쪽이름(this.칸.주소), this.칸.언어, 종류, (꼴 || 글).replace(/\d+/g, '#')].join('|');
-    if (this.결과.흠.some((x) => x.열쇠 === 열쇠)) return;
-    const 줄 = { 열쇠, 종류, 글, 폭: this.칸.폭, 구간: this.구간 };
+    const 열쇠 = [쪽이름(this.칸.주소), this.칸.언어, 종류, 꼴 ? 꼴.replace(/\d+/g, '#') : 숫자빼고(글)].join('|');
+    const 그자리 = this.결과.흠.filter((x) => x.열쇠 === 열쇠);
+    if (그자리.length >= 6 || 그자리.some((x) => 숫자빼고(x.글).endsWith(숫자빼고(글)))) return;
+    const 줄 = { 열쇠, 종류, 글: 앞말 + 글, 폭: this.칸.폭, 구간: this.구간 };
     this.결과.흠.push(줄);
+    if (그자리.length) return; // 한 자리의 캡처는 하나면 된다
     if (자리) 칸 = await this.눈('옮겨보기', 자리).catch(() => null);
     if (!칸 || this.결과.흠.length > 30) return;
     const 이름 = `${this.칸.이름.replace(/[^\w가-힣]+/g, '_').slice(0, 80)}_${this.결과.흠.length}.png`;
@@ -239,9 +247,20 @@ class 걸음 {
     return 줄들.filter((_, i) => 몫들[i] >= 0.5);
   }
 
+  /** 둘러보기의 조건. 연뒤면 무엇을 눌러 연 화면이다. */
+  조건(연뒤 = false) { return { 언어: this.칸.언어, 한글내용: this.칸.길.한글내용, 연뒤 }; }
+
+  async 마우스치우기() { if (!this.규격.손) await this.page.mouse.move(창밖.x, 창밖.y); }
+  /** 마우스를 옮기고 그 탓에 움직이기 시작한 것이 멎은 뒤의 모습을 낸다. 원래 = 그 자리의 달라지기 전 모습. */
+  async 옮기고멎기(자리, 점, 원래) {
+    await this.눈('옮기기전');
+    await this.page.mouse.move(점.x, 점.y);
+    return this.눈('멎기', 자리, 원래);
+  }
+
   /** 지금 창에 보이는 것을 본다. 움직이는 중이던 것을 흠으로 적지 않게, 0.7초 뒤에도 같은 자리에 남은 것만 적는다. */
   async 창보기(연뒤 = false) {
-    const 옵션 = { 언어: this.칸.언어, 한글내용: this.칸.길.한글내용, 연뒤 };
+    const 옵션 = this.조건(연뒤);
     const 재기 = async () => {
       const { 흠들, 줄들 } = await this.눈('둘러보기', 옵션);
       return [...흠들, ...(await this.묻힌글(줄들)).map((x) => ({ 종류: '글이 묻힘', 글: `「${x.글}」의 색이 바탕과 거의 같다`, 칸: x, 꼴: x.꼴 }))];
@@ -250,11 +269,33 @@ class 걸음 {
     if (!본.length) return;
     await 쉼(700);
     const 다시 = await 재기();
-    for (const a of 본) if (다시.some((b) => a.종류 === b.종류 && a.글 === b.글 && Math.abs(a.칸.x - b.칸.x) < 4 && Math.abs(a.칸.y - b.칸.y) < 4)) await this.흠(a);
+    for (const a of 본) {
+      if (!다시.some((b) => 같은자리(a, b))) continue;
+      if (a.종류 === '글이 묻힘') await this.묻힘적기(a, 옵션); else await this.흠(a);
+    }
+  }
+
+  /**
+   * 자리에 와야 움직이기 시작하는 글(올라오는 막대 위의 숫자 같은 것)은 창 끝에서 보면 묻힌 것 같다. 창 가운데로 옮겨 2초쯤 기다려도 안 읽히는 것만 흠이다.
+   * 화면에 붙어 있는 글과 눌러서 연 화면은 옮기면 다른 화면이 되니 그 자리에서 기다리기만 한다.
+   */
+  async 묻힘적기(흠, 옵션) {
+    if (this.결과.흠.some((x) => x.종류 === 흠.종류 && x.글 === 흠.글)) return; // 창 가운데로 오며 class가 바뀐 글은 꼴이 달라도 이미 적은 그 글이다
+    const { 위, 창 } = await this.눈('자리');
+    if (!옵션.연뒤 && !흠.칸.붙박이) await this.눈('굴리기', 위 + 흠.칸.y + 흠.칸.h / 2 - 창 / 2);
+    let 남은 = 흠.칸;
+    for (let i = 0; i < 3 && 남은; i += 1) {
+      await 쉼(700);
+      const 칸 = (await this.눈('남아있나', 흠.칸.번호)) ? '번호' : '꼴'; // 다시 그려져 없어진 글만 같은 꼴로 찾는다
+      [남은] = await this.묻힌글((await this.눈('둘러보기', 옵션)).줄들.filter((x) => x[칸] === 흠.칸[칸] && x.글 === 흠.칸.글));
+    }
+    if (남은) await this.흠({ ...흠, 칸: 남은 });
+    await this.눈('굴리기', 위);
   }
 
   /** 지금 화면을 끝까지 굴리며 본다. */
   async 훑기() {
+    await this.마우스치우기();
     for (let 위 = 0, 번 = 0; 번 < 30 && this.남음(); 번 += 1) {
       await this.눈('굴리기', 위);
       await 쉼(350);
@@ -381,27 +422,34 @@ class 걸음 {
     }
   }
 
-  /** 마우스를 올리면 글이 바탕에 묻히나. 같은 꼴은 한 번만 보고, 올려도 겉이 그대로인 것은 그림까지 재지 않는다. */
+  /**
+   * 마우스를 올리면 글이 바탕에 묻히거나, 칸이 넓어지며 옆 칸의 글이 잘리나. 올려도 그대로인 것은 재지 않는다.
+   * 같은 꼴은 한 번만 본다. 다만 옆 칸을 줄이는 꼴은 어느 칸에 올리느냐에 따라 잘리는 글이 달라 둘을 더 본다.
+   */
   async 올려보기() {
     if (this.규격.손) return;
+    const 잘린것 = async () => (await this.눈('둘러보기', this.조건())).흠들.filter((x) => x.종류 === '글자 잘림');
     for (const 것 of await this.눈('누를것들')) {
-      if (this.올려본꼴.has(것.꼴)) continue;
+      const 더볼수 = this.올려본꼴.get(것.꼴) ?? 1;
+      if (!더볼수) continue;
       if (!this.남음()) return;
-      this.올려본꼴.add(것.꼴);
       const 점 = await this.눈('누르기전', 것.자리).catch(() => null);
       if (!점) continue;
       const 묻힌줄 = async () => this.묻힌글(await this.눈('요소글줄', 것.자리));
-      await this.page.mouse.move(1, 1);
-      const 앞겉 = await this.눈('겉', 것.자리);
-      await this.page.mouse.move(점.x, 점.y); await 쉼(60);
-      if ((await this.눈('겉', 것.자리)) === 앞겉) continue;
-      await 쉼(350);
-      const 묻힘 = await 묻힌줄();
-      if (!묻힘.length) continue;
-      await this.page.mouse.move(1, 1); await 쉼(400);
-      if ((await 묻힌줄()).length) continue; // 올리지 않아도 묻혀 있으면 훑기가 이미 적었다
-      await this.page.mouse.move(점.x, 점.y); await 쉼(400);
-      await this.흠({ 종류: '올리면 글이 묻힘', 글: `「${것.글}」에 마우스를 올리면 글이 바탕에 묻힌다`, 칸: 묻힘[0], 꼴: 것.꼴 });
+      const 원래 = await this.눈('모습', 것.자리), 뒤 = await this.옮기고멎기(것.자리, 점, 원래);
+      this.올려본꼴.set(것.꼴, this.올려본꼴.has(것.꼴) ? 더볼수 - 1 : 뒤.옆 === 원래.옆 ? 0 : 2);
+      const 묻힘 = 뒤.달라짐 ? await 묻힌줄() : [], 잘림 = 뒤.달라짐 ? await 잘린것() : [], 볼것 = 묻힘.length + 잘림.length;
+      if (볼것 || 뒤.옆 !== 원래.옆) await this.옮기고멎기(것.자리, 창밖, 원래); else await this.마우스치우기(); // 줄었던 옆 칸이 제자리로 돌아온 뒤에 다음 것의 올릴 점을 잡는다
+      if (!볼것) continue;
+      // 올리지 않아도 묻히거나 잘려 있으면 훑기가 이미 적었다
+      const 원래묻힘 = 묻힘.length > 0 && (await 묻힌줄()).length > 0, 원래잘림 = 잘림.length ? (await 잘린것()).map((x) => x.글) : [];
+      let 새로잘림 = 잘림.filter((x) => !원래잘림.includes(x.글));
+      if ((!묻힘.length || 원래묻힘) && !새로잘림.length) continue;
+      await this.옮기고멎기(것.자리, 점);
+      if (새로잘림.length) { const 또 = await 잘린것(); 새로잘림 = 새로잘림.filter((a) => 또.some((b) => 같은자리(a, b))); } // 대본이 움직이는 글은 잠깐 잘려 보일 수 있다
+      if (묻힘.length && !원래묻힘) await this.흠({ 종류: '올리면 글이 묻힘', 글: `「${것.글}」에 마우스를 올리면 글이 바탕에 묻힌다`, 칸: 묻힘[0], 꼴: 것.꼴 });
+      for (const x of 새로잘림) await this.흠({ ...x, 앞말: `「${것.글}」에 마우스를 올리면 잘리는 ` });
+      await this.옮기고멎기(것.자리, 창밖, 원래);
     }
   }
 
@@ -572,17 +620,18 @@ async function 지도읽기(주소) {
 /* ── 견주기 ── */
 
 /**
- * 순수: 앞 기록과 이번에 본 것을 견준다. 흠은 열쇠로 같고 다름을 가르고 폭은 합친다.
+ * 순수: 앞 기록과 이번에 본 것을 견준다. 흠은 열쇠로 같고 다름을 가르고 폭과 글은 합친다(글들). 글은 처음 본 것을 이름처럼 지킨다.
  * 새것 가운데 처음 걸어 본 쪽에서 나온 것에는 처음봄을 붙인다. 언제 깨졌는지 모르니 「새로 깨짐」이 아니다.
  * 풀림은 그 흠이 있던 칸을 이번에 모두 다시 걸었는데 안 보일 때만이다.
  * 죽은 링크는 그 링크가 있던 쪽(쪽들)을 다시 걸어 더는 없을 때도 풀린 것이다. 쪽링크 = { '쪽|언어': [이번에 그 쪽에 있던 링크 주소] }
- * 걸은때는 다 본 때, 간때는 시간이 모자라 덜 본 것까지 친 때다. 상태 = { 시작: ISO, 걸은때: { 칸이름: ISO }, 간때: { 칸이름: ISO }, 흠: { 열쇠: { 종류, 글, 구간, 폭들, 쪽들, 처음, 캡처 } } }
+ * 걸은때는 다 본 때, 간때는 시간이 모자라 덜 본 것까지 친 때다. 흠의 본때는 마지막으로 눈에 보인 회차다. 상태 = { 시작: ISO, 걸은때: { 칸이름: ISO }, 간때: { 칸이름: ISO }, 흠: { 열쇠: { 종류, 글, 글들, 구간, 폭들, 쪽들, 처음, 본때, 캡처 } } }
  */
 export function 견주기(상태, { 흠들, 걸은칸들, 간칸들 = [], 때, 쪽링크 = {} }) {
   const 흠 = { ...상태.흠 }, 걸은때 = { ...상태.걸은때 }, 간때 = { ...상태.간때 }, 이번 = new Map();
   for (const x of 흠들) {
-    const v = 이번.get(x.열쇠) || { 종류: x.종류, 글: x.글, 구간: x.구간, 폭들: [], 쪽들: x.쪽들, 캡처: x.캡처 };
+    const v = 이번.get(x.열쇠) || { 종류: x.종류, 글: x.글, 글들: [], 구간: x.구간, 폭들: [], 쪽들: x.쪽들, 캡처: x.캡처 };
     if (x.폭 && !v.폭들.includes(x.폭)) v.폭들.push(x.폭);
+    if (!v.글들.includes(x.글)) v.글들.push(x.글);
     이번.set(x.열쇠, v);
   }
   const 남은쪽들 = (k, v) => (v?.쪽들 || []).filter((쪽) => !쪽링크[쪽] || 쪽링크[쪽].includes(k));
@@ -591,7 +640,7 @@ export function 견주기(상태, { 흠들, 걸은칸들, 간칸들 = [], 때, �
   for (const [k, v] of 이번) {
     if (!흠[k]) 새것.push({ 열쇠: k, ...v, 처음봄: !있던칸(k, v).some((c) => 상태.걸은때[c]) });
     const 쪽들 = v.쪽들 && [...new Set([...남은쪽들(k, 흠[k]), ...v.쪽들])];
-    흠[k] = { ...v, 폭들: [...new Set([...(흠[k]?.폭들 || []), ...v.폭들])].sort((a, b) => a - b), 쪽들, 처음: 흠[k]?.처음 || 때, 캡처: v.캡처 || 흠[k]?.캡처 };
+    흠[k] = { ...v, 글: 흠[k]?.글 || v.글, 폭들: [...new Set([...(흠[k]?.폭들 || []), ...v.폭들])].sort((a, b) => a - b), 쪽들, 처음: 흠[k]?.처음 || 때, 본때: 때, 캡처: v.캡처 || 흠[k]?.캡처 };
   }
   for (const [k, v] of Object.entries(상태.흠)) {
     if (이번.has(k)) continue;
@@ -610,14 +659,14 @@ export function 다시본뒤(처음, 다시) {
   return { 믿을것, 한번만, 못봄: 처음.some(못본것) };
 }
 
-/** 여러 쪽에 똑같이 나온 흠(머리줄, 바닥글)은 한 줄로 묶는다. */
+/** 여러 쪽에 똑같이 나온 흠(머리줄, 바닥글)은 한 줄로 묶는다. 한 자리에서 함께 걸린 글은 셋까지 적는다. */
 export function 흠줄(들, 머리) {
   const 묶음 = new Map();
-  for (const x of 들) { const k = `${x.처음봄}|${x.종류}|${x.글.replace(/\d+/g, '#')}`; 묶음.set(k, [...(묶음.get(k) || []), x]); }
+  for (const x of 들) { const k = `${x.처음봄}|${흠이름(x)}`; 묶음.set(k, [...(묶음.get(k) || []), x]); }
   return [...묶음.values()].map((v) => {
     const [쪽, 언어] = v[0].열쇠.split('|');
-    const 폭 = [...new Set(v.flatMap((x) => x.폭들))].sort((a, b) => a - b).join(', ');
-    return `${v[0].처음봄 ? '처음 걸어 찾음' : 머리} [${v[0].종류}] ${쪽}${/^(en|mn)$/.test(언어) ? ` ${언어}` : ''}${v.length > 1 ? ` 외 ${v.length - 1}곳` : ''}${폭 ? ` 폭 ${폭}` : ''}: ${v[0].글}`;
+    const 폭 = [...new Set(v.flatMap((x) => x.폭들))].sort((a, b) => a - b).join(', '), 글들 = v[0].글들 || [v[0].글];
+    return `${v[0].처음봄 ? '처음 걸어 찾음' : 머리} [${v[0].종류}] ${쪽}${/^(en|mn)$/.test(언어) ? ` ${언어}` : ''}${v.length > 1 ? ` 외 ${v.length - 1}곳` : ''}${폭 ? ` 폭 ${폭}` : ''}: ${글들.slice(0, 3).join(', ')}${글들.length > 3 ? ` 외 ${글들.length - 3}` : ''}`;
   });
 }
 
@@ -756,12 +805,22 @@ export function 바뀐길들(주소들, 길들) {
 /** 바뀐 쪽을 볼 때 한 칸에 쓸 시간. 앞 차례들이 고루 나눠 쓰고, 마지막 차례는 흠을 확인하느라 남겨 둔 시간까지 쓴다. */
 export const 칸몫초 = (시간, 칸수, 일꾼) => Math.max(20, ((시간 - 12) * 0.6) / Math.max(1, Math.ceil(칸수 / 일꾼) - 1));
 
-/** 자동화 서버가 내보내고 아침 점검이 읽는 영수증(tools/lib/야간QA점검.js). 실패는 새로 나온 것만 센다. */
-const 영수증 = (r) => ({
-  schema: 'synk-nightly-qa/v1', ranAt: r.때, durationMs: r.초 * 1000, host: os.hostname(),
-  summary: { total: r.칸.length, failed: r.새것.length, known: r.그대로.length, resolved: r.풀린것.length, slowCount: r.칸.filter((x) => x.느림).length, skipped: r.못간칸수, late: r.밀린매일칸.length },
-  failures: 흠줄(r.새것, '새로 깨짐'), resolved: 흠줄(r.풀린것, '풀림'), still: 흠줄(r.그대로, '그대로'), server: r.서버,
-});
+/** 날마다 걷는 쪽과 언어. 늘 살아 있어야 하는 주소의 링크는 길 목록 파일에서 찾은 것으로 친다. */
+const 목록쪽들 = () => new Set(['손님길.json', ...칸들(길목록().길, [390]).map((k) => k.이름.split('|').slice(0, 2).join('|'))]);
+
+/**
+ * 자동화 서버가 내보내는 영수증. 실패는 새로 나온 것만 센다. 아침 점검(tools/lib/야간QA점검.js)이 걷기가 잘 돌았는지 보고, 고침 회차(tools/ci고침감시.js)가 아직 남은 흠(흠)을 맡는다.
+ * 목록에서 뺀 쪽의 흠은 다시 걸을 일이 없어 저절로 풀리지 않으니 싣지 않는다. 죽은 링크는 그 링크가 있던 쪽이 하나라도 목록에 남아 있으면 싣는다.
+ */
+export const 영수증 = (r, 걷는쪽들 = 목록쪽들()) => {
+  const [새것, 그대로] = [r.새것, r.그대로].map((들) => 들.filter((x) => (x.쪽들 || [x.열쇠.split('|').slice(0, 2).join('|')]).some((쪽) => 걷는쪽들.has(쪽))));
+  return {
+    schema: 'synk-nightly-qa/v1', ranAt: r.때, durationMs: r.초 * 1000, host: os.hostname(),
+    summary: { total: r.칸.length, failed: 새것.length, known: 그대로.length, resolved: r.풀린것.length, slowCount: r.칸.filter((x) => x.느림).length, skipped: r.못간칸수, late: r.밀린매일칸.length },
+    failures: 흠줄(새것, '새로 깨짐'), resolved: 흠줄(r.풀린것, '풀림'), still: 흠줄(그대로, '그대로'), server: r.서버,
+    흠: [...새것, ...그대로].map(({ 열쇠, 종류, 글, 글들 = [글], 폭들, 처음 = r.때, 본때 = 처음 }) => ({ 열쇠, 종류, 글, 글들, 폭들, 처음, 본때 })),
+  };
+};
 
 export async function main(argv) {
   const o = 인자읽기(argv);
