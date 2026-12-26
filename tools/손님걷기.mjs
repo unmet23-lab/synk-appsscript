@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /* 손님걷기: 내보낸 화면을 손님처럼 첫 화면부터 끝 화면까지 걸어 본다(2026-12-24).
  *
- *   node tools/손님걷기.mjs --바뀐쪽 <주소나 html 파일…>    내보낸 직후. 휴대폰과 넓은 화면 두 폭으로 2분 안에
+ *   node tools/손님걷기.mjs --바뀐쪽 <주소나 html 파일…>    내보낸 직후. 휴대폰과 넓은 화면 두 폭으로. 쪽과 언어 수에 따라 2분에서 10분 안에
  *   node tools/손님걷기.mjs --전부 [--시간 <초>]             새벽. 여섯 폭과 세 언어. 시간이 모자라면 다음 회차가 오래 안 걸은 곳부터 잇는다
  *   node tools/손님걷기.mjs --지금                            지금 깨져 있는 것 모두
  *   그 길만 보려면 --길 <이름 조각>, 그 폭만 보려면 --폭 <390,820>을 붙인다. --출력 <파일>은 자동화 서버의 영수증이다.
  *
- * 걸을 길은 손님길.json에 있고, 화면 안에서 재는 눈은 lib/손님눈.mjs다. 움직임은 켠 채로 본다.
+ * 걸을 길은 손님길.json에 있고, 화면 안에서 재는 눈은 lib/손님눈.mjs다. 목록에 없어도 사이트맵에 실린 쪽은 새벽마다 두 폭으로 첫 화면과 누르기를 본다. 움직임은 켠 채로 본다.
  * 주문, 문의, 가입은 보내지 않는다. 양식과 쓰기 요청(POST 같은 것)은 모두 브라우저에서 붙잡아 성공 꼴로 답하고 무엇을 붙잡았는지 적는다.
  * 화면이 스스로 부르는 GET은 자료 읽기와 가를 수 없어 그대로 나간다. GET 하나로 주문을 받는 화면은 길 목록에 넣지 않는다.
  * 화면 속 틀(iframe) 안은 그 주소가 사는지만 본다. WORLD 첫머리의 서울행 이야기와 사전예약의 미리 해 보기가 그렇다.
@@ -50,7 +50,7 @@ export const 기록폴더 = () => path.join(process.env.LOCALAPPDATA || path.joi
 
 /* ── 걸을 곳 ── */
 
-const 길목록 = () => JSON.parse(fs.readFileSync(new URL('./손님길.json', import.meta.url), 'utf8'));
+export const 길목록 = () => JSON.parse(fs.readFileSync(new URL('./손님길.json', import.meta.url), 'utf8'));
 
 /** 길마다 언어와 폭을 곱한 칸들. 주소는 글 하나이거나, 단추로만 언어가 바뀌는 쪽은 [주소, 누를 단추]다. */
 export function 칸들(길들, 고른폭들) {
@@ -179,7 +179,7 @@ class 걸음 {
     if (그자리.length) return; // 한 자리의 캡처는 하나면 된다
     if (자리) 칸 = await this.눈('옮겨보기', 자리).catch(() => null);
     if (!칸 || this.결과.흠.length > 30) return;
-    const 이름 = `${this.칸.이름.replace(/[^\w가-힣]+/g, '_').slice(0, 80)}_${this.결과.흠.length}.png`;
+    const 이름 = `${this.칸.이름.replace(/[^\w가-힣]+/g, '_').slice(0, 80)}_${this.만 ? '다시' : ''}${this.결과.흠.length}.png`; // 확인하느라 다시 걸은 것이 첫 캡처를 덮지 않게 한다
     try {
       await this.page.evaluate((r) => { const d = document.createElement('div'); d.id = '__손님표'; d.style.cssText = `position:fixed;left:${r.x - 4}px;top:${r.y - 4}px;width:${r.w + 8}px;height:${r.h + 8}px;border:3px solid #ff0033;z-index:2147483647;pointer-events:none;box-sizing:border-box`; document.documentElement.append(d); }, 칸);
       await this.page.screenshot({ path: path.join(this.폴더, 이름), timeout: 8000 });
@@ -603,13 +603,17 @@ async function 나눠서(들, 몇, 할일) {
   await Promise.all(Array.from({ length: Math.min(몇, 들.length) }, async () => { while (i < 들.length) await 할일(들[i++]); }));
 }
 
-/** 사이트맵에 적힌 주소들. 세 번 받아 보고도 못 받으면 못받음에 까닭을 적는다. */
-async function 지도읽기(주소) {
+/** 사이트맵에 실린 주소들. 세 번 받아 보고도 못 받거나 틀린 줄이 있으면 못받음에 까닭을 적는다. 틀린 줄은 빼고 걷는다. */
+export async function 지도읽기(주소, 부르기 = fetch) {
   for (let 번 = 1; ; 번 += 1) {
     let 까닭;
     try {
-      const r = await fetch(주소, { signal: AbortSignal.timeout(20_000) });
-      if (r.ok) return { 주소들: [...(await r.text()).matchAll(/<loc>([^<]+)/g)].map((m) => m[1]) };
+      const r = await 부르기(주소, { signal: AbortSignal.timeout(20_000) });
+      if (r.ok) {
+        const 들 = [...(await r.text()).matchAll(/<loc>([^<]+)/g)].map((m) => m[1].trim().replaceAll('&amp;', '&'));
+        const 틀림 = 들.filter((x) => !/^https?:\/\/./.test(x) || !URL.canParse(x));
+        return { 주소들: 들.filter((x) => !틀림.includes(x)), ...(틀림.length && { 못받음: `틀린 주소 ${틀림.length}줄: ${틀림.join(', ').slice(0, 200)}` }) };
+      }
       까닭 = `HTTP ${r.status}`;
     } catch (e) { 까닭 = e.cause?.code || e.name; }
     if (번 === 3) return { 주소들: [], 못받음: 까닭 };
@@ -660,13 +664,14 @@ export function 다시본뒤(처음, 다시) {
 }
 
 /** 여러 쪽에 똑같이 나온 흠(머리줄, 바닥글)은 한 줄로 묶는다. 한 자리에서 함께 걸린 글은 셋까지 적는다. */
-export function 흠줄(들, 머리) {
+export function 흠줄(들, 머리, 캡처도 = false) {
   const 묶음 = new Map();
   for (const x of 들) { const k = `${x.처음봄}|${흠이름(x)}`; 묶음.set(k, [...(묶음.get(k) || []), x]); }
   return [...묶음.values()].map((v) => {
     const [쪽, 언어] = v[0].열쇠.split('|');
     const 폭 = [...new Set(v.flatMap((x) => x.폭들))].sort((a, b) => a - b).join(', '), 글들 = v[0].글들 || [v[0].글];
-    return `${v[0].처음봄 ? '처음 걸어 찾음' : 머리} [${v[0].종류}] ${쪽}${/^(en|mn)$/.test(언어) ? ` ${언어}` : ''}${v.length > 1 ? ` 외 ${v.length - 1}곳` : ''}${폭 ? ` 폭 ${폭}` : ''}: ${글들.slice(0, 3).join(', ')}${글들.length > 3 ? ` 외 ${글들.length - 3}` : ''}`;
+    return `${v[0].처음봄 ? '처음 걸어 찾음' : 머리} [${v[0].종류}] ${쪽}${/^(en|mn)$/.test(언어) ? ` ${언어}` : ''}${v.length > 1 ? ` 외 ${v.length - 1}곳` : ''}${폭 ? ` 폭 ${폭}` : ''}: ${글들.slice(0, 3).join(', ')}${글들.length > 3 ? ` 외 ${글들.length - 3}` : ''}`
+      + (캡처도 ? [...new Set(v.map((x) => x.캡처).filter(Boolean))].slice(0, 3).map((x) => `\n   ${x}`).join('') : '');
   });
 }
 
@@ -784,7 +789,7 @@ export function 인자읽기(argv) {
     else throw new Error(`모르는 인자 ${a}\n${쓰는법}`);
   }
   if ([o.바뀐쪽.length > 0, o.전부, o.지금].filter(Boolean).length !== 1 || (o.시간 !== null && !(o.시간 > 0)) || o.폭?.some((v) => !폭들[v])) throw new Error(쓰는법);
-  o.시간 ??= o.전부 ? 3000 : 115;
+  if (o.전부) o.시간 ??= 3000;
   return o;
 }
 
@@ -802,18 +807,22 @@ export function 바뀐길들(주소들, 길들) {
   });
 }
 
+/** 새벽에 걸을 칸들. 목록의 길은 여섯 폭 모두, 사이트맵에만 있는 쪽은 두 폭이다. 새로 낸 쪽을 목록에 적지 않아도 걷는다. */
+export const 새벽칸들 = (길들, 지도주소들, 폭 = null) => [...칸들(길들, 폭 || Object.keys(폭들).map(Number)), ...칸들(바뀐길들(지도주소들, 길들).filter((g) => g.목록밖), 폭 || 기본폭)];
+
+/** 바뀐 쪽을 걷는 데 줄 시간(초). 칸이 늘어도 한 칸에 1분쯤 돌아가게 하고, 아주 많으면 십 분에서 끊는다. */
+export const 바뀐쪽시간 = (칸수, 일꾼) => Math.min(600, Math.max(115, 12 + 100 * (Math.ceil(칸수 / 일꾼) - 1)));
+
 /** 바뀐 쪽을 볼 때 한 칸에 쓸 시간. 앞 차례들이 고루 나눠 쓰고, 마지막 차례는 흠을 확인하느라 남겨 둔 시간까지 쓴다. */
 export const 칸몫초 = (시간, 칸수, 일꾼) => Math.max(20, ((시간 - 12) * 0.6) / Math.max(1, Math.ceil(칸수 / 일꾼) - 1));
 
-/** 날마다 걷는 쪽과 언어. 늘 살아 있어야 하는 주소의 링크는 길 목록 파일에서 찾은 것으로 친다. */
-const 목록쪽들 = () => new Set(['손님길.json', ...칸들(길목록().길, [390]).map((k) => k.이름.split('|').slice(0, 2).join('|'))]);
-
 /**
  * 자동화 서버가 내보내는 영수증. 실패는 새로 나온 것만 센다. 아침 점검(tools/lib/야간QA점검.js)이 걷기가 잘 돌았는지 보고, 고침 회차(tools/ci고침감시.js)가 아직 남은 흠(흠)을 맡는다.
- * 목록에서 뺀 쪽의 흠은 다시 걸을 일이 없어 저절로 풀리지 않으니 싣지 않는다. 죽은 링크는 그 링크가 있던 쪽이 하나라도 목록에 남아 있으면 싣는다.
+ * 걷는쪽들('쪽|언어')에서 빠진 쪽의 흠은 다시 걸을 일이 없어 저절로 풀리지 않으니 싣지 않는다. 죽은 링크는 그 링크가 있던 쪽이 하나라도 남아 있으면 싣는다.
+ * 사이트맵을 못 받아 무엇을 걷는지 모르는 밤(null)에는 빼지 않는다. 빼면 고침 회차가 다 나은 것으로 닫는다.
  */
-export const 영수증 = (r, 걷는쪽들 = 목록쪽들()) => {
-  const [새것, 그대로] = [r.새것, r.그대로].map((들) => 들.filter((x) => (x.쪽들 || [x.열쇠.split('|').slice(0, 2).join('|')]).some((쪽) => 걷는쪽들.has(쪽))));
+export const 영수증 = (r, 걷는쪽들) => {
+  const [새것, 그대로] = [r.새것, r.그대로].map((들) => 들.filter((x) => !걷는쪽들 || (x.쪽들 || [x.열쇠.split('|').slice(0, 2).join('|')]).some((쪽) => 걷는쪽들.has(쪽))));
   return {
     schema: 'synk-nightly-qa/v1', ranAt: r.때, durationMs: r.초 * 1000, host: os.hostname(),
     summary: { total: r.칸.length, failed: 새것.length, known: 그대로.length, resolved: r.풀린것.length, slowCount: r.칸.filter((x) => x.느림).length, skipped: r.못간칸수, late: r.밀린매일칸.length },
@@ -826,7 +835,7 @@ export async function main(argv) {
   const o = 인자읽기(argv);
   if (o.지금) {
     const 흠 = Object.entries(상태읽기(기록폴더()).흠).map(([열쇠, v]) => ({ 열쇠, ...v }));
-    for (const x of 흠) console.log(`${흠줄([x], 방이름(Date.parse(x.처음)).slice(0, 10))[0]}${x.캡처 ? `\n   ${x.캡처}` : ''}`);
+    for (const x of 흠) console.log(흠줄([x], 방이름(Date.parse(x.처음)).slice(0, 10), true)[0]);
     console.log(흠.length ? `지금 깨져 있는 것 ${흠.length}` : '지금 깨져 있는 것이 없어요');
     return 0;
   }
@@ -837,35 +846,35 @@ export async function main(argv) {
     const s = await 정적서버(path.dirname(path.resolve(x)));
     서버들.push(s); 주소들.push(s.url + encodeURIComponent(path.basename(x)));
   }
-  const 길들 = (o.전부 ? 모든길 : 바뀐길들(주소들, 모든길)).filter((g) => !o.길 || g.이름.includes(o.길));
-  const 남기기 = !주소들.some((x) => /^(localhost|127\.|\[::1\])/.test(new URL(x).hostname)); // 이 PC에서 띄운 화면은 날마다 견줄 것이 아니다
-  const 칸모음 = new Map(칸들(길들, o.폭 || (o.전부 ? Object.keys(폭들).map(Number) : 기본폭)).map((k) => [k.이름, k])); // 같은 쪽을 두 번 적어도 한 번만 걷는다
-  const 볼칸 = 차례(칸모음.values(), 남기기 ? 상태읽기(기록폴더()).간때 : {});
   const 지도 = o.전부 ? await 지도읽기(사이트맵) : { 주소들: [] };
+  const 모든칸 = o.전부 ? 새벽칸들(모든길, 지도.주소들, o.폭) : 칸들(바뀐길들(주소들, 모든길), o.폭 || 기본폭);
+  const 남기기 = !주소들.some((x) => /^(localhost|127\.|\[::1\])/.test(new URL(x).hostname)); // 이 PC에서 띄운 화면은 날마다 견줄 것이 아니다
+  const 칸모음 = new Map(모든칸.filter((k) => !o.길 || k.길.이름.includes(o.길)).map((k) => [k.이름, k])); // 같은 쪽을 두 번 적어도 한 번만 걷는다
+  const 볼칸 = 차례(칸모음.values(), 남기기 ? 상태읽기(기록폴더()).간때 : {});
   const 볼주소들 = o.전부 ? [...살아있어야, ...지도.주소들] : [];
-  const 칸한도초 = o.전부 ? 120 : 칸몫초(o.시간, 볼칸.length, 일꾼수());
-  const r = await 걷는회차({ 칸들: 볼칸, 답들, 볼주소들, 못받은지도: 지도.못받음 && [사이트맵, 지도.못받음], 한도초: o.시간, 칸한도초, 남기기, 알리기: (글) => console.error(글) });
+  const 한도초 = o.시간 ?? 바뀐쪽시간(볼칸.length, 일꾼수()), 칸한도초 = o.전부 ? 120 : 칸몫초(한도초, 볼칸.length, 일꾼수());
+  const r = await 걷는회차({ 칸들: 볼칸, 답들, 볼주소들, 못받은지도: 지도.못받음 && [사이트맵, 지도.못받음], 한도초, 칸한도초, 남기기, 알리기: (글) => console.error(글) });
   for (const s of 서버들) await s.닫기();
 
-  for (const 줄 of [...흠줄(r.새것, '새로 깨짐'), ...흠줄(r.풀린것, '풀림')]) console.log(줄);
+  for (const 줄 of [...흠줄(r.새것, '새로 깨짐', true), ...흠줄(r.풀린것, '풀림')]) console.log(줄);
   for (const 들 of Object.values(Object.groupBy(r.서버, (s) => new URL(s).host))) console.log(`서버 사정(흠이 아님): ${들[0]}${들.length > 1 ? ` 외 같은 서버 ${들.length - 1}곳` : ''}`);
   const 사는쪽 = new Set(모든길.filter((g) => g.사는길).flatMap((g) => Object.values(g.주소).map((v) => 쪽이름([v].flat()[0]))));
   if (r.새것.some((x) => !x.처음봄 && 사는쪽.has(x.열쇠.split('|')[0]) && /안 열림|빈 화면|화면이 막힘|걸음이 끊김|눌러도 그대로|단추가 가림/.test(x.종류))) console.log('첫 화면이나 사는 길이 깨졌어요. 방금 내보낸 것 때문이면 node tools/되돌리기.js로 앞 판부터 되돌려 주세요.');
-  const 목록밖 = 길들.filter((g) => g.목록밖).map((g) => g.이름);
+  const 목록밖 = o.전부 ? [] : [...new Set([...칸모음.values()].filter((k) => k.길.목록밖).map((k) => k.길.이름))];
   if (목록밖.length) console.log(`목록에 없는 주소라 첫 화면과 누르기만 봤어요: ${목록밖.join(', ')}`);
   const 볼것 = o.전부 ? [] : r.칸, 칸글 = (들) => 들.map((x) => `${x.이름.split('|')[0]} 폭 ${x.이름.split('|')[2]}`).join(', ');
   for (const [구간, 들] of Object.entries(Object.groupBy(볼것.filter((x) => x.덜봄.length), (x) => x.덜봄.join(', ')))) console.log(`시간이 모자라 다 못 본 것(--시간을 늘리면 봐요): ${구간}. ${칸글(들)}`);
   const 못누른것 = 볼것.filter((x) => !x.누름 && !x.덜봄.length && !x.못걸음 && !x.못엶 && !칸모음.get(x.이름)?.길.걸음들);
   if (못누른것.length) console.log(`하나도 눌러 보지 못한 곳(화면 속 틀 안은 이 도구가 보지 못해요): ${칸글(못누른것)}`);
-  const 덜본 = r.칸.filter((x) => x.덜봄.length || x.못걸음 || x.못엶).length;
-  console.log(`걸은 칸 ${r.칸.length}${r.못간칸수 ? `(시간이 모자라 ${r.못간칸수}칸은 다음에)` : ''}${덜본 ? `, 다 보지 못한 칸 ${덜본}` : ''}, 링크 ${r.링크수}, 새로 나온 것 ${r.새것.length}, 풀린 것 ${r.풀린것.length}, 그대로인 것 ${r.그대로.length}, ${r.초}초. 기록 ${r.방}`);
-  if (o.출력) 원자쓰기(o.출력, 영수증(r));
+  const 못연 = r.칸.filter((x) => x.못엶).length, 덜본 = r.칸.filter((x) => !x.못엶 && (x.덜봄.length || x.못걸음)).length;
+  console.log(`걸은 칸 ${r.칸.length - 못연}${r.못간칸수 ? `(시간이 모자라 ${r.못간칸수}칸은 다음에)` : ''}${못연 ? `, 서버가 답하지 않아 못 연 칸 ${못연}` : ''}${덜본 ? `, 다 보지 못한 칸 ${덜본}` : ''}, 링크 ${r.링크수}, 새로 나온 것 ${r.새것.length}, 풀린 것 ${r.풀린것.length}, 그대로인 것 ${r.그대로.length}, ${r.초}초. 기록 ${r.방}`);
+  if (o.출력) 원자쓰기(o.출력, 영수증(r, 지도.못받음 ? null : new Set([...(o.전부 ? ['손님길.json'] : []), ...[...칸모음.keys()].map((이름) => 이름.split('|').slice(0, 2).join('|'))]))); // 늘 살아 있어야 하는 주소의 링크는 길 목록 파일에서 찾은 것으로 친다
   return r.새것.length ? 1 : 0;
 }
 
 export function 명령(argv) {
   let 초 = 60;
-  try { 초 = 인자읽기(argv).시간; } catch { /* 틀린 인자는 main이 말한다 */ }
+  try { 초 = 인자읽기(argv).시간 ?? 600; } catch { /* 틀린 인자는 main이 말한다 */ }
   화면시험({ 초: 초 + 60 }, async () => { process.exitCode = await main(argv).catch((e) => { console.error(e.message); return 2; }); });
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) 명령(process.argv.slice(2));

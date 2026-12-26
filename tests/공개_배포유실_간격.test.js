@@ -19,7 +19,7 @@ test('Pages 유실(11-10 · 11-11): 다시 건 빈 커밋의 배포도 나가지
   };
   const 작업 = (id) => 페이지작업(id, 'failure').map((j) => (id === 72 && j.name === 'deploy' ? { ...j, completed_at: '2026-11-10T14:11:30Z' } : j));
   const 받기 = async () => ({ 상태: 200, 버퍼: 글(뒤커밋().length > 1 ? '새\n' : '옛\n'), 머리: '' });
-  const gh = 가짜gh(() => [], { 페이지, 작업, 로그: { 711: 배포로그.빈칸, 721: 배포로그.멈춤 } });
+  const gh = 가짜gh({ 페이지, 작업, 로그: { 711: 배포로그.빈칸, 721: 배포로그.멈춤 } });
   const 잔 = [];
   let 시계 = Date.parse('2026-11-10T14:12:00Z');
   const 가짜시계 = { _지금: () => 시계, _잠깐: async (ms) => { 잔.push(ms); 시계 += ms; } };
@@ -75,7 +75,7 @@ test('Pages 유실(11-11): 연달아 유실의 간격은 그 유실이 끝난 �
     const 이실행 = ++번호;
     const 잔 = [];
     let 시계 = 지금;
-    const gh = 가짜gh(() => [], {
+    const gh = 가짜gh({
       페이지: () => [실행(이실행, 위, 'completed', 'failure')],
       작업: () => 페이지작업(이실행, 'failure').map((j) => (끝난때 && j.name === 'deploy' ? { ...j, completed_at: 끝난때 } : j)),
       로그: { [이실행 * 10 + 1]: 배포로그.빈칸 } });
