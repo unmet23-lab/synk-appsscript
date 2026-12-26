@@ -645,7 +645,8 @@ function pcProfile(){if(runtime.clientId!=='platform'||smoke)return null;if(!pcP
 // 이 PC는 로그인한 회원에게만 잰다. 로그인하지 않았으면 설정 방 · 다시 재기 · 원클릭 드라이브 어느 길로도 PowerShell을 띄우지 않고 지금 값만 준다
 // (공개 CI Windows 검사기는 손님 상태로 설정 방을 연다. PC 0.5.10 CI 45500197530 · 0.5.11 공개 후보 Fable P1)
 const pcMember=()=>!!accountStatus()?.signedIn;
-function pcProfileRead(service,options){return pcMember()?service.refresh(options):Promise.resolve(service.snapshot());}
+// 재지 않은 답에는 signIn을 붙여 화면이 「읽고 있습니다」 대신 로그인하면 잰다고 말하게 한다
+function pcProfileRead(service,options){return pcMember()?service.refresh(options):Promise.resolve({...service.snapshot(),signIn:true});}
 function pcSpaceDrives(){const service=pcProfile();if(!service)return null;if(pcMember())void service.refresh().catch(()=>{});return service.spaceDrives();}
 function pcProfileCall(work){const service=pcProfile();if(!service)return {ok:false,code:'LAUNCHER_ONLY'};return work(service);}
 // 앱을 켜면 첫 화면을 막지 않게 조금 뒤에 가벼운 값을 읽는다(설계 6절). 그래픽 값은 하루 한 번이다

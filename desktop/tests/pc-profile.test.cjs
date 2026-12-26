@@ -205,12 +205,12 @@ test('a guest never measures this PC: the settings room, measure again and the o
     return { ctx, calls };
   };
   const guest = run(false);
-  await guest.ctx.channels['synk:pc-profile']();
+  assert.equal(JSON.stringify(await guest.ctx.channels['synk:pc-profile']()), JSON.stringify({ ok: true, profile: null, signIn: true }), 'the screen can say it measures after sign-in');
   await guest.ctx.channels['synk:pc-profile-again']();
   guest.ctx.pcSpaceDrives();
   assert.deepEqual(guest.calls.map(c => c[0]), ['snapshot', 'snapshot', 'spaceDrives'], 'no refresh (no PowerShell) for a guest');
   const member = run(true);
-  await member.ctx.channels['synk:pc-profile']();
+  assert.equal((await member.ctx.channels['synk:pc-profile']()).signIn, undefined);
   await member.ctx.channels['synk:pc-profile-again']();
   member.ctx.pcSpaceDrives();
   assert.equal(JSON.stringify(member.calls), JSON.stringify([['refresh', null], ['refresh', { full: true }], ['refresh', null], ['spaceDrives']]), 'a member measures as before');
