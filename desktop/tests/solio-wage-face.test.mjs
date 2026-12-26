@@ -408,6 +408,10 @@ test('진짜 화면에서: 적고, 시간을 고치고, 카카오톡으로 보�
   await until(() => ctl.bookScene()?.rows, '장부가 선다'); draw(); await ctl.act({ ui: 'book', form: 'wage.staff' }); draw(); assert.equal(book.querySelector('.tb-d h2').textContent, '직원 적기');
   // 「그만두기」는 퇴사로 읽힌다. 스무 해 넘게 일하신 분도 달력에서 들어온 날을 고르신다
   assert.deepEqual([[...book.querySelectorAll('.tb-d .bs button')].map(n => n.textContent), box('start').getAttribute('min')], [['적기', '취소'], '1970-01-01']);
+  // 글쇠로 1998을 치시면 연도가 0001, 0019, 0199를 지나온다. 그동안 치시던 칸은 새로 지어지지 않는다
+  const since = box('start'); since.focus(); for (const y of ['0001', '0019', '0199', '1998']) { type(since, `${y}-03-15`, 'change'); assert.ok(box('start') === since && document.activeElement === since, y); } assert.ok(box('from'), '들어온 날에 맞는 칸이 선다');
+  // 연도를 「98」로만 치시면 까닭을 말한다
+  type(since, '0098-03-15', 'change'); book.querySelector('.tb-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); assert.equal(book.querySelector('.tb-d .fail').textContent, '「들어온 날」의 연도를 확인해 주세요. 1970년부터 적으실 수 있습니다.');
   // 월급날을 25일로 옮기시면 그달 몫이 서고, 10일로 돌리시면 지난달 몫이 다시 선다
   type(box('payday'), '25', 'change'); assert.deepEqual([box('late')?.value, box('early')], ['same', null]); type(box('payday'), '10', 'change'); assert.equal(box('early').value, 'last');
   type(box('name'), '박알바'); type(box('hour'), '10320'); type(box('days'), '월~금'); type(box('mins'), '4시간'); assert.equal(book.querySelector('.tb-d .calc').textContent, '한 주에 20시간이라 주휴수당 4시간치를 주마다 더합니다.'); type(box('start'), '2026-08-03', 'change'); type(box('from'), '2026-11', 'change'); assert.deepEqual([box('name').value, box('hour').value], ['박알바', '10320'], '칸이 바뀌어도 적으신 것은 남는다'); book.querySelector('.tb-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));

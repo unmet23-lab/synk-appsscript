@@ -8,6 +8,8 @@ import { createBlocks } from './solio-today-list-view.mjs';
 const num = n => (Math.round(Number(n) || 0) + 0).toLocaleString('ko-KR').replace('-', '−');
 export const FILTERS = Object.freeze([['all', '모두'], ['in', '매출'], ['out', '가게 지출'], ['ded', '부가세 빼 주는 것'], ['ask', '확인할 것'], ['own', '개인']]);
 /* 낼 부가세의 막대에서만 오는 거름 */
+/* 날짜 칸이 따로 정하지 않았을 때 고르실 수 있는 첫 날 */
+export const FIRST_DAY = '2015-01-01';
 export const HIDDEN = Object.freeze({ slip: '카드와 현금영수증 매출', tax: '미리 낸 부가세', ruled: '앞서 정하신 대로 적은 것' });
 /* 개인 돈인지와는 다른 물음 */
 const ASIDE = ['dup', 'split', 'twice', 'zero'];
@@ -202,23 +204,32 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
     if (d.mine) out.push(btn('lnk', 'dropMine', '이 거래 지우기', { id: d.id }));
     return out;
   }
+  /* 적는 칸마다 무엇으로 지었는지(이름, 고를 것, 날의 끝과 끝). 적힌 값은 뺀다 */
+  const made = new WeakMap();
   function formNodes(f) {
     const box = mk(doc, 'form', 'tb-form'), out = [mk(doc, 'h2', '', f.title), mk(doc, 'p', 'ex', f.lead), box];
     box.noValidate = true;
     for (const x of f.fields) {
       const lab = mk(doc, 'label', x.unit ? 'unit' : ''), el = mk(doc, x.options ? 'select' : 'input');
       if (x.options) for (const [v, t] of x.options) { const o = mk(doc, 'option', '', t); o.value = v; el.append(o); }
-      else { el.type = x.date ? 'date' : 'text'; if (x.date) { el.setAttribute('max', x.max); el.setAttribute('min', x.min || '2015-01-01'); } else { if (x.max) el.setAttribute('maxlength', String(x.max)); el.setAttribute('placeholder', x.hint || ''); } el.setAttribute('autocomplete', 'off'); if (x.num) el.setAttribute('inputmode', 'numeric'); }
+      else { el.type = x.date ? 'date' : 'text'; if (x.date) { el.setAttribute('max', x.max); el.setAttribute('min', x.min || FIRST_DAY); } else { if (x.max) el.setAttribute('maxlength', String(x.max)); el.setAttribute('placeholder', x.hint || ''); } el.setAttribute('autocomplete', 'off'); if (x.num) el.setAttribute('inputmode', 'numeric'); }
       el.dataset.k = x.key; el.value = x.value || ''; if (x.mine) el.dataset.mine = '1';
       lab.append(mk(doc, 'span', '', x.label), el);
       if (x.unit) lab.append(mk(doc, 'span', 'u', x.unit));
-      box.append(lab);
+      made.set(lab, JSON.stringify({ ...x, value: '', mine: '' })); box.append(lab);
     }
-    if (f.tell) { const p = mk(doc, 'p', 'ex calc'); p.setAttribute('aria-live', 'polite'); box.append(p); }
+    if (f.tell) { const p = mk(doc, 'p', 'ex calc'); p.setAttribute('aria-live', 'polite'); made.set(p, 'calc'); box.append(p); }
     const fail = mk(doc, 'p', 'fail', f.fail); fail.setAttribute('role', 'alert'); fail.hidden = !f.fail;
     const bs = mk(doc, 'div', 'bs'), go = mk(doc, 'button', 'btn go', f.go); go.type = 'submit';
-    bs.append(go, btn('btn', 'close', f.stop || '그만두기')); box.append(fail, bs);
+    bs.append(go, btn('btn', 'close', f.stop || '그만두기')); made.set(bs, JSON.stringify([f.go, f.stop])); box.append(fail, bs);
     return out;
+  }
+  /* 열려 있는 칸을 다시 지을 때는 달라진 것만 새로 놓는다. 날짜를 글쇠로 치시는 동안 그 칸이 새로 지어지면 치시던 자리를 잃어, 1998을 치셔도 0098년이 된다 */
+  function refit([title, lead, next]) {
+    const box = side.querySelector('.tb-form'), [was, ex] = side.children; let at = box.firstChild; was.replaceWith(title); ex.replaceWith(lead);
+    const drop = to => { while (at !== to) { const gone = at; at = at.nextSibling; gone.remove(); } };
+    for (const n of [...next.children]) { let same = made.has(n) ? at : null; while (same && made.get(same) !== made.get(n)) same = same.nextSibling; if (same) { drop(same); at = same.nextSibling; } else box.insertBefore(n, at); }
+    drop(null);
   }
   /* 적으시는 동안 칸 아래에 서는 셈 한 줄 */
   const tellNow = () => { const p = side.querySelector('.calc'); if (!p) return; let text = ''; try { text = scene?.form?.tell?.(typedIn()) || ''; } catch { /* 셈을 못 해도 적으시는 칸은 그대로 둔다 */ } p.replaceChildren(); numbers(doc, p, text); };
@@ -241,10 +252,10 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
     last.side = key; last.sheet = narrow && !!s.sheet;
     // 창 크기가 바뀌어 칸을 다시 지어도 적던 글은 남긴다
     const typed = s.form && id === last.sideId ? typedIn() : null;
-    side.replaceChildren(...(s.form ? formNodes(s.form) : s.detail ? detailNodes(s.detail) : []));
-    if (typed) for (const x of boxes()) { const v = typed[x.dataset.k]; if (v !== undefined && (x.tagName !== 'SELECT' || [...x.children].some(o => o.value === v))) x.value = v; if (x.dataset.k === 'sort' && typed.mine) x.dataset.mine = '1'; }
+    if (typed && side.querySelector('.tb-form')) refit(formNodes(s.form)); else side.replaceChildren(...(s.form ? formNodes(s.form) : s.detail ? detailNodes(s.detail) : []));
+    if (typed) for (const x of boxes()) { const v = typed[x.dataset.k]; if (v !== undefined && v !== x.value && (x.tagName !== 'SELECT' || [...x.children].some(o => o.value === v))) x.value = v; if (x.dataset.k === 'sort' && typed.mine) x.dataset.mine = '1'; }
     tellNow();
-    if (id !== last.sideId || shown) { side.scrollTop = 0; if (was && s.form) side.querySelector('input, select')?.focus(); else if (narrow && s.sheet) side.querySelector('button')?.focus({ preventScroll: true }); } else { side.scrollTop = at; if (hold) (hold === 'cat' ? side.querySelector('.cat') : hold.startsWith('k:') ? boxes().find(x => x.dataset.k === hold.slice(2)) : [...side.querySelectorAll('[data-b]')].find(n => n.dataset.b === hold))?.focus({ preventScroll: true }); }
+    if (id !== last.sideId || shown) { side.scrollTop = 0; if (was && s.form) side.querySelector('input, select')?.focus(); else if (narrow && s.sheet) side.querySelector('button')?.focus({ preventScroll: true }); } else { side.scrollTop = at; const to = !hold ? null : hold === 'cat' ? side.querySelector('.cat') : hold.startsWith('k:') ? boxes().find(x => x.dataset.k === hold.slice(2)) : [...side.querySelectorAll('[data-b]')].find(n => n.dataset.b === hold); if (to && to !== doc.activeElement) to.focus({ preventScroll: true }); }
     last.sideId = id;
     home();
   }

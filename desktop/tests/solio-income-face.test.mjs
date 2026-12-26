@@ -59,6 +59,9 @@ test('12월: 내년 5월에 낼 세금을 미리 알리고, 확인하시면 금�
 test('소득세가 1천만 원을 넘으면 두 세금을 저마다 나눠 내실 수 있다고 알린다', async t => {
   const o = await open(t, { data: async x => { await fill(x); await x.act('drop', { paths: [x.put('큰일.csv', F.csv(F.invoices('io', [['2026-12-01', '20261201-10000001-00000099', '994-81-30625', '만든상사', 150000000, 15000000, '큰 촬영']])))] }); } });
   const d = await o.seat(), won = n => n.toLocaleString('ko-KR') + '원', text = JSON.stringify(await o.page()); assert.ok(d.a > 1e7 && d.b > 1e6); assert.ok(text.includes(`소득세가 1천만 원을 넘어 나눠 내실 수 있습니다. 5월 31일까지 ${won(d.split.first)}, ${Number(d.split.date.slice(5, 7))}월 ${Number(d.split.date.slice(8))}일까지 ${won(d.split.rest)}입니다. 지방소득세도 같은 날까지 나눠 내실 수 있습니다.`), text.slice(0, 1500)); sweep(await o.x.tax.snapshot());
+  // 천 원도 안 되게 넘은 것은 말하지 않는다. 한 해 세금 달력이 그만큼은 다 내신 것으로 본다
+  const real = o.x.tax.snapshot, told = async more => { o.x.tax.snapshot = async () => { const s = structuredClone(await real.call(o.x.tax)); Object.assign(s.parts.income, more(s.parts.income)); return s; }; await o.ctl.read(); return JSON.stringify(await o.page()); };
+  assert.doesNotMatch(await told(() => ({ b: 1000520 })), /지방소득세도 같은 날까지/); assert.match(await told(() => ({ b: 1001500 })), /지방소득세도 같은 날까지/); assert.doesNotMatch(await told(v => ({ split: { ...v.split, rest: 900 } })), /나눠 내실 수/);
 });
 test('해가 바뀌었는데 12월 자료가 달 가운데까지면, 남은 날을 평균으로 채웠다고 말하고 파일을 넣으시게 한다', async t => {
   const dec = x => fill(x, 2026, [12], { camera: false }), o = await open(t, { data: async x => { await fill(x); await dec(x); } }), n = (await o.seat()).n, said = async () => { const r = o.row('see') || o.row('file'); assert.deepEqual(validateItem(r), []); return r.detail.blocks.filter(b => b.t === 'alerts').flatMap(b => b.rows).find(v => /매출 자료/.test(v.text)); };

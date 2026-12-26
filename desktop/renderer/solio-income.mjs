@@ -55,7 +55,8 @@ function toldOf(s, d, x, page = false) {
   if (calc.coming) put(`11월에 먼저 내실 중간예납 ${x.won(calc.coming)}은 미리 뺐습니다. 지난해 세금으로 계산한 예상 금액입니다.`);
   if (calc.midGuess) put(`11월에 내신 중간예납은 예상 금액 ${x.won(calc.midGuess)}으로 뺐습니다. 고지서의 금액을 적어 주시면 정확해집니다.`, x.open('midfix', '낸 금액 적기', { form: 'paid' }, { block: true }));
   if (calc.profit < 0) put('번 돈보다 쓴 돈이 많습니다. 낼 세금이 없어도 장부로 신고해 두시면 이 손해를 다음 해 세금에서 뺄 수 있습니다.');
-  if (d.split) put(`소득세가 1천만 원을 넘어 나눠 내실 수 있습니다. ${x.dayKo(d.due)}까지 ${x.won(d.split.first)}, ${x.dayKo(d.split.date)}까지 ${x.won(d.split.rest)}입니다.${d.b > 1e6 ? ' 지방소득세도 같은 날까지 나눠 내실 수 있습니다.' : ''}`);
+  // 천 원도 안 되게 넘은 것은 말하지 않는다. 한 해 세금 달력도 그만큼은 다 내신 것으로 본다
+  if (d.split?.rest > 1000) put(`소득세가 1천만 원을 넘어 나눠 내실 수 있습니다. ${x.dayKo(d.due)}까지 ${x.won(d.split.first)}, ${x.dayKo(d.split.date)}까지 ${x.won(d.split.rest)}입니다.${d.b > 1e6 + 1000 ? ' 지방소득세도 같은 날까지 나눠 내실 수 있습니다.' : ''}`);
   if (d.check) put('한 해에 번 돈이 커서 세무사님의 확인서를 함께 내야 하는 가게입니다. 그래서 신고 기한이 6월 말입니다.');
   if (d.books === 'double') put(['pro', 'drug'].includes(d.trade) ? '전문 자격으로 하시는 일은 번 돈과 관계없이 복식부기로 신고하셔야 합니다. 간편장부로 내시면 가산세가 붙으니 세무사님께 맡기시는 편이 안전합니다.' : `${agoKo(d)}에 번 돈으로 보면 복식부기로 신고하셔야 하는 가게입니다. 간편장부로 내시면 가산세가 붙을 수 있으니 세무사님께 맡기시는 편이 안전합니다.`);
   const back = d.guess < 0, rate = x.won(Math.abs(d.guess ?? 0));
