@@ -200,10 +200,29 @@ test('the deploy tool reads the billing account from the project instead of nami
 test('the deploy tool stops on an argument it does not know, and reads before it deploys', async () => {
   const { spawnSync } = await import('node:child_process'), { readFileSync } = await import('node:fs'), { fileURLToPath } = await import('node:url');
   const tool = fileURLToPath(new URL('../tools/path-media-cap/deploy.mjs', import.meta.url));
-  for (const wrong of [['--최건'], ['--amount', '9000', '최근']]) {
+  for (const wrong of [['--최건'], ['--amount', '9000', '최근'], ['--amount', '10,000'], ['--amount', '0'], ['--amount', '--최근'], ['--amount']]) {
     const r = spawnSync(process.execPath, [tool, ...wrong], { encoding: 'utf8', env: { ...process.env, HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9' }, timeout: 60_000 });
     assert.equal(r.status, 1); assert.match(r.stderr, /unknown argument, nothing was deployed/);
   }
   const source = readFileSync(tool, 'utf8');
   assert.ok(source.indexOf("includes('--최근')) {") > 0 && source.indexOf("includes('--최근')) {") < source.indexOf('/billingInfo'), 'the read-only branch ends the run before the first deploy step');
+});
+
+test('the cap that has read 0 won for longer than the log is kept still reads as late', async () => {
+  const { spawnSync } = await import('node:child_process'), { readFileSync } = await import('node:fs'), { fileURLToPath } = await import('node:url');
+  const { 자료셈 } = await import('../tools/결과감시.mjs');
+  const file = (p) => fileURLToPath(new URL(p, import.meta.url)), policy = file('../tools/모델정책.js'), now = Date.now(), day = 86_400_000;
+  const watched = JSON.parse(readFileSync(file('../tools/결과감시.json'), 'utf8')).볼것.find((x) => x.명령?.includes('tools/path-media-cap/deploy.mjs'));
+  const said = async (daysAgo) => {
+    // 로그 서버 대역: 거르개의 시각보다 뒤에 남은 줄만 준다
+    const fake = `import { createRequire } from 'node:module';
+      createRequire(${JSON.stringify(policy)})(${JSON.stringify(policy)}).벌텍스토큰 = async () => 'fake';
+      globalThis.fetch = async (url, o) => new Response(JSON.stringify(${now - daysAgo * day} >= Date.parse(/timestamp>="([^"]+)"/.exec(JSON.parse(o.body).filter)[1])
+        ? { entries: [{ timestamp: ${JSON.stringify(new Date(now - daysAgo * day).toISOString())}, jsonPayload: { cost: 312, budget: 10000 } }] } : {}));`;
+    const r = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(fake)}`, ...watched.명령.slice(1)], { cwd: file('..'), encoding: 'utf8', timeout: 60_000 });
+    assert.equal(r.status, 0, r.stderr);
+    return (await 자료셈(watched, now, async () => r.stdout)).문제;
+  };
+  assert.equal(await said(2), null);
+  for (const days of [10, 60]) assert.ok((await said(days)).startsWith(watched.늦으면), `${days} days of 0 won is told as a cap that no longer works`);
 });

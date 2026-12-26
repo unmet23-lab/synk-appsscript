@@ -130,14 +130,15 @@ function 이어도는회차(집, { id, target_thread_id: 대화 }, 지금) {
 }
 // 회차마다 새 대화를 여는 예약은 답을 남긴 가장 새 회차로 센다. 시작한 때만 보면 빈손인 회차도 「돎」으로 보인다(12월 25일부터 27번 이어 그랬다).
 // 앱은 회차를 보관하며 답을 함께 적고, 보관하지 않은 회차의 답은 만든 날의 대화 기록에만 남긴다. 답이 하나도 없으면 가장 오래된 회차부터 센다.
+// 때는 회차가 시작한 때로 센다. updated_at은 지난 회차를 보관하거나 거기서 말을 이으면 새로 찍혀, 멈춘 예약이 방금 돈 것처럼 보인다.
 function 새대화회차(집, { id, last_run_at: 시작한때 }, 회차들, 지금) {
   const 답있음 = ({ thread_id: 대화, created_at: 만든때 }) => {
     const 방 = path.join(집, 'sessions', ...한국날(만든때).split('-'));
     const 파일 = fs.existsSync(방) && fs.readdirSync(방).find((f) => f.endsWith(`${대화}.jsonl`));
     return Boolean(파일 && 대화읽기(path.join(방, 파일), id, 지금).지난);
   };
-  const 끝난회차 = 회차들.find((r) => r.말 || 답있음(r));
-  return { 지난: Number(끝난회차?.updated_at ?? 회차들.at(-1)?.created_at ?? 시작한때) || 0, 남긴말: [] };
+  const 회차 = 회차들.find((r) => r.말 || 답있음(r)) ?? 회차들.at(-1);
+  return { 지난: Number(회차?.created_at ?? 시작한때) || 0, 남긴말: [] };
 }
 // Codex 앱이 돌리는 예약의 상태와 마지막으로 끝까지 돈 때. 같은 이름이 둘이면 켜진 것을 본다.
 async function 코덱스예약(이름, env, 지금) {
@@ -148,7 +149,7 @@ async function 코덱스예약(이름, env, 지금) {
   try {
     줄 = db.prepare("SELECT id, status, last_run_at, target_thread_id FROM automations WHERE name = ? ORDER BY status = 'ACTIVE' DESC, last_run_at DESC LIMIT 1").get(이름);
     if (줄 && !줄.target_thread_id) {
-      회차들 = db.prepare(`SELECT thread_id, created_at, updated_at, archived_assistant_message AS 말 FROM automation_runs
+      회차들 = db.prepare(`SELECT thread_id, created_at, archived_assistant_message AS 말 FROM automation_runs
         WHERE automation_id = ? ORDER BY created_at DESC LIMIT 40`).all(줄.id);
     }
   } finally { db.close(); }

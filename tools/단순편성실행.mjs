@@ -241,14 +241,15 @@ export function judgePublishLike({ repo, date, job }) {
   return escalate(job, date, '오늘 게시 · 받침이 아직이다 — 브라우저 게시는 워커가 한다', 점검);
 }
 
-/** SNS 최종 확인. 다시 볼 편과 등록할 편이 없으면 AI를 열지 않는다. 21시 회차만 하루 한 번 늘 연다. */
-export function judgeFinalCheck({ date, hour, waiting }) {
+/** SNS 최종 확인. 다시 볼 편과 등록할 편이 없으면 AI를 열지 않는다. 21시 40분 몫만 하루 한 번 늘 연다. 밀려서 늦게 시작해도 다음 회차인 0시 40분 앞이면 21시 40분 몫이다. */
+export function judgeFinalCheck({ date, nowMs, waiting }) {
   const job = 'synk-sns-final-check';
   if (!waiting || !Array.isArray(waiting.다시볼편) || !Array.isArray(waiting.등록할편)) return escalate(job, date, '최종확인.js 대기를 읽지 못함. 워커가 직접 본다', [], { 원천상태: '읽기 실패' });
   const 볼편 = waiting.다시볼편.filter((x) => !x.맡음).length, 등록 = waiting.등록할편.length;
   const 점검 = [{ 항목: '다시 볼 편', 수: 볼편 }, { 항목: '등록할 편', 수: 등록 }, { 항목: '못 읽은 편', 수: (waiting.못읽은편 || []).length }];
   if (볼편 + 등록) return escalate(job, date, `볼 편 ${볼편}, 등록할 편 ${등록}`, 점검);
-  if (hour === 21) return escalate(job, date, '볼 편은 없지만 하루 한 번 하는 게시 대조 차례다', 점검);
+  const 분 = Math.floor((nowMs + KST_OFFSET_MS) / 60_000) % 1440;
+  if (분 >= 21 * 60 + 40 || 분 < 40) return escalate(job, date, '볼 편은 없지만 하루 한 번 하는 게시 대조 차례다', 점검);
   return completed(job, date, '다시 볼 편도 등록할 편도 없다', 점검);
 }
 
@@ -333,7 +334,7 @@ function defaultContestRunner(repo) {
 const defaultFinalCheckRunner = () => runRepoTool(CODE_ROOT, 'tools/최종확인.js', ['대기', '--json'], { timeout: 540_000 });
 
 /** 판정 하나. 부수효과 없음(contestRunner 제외). */
-export function decide({ job, repo, date, round, hour, contestRunner = defaultContestRunner, finalCheckRunner = defaultFinalCheckRunner, env = process.env, live = false, drainRunner }) {
+export function decide({ job, repo, date, round, nowMs, contestRunner = defaultContestRunner, finalCheckRunner = defaultFinalCheckRunner, env = process.env, live = false, drainRunner }) {
   switch (job) {
     case 'contest-stall-watch': return judgeContestStall({ date, contestJson: contestRunner(repo) });
     case 'synk-beginner-collect': return judgeBeginnerCollect({ repo, date, round });
@@ -341,7 +342,7 @@ export function decide({ job, repo, date, round, hour, contestRunner = defaultCo
     case 'synk-daily-publish':
     case 'synk-daily-threads': return judgePublishLike({ repo, date, job });
     case 'ledger-drain': return judgeLedgerDrain({ date, env, repo, live, ...(drainRunner ? { drainRunner } : {}) });
-    case 'synk-sns-final-check': { const r = finalCheckRunner(); return judgeFinalCheck({ date, hour, waiting: r.code === 0 ? r.json : null }); }
+    case 'synk-sns-final-check': { const r = finalCheckRunner(); return judgeFinalCheck({ date, nowMs, waiting: r.code === 0 ? r.json : null }); }
     default: throw new Error(`모르는 작업: ${job}`);
   }
 }
@@ -431,7 +432,7 @@ export function run(argv, { nowMs = Date.now(), contestRunner, drainRunner, fina
 
   // GA49 — 원천이 있는 작업은 판정 시점의 인계 해시를 함께 남긴다(뒤의 --완료표시가 --인계해시 없이도 대조한다)
   const 시작인계해시 = sourceFilesOf(job, repo, date, round).length ? sourceHash(job, repo, date, round) : null;
-  const result = { ...decide({ job, repo, date, round, hour: kstHour(nowMs), env, live: !!o.liveDrain, ...(contestRunner ? { contestRunner } : {}), ...(drainRunner ? { drainRunner } : {}), ...(finalCheckRunner ? { finalCheckRunner } : {}) }), ...(시작인계해시 ? { 시작인계해시 } : {}), 드라이런: !!o.dryRun };
+  const result = { ...decide({ job, repo, date, round, nowMs, env, live: !!o.liveDrain, ...(contestRunner ? { contestRunner } : {}), ...(drainRunner ? { drainRunner } : {}), ...(finalCheckRunner ? { finalCheckRunner } : {}) }), ...(시작인계해시 ? { 시작인계해시 } : {}), 드라이런: !!o.dryRun };
   if (!o.dryRun) {
     if (MARKABLE_JOBS.includes(job) && !result.완결) {
       result.실행토큰 = o.token || `${nowMs}-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
