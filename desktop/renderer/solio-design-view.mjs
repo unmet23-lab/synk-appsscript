@@ -747,9 +747,8 @@ export function mountSolioDesign(host, {
   }
   function packCompliance(part) {
     return [
-      h(doc, 'dl', { class: 'sdz-pack-lines' },
-        h(doc, 'dt', {}, part.endingLabel), h(doc, 'dd', { class: 'sdz-pack-caption' }, part.endingBadge),
-        h(doc, 'dt', {}, part.noticeLabel), h(doc, 'dd', {}, part.detailNotice)),
+      h(doc, 'dl', { class: 'sdz-pack-lines' }, part.lines.flatMap(x => [h(doc, 'dt', {}, x.label),
+        x.note ? h(doc, 'dd', { class: 'sdz-pack-caption' }, x.text, h(doc, 'p', { class: 'sdz-fine' }, x.note)) : h(doc, 'dd', {}, x.text)])),
       ...packCopyExports(part, 'compliance'),
     ];
   }
@@ -803,7 +802,7 @@ export function mountSolioDesign(host, {
         sc.tab === 'ambassador' ? packFaqEditor(part) : null));
     }
     packTop.replaceChildren(...top.filter(Boolean));
-    // 미리보기 틀: 보증서, 앰배서더, 굿즈, 스티커, 광고 안심, 룰북. 숨김을 먼저 푼 뒤 iframe을 넣어야 srcdoc이 바로 그려진다
+    // 미리보기 틀: 보증서, 앰배서더, 굿즈, 스티커, 광고 표시, 룰북. 숨김을 먼저 푼 뒤 iframe을 넣어야 srcdoc이 바로 그려진다
     const pvHtml = sc.preview ? part.html : '';
     const key = pvHtml ? `${sc.tab}:${hash(pvHtml)}` : '';
     packPv.hidden = !pvHtml;

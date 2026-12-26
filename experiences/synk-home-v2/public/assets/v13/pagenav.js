@@ -21,12 +21,13 @@
     }
     return false;
   };
-  const dark = parts.map(shade), goal = links.map((a) => document.getElementById(a.hash.slice(1)));
+  const dark = parts.map(shade), goal = links.map((a) => document.getElementById(a.hash.slice(1))), foot = parts.findIndex((p) => p.tagName === 'FOOTER');
   let queued = false;
   const paint = () => {
     queued = false;
     const h = bar.offsetHeight, top = parts.map((p) => p.getBoundingClientRect());
-    bar.classList.toggle('on', top[0].bottom <= h + 1);
+    // 맨 아래 네 칸에 닿으면 비켜 준다. 끝까지 내린 자리에서 첫 줄의 큰 글자를 가리지 않게 한다
+    bar.classList.toggle('on', top[0].bottom <= h + 1 && !(foot >= 0 && top[foot].top < h));
     const i = top.findIndex((r) => r.top <= h && r.bottom > h);
     if (i >= 0) bar.classList.toggle('dark', dark[i]);
     // 화면 위쪽 셋에 하나를 지난 구역 가운데 마지막 것이 지금 자리다
