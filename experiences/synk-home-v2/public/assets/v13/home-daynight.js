@@ -1,16 +1,6 @@
 // synk.im 홈(/, /en/): 보일 때만 도는 영상, 컷에 맞춰 바뀌는 글자 색, 멈춤 단추, 소리와 함께 보는 창
 (() => {
   const root = document.documentElement;
-  // 휴대폰 글자 크기 설정이 글자를 키운 배율(--tz). 화면 너비에 맞춘 큰 글자는 이 값으로 나눈다(상세 쪽의 pagenav.js와 같은 방법)
-  {
-    const s = document.createElement('span'), c = document.createElement('canvas').getContext('2d');
-    s.textContent = '0000000000'; s.setAttribute('aria-hidden', 'true');
-    s.style.cssText = 'position:absolute;left:0;top:-999px;visibility:hidden;white-space:nowrap;letter-spacing:normal;font:100px/1 sans-serif';
-    document.body.append(s); c.font = '100px sans-serif';
-    const z = s.getBoundingClientRect().width / c.measureText(s.textContent).width;
-    s.remove();
-    if (z > 1.02) root.style.setProperty('--tz', z.toFixed(3));
-  }
   const all = (s, el = document) => [...el.querySelectorAll(s)];
   const phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)');
   const loops = all('video[data-src]'), buttons = all('.pause');

@@ -65,7 +65,7 @@ h1,h2,h3{font-weight:inherit;font-size:inherit}
 /* 한 줄에 하나, 가리킨 줄만 뒤집힌다. summary면 그 자리에서 아래로 펼쳐진다 */
 .line{display:grid;grid-template-columns:50vw 1fr auto;align-items:center;padding:0 var(--pad);height:min(8.4vw,15.2vh);height:min(8.4vw,15.2svh);min-height:64px;color:var(--a);list-style:none;cursor:pointer}
 .line::-webkit-details-marker{display:none}
-.line b{font-weight:300;font-size:min(6.6vw,12vh);font-size:min(6.6vw,12svh);letter-spacing:-.06em;line-height:1.1;margin-left:-.045em;white-space:nowrap}
+.line b{font-weight:300;font-size:calc(min(6.6vw,12vh)/var(--tz,1));font-size:calc(min(6.6vw,12svh)/var(--tz,1));letter-spacing:-.06em;line-height:1.1;margin-left:-.045em;white-space:nowrap}
 .line .fact{font-weight:500}
 .line::after{content:'';grid-column:3;width:13px;height:13px;border:solid currentColor;border-width:2.5px 2.5px 0 0;transform:rotate(45deg);margin-right:4px}
 summary.line::after{transform:rotate(135deg);margin-top:-7px}
@@ -82,19 +82,19 @@ summary.line::after{transform:rotate(135deg);margin-top:-7px}
 .fold .sf{width:100%;max-width:none;margin:0;padding:0;border:0;background:none;color:inherit;font-size:17px;--sf-ink:currentColor;--sf-text:currentColor;--sf-mute:currentColor;--sf-line:color-mix(in srgb,currentColor 26%,transparent)}
 .fold .sf>:first-child{display:grid;grid-template-columns:1fr 1fr;gap:10px 96px;align-items:end}
 .fold .sf>:first-child .sf-eyebrow{grid-column:1/-1;margin:0}
-.fold .sf .sf-title{font-size:min(3.2vw,5.8vh);font-weight:800;letter-spacing:-.055em;max-width:none;text-wrap:balance}
+.fold .sf .sf-title{font-size:calc(min(3.2vw,5.8vh)/var(--tz,1));font-weight:800;letter-spacing:-.055em;max-width:none;text-wrap:balance}
 .fold .sf .sf-lead{margin:0;font-size:17px;max-width:none}
 .fold .sf .sf-eyebrow{font-size:17px;font-weight:500;letter-spacing:-.02em}
 .fold .sf .sf-grid{gap:0 96px;margin-top:36px;align-items:stretch}
 .fold .sf .sf-sub{font-size:17px;font-weight:800;margin:0 0 6px;outline:0}
 .fold .sf .sf-note{font-size:14px;line-height:1.7}
-.fold .sf .sf-result{margin-top:4px;padding:0;background:none;border-radius:0;font-size:min(2.1vw,4vh);font-weight:300;letter-spacing:-.05em;line-height:1.42;text-wrap:pretty}
+.fold .sf .sf-result{margin-top:4px;padding:0;background:none;border-radius:0;font-size:calc(min(2.1vw,4vh)/var(--tz,1));font-weight:300;letter-spacing:-.05em;line-height:1.42;text-wrap:pretty}
 .fold .sf .sf-eyebrow+.sf-result{font-weight:800}
 /* 고른 답의 풀이 */
 .fold .sf .sf-row+div[role=status]:not(:empty){margin-top:14px;padding-top:18px;border-top:1px solid currentColor}
 /* 고르는 답도 한 줄에 하나 */
 .fold .sf .sf-row{display:block;margin-top:22px}
-.fold .sf .sf-btn{display:flex;align-items:center;width:100%;min-height:64px;padding:0;border:0;border-top:1px solid var(--sf-line);border-radius:0;background:none;color:inherit;font-size:min(2.1vw,4vh);font-weight:300;letter-spacing:-.05em;transition:none}
+.fold .sf .sf-btn{display:flex;align-items:center;width:100%;min-height:64px;padding:0;border:0;border-top:1px solid var(--sf-line);border-radius:0;background:none;color:inherit;font-size:calc(min(2.1vw,4vh)/var(--tz,1));font-weight:300;letter-spacing:-.05em;transition:none}
 .fold .sf .sf-btn:not(.sf-alt),.fold .sf .sf-btn[aria-pressed=true],.fold .sf .sf-btn[aria-pressed=true]:hover:not(:disabled){background:none;color:inherit;font-weight:800}
 .fold .sf .sf-btn:focus-visible{outline:0;font-weight:800;box-shadow:inset 6px 0 0 currentColor;padding-left:18px}
 .fold .sf .sf-btn::after{content:'';flex:none;width:10px;height:10px;margin:0 4px 0 auto;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
@@ -109,7 +109,7 @@ summary.line::after{transform:rotate(135deg);margin-top:-7px}
 .get>*{display:flex;flex-direction:column;justify-content:space-between;gap:min(8vw,15vh);gap:min(8vw,15svh);padding:30px var(--pad) 24px;min-width:0;position:relative}
 .get .k{background:var(--a);color:var(--b)}
 .get .w{background:var(--b);color:var(--a);border-top:1px solid var(--a)}
-.get .os{font-family:var(--latin);font-weight:700;font-size:min(9.6vw,20vh);font-size:min(9.6vw,20svh);letter-spacing:-.06em;line-height:1.05;margin-left:-.045em}
+.get .os{font-family:var(--latin);font-weight:700;font-size:calc(min(9.6vw,20vh)/var(--tz,1));font-size:calc(min(9.6vw,20svh)/var(--tz,1));letter-spacing:-.06em;line-height:1.05;margin-left:-.045em}
 .get .f{display:flex;align-items:flex-end;flex-wrap:wrap;gap:4px 34px}
 .get .f .fact{margin-right:auto;font-weight:500}
 .get .f a{display:grid;grid-template-columns:auto auto;justify-content:start;font-size:34px;font-weight:600;letter-spacing:-.05em;min-height:0;gap:0 10px}
@@ -125,7 +125,7 @@ summary.line::after{transform:rotate(135deg);margin-top:-7px}
 /* 상담 */
 .help{background:var(--a);color:var(--b);padding-bottom:22px}
 .help .line{color:var(--b);height:min(6.3vw,12vh);height:min(6.3vw,12svh)}
-.help .line b{font-size:min(4.6vw,8.6vh);font-size:min(4.6vw,8.6svh)}
+.help .line b{font-size:calc(min(4.6vw,8.6vh)/var(--tz,1));font-size:calc(min(4.6vw,8.6svh)/var(--tz,1))}
 .help .line:focus-visible,.help [open]>summary.line{background:var(--b);color:var(--a)}
 @media (hover:hover){.help .line:hover{background:var(--b);color:var(--a)}}
 /* 상담 칸 아래의 작은 안내 */
@@ -157,8 +157,8 @@ summary.line::after{transform:rotate(135deg);margin-top:-7px}
 .end .k{background:var(--a);color:var(--b)}
 .end .w{background:var(--b);color:var(--a)}
 .end .fact{text-wrap:balance}
-.end .big{font-weight:700;letter-spacing:-.06em;line-height:1.05;font-size:min(8.1vw,17vh);font-size:min(8.1vw,17svh);margin-left:-.045em;white-space:nowrap}
-.end .mail{align-self:flex-start;font-family:var(--latin);font-weight:300;letter-spacing:-.065em;font-size:min(7.7vw,16vh);font-size:min(7.7vw,16svh);line-height:1.05;margin-left:-.04em;white-space:nowrap}
+.end .big{font-weight:700;letter-spacing:-.06em;line-height:1.05;font-size:calc(min(8.1vw,17vh)/var(--tz,1));font-size:calc(min(8.1vw,17svh)/var(--tz,1));margin-left:-.045em;white-space:nowrap}
+.end .mail{align-self:flex-start;font-family:var(--latin);font-weight:300;letter-spacing:-.065em;font-size:calc(min(7.7vw,16vh)/var(--tz,1));font-size:calc(min(7.7vw,16svh)/var(--tz,1));line-height:1.05;margin-left:-.04em;white-space:nowrap}
 .end nav{text-wrap:balance;margin:0 -26px -4px 0;font-size:17px;font-weight:600;letter-spacing:-.02em}
 .end nav a{display:inline-block;vertical-align:top;margin:0 26px 4px 0;padding:6px 0}
 .end nav .m-only{display:none}
@@ -180,10 +180,10 @@ summary.line::after{transform:rotate(135deg);margin-top:-7px}
 .end>a:focus-visible::before{content:'';position:absolute;inset:0;z-index:5;pointer-events:none;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 8px #0a0a0a}
 
 /* 영어는 글자 수가 달라 크기만 따로 잡는다 */
-:lang(en) .end .big{font-size:min(6.7vw,15vh);font-size:min(6.7vw,15svh);letter-spacing:-.045em;word-spacing:.06em}
+:lang(en) .end .big{font-size:calc(min(6.7vw,15vh)/var(--tz,1));font-size:calc(min(6.7vw,15svh)/var(--tz,1));letter-spacing:-.045em;word-spacing:.06em}
 :lang(en) .line b,:lang(en) .get .os{letter-spacing:-.045em;word-spacing:.05em}
-:lang(en) .line b{font-size:min(4.9vw,12vh);font-size:min(4.9vw,12svh)}
-:lang(en) .help .line b{font-size:min(3.9vw,8.6vh);font-size:min(3.9vw,8.6svh)}
+:lang(en) .line b{font-size:calc(min(4.9vw,12vh)/var(--tz,1));font-size:calc(min(4.9vw,12svh)/var(--tz,1))}
+:lang(en) .help .line b{font-size:calc(min(3.9vw,8.6vh)/var(--tz,1));font-size:calc(min(3.9vw,8.6svh)/var(--tz,1))}
 :lang(en) .tools .line .fact{letter-spacing:-.015em}
 :lang(en) .qa summary,:lang(en) .get .f a,:lang(en) .fold .sf :is(.sf-title,.sf-result,.sf-btn){letter-spacing:-.03em;word-spacing:.04em}
 :lang(en) .fact,:lang(en) .hd,:lang(en) .more,:lang(en) .end nav,:lang(en) .end .about,:lang(en) .legal,:lang(en) .fine,:lang(en) .foot-bottom,:lang(en) .faq-a{letter-spacing:-.01em;word-spacing:.05em}
@@ -221,17 +221,18 @@ summary.line::after{transform:rotate(135deg);margin-top:-7px}
   .pick{flex-wrap:wrap;gap:0 24px;padding:12px var(--pad) 16px;min-height:0}
   .pick .fact{flex:1 0 100%}
   .pick .w8{font-size:27px}
+  [style*="--tz"] .go{white-space:normal}
   .more{font-size:15px;padding:16px var(--pad)}
   .more p{flex:1 0 100%;padding-bottom:6px}
   .line,.help .line{grid-template-columns:1fr auto;height:auto;padding:11px var(--pad) 13px;min-height:0}
   .line::after{grid-area:1/2;width:11px;height:11px}
-  .line b{font-size:min(12.6vw,96px)}
-  .help .line b{font-size:min(7.4vw,62px);line-height:1.25}
+  .line b{font-size:calc(min(12.6vw,96px)/var(--tz,1))}
+  .help .line b{font-size:calc(min(7.4vw,62px)/var(--tz,1));line-height:1.25}
   .line .fact,.tools .line .fact{grid-column:1/-1;padding-top:2px;font-size:15px;letter-spacing:-.02em;text-wrap:balance}
   .fold>.in{padding:22px var(--pad) 48px}
   .get{grid-template-columns:1fr;min-height:0}
   .get>*{gap:58px;padding:22px var(--pad) 16px}
-  .get .os{font-size:19vw}
+  .get .os{font-size:calc(19vw/var(--tz,1))}
   .get .f .fact{flex:1 0 100%}
   .get .f a{font-size:27px}
   .fine,.fine dl{grid-template-columns:1fr}
@@ -240,20 +241,20 @@ summary.line::after{transform:rotate(135deg);margin-top:-7px}
   .fold .sf,.fold .sf .sf-lead,.fold .sf .sf-eyebrow,.fold .sf .sf-sub{font-size:15px}
   .fold .sf>:first-child{grid-template-columns:1fr}
   .fold .sf .sf-grid{grid-template-columns:minmax(0,1fr);gap:26px;margin-top:26px}
-  .fold .sf .sf-title{font-size:min(7.4vw,52px)}
-  .fold .sf .sf-result,.fold .sf .sf-btn{font-size:min(5.4vw,38px)}
+  .fold .sf .sf-title{font-size:calc(min(7.4vw,52px)/var(--tz,1))}
+  .fold .sf .sf-result,.fold .sf .sf-btn{font-size:calc(min(5.4vw,38px)/var(--tz,1))}
   .faq-a{font-size:16px}
   .end{display:block;min-height:0}
   .end>*{padding:26px var(--pad) 24px;gap:54px}
-  .end .big{font-size:17.6vw}
-  .end .mail{font-size:15.4vw}
+  .end .big{font-size:calc(17.6vw/var(--tz,1))}
+  .end .mail{font-size:calc(15.4vw/var(--tz,1))}
   .end nav{font-size:15px;margin:0 -20px 0 0}
   .end nav a{margin:0 20px 0 0;padding:11px 0}
   .end nav .m-only{display:inline-block}
   .legal a{padding:5px 0}
-  :lang(en) .end .big{font-size:13.4vw}
-  :lang(en) .line b{font-size:min(8.6vw,80px)}
-  :lang(en) .help .line b{font-size:min(6.6vw,58px);white-space:normal}
+  :lang(en) .end .big{font-size:calc(13.4vw/var(--tz,1))}
+  :lang(en) .line b{font-size:calc(min(8.6vw,80px)/var(--tz,1))}
+  :lang(en) .help .line b{font-size:calc(min(6.6vw,58px)/var(--tz,1));white-space:normal}
   :lang(en) .tools .line .fact{letter-spacing:-.01em}
 }
 @media (max-width:380px){

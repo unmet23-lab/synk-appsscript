@@ -85,7 +85,7 @@
   .awards .rows.cv p{grid-column:1 / -1}
   .films{grid-template-columns:1fr}
   .films>li:nth-child(n+2){margin-top:40px}
-  .ct-mail{font-size:min(11.6vw,56px)}
+  .ct-mail{font-size:calc(min(11.6vw,56px)/var(--tz,1))}
 }
 @media (prefers-reduced-motion:reduce){
   .films img,.org-h i,.org-list i{transition:none}

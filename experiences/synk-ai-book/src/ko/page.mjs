@@ -325,6 +325,8 @@ function trySolio(T, asset) {
 /* ---------- 한 쪽 전체 ---------- */
 /** 사이트 공용 방문 기록. 공개하는 판에만 싣고 고르기 전의 후보 판은 세지 않는다. 태그의 꼴은 tools/공개.js가 검사하니 속성을 더하지 않는다. */
 const VISIT = '<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>';
+/** 휴대폰 글자 크기 설정이 키운 배율을 재어 --tz에 적는 공용 파일. 너비에 맞춘 큰 글자가 잘리지 않는다 */
+const TEXTSCALE = '<script defer src="/assets/v13/textscale.js?v=24a023ffd161"></script>';
 export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, tocData, notes, kitFiles, channels, asset, sheet, jsonld, title, description, YEAR = null, preview = false }) {
   const route = saleRoute(channels);
   const cta = (route.first === 'direct' ? T.cta_direct : T.cta_kmong) || UI.barBuy[route.first];
@@ -363,6 +365,7 @@ ${jsonld}
 <link rel="preload" as="image" href="${asset(pic.wide)}" media="(min-width:901px)">
 <link rel="preload" as="image" href="${asset(pic.tall)}" media="(max-width:900px)">
 <link rel="stylesheet" href="${asset('page.css')}">
+${TEXTSCALE}
 <script type="module" src="${asset('book.mjs')}"></script>
 <script type="module" src="${asset('book-ko.mjs')}"></script>
 </head>

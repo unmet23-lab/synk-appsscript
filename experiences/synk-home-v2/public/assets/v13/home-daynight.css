@@ -41,7 +41,7 @@ video[data-src].on{opacity:1}
 .play{display:inline-flex;align-items:center;gap:10px}
 .play::before{content:'';flex:none;width:0;height:0;border-left:9px solid currentColor;border-top:6px solid transparent;border-bottom:6px solid transparent}
 
-/* 화면 너비에 맞춘 큰 글자는 휴대폰 글자 크기 설정이 키운 배율(--tz, home-daynight.js가 잰다)로 나눠 제자리에 둔다. 본문은 키우신 만큼 커진다 */
+/* 화면 너비에 맞춘 큰 글자는 휴대폰 글자 크기 설정이 키운 배율(--tz, textscale.js가 잰다)로 나눠 제자리에 둔다. 본문은 키우신 만큼 커진다 */
 
 /* 1. 밤과 낮 */
 .duo{--fs:min(10.72vw,22vh);--fs:min(10.72vw,22svh);position:relative;height:100vh;height:100svh;min-height:620px;display:grid;grid-template-columns:1fr 1fr;background:#0b0b0b;overflow:hidden}

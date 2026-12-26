@@ -26,13 +26,13 @@ body{background:var(--b);color:var(--a)}
 .keys:has(.cap.shift:focus-visible) .foot .fact{font-weight:800}
 .ttl,.word{position:absolute;z-index:1;left:var(--pad);top:var(--t);font-weight:700;letter-spacing:-.06em;line-height:1.06;margin-left:-.045em;white-space:nowrap;transition:opacity .4s}
 .snap .ttl,.snap .word{transition:none}
-.ttl{font-size:var(--fs)}
+.ttl{font-size:calc(var(--fs)/var(--tz,1))}
 .ttl span,.word span{display:block}
-.ttl.f{font-size:calc(var(--fs)*.71);line-height:1.12;opacity:0}
+.ttl.f{font-size:calc(var(--fs)*.71/var(--tz,1));line-height:1.12;opacity:0}
 .shifted .ttl.n{opacity:0}
 .shifted .ttl.f{opacity:1}
-.word{font-size:min(18vw,30vh);font-size:min(18vw,30svh);line-height:1;opacity:0;top:calc(var(--t) - 10px)}
-.word.l4{font-size:min(14.6vw,24.6vh);font-size:min(14.6vw,24.6svh);top:calc(var(--t) + 2px)}
+.word{font-size:calc(min(18vw,30vh)/var(--tz,1));font-size:calc(min(18vw,30svh)/var(--tz,1));line-height:1;opacity:0;top:calc(var(--t) - 10px)}
+.word.l4{font-size:calc(min(14.6vw,24.6vh)/var(--tz,1));font-size:calc(min(14.6vw,24.6svh)/var(--tz,1));top:calc(var(--t) + 2px)}
 .keys[data-on] .ttl{opacity:0}
 .word.on{opacity:1}
 .foot{position:absolute;z-index:3;left:var(--pad);right:var(--pad);bottom:0;height:64px;display:flex;align-items:center;gap:30px}
@@ -52,7 +52,7 @@ body{background:var(--b);color:var(--a)}
 
 /* 3. 모티프: 같은 두 문장의 순서가 바뀐다 */
 .motif{--n1:1;--n2:2;--f:min(9.1vw,14.6vh);--f:min(9.1vw,14.6svh);--l:1.13em;--gap:.42em;display:flex;flex-direction:column;height:100vh;height:100svh;min-height:600px;overflow:hidden}
-.two{position:relative;margin:auto var(--pad);height:calc((var(--n1) + var(--n2))*var(--l) + var(--gap));font-size:var(--f);line-height:var(--l);letter-spacing:-.06em;font-weight:300;white-space:nowrap}
+.two{position:relative;margin:auto var(--pad);height:calc((var(--n1) + var(--n2))*var(--l) + var(--gap));font-size:calc(var(--f)/var(--tz,1));line-height:var(--l);letter-spacing:-.06em;font-weight:300;white-space:nowrap}
 .two p{position:absolute;left:-.045em;top:0}
 .two .time{font-weight:300;transform:translateY(calc(var(--n1)*var(--l) + var(--gap)))}
 .two .sorry{font-weight:800}
@@ -73,7 +73,7 @@ body{background:var(--b);color:var(--a)}
 .class .l{display:flex;flex-direction:column;justify-content:space-between;min-width:0}
 .class .hd{min-height:0;padding-top:31px;align-items:baseline;gap:22px}
 .class .hd p{margin:0;line-height:1.5}
-.rows{display:flex;flex-direction:column;padding:0 var(--pad) 22px;font-size:min(8.7vw,17.4vh);font-size:min(8.7vw,17.4svh);letter-spacing:-.065em;line-height:1.13;font-weight:300}
+.rows{display:flex;flex-direction:column;padding:0 var(--pad) 22px;font-size:calc(min(8.7vw,17.4vh)/var(--tz,1));font-size:calc(min(8.7vw,17.4svh)/var(--tz,1));letter-spacing:-.065em;line-height:1.13;font-weight:300}
 .rows a{display:block;margin-left:-.045em;white-space:nowrap}
 .rows a.on{font-weight:800}
 /* 네 이름 모두 누르는 자리다 */
@@ -102,12 +102,12 @@ body{background:var(--b);color:var(--a)}
 /* 영어는 글자 수가 달라 크기만 따로 잡는다 */
 :lang(en) .ttl,:lang(en) .word,:lang(en) .two,:lang(en) .rows{letter-spacing:-.045em;word-spacing:.06em}
 /* 영어 이름은 글자가 아래로 내려오는 만큼 조금 작게 세워 자판 뒤에 잠기지 않게 한다 */
-:lang(en) .word.l4{font-size:min(12.4vw,20.8vh);font-size:min(12.4vw,20.8svh)}
+:lang(en) .word.l4{font-size:calc(min(12.4vw,20.8vh)/var(--tz,1));font-size:calc(min(12.4vw,20.8svh)/var(--tz,1))}
 /* 둘째 줄이 길어 끝의 마침표가 키 뒤로 숨지 않는 크기 */
 :lang(en) .keys{--fs:min(6.5vw,10.4vh);--fs:min(6.5vw,10.4svh)}
 :lang(en) .foot a,:lang(en) .under,:lang(en) .stage .go{letter-spacing:-.01em;word-spacing:.05em}
 :lang(en) .motif{--n1:1;--n2:2;--f:min(8vw,14.6vh);--f:min(8vw,14.6svh)}
-:lang(en) .rows{font-size:min(5.5vw,15vh);font-size:min(5.5vw,15svh);line-height:1.2}
+:lang(en) .rows{font-size:calc(min(5.5vw,15vh)/var(--tz,1));font-size:calc(min(5.5vw,15svh)/var(--tz,1));line-height:1.2}
 :lang(en) .pick .w8{letter-spacing:-.03em;word-spacing:.04em}
 
 /* 낮은 가로 화면에서도 세 칸이 저마다 한 화면에 든다 */
@@ -117,9 +117,9 @@ body{background:var(--b);color:var(--a)}
   .class{min-height:440px}
   /* 두 줄 제목과 크게 뜨는 이름이 자판에 가리지 않는 크기 */
   :lang(en) .keys{--fs:min(5.3vw,8.6vh);--fs:min(5.3vw,8.6svh)}
-  .word{font-size:min(15vw,24vh);font-size:min(15vw,24svh)}
-  .word.l4{font-size:min(12.6vw,20vh);font-size:min(12.6vw,20svh)}
-  :lang(en) .word.l4{font-size:min(10.4vw,16.8vh);font-size:min(10.4vw,16.8svh)}
+  .word{font-size:calc(min(15vw,24vh)/var(--tz,1));font-size:calc(min(15vw,24svh)/var(--tz,1))}
+  .word.l4{font-size:calc(min(12.6vw,20vh)/var(--tz,1));font-size:calc(min(12.6vw,20svh)/var(--tz,1))}
+  :lang(en) .word.l4{font-size:calc(min(10.4vw,16.8vh)/var(--tz,1));font-size:calc(min(10.4vw,16.8svh)/var(--tz,1))}
 }
 /* 링크 둘이 설명을 누르는 폭에서는 둘째 링크를 휴대폰처럼 앱 화면 아래로 내린다 */
 @media (max-width:760px) and (orientation:landscape){
@@ -141,9 +141,9 @@ body{background:var(--b);color:var(--a)}
   .board.m{display:block;width:100vw;aspect-ratio:1080/1344;bottom:auto;top:max(58px + var(--fs)*2.12,100vh - 112px - 124.4vw);top:max(58px + var(--fs)*2.12,100svh - 112px - 124.4vw)}
   .ttl{top:84px}
   .ttl.f{top:82px}
-  .word{font-size:29vw;top:74px}
-  .word.l4{font-size:23.4vw;top:84px}
-  :lang(en) .word.l4{font-size:21.6vw}
+  .word{font-size:calc(29vw/var(--tz,1));top:74px}
+  .word.l4{font-size:calc(23.4vw/var(--tz,1));top:84px}
+  :lang(en) .word.l4{font-size:calc(21.6vw/var(--tz,1))}
   .foot{height:auto;bottom:10px;flex-wrap:wrap;gap:0 20px}
   .foot .fact{flex:1 0 100%;font-size:15px}
   .keys .pause{margin-left:auto}
@@ -156,7 +156,7 @@ body{background:var(--b);color:var(--a)}
   .class{display:flex;flex-direction:column;height:auto;min-height:0;background:var(--b);color:var(--a)}
   .class .l{display:contents}
   .class .hd{padding:22px var(--pad) 10px}
-  .rows{order:1;font-size:17.6vw;padding:14px var(--pad) 20px}
+  .rows{order:1;font-size:calc(17.6vw/var(--tz,1));padding:14px var(--pad) 20px}
   .stage{aspect-ratio:1/.88}
   /* 링크는 다른 칸처럼 제목 줄에 두고, 책은 아래 글과 떨어지게 조금 작게 올린다 */
   .class .hd .go{display:inline-flex}
@@ -169,5 +169,5 @@ body{background:var(--b);color:var(--a)}
   :lang(en) .ttl{right:var(--pad);white-space:normal;text-wrap:balance}
   :lang(en) .ttl span{display:inline}
   :lang(en) .motif{--n1:2;--n2:3;--f:min(12vw,8.4vh);--f:min(12vw,8.4svh)}
-  :lang(en) .rows{font-size:11.2vw}
+  :lang(en) .rows{font-size:calc(11.2vw/var(--tz,1))}
 }

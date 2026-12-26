@@ -198,9 +198,10 @@ test('홈페이지 이동 준비', async t => {
     }
   });
 
-  await t.test('휴대폰 글자를 1.3배로 키운 손님에게도 홈의 큰 문장이 화면 안에 서고, 소개 한 줄이 말 고르기와 겹치지 않는다', async t => {
+  await t.test('휴대폰 글자를 1.3배로 키운 손님에게도 큰 문장이 화면 안에 서고, 크기를 되돌리면 처음 모습으로 돌아온다', async t => {
     const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', woff2: 'font/woff2' };
-    for (const start of ['/', '/en/']) {
+    const starts = ['/', '/shift/', '/entertainment/', '/entertainment/artist/', '/entertainment/contents/', '/founder/', '/404.html'].flatMap(s => s === '/404.html' ? [s] : [s, '/en' + s]);
+    const look = async start => {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       page.setDefaultTimeout(20000);
       t.after(() => page.close());
@@ -209,32 +210,42 @@ test('홈페이지 이동 준비', async t => {
         if (!document.documentElement) return;
         seen.disconnect();
         const style = document.createElement('style');
+        style.id = 'big-text';
         style.textContent = 'html{-webkit-text-size-adjust:130%!important;text-size-adjust:130%!important}';
         document.documentElement.append(style);
       }).observe(document, { childList: true }));
       await page.route('**/*', route => {
         const url = new URL(route.request().url()), name = url.pathname.slice(1) + (url.pathname.endsWith('/') ? 'index.html' : '');
         const kind = type[name.split('.').pop()], file = new URL(name, root);
-        if (url.origin !== origin || !kind || (kind === 'text/javascript' && !name.endsWith('home-daynight.js')) || !fs.existsSync(file)) return route.abort();
+        if (url.origin !== origin || !kind || (name.endsWith('.js') && !name.endsWith('/textscale.js')) || !fs.existsSync(file)) return route.abort();
         return route.fulfill({ contentType: kind, body: fs.readFileSync(file) });
       });
       await page.goto(origin + start);
       const seen = await page.evaluate(async () => {
         await document.fonts.ready;
-        const box = el => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); };
-        const body = document.querySelector('.won li'), probe = Object.assign(document.createElement('span'), { textContent: '가' });
-        probe.style.cssText = 'position:absolute;font:100px/1 sans-serif;letter-spacing:0';
-        document.body.append(probe);
-        const what = box(document.querySelector('.top .what')), lang = box(document.querySelector('.top .lang'));
-        return {
-          scale: probe.getBoundingClientRect().height / 100,
-          cut: [...document.querySelectorAll('.say i,.say b,.prize h2,.end .big,.end .mail,.pair .bk b,.top a'), body].filter(el => box(el).right > innerWidth + 1).map(el => el.textContent.trim().slice(0, 20)),
-          over: what.right > lang.left && what.bottom > lang.top && lang.bottom > what.top,
-        };
+        const box = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
+        const cut = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode, el = node.parentElement;
+          if (!node.data.trim() || el.closest('.vh,.sr,script,style,noscript,dialog,[hidden]') || !el.checkVisibility({ visibilityProperty: true })) continue;
+          const { left, right, width } = box(node);
+          if (width <= 1 || left >= innerWidth || right <= innerWidth + 2) continue;
+          // 옆으로 미는 칸의 다음 카드는 잘린 글이 아니다
+          let up = el;
+          while (up && !/auto|scroll/.test(getComputedStyle(up).overflowX)) up = up.parentElement;
+          if (!up) cut.push(node.data.trim().slice(0, 20));
+        }
+        const what = document.querySelector('.duo .top .what'), lang = document.querySelector('.duo .top .lang');
+        const a = what && box(what), b = lang && box(lang);
+        return { cut, over: !!a && a.right > b.left && a.bottom > b.top && b.bottom > a.top, scale: document.documentElement.style.getPropertyValue('--tz') };
       });
-      assert.ok(seen.scale > 1.2, '글자를 키운 화면이 흉내 나지 않았다: ' + seen.scale);
+      assert.ok(seen.scale > 1.25, start + ' 글자를 키운 화면이 흉내 나지 않았다: ' + seen.scale);
       assert.deepEqual(seen.cut, [], start + ' 화면 밖으로 나간 글');
       assert.equal(seen.over, false, start + ' 소개 한 줄이 말 고르기와 겹친다');
-    }
+      await page.evaluate(() => document.getElementById('big-text').remove());
+      await page.waitForFunction(() => !document.documentElement.style.getPropertyValue('--tz'));
+      await page.close();
+    };
+    while (starts.length) await Promise.all(starts.splice(0, 4).map(look));
   });
 });

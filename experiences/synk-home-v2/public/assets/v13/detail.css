@@ -261,7 +261,7 @@
   .dp-artist .roster{padding:28px 0 72px}
   .dp-artist .d-rows a{grid-template-columns:34px minmax(0,1fr) auto;gap:0 10px;padding:18px 0}
   .dp-artist .d-rows .no{padding-top:.5em}
-  .dp-artist .d-rows .name{font-size:13.4vw;white-space:nowrap}
+  .dp-artist .d-rows .name{font-size:calc(13.4vw/var(--tz,1));white-space:nowrap}
   .dp-artist .d-rows .d-meta{font-size:14px;margin-top:10px}
   .dp-artist .d-rows .go{font-size:22px}
   .dp-artist .team .bar{flex-direction:column;align-items:flex-start;padding:48px 22px 22px}
@@ -375,7 +375,7 @@
   .dp-contents .count .top-row{grid-template-columns:minmax(0,1fr)}
   .dp-contents .ch{grid-template-columns:minmax(0,1fr);margin-top:36px}
   .dp-contents .ch li,.dp-contents .ch li+li{padding:24px 0;border-left:0;border-bottom:1px solid var(--hl-l)}
-  .dp-contents .ch b{font-size:19vw}
+  .dp-contents .ch b{font-size:calc(19vw/var(--tz,1))}
   .dp-contents .sum{flex-direction:column;gap:6px}
   .dp-contents .series{padding:72px 0}
   .dp-contents .series .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 8px;margin-top:30px}

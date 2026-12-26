@@ -311,18 +311,19 @@ h2{font:700 clamp(32px,3.75vw,54px)/1.16 var(--kr);letter-spacing:-.05em;text-wr
 .try-in img{position:absolute;right:0;bottom:clamp(20px,2.1vw,34px);width:min(12.6vw,190px);height:auto}
 .try-out{display:block}
 .try-go{position:absolute;inset:0}
-.try-won{display:block;margin:0 0 0 -.05em;font:800 min(10.4vw,154px)/1.2 var(--kr);letter-spacing:-.06em;white-space:nowrap}
+.try-won{display:block;margin:0 0 0 -.05em;font:800 calc(min(10.4vw,154px)/var(--tz,1))/1.2 var(--kr);letter-spacing:-.06em;white-space:nowrap}
 @media (max-width:900px){
   .try{grid-template-columns:1fr;min-height:0}
   .try-w{padding:64px var(--pad) 40px}
-  .try h2{font-size:clamp(32px,9.4vw,72px)}
+  /* 화면 너비에 맞춘 글자는 휴대폰 글자 크기 설정이 키운 배율(--tz, /assets/v13/textscale.js가 잰다)로 나눠 잘리지 않게 한다 */
+  .try h2{font-size:calc(clamp(32px,9.4vw,72px)/var(--tz,1))}
   .try .lead{margin:20px 0 28px}
-  .try .btn{min-height:76px;font-size:min(5.8vw,30px)}
+  .try .btn{min-height:76px;font-size:calc(min(5.8vw,30px)/var(--tz,1))}
   .try-k{padding:38px var(--pad) 40px;gap:30px}
-  .try-k span span{font-size:min(5.4vw,36px)}
+  .try-k span span{font-size:calc(min(5.4vw,36px)/var(--tz,1))}
   .try-in{padding-bottom:28px}
   .try-in img{bottom:18px;width:min(24vw,150px)}
-  .try-won{font-size:min(19.6vw,170px)}
+  .try-won{font-size:calc(min(19.6vw,170px)/var(--tz,1))}
 }
 
 /* 결제 시트는 검은 판 위에 있어 제 색을 따로 쥔다 */
@@ -401,7 +402,7 @@ html[data-sheet="1"]{overflow:hidden}
   .duo .big{padding-right:0}
   .duo .plan+.plan{padding-left:0;border-left:0;border-top:1px solid var(--line)}
   .duo .price b{font-size:40px}
-  .duo .big .price b{font-size:clamp(72px,22.6vw,120px)}
+  .duo .big .price b{font-size:calc(clamp(72px,22.6vw,120px)/var(--tz,1))}
   .duo .for{font-size:17px}
   .duo .plan .btn,.duo .plan:not(.big) .btn{width:100%;margin-top:26px}
   .trio{grid-template-columns:minmax(0,1fr)}
