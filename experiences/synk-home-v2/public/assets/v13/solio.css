@@ -43,10 +43,10 @@
 /* 2. 앱을 틀 없이 실제 크기로 펼친다. 앱 안의 탭과 노란 단추를 누르면 앱처럼 바뀐다.
    자리는 그림을 찍은 앱 창의 픽셀로 적는다(--u가 그 한 픽셀). --tx, --ty는 「오늘」 탭의 왼쪽과 위, --x, --y, --w, --h는 그림마다 지금 누를 한 곳이다 */
 .app{background:#fff}
-.scr{position:relative;container-type:inline-size;aspect-ratio:1440/812;overflow:hidden;background:#f4f5f7;--u:calc(100cqw/1440);--tx:293;--ty:10;--b:24}
+.scr{position:relative;container-type:inline-size;aspect-ratio:1440/812;overflow:hidden;background:#f4f5f7;--u:calc(100cqw/1440);--tx:293;--ty:10;--b:32}
 .scr[data-v=today]{--b:0}
 .scr[data-p=today]{--x:588;--y:734;--w:144;--h:56}
-.scr[data-p=today-1]{--x:931;--y:604;--w:344;--h:54}
+.scr[data-p=today-1]{--x:931;--y:667;--w:344;--h:54}
 .scr[data-p=today-2]{--x:931;--y:534;--w:344;--h:54}
 .scr[data-p=today-3]{--x:903;--y:332;--w:400;--h:216}
 .scr[data-p=today-4]{--x:1196;--y:756;--w:107;--h:36}
@@ -54,7 +54,7 @@
 @media (min-aspect-ratio:8/5){
   .scr{aspect-ratio:2;--ty:7}
   .scr[data-p=today]{--x:557;--y:642}
-  .scr[data-p=today-1]{--y:556}
+  .scr[data-p=today-1]{--y:580}
   .scr[data-p=today-2]{--y:486}
   .scr[data-p=today-3]{--y:286}
   .scr[data-p=today-4]{--y:664}
