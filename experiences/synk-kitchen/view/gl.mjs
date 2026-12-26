@@ -8,7 +8,9 @@ export class GL {
     this.fixed = Object.entries(fixed);
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl) throw new Error('webgl2');
-    this.gl = gl; this.canvas = canvas;
+    this.gl = gl; this.canvas = canvas; this.made = new Map(['Texture', 'Buffer', 'Framebuffer', 'Renderbuffer', 'VertexArray', 'Program'].map((k) => [k, new Set()]));
+    // 나갈 때 치울 수 있게 만든 것을 적어 둔다
+    for (const [k, S] of this.made) { const make = gl['create' + k], kill = gl['delete' + k]; gl['create' + k] = () => { const o = make.call(gl); if (o) S.add(o); return o; }; gl['delete' + k] = (o) => { S.delete(o); kill.call(gl, o); }; }
     // 빛을 더하려면 1보다 밝은 값을 담는 판이 필요하다. 반정밀도면 넉넉하다
     this.half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
     gl.getExtension('OES_texture_float_linear');
@@ -89,11 +91,11 @@ export class GL {
     return { tex: t, w, h, format, mips };
   }
 
-  /** 그림 파일에서. 색 바꿈 없이 적힌 값 그대로 올린다(빛의 층은 우리가 푼다). */
-  image(img, { wrap = 'clamp', mips = false, premultiply = false, nearest = false, flip = true } = {}) {
+  /** 그림 파일에서. 색 바꿈 없이 적힌 값 그대로 올린다(빛의 층은 우리가 푼다). one이면 첫 색만 담아 자리를 넷에 하나로 줄인다(가림 그림) */
+  image(img, { wrap = 'clamp', mips = false, premultiply = false, nearest = false, flip = true, one = false } = {}) {
     const { gl } = this, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.texImage2D(gl.TEXTURE_2D, 0, one ? gl.R8 : gl.RGBA8, one ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     const wr = wrap === 'repeat' ? gl.REPEAT : gl.CLAMP_TO_EDGE, f = nearest ? gl.NEAREST : gl.LINEAR;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wr); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wr);
@@ -130,7 +132,8 @@ export class GL {
 
   mipmap(t, i = 0) { const { gl } = this; gl.bindTexture(gl.TEXTURE_2D, t.texs[i].tex); gl.generateMipmap(gl.TEXTURE_2D); }
 
-  dispose() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
+  /** 그림판을 놓는다. 통째로 놓는 확장이 없는 웹뷰도 있어 만든 것을 하나씩 치운다 */
+  dispose() { const { gl } = this; for (const p of this.programs) for (const [s] of p.sh ?? []) gl.deleteShader(s); for (const [k, S] of this.made) for (const o of [...S]) gl['delete' + k](o); gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
 
 // ───────── 벡터와 카메라

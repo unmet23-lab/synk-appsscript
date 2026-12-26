@@ -21,24 +21,25 @@ export class Wall {
   constructor(root, { base, calm = false, ink = false, on = () => {}, get = grab }) {
     this.get = get; this.ink = ink; this.root = root; this.base = base; this.calm = calm; this.on = on; this.cards = []; this.open = false; this.t = 0;
     const d = this.el = document.createElement('div'); d.className = ink ? 'kt-wall day' : 'kt-wall'; d.innerHTML = '<canvas></canvas>'; root.append(d); this.cv = d.firstChild; this.c = this.cv.getContext('2d');
-    d.addEventListener('pointerdown', (e) => this.down(e)); d.addEventListener('pointermove', (e) => this.move(e)); for (const k of ['pointerup', 'pointercancel']) d.addEventListener(k, () => this.up());
+    d.addEventListener('pointerdown', (e) => this.down(e)); d.addEventListener('pointermove', (e) => this.move(e)); d.addEventListener('pointerup', () => this.up()); d.addEventListener('pointercancel', () => this.up(true));
   }
   /** 그림을 받는다. 끝내 못 받았으면 다음에 부를 때 처음부터 다시 받는다 */
   load() { return this.ready ??= this.fetch().catch((e) => { this.ready = null; throw e; }); }
   fetch() { const name = this.ink ? 'wallw' : 'wall', u = (n) => image(`${this.base}/${name}_${n}.webp`, this.get); if (this.ink && !this.day) u('day').then((i) => { this.day = i; i.alt = ''; i.className = 'kt-day'; this.el.prepend(i); }).catch(() => {}); return Promise.all([this.get(`${this.base}/${name}.json`, 'json', ALWAYS), u('card'), u('gloss'), u('note'), u('cord'), u('peg')]).then(([meta, card, gloss, note, cord, peg]) => { this.a = { meta, card, gloss, note, cord, peg }; }); }
 
-  /** items: [{ pic, line, label }], next: { top, word, label, plain }, more: { text, go } 쪽지 아래의 작은 글 단추. 벽의 그림이 아예 없으면 벽을 건너뛰고 쪽지를 누른 것으로 친다 */
+  /** items: [{ pic, line, label }], next: { top, word, label, plain }, more: { text, go } 쪽지 아래의 작은 글 단추. 벽의 그림을 끝내 못 받았으면 사진 없이 쪽지만 글 단추로 세운다 */
   async show(items, next, more = null) {
-    const mine = this.turn = {}, ok = await this.load().then(() => true, () => false); if (this.turn !== mine) return; if (!ok) { this.on('next', next); return; } this.items = items; this.next = next; this.more = more; this.open = true; this.touched = false; this.t = 0; this.el.classList.add('on'); this.made = [];
+    const mine = this.turn = {}, ok = await this.load().then(() => true, () => false); if (this.turn !== mine) return; if (!ok) items = []; this.items = items; this.next = next; this.more = more; this.open = true; this.touched = false; this.t = 0; this.el.classList.add('on'); this.made = [];
     for (const b of [...this.el.querySelectorAll('button')]) b.remove();
-    this.cards = [...items, next].map((it, i) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', it.label); b.tabIndex = 0; b.onclick = (e) => { if (e.detail === 0) this.tap(this.cards[i]); }; this.el.append(b); return { it, i, b, a: 0, v: 0, rest: ((i * 37) % 7 - 3) * 0.0065, in: 0, wait: 0.35 + i * (this.calm ? 0.02 : 0.27), up: 0 }; });
+    if (!ok) { const b = document.createElement('button'); b.type = 'button'; b.className = 'kt-note'; if (next.top) b.append(Object.assign(document.createElement('small'), { textContent: next.top })); b.append(next.word); b.onclick = () => this.on('next', next); this.el.append(b); }
+    this.cards = (ok ? [...items, next] : []).map((it, i) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', it.label); b.tabIndex = 0; b.onclick = (e) => { if (e.detail === 0) this.tap(this.cards[i]); }; this.el.append(b); return { it, i, b, a: 0, v: 0, rest: ((i * 37) % 7 - 3) * 0.0065, in: 0, wait: 0.35 + i * (this.calm ? 0.02 : 0.27), up: 0 }; });
     if (more) { const b = document.createElement('button'); b.type = 'button'; b.className = 'kt-more'; b.textContent = more.text; b.style.animationDelay = `${(0.5 + items.length * 0.27).toFixed(2)}s`; b.onclick = () => more.go(); this.el.append(b); }
     this.dip = [0, 0, 0, 0, 0]; this.dv = [0, 0, 0, 0, 0]; this.size();
   }
   hide() { this.open = false; this.turn = null; this.el.classList.remove('on'); this.cards = []; }
 
   size() {
-    if (!this.open) return; const W = this.W = this.root.clientWidth, H = this.H = this.root.clientHeight, d = this.d = Math.min(2, devicePixelRatio || 1); this.cv.width = Math.round(W * d); this.cv.height = Math.round(H * d);
+    if (!this.open || !this.a) return; const W = this.W = this.root.clientWidth, H = this.H = this.root.clientHeight, d = this.d = Math.min(2, devicePixelRatio || 1); this.cv.width = Math.round(W * d); this.cv.height = Math.round(H * d);
     const wide = W / H > 0.8, low = this.more ? 40 : 0, p = this.p = plan(this.items.length, W, H, this.ink ? { top: wide ? H * 0.27 : H * 0.265, foot: 30 + low } : wide ? { top: 40, foot: 30 + low } : { foot: 22 + low }); for (const s of p.slots) { const c = this.cards[s.i]; Object.assign(c, { x: s.x, y: s.y, r: s.r }); const [w, h] = s.note ? this.a.meta.note : [1, this.a.meta.tall]; c.b.style.cssText = `left:${s.x - p.cw * w / 2}px;top:${s.y - p.cw * 0.2}px;width:${p.cw * w}px;height:${p.cw * (h + 0.2)}px`; }
     this.made = this.cards.map((c) => this.print(c));
   }
@@ -72,8 +73,8 @@ export class Wall {
   at(e) { const r = this.el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
   down(e) { if (!this.open || !this.p) return; const [x, y] = this.at(e), c = this.find(x, y); if (!c || c.in < 1) return; this.touched = true; e.preventDefault(); this.hold = { c, x, y, a0: c.a, moved: false, lx: x, t: performance.now(), v: 0 }; this.el.setPointerCapture?.(e.pointerId); c.v += (x < c.x ? 1 : -1) * 0.5; }
   move(e) { const h = this.hold; if (!h) return; const [x, y] = this.at(e), now = performance.now(); if (Math.hypot(x - h.x, y - h.y) > 8) h.moved = true; if (h.moved) { const arm = Math.max(30, h.y - h.c.y); const a = Math.max(-0.9, Math.min(0.9, h.a0 - Math.atan((x - h.x) / arm))); h.v = 0.5 * h.v + 0.5 * (a - h.c.a) / Math.max(0.008, (now - h.t) / 1000); h.c.a = a; h.c.v = 0; h.t = now; } }
-  up() { const h = this.hold; this.hold = null; if (!h) return; if (h.moved) h.c.v = Math.max(-9, Math.min(9, h.v)); else this.tap(h.c); }
-  tap(c) { if (c.in < 1) return; c.v += (c.i % 2 ? 1 : -1) * 1.7; this.on(c === this.cards.at(-1) ? 'next' : 'photo', c.it); }
+  up(off = false) { const h = this.hold; this.hold = null; if (!h) return; if (h.moved) h.c.v = Math.max(-9, Math.min(9, h.v)); else if (!off) this.tap(h.c); }
+  tap(c) { if (!c || c.in < 1) return; c.v += (c.i % 2 ? 1 : -1) * 1.7; this.on(c === this.cards.at(-1) ? 'next' : 'photo', c.it); }
 
   tick(dt) {
     if (!this.open || !this.p) return; this.t += dt;

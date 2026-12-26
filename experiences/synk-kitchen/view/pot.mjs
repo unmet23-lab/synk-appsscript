@@ -316,11 +316,11 @@ export class Pot {
       this.acc -= 1; const d = new Float32Array(32); this.drops.splice(0, 8).forEach((x, i) => d.set(x, i * 4));
       G.to(this.wave.dst); G.blit(S.wave, { uS: this.wave.src, uPx: px, uDamp: damp, uC: c, uBack: 0.012, uVisc: 0.10 + 0.55 * visc, uRm: this.Rm, uRw: this.Rw, uT: this.t, uRoll: this.boil * 0.0015 * (1 - 0.45 * visc), uDrop: d }); this.wave.swap();
     }
-    const moving = this.flow.step(Math.min(dt, 0.033), 1.1 + 2.6 * visc);
+    const moving = this.flow.step(Math.min(dt, 0.05), 1.1 + 2.6 * visc);
     if (moving) { gl.bindTexture(gl.TEXTURE_2D, this.vel.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 44, 44, gl.RGBA, gl.FLOAT, this.flow.pack()); }
     if (moving || this.adds.length || this.boil > 0 || this.mix > 0) {
       const a = new Float32Array(16), fo = new Float32Array(16); this.adds.splice(0, 4).forEach((x, i) => a.set(x, i * 4)); this.foams.splice(0, 4).forEach((x, i) => fo.set(x, i * 4));
-      G.to(this.dye.dst); G.blit(S.dye, { uS: this.dye.src, uVel: this.vel, uDt: Math.min(dt, 0.033), uRm: this.Rm, uRw: this.Rw, uDiff: 0.05 + 0.45 * this.boil, uPx: [1 / this.dyeN, 1 / this.dyeN], uMix: this.mix, uAvg: this.avg, uAdd: a, uFoam: fo, uBoil: this.boil, uTime: this.t }); this.dye.swap();
+      G.to(this.dye.dst); G.blit(S.dye, { uS: this.dye.src, uVel: this.vel, uDt: Math.min(dt, 0.05), uRm: this.Rm, uRw: this.Rw, uDiff: 0.05 + 0.45 * this.boil, uPx: [1 / this.dyeN, 1 / this.dyeN], uMix: this.mix, uAvg: this.avg, uAdd: a, uFoam: fo, uBoil: this.boil, uTime: this.t }); this.dye.swap();
     }
     this.driftFlakes(dt);
     // 거품: 크고 적게. 한 번에 아홉을 넘기지 않는다
