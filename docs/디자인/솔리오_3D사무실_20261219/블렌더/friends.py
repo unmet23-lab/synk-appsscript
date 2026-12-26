@@ -81,13 +81,19 @@ class Friend:
                 d.update_tag()
 
 
-def glint(n, marks, sharp=26.0):
+def glint(n, marks, sharp=26.0, dip=False):
     """유리 눈에 맺히는 작은 창빛. 방의 빛이 어디에 있든, 카메라에서 본 눈의 같은 자리에 창 하나만 맺힌다.
-    marks: (눈 가운데에서 잰 자리 x, y(-1~1), 반폭, 반높이, 세기). 더한 밝기(0~)를 돌려준다."""
+    marks: (눈 가운데에서 잰 자리 x, y(-1~1), 반폭, 반높이, 세기). 더한 밝기(0~)를 돌려준다.
+    dip: 자세마다 창빛을 아래로 내릴 수 있게 한다. 돌려주는 값이 (밝기, 내리는 각도의 소켓)이 된다."""
     vt = n.node('ShaderNodeVectorTransform', vector_type='VECTOR', convert_from='WORLD', convert_to='CAMERA')
     n.link(n.coord('Reflection'), L.sock(vt, 'Vector'))
+    seen = L.sock(vt, 'Vector', True)
+    if dip:
+        ro = n.node('ShaderNodeVectorRotate', rotation_type='X_AXIS')
+        n.link(seen, L.sock(ro, 'Vector'))
+        seen, dip = L.sock(ro, 'Vector', True), L.sock(ro, 'Angle')
     sep = n.node('ShaderNodeSeparateXYZ')
-    n.link(L.sock(vt, 'Vector', True), L.sock(sep, 'Vector'))
+    n.link(seen, L.sock(sep, 'Vector'))
     x, y, z = (L.sock(sep, k, True) for k in 'XYZ')
     dot = lambda q: n.math('ADD', n.math('ADD', n.math('MULTIPLY', x, q[0]), n.math('MULTIPLY', y, q[1])), n.math('MULTIPLY', z, -q[2]))     # 카메라 자리의 z는 화면 안쪽이 +다
     out = None
@@ -105,7 +111,7 @@ def glint(n, marks, sharp=26.0):
             m = n.math('MULTIPLY', m, n.math('MULTIPLY_ADD', n.math('SUBTRACT', w, 0.10 * half), sharp, 0.30, clamp=True))      # 창살
         m = n.math('MULTIPLY', m, k)
         out = m if out is None else n.math('ADD', out, m)
-    return out
+    return (out, dip) if dip else out
 
 
 # ───────────── 몽글: 산호 양모 펠트
@@ -684,7 +690,8 @@ def moru(parent=None, loc=(0, 0, 0), scale=1.0):
         base = n.mix(low, '#EBE2FC', '#BBA8E4')              # 알은 위가 짙고 아래로 빛이 고인다
         dark = n.mix(n.math('MULTIPLY_ADD', z, -7.0, 0.42, clamp=True), '#250C42', '#6A3C9C')
         col = n.mix(pup, base, dark)
-        g = glint(n, [(0.02, 0.12, 0.25, 0.27, 1.0), (0.27, 0.03, 0.10, 0.11, 0.45)])
+        g, dip = glint(n, [(0.02, 0.12, 0.25, 0.27, 1.0), (0.27, 0.03, 0.10, 0.11, 0.45)], dip=True)
+        f.dip = lambda deg: setattr(dip, 'default_value', math.radians(deg))      # 고개를 숙이면 앞머리가 눈 위를 덮는다. 창빛을 그만큼 내린다
         n.to('Base Color', col)
         n.to('Emission Color', n.mix(n.math('MULTIPLY', g, 1.0, clamp=True), col, '#FFFFFF'))
         n.to('Emission Strength', n.math('MULTIPLY_ADD', g, 1.7, 0.10))
