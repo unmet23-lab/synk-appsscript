@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { start } from './serve.mjs';
 import { FORM } from './public/shift/solio/ask.mjs';
-import { packSheet, unpackSheet } from './public/ai/owners/sheet/shop-sheet.mjs';
+import { LINES, packSheet, unpackSheet } from './public/ai/owners/sheet/shop-sheet.mjs';
 import { MARKER, bodyOf, check, fromKey, payloadOf, send } from './public/ai/owners/sheet/send.mjs';
 import { KEY, canKeep, deskTerms, forgetSheet, fromDesk, heldSheet, holdSheet, loadSheet, mergeSheet, putSheet, saveSheet, wiped } from './public/ai/owners/sheet/store.mjs';
 import { profileFromSheet } from './public/ai/owners/desk/start.js';
@@ -431,6 +431,25 @@ test('화면', { timeout: 600000 }, async t => {
       await p.click('.top [data-go=paste]'); await p.fill('#pasted', '말투: 네, 됩니다'); assert.equal(await p.locator('#paste-read>span').count(), 1, '다 넣었으면 남은 글을 말하지 않는다');
       await p.click('[data-take]'); await p.waitForSelector('.v-sheet:not([hidden])'); assert.equal(await p.isVisible('.left'), false);
     }
+  });
+
+  await t.test('수업 활동지를 옮긴 글에서는 적은 답만 채우고, 어느 번호의 답인지 모르면 할 일을 알린다', async t => {
+    const mine = { name: '봄날꽃집', price: '꽃다발 30,000원' }, printed = LINES.slice(0, 16).map((l, i) => [`${i + 1} ${l.label}`, l.ask, l.eg]);
+    await Promise.all([[1440, 900], [390, 844], [360, 640]].map(async ([width, height]) => {
+      const { p } = await visit(t, { width, height }), read = p.locator('#paste-read');
+      await p.click('.top [data-go=paste]');
+      for (const say of ['', '모든 칸이 비어 있습니다.']) { await p.fill('#pasted', [...printed.flatMap(rows => [...rows, '']), say].join('\n')); assert.match(await read.innerText(), /채울 내용을 찾지 못했습니다/, '아무것도 적지 않은 활동지'); }
+      // 휴대폰의 글자 인식은 인쇄된 글을 먼저 적고 답을 뒤에 몰아 준다. 묻는 말 가운데서도 줄이 바뀌고 물음표는 빠지기도 한다
+      for (const mark of ['?', '']) {
+        await p.fill('#pasted', [...printed.flat().map(row => row.replace(' 가게 ', ' 가게\n').replace('?', mark)), ...Object.values(mine)].join('\n'));
+        assert.match(await read.innerText(), /번호대로 옮겨 줘/);
+      }
+      assert.equal(await p.locator('[data-take]').isDisabled(), true); await clear(p, `${width} 모르는 활동지 글`);
+      await p.fill('#pasted', printed.flatMap((rows, i) => [...rows, mine[LINES[i].id] ?? '(빈칸)', '']).join('\n'));
+      assert.deepEqual(await p.locator('#paste-read>span').allInnerTexts(), ['두 줄을 읽었습니다. 이름, 값']); await clear(p, `${width} 활동지 글`);
+      await p.click('[data-take]'); await p.waitForSelector('.v-sheet:not([hidden])'); assert.equal(await p.isVisible('.left'), false);
+      assert.deepEqual(await p.evaluate(k => JSON.parse(localStorage.getItem(k)).sheet, KEY), mine);
+    }));
   });
 
   await t.test('업무실의 빈 칸을 한 장으로 채우고, 다르게 적힌 칸은 고르게 한다', async t => {
