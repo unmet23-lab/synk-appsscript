@@ -2,11 +2,13 @@
 import { Night } from './core/night.mjs';
 import { LINES, NIGHTS, nightFor } from './core/orders.mjs';
 import { ITEMS, WORDS, finder, meaning } from './core/words.mjs';
-import { LATER, Scene, redOf } from './view/scene.mjs';
+import { FOOD, LATER, Scene, redOf } from './view/scene.mjs';
+import { platesOf } from './view/stage.mjs';
+import { filesOf } from './view/guest.mjs';
 import { Hud } from './view/hud.mjs';
 import { Wall } from './view/wall.mjs';
 import { Sound } from './sound.mjs';
-import { ALWAYS, grab } from './net.mjs';
+import { ALWAYS, drop, stock, take } from './net.mjs';
 
 /** 그림이 준비된 손님 */
 export const READY = ['yuzu', 'solio', 'moru', 'mongle', 'bito', 'noya', 'phone'];
@@ -28,20 +30,41 @@ const STEMS = [['포장', '포장하다'], ['모자라', '모자라다'], ['매�
 
 const RADIO = 1.45;          // 골목 라디오의 크기. 손님이 말하면 물러나고 냄비가 끓으면 묻힌다
 
+/** 그림과 소리가 있는 곳 */
+const HOME = new URL('./assets', import.meta.url).href;
+/** 글꼴의 이름과 파일. 앱이 이미 갖고 있는 것은 받지 않는다 */
+const FONTS = [['SUIT Variable', 'suit'], ['Inter Tight Variable', 'inter']], fontsHere = () => new Set([...document.fonts].map((f) => f.family.replace(/"/g, '')));
+/** 문이 열리고 첫 손님이 오기까지 나는 소리 */
+const EARLY = { white: ['day', 'ring', 'pickup'], night: ['bulb', 'night', 'cloth'] };
+const isWhite = (skin, deck) => (skin ?? deck?.app) === 'level', faceOf = (o) => o.pic ?? o.who, plateOf = (white, w, h) => (white ? 'w' : '') + (w / h > 0.8 ? 'l' : 'p');
+
+let asked = 0;          // 미리 받기의 차례. 게임이 앉기 시작하면 하나 올라가고, 미리 받던 쪽은 더 청하지 않고 물러난다
+/**
+ * 앱이 게임을 고르는 화면에서 부른다. 첫 손님을 맞을 때까지 드는 파일을 첫 그림, 목소리, 재료의 차례로 받아만 둔다(3MB 아래). 뒤에 오는 mount가 그대로 꺼내 쓰고, 오는 중인 것도 이어받는다.
+ * 화면과 그림판과 소리판은 건드리지 않는다. 못 받은 것이 있어도 조용히 끝나고, 그것은 mount가 제 손으로 받는다.
+ */
+export async function warm({ deck = null, skin = null, base = HOME } = {}) {
+  const mine = ++asked, white = isWhite(skin, deck), read = async (url, as) => { const b = mine === asked ? await stock(url) : null; if (!b) throw new Error('물러난다: ' + url); return new Response(b)[as](); }, all = (list) => Promise.all(list.map((f) => (mine === asked ? stock(`${base}/${f}`) : null)));
+  try {
+    const first = nightFor(deck, null).orders[0], guest = filesOf(white ? 'phone' : faceOf(first)), key = plateOf(white, innerWidth, innerHeight), [plate] = await Promise.all([read(`${base}/${key}.json`, 'json'), all(['lut.bin', ...(white ? guest : [])])]), { want, extra } = platesOf(plate); await all([...want, ...extra].map((n) => `${key}_${n}.webp`));
+    const snd = new Sound({ base, get: read }); await snd.load(EARLY[white ? 'white' : 'night']); await snd.more([first.who]); const has = fontsHere(); await all([...FOOD, ...(white ? [] : guest), ...FONTS.filter(([n]) => !has.has(n)).map(([, f]) => `font/${f}.woff2`)]);
+  } catch { /* 줄이 끊겼거나 게임이 먼저 앉았다 */ }
+}
+
 /**
  * 게임을 앉힌다. 첫 그림이 화면에 오른 뒤에 손잡이 { pause, resume, leave }를 준다. 못 앉으면 붙인 것을 모두 치우고 까닭을 던진다.
  * 앉는 사이에 나가기를 누르면 그 자리에서 치우고 onLeave를 부른다. 그때 주는 손잡이는 눌러도 아무 일도 하지 않는다.
  * tries는 첫 그림을 몇 번까지 다시 받을지, began은 앉기 시작하자마자 손잡이를 받을 함수다(그림판을 잃고 다시 설 때 쓴다).
  */
-export async function mount(el, { deck = null, skin = null, lang = 'mn', calm = false, mute = false, best = null, onward = null, onEnd = () => {}, onLeave = () => {}, orders = null, auto = !!navigator.userActivation?.hasBeenActive, base = new URL('./assets', import.meta.url).href, tries = 4, began = () => {} } = {}) {
-  const level = (skin ?? deck?.app) === 'level', L = lang === 'ko' ? 'en' : lang, find = finder(deck), faceOf = (o) => o.pic ?? o.who; let plan = { ...nightFor(deck, best), menu: best?.menu ?? [] }; const night0 = () => (orders ?? plan.orders).filter((o) => READY.includes(faceOf(o))), who = [...new Set(night0().map((o) => o.who))], pics = [...new Set(night0().map(faceOf))];
-  let night = null, scene = null, wall = null, ro = null, live = true, paused = false, held = false, last = 0, raf = 0, dpr = 1, slow = 0, frames = 0, falls = 0, photo = null, ended = false, heir = null, gone = false, left = false, kept = best, set = false, due = false, here = el.isConnected; const shots = [], hands = new Map(), lit = new Map(), off = new AbortController(), get = (url, as, n) => grab(url, as, n, off.signal);
+export async function mount(el, { deck = null, skin = null, lang = 'mn', calm = false, mute = false, best = null, onward = null, onEnd = () => {}, onLeave = () => {}, orders = null, auto = !!navigator.userActivation?.hasBeenActive, base = HOME, tries = 4, began = () => {} } = {}) {
+  asked++; const level = isWhite(skin, deck), L = lang === 'ko' ? 'en' : lang, find = finder(deck); let plan = { ...nightFor(deck, best), menu: best?.menu ?? [] }; const night0 = () => (orders ?? plan.orders).filter((o) => READY.includes(faceOf(o))), who = [...new Set(night0().map((o) => o.who))], pics = [...new Set(night0().map(faceOf))];
+  let night = null, scene = null, wall = null, ro = null, live = true, paused = false, held = false, last = 0, raf = 0, dpr = 1, slow = 0, frames = 0, falls = 0, photo = null, ended = false, heir = null, gone = false, left = false, kept = best, set = false, due = false, here = el.isConnected; const shots = [], hands = new Map(), lit = new Map(), off = new AbortController(), get = (url, as, n) => take(url, as, n, off.signal);
   const gloss = (p, i, parts) => { const ko = wordIn(p, i, parts, find), mean = ko && meaning(ko, L, find); return mean ? { ko, mean } : null; };
   const hud = new Hud(el, { lang, gloss, mute, ink: level, onWord: (ko) => { night?.peek(ko); snd.play('pick', { gain: 0.4 }); }, onLeave: () => leave(), onMute: (m) => snd.setMute(m) }), snd = new Sound({ base, mute, phone: level, get });
   // 멈추고 나가기. 첫 그림을 받는 동안에도 나가기 단추는 떠 있으니 맨 먼저 갖춘다. 앱이 멈춘 것(held)과 화면이 가려진 것은 따로여서, 둘 다 풀려야 다시 흐른다
   const sync = () => { const p = held || document.hidden; if (p === paused) return; paused = p; if (p) { snd.pause(); return; } last = performance.now(); if (night?.opened) snd.resume(); else if (due) open(); };
   const pause = () => { held = true; if (heir) heir.pause(); else sync(); }, resume = () => { held = false; if (heir) heir.resume(); else sync(); };
-  const shut = () => { if (!live) return; live = false; off.abort(); cancelAnimationFrame(raf); ro?.disconnect(); document.removeEventListener('visibilitychange', sync); wall?.hide(); snd.close(); hud.remove(); scene.gone = true; scene.st?.G.dispose(); };
+  const shut = () => { if (!live) return; live = false; off.abort(); drop(); cancelAnimationFrame(raf); ro?.disconnect(); document.removeEventListener('visibilitychange', sync); wall?.hide(); snd.close(); hud.remove(); scene.gone = true; scene.st?.G.dispose(); };
   const leave = () => { if (left) return; left = true; heir?.leave(); shut(); onLeave(); };
   /** 앉는 차례의 한 걸음. 못 하면 치우고 까닭을 던진다. 그사이 나갔거나 앱이 자리를 치웠으면 거짓이다 */
   const seat = async (job) => { try { await job; } catch (e) { if (live) { shut(); throw e; } } if (live && here && !el.isConnected) shut(); return live; };
@@ -62,10 +85,10 @@ export async function mount(el, { deck = null, skin = null, lang = 'mn', calm = 
   };
   const buzz = (ms) => { if (!calm) navigator.vibrate?.(ms); };
   scene = new Scene(hud.canvas, { calm, base, get, on: (type, d) => { heard[type]?.(d ?? {}); if (type === 'plate') plated++; } }); let plated = 0, simmer = 0, heardAt = 0;          // simmer: 끓는 소리는 거품보다 한 박자 늦게 차오른다. heardAt: 라디오가 지금 얼마나 들리나
-  const shape = () => (level ? 'w' : '') + (el.clientWidth / el.clientHeight > 0.8 ? 'l' : 'p'), KEEP = { p: [0.125, 0.045, 0.875, 0.955], l: [0.10, 0.02, 0.90, 0.98], wp: [0.125, 0.045, 0.875, 0.955], wl: [0.10, 0.02, 0.90, 0.98] };
+  const shape = () => plateOf(level, el.clientWidth, el.clientHeight), KEEP = { p: [0.125, 0.045, 0.875, 0.955], l: [0.10, 0.02, 0.90, 0.98], wp: [0.125, 0.045, 0.875, 0.955], wl: [0.10, 0.02, 0.90, 0.98] };
 
   // 글꼴: 앱이 이미 갖고 있으면 그것을 쓰고, 없으면 여기 것을 부른다. 손글씨는 팻말을 드는 손님이 있을 때만
-  const has = new Set([...document.fonts].map((f) => f.family.replace(/"/g, ''))), face = (name, file, o) => (has.has(name) ? document.fonts.load(`700 20px "${name}"`, 'Маргааш орой 떡볶이').catch(() => {}) : get(`${base}/font/${file}.woff2`, 'arrayBuffer', ALWAYS).then((b) => new FontFace(name, b, o).load()).then((f) => { document.fonts.add(f); }).catch(() => {}));
+  const has = fontsHere(), face = (name, file, o) => (has.has(name) ? document.fonts.load(`700 20px "${name}"`, 'Маргааш орой 떡볶이').catch(() => {}) : get(`${base}/font/${file}.woff2`, 'arrayBuffer', ALWAYS).then((b) => new FontFace(name, b, o).load()).then((f) => { document.fonts.add(f); }).catch(() => {}));
   let hand = null; const pen = () => (hand ??= face('KT Pen', 'pen', {}));
   // 휴대폰에서 다른 앱에 다녀오면 그림판이 날아갈 수 있다. 까만 화면으로 멈추지 않고, 돌아왔을 때 이 밤을 처음부터 다시 연다
   const revive = async () => {
@@ -78,7 +101,7 @@ export async function mount(el, { deck = null, skin = null, lang = 'mn', calm = 
   wall = new Wall(hud.root, { base, calm, get, ink: level, on: (type, d) => { if (type === 'clip') { snd.play(level ? 'stamp' : 'clip', { gain: 0.8 }); buzz(5); } else if (type === 'photo') { const cues = snd.words(d.who, d.key); snd.say(d.who, d.key); if (level) hud.say(d.line, { cues, seconds: snd.seconds(d.who, d.key) ?? 4, keep: false }); } else if (type === 'next') { if (onward) leave(); else again(); } } });
   /** 첫 그림 뒤에 마저 받는다. 첫 손님에게 필요한 것(국물과 재료, 얼굴과 목소리, 글꼴)이 먼저이고, 나머지는 노는 동안 차례로 온다 */
   const rest = async () => {
-    const wide = { weight: '100 900' }; const heard1 = snd.load(level ? ['day', 'ring', 'pickup'] : ['bulb', 'night', 'cloth']).then(() => snd.more(who.slice(0, 1))); await Promise.all([scene.fill(level ? [] : pics.slice(0, 1)), mute ? null : heard1, face('SUIT Variable', 'suit', wide), face('Inter Tight Variable', 'inter', wide), pics[0] === 'moru' ? pen() : null]); if (!live) return; set = true; slow = frames = 0; await heard1; await snd.rest();          // 소리를 끄고 연 판은 소리를 기다리지 않는다
+    const wide = { weight: '100 900' }; const heard1 = snd.load(EARLY[level ? 'white' : 'night']).then(() => snd.more(who.slice(0, 1))); await Promise.all([scene.fill(level ? [] : pics.slice(0, 1)), mute ? null : heard1, ...FONTS.map(([n, f]) => face(n, f, wide)), pics[0] === 'moru' ? pen() : null]); if (!live) return; set = true; slow = frames = 0; await heard1; await snd.rest();          // 소리를 끄고 연 판은 소리를 기다리지 않는다
     for (const w of who.slice(1)) { if (!live) return; await Promise.all([level ? null : scene.more([w]), snd.more([w]), w === 'moru' ? pen() : null]); } await Promise.all([pen(), wall.load().catch(() => {}), snd.list().then(() => Promise.all([snd.rest(), snd.more(who)]))]);          // 끝내 못 받은 소리가 있으면 여기서 한 번 더 받는다
   };
 
