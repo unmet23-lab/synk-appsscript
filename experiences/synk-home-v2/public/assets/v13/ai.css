@@ -734,3 +734,5 @@ video.on{opacity:1}
 }
 /* 글자를 많이 키워 둔 가장 좁은 휴대폰의 영어: 과정 안내의 이름과 값을 위아래로 세운다 */
 @media (max-width:340px){.big:lang(en) .cur-spec div{grid-template-columns:minmax(0,1fr);gap:0}}
+/* 영어는 글이 길어, 편성과 강사 아래 안내를 두 줄로 접어 링크 셋을 한 줄에 세운다. 창이 좁아 줄이 바뀌면 오른쪽에 맞춘다 */
+@media (min-width:1001px) and (orientation:landscape){:lang(en) :is(#formats,#instructors) .more{justify-content:flex-end}:lang(en) :is(#formats,#instructors) .more p{flex-basis:22em}}
