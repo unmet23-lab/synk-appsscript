@@ -196,7 +196,8 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
     const t = host.querySelector('.sbz-tally[data-rise]');
     if (t && t.dataset.rise && !risen.has(t.dataset.rise)) { risen.add(t.dataset.rise); t.classList.add('rise'); }
     const layer = sc.consent ? 'consent' : sc.settings ? 'settings' : '';
-    if (layer && layer !== lastLayer) host.querySelector('[data-first]')?.focus?.();
+    // 초점은 단추에 주되 창은 맨 위부터 보인다. 단추까지 내려가면 보낼 파일이 많을 때 시작하지 못한 까닭이 위로 밀려난다(2026-12-26)
+    if (layer && layer !== lastLayer) host.querySelector('[data-first]')?.focus?.({ preventScroll: true });
     // 장면이 바뀌면 맨 위 문장으로 초점을 옮긴다. 다만 초점이 사무실 하위 탭 줄 안에 있으면 뺏지 않는다(찾기 팔레트 등에서 열었을 때는 제목으로 옮긴다 · GPT 검수 GA2)
     else if (keyOf(sc) !== lastKind && lastKind) { host.scrollTop = 0; if (!a?.closest?.('[data-office-subnav]')) host.querySelector('.sbz-h')?.focus?.({ preventScroll: true }); }
     else if (was) {

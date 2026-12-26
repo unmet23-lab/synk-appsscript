@@ -648,6 +648,16 @@ test('가게 정보나 장부가 늦게 와도 첫날의 차례는 같다: 아�
     o.pass(BOOT_MS + 40); Object.assign(o, more); o.extra.loading = false; o.draw();
     assert.equal(o.deck.hello.go, '하나씩 보기');
   }
+  // 첫인사를 듣는 사이 직접 하실 일이 늦게 왔다. 아직 누르기 전이면 그 일부터 보이고, 이미 문의를 쓰고 계시면 그대로 둔다
+  const late = rig({ now: [FILES], setup: [CANON], ask: askCtl(), starting });
+  assert.equal(late.deck.hello.go, '첫 문의 넣어 보기');
+  late.now = [HAND, FILES]; late.draw();
+  assert.deepEqual([late.deck.phase, late.deck.hello.go], ['hello', '하나씩 보기']);
+  late.do('start');
+  assert.deepEqual([late.deck.phase, late.deck.card.id], ['card', HAND.id]);
+  const typing = rig({ now: [FILES], setup: [CANON], ask: askCtl(), starting });
+  typing.do('start'); typing.now = [HAND, FILES]; typing.draw();
+  assert.equal(typing.deck.phase, 'ask');
   // 카드를 보는 중에 장부가 왔다. 다른 새 일은 보던 카드 바로 뒤에 끼지만, 「처음 넣기」는 맨 뒤다
   const d = rig({ setup: [CANON, FOLDER], ask: askCtl(), starting });
   d.do('start'); d.ctl.askLater(); d.draw();

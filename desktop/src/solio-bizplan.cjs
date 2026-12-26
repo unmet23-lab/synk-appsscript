@@ -52,6 +52,8 @@ function dataSignature(data){
   rows.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:(a.size??-1)-(b.size??-1)||(key(a)<key(b)?-1:key(a)>key(b)?1:0));
   return createHash('sha256').update(JSON.stringify(rows.map(r=>[r.name,r.size,r.contentSha256])),'utf8').digest('hex');
 }
+/* 동의 창에 띄운 것의 지문. 계획서와 함께 보내는 자료를 한데 묶는다. 자료 목록의 지문만 보면, 새로 놓은 다른 계획서가 창에 뜨기 전에 누르신 동의가 그 계획서에 걸린다(2026-12-26) */
+const shownSignature=pending=>createHash('sha256').update(JSON.stringify([pending.sha256,pending.dataSignature]),'utf8').digest('hex');
 /* 지난 동의가 이번 목록을 덮는지. 계획서 본문만 보내는 놓기(자료 없음, 'none')는 어느 동의든 덮는다(새로 나가는 회사 자료가 없다).
    회사 자료가 붙으면 지난 동의 때와 목록 지문이 같아야 한다. 지문이 없는 옛 동의는 회사 자료가 붙은 놓기를 덮지 않는다 */
 function consentCovers(consent,signature){
@@ -76,6 +78,8 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
   const ping=()=>{try{changed();}catch{}};
 
   async function readConsent(member){
+    // 그만두셨는데 기록을 지우지 못했다. 남은 기록을 동의로 보지 않고 다시 여쭌다
+    if(slot(member).withdrawn)return null;
     try{const v=await store.readJson(path.join(dirOf(member),'consent.json'));if(!v||!Number.isFinite(v.at))return null;return typeof v.dataSignature==='string'&&/^(none|[0-9a-f]{64})$/.test(v.dataSignature)?{at:v.at,dataSignature:v.dataSignature}:{at:v.at};}catch{return null;}
   }
   /* 무료 횟수는 서버가 센다. 1분 안에 읽은 값은 다시 묻지 않는다 */
@@ -130,7 +134,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     // 남은 수 · 심사 중 · 알림은 기다림이 다 끝난 뒤 한꺼번에 읽는다. 사이에 심사가 끝나면 옛 남은 수와 새 「심사 끝」이 섞인 판이 나갔다
     const free=s.free?.value&&!s.free.value.error?s.free.value:null;
     return {ok:true,consent,free:free?.free||null,ready:free?free.ready:null,freeError:s.free?.value?.error||null,maxChars:MAX_FREE_CHARS,
-      busy:s.busy?{...s.busy}:null,pending:s.pending?{plan:s.pending.plan,data:s.pending.data,dataSignature:s.pending.dataSignature,reconsent:!!consent&&!consentCovers(consent,s.pending.dataSignature),agreed:s.pending.agreed===true}:null,notice:s.notice,saved,view};
+      busy:s.busy?{...s.busy}:null,pending:s.pending?{plan:s.pending.plan,data:s.pending.data,dataSignature:shownSignature(s.pending),reconsent:!!consent&&!consentCovers(consent,s.pending.dataSignature),agreed:s.pending.agreed===true}:null,notice:s.notice,saved,view};
   }
 
   /* 놓은 파일을 목록에 올린다. 동의가 있으면 바로 심사하고, 없으면 동의를 기다린다 */
@@ -390,10 +394,10 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
         case 'drop':return place(a,Array.isArray(args?.paths)?args.paths:[]);
         case 'consent':{
           if(!s.pending)return {ok:false,code:'PLAN_MISSING'};
-          const signature=s.pending.dataSignature||dataSignature(s.pending.data);
+          const signature=s.pending.dataSignature;
           // 화면에 띄워 둔 목록의 지문과 지금 기다리는 목록의 지문이 달라야 할 까닭이 없다. 그사이 다른 놓기로 목록이 바뀌었으면
           // 사람이 보지 못한 목록에 동의를 남기지 않고, 방이 새 목록을 다시 보이게 한다(2차 검수 GB1)
-          if(args?.dataSignature!==signature)return {ok:false,code:'STALE_CONSENT'};
+          if(args?.dataSignature!==shownSignature(s.pending))return {ok:false,code:'STALE_CONSENT'};
           // 동의를 남기기 전에 기다리는 목록을 붙잡아 두고 디스크의 실제 파일을 다시 읽는다. 동의 창을 띄운 뒤 같은 경로의 회사 자료 내용이 바뀌었으면
           // 사람이 보지 못한 내용에 동의를 남기지 않고 새 지문으로 목록을 다시 보이며(3차 검수 GB1), 계획서 본문이 바뀌었으면 PLAN_CHANGED로 멈춘다(GD1)
           // 장부 다시 읽기 → 지문 확인 → consent.json 쓰기 → 디스크 최종 재확인을 계정 대기열 한 줄에서 끝낸다(r4 GA18).
@@ -422,7 +426,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
             // 이 PC에 적지 못했으면(자리가 없다, 쓸 수 없다) 시작하지 않고 그 까닭을 말한다
             try{await store.writeJson(dirOf(member),'consent.json',{at:now(),dataSignature:signature},same(member));}
             catch(e){return {ok:false,code:e.code==='AUTH_CHANGED'?e.code:'CONSENT_SAVE'};}
-            asked.wrote=true;
+            asked.wrote=true;s.withdrawn=false;
             // 동의를 쓰는 사이 다른 놓기 · 취소가 기다리는 목록을 바꿨으면 그 새 목록으로 심사를 시작하지 않는다(3차 검수 GB2 · CB1)
             if(s.pending!==lockedPending||s.pending.dataSignature!==signature)return gone();
             // 쓰는 사이 디스크의 회사 자료 · 계획서가 바뀌었으면 동의한 것과 다른 내용이 나간다. 멈추고 새 목록으로 다시 묻는다(r4 GA19)
@@ -447,7 +451,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
           const asked=s.asked;
           if(asked){
             asked.off=true;
-            s.undo=store.line(member,()=>!asked.wrote?null:asked.before?store.writeJson(dirOf(member),'consent.json',asked.before,same(member)):io.rm(path.join(dirOf(member),'consent.json'),{force:true})).catch(()=>{}).then(ping);
+            s.undo=store.line(member,()=>!asked.wrote?null:asked.before?store.writeJson(dirOf(member),'consent.json',asked.before,same(member)):io.rm(path.join(dirOf(member),'consent.json'),{force:true})).catch(()=>{s.withdrawn=true;}).then(ping);
           }
           s.asked=null;s.placement=null;s.pending=null;s.notice=null;s.ac?.abort();ping();return {ok:true};
         }

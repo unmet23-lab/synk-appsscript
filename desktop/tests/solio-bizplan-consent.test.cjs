@@ -89,7 +89,7 @@ test('첫 놓기는 묻고, 동의하면 consent.json에 그때 보낸 자료 �
   assert.equal(v.pending.reconsent,false);
   assert.equal(starts(t),0,'동의 전에는 아무것도 보내지 않는다');
   const expected=dataSignature(v.pending.data);
-  assert.equal(v.pending.dataSignature,expected);
+  assert.match(v.pending.dataSignature,/^[0-9a-f]{64}$/,'창에 띄운 계획서와 자료를 함께 묶은 지문이다');
   assert.deepEqual(await t.consent(),{ok:true});
   v=await t.idle();
   const stored=JSON.parse(await fs.readFile(await t.consentFile(),'utf8'));
@@ -128,7 +128,7 @@ test('새 회사 자료를 더하면 바로 심사하지 않고 목록 전부와
   assert.match(sent,/단골손님/,'새 자료 내용이 심사 요청에 들어간다');
   assert.match(sent,/300만 원/,'원래 자료도 함께 들어간다');
   const stored=JSON.parse(await fs.readFile(await t.consentFile(),'utf8'));
-  assert.equal(stored.dataSignature,v.pending.dataSignature);
+  assert.equal(stored.dataSignature,dataSignature(v.pending.data));
   assert.deepEqual(await t.s.act(t.a,'drop',{paths:[t.plan,t.extra,t.ledger]}),{ok:true},'새 목록으로 동의한 뒤에는 같은 목록이면 바로 심사');
   await t.idle();
 });
@@ -177,7 +177,6 @@ test('동의 창을 띄운 사이 다른 놓기로 목록이 바뀌면 옛 지�
   // 화면은 본문만 놓은 목록을 띄웠다
   assert.deepEqual(await t.s.act(t.a,'drop',{paths:[t.plan]}),{ok:true,ask:'consent'});
   const shown=(await t.s.snapshot(t.a)).pending.dataSignature;
-  assert.equal(shown,'none');
   // 동의를 누르기 전에 다른 놓기가 장부를 붙였다
   assert.deepEqual(await t.s.act(t.a,'drop',{paths:[t.plan,t.ledger]}),{ok:true,ask:'consent'});
   const now=(await t.s.snapshot(t.a)).pending.dataSignature;
@@ -195,7 +194,7 @@ test('동의 창을 띄운 사이 다른 놓기로 목록이 바뀌면 옛 지�
   assert.deepEqual(v.pending.data.map(d=>d.name),['매출장부.csv']);
   assert.deepEqual(await t.s.act(t.a,'consent',{dataSignature:now}),{ok:true});
   await t.idle();
-  assert.equal(JSON.parse(await fs.readFile(await t.consentFile(),'utf8')).dataSignature,now);
+  assert.equal(JSON.parse(await fs.readFile(await t.consentFile(),'utf8')).dataSignature,dataSignature(v.pending.data));
   assert.match(lastPrompts(t),/300만 원/);
 });
 
@@ -284,6 +283,37 @@ test('그만두기: 심사가 막 시작된 뒤에 눌렸으면 멈추기로 듣
   assert.deepEqual([turns(t),v.pending,v.consent,v.notice],[0,null,null,{code:'CANCELLED',counted:false}]);
 });
 
+test('그만두셨는데 동의 기록을 지우지 못해도, 다음에 놓으시면 다시 여쭙는다. 다시 동의하시면 그때부터는 여쭙지 않는다', async () => {
+  let locked=false;
+  const io={...real,rm:async(p,...rest)=>{if(locked&&path.basename(p)==='consent.json')throw Object.assign(new Error('EBUSY'),{code:'EBUSY'});return real.rm(p,...rest);}};
+  const t=await setup({io}),open=t.server.start;
+  t.server.start=async()=>{throw Object.assign(new Error('NETWORK'),{code:'NETWORK'});};
+  await t.s.act(t.a,'drop',{paths:[t.plan]});await t.consent();
+  locked=true;await t.s.act(t.a,'cancel');
+  t.server.start=open;
+  assert.deepEqual(await t.s.act(t.a,'drop',{paths:[t.plan]}),{ok:true,ask:'consent'});
+  assert.ok(await savedConsent(t),'지우지 못한 기록이 정말 남아 있다');
+  assert.equal(starts(t),0);
+  assert.deepEqual(await t.consent(),{ok:true});await t.idle();
+  assert.deepEqual(await t.s.act(t.a,'drop',{paths:[t.plan]}),{ok:true});await t.idle();
+  assert.equal(starts(t),2);
+});
+/* 새로 놓은 계획서의 창이 뜨기 전에 앞 창의 단추가 눌린다. 함께 보내는 자료가 없거나 같으면 자료 목록만으로는 두 창이 갈리지 않는다(2026-12-26) */
+test('동의는 창에 뜬 계획서에만 걸린다. 다른 계획서를 놓은 바로 뒤 앞 창에서 누르셨으면 보내지 않고 새 창에서 다시 여쭙는다', async () => {
+  for(const kinds of [[],['ledger']]){
+    const t=await setup(),other=path.join(t.docs,'다른계획서.md'),data=kinds.map(k=>t[k]);
+    await fs.writeFile(other,PLAN+'\n# 따로 둔 투자 조건\n아직 아무에게도 보이지 않은 글입니다.');
+    await t.s.act(t.a,'drop',{paths:[t.plan,...data]});
+    const shown=(await t.s.snapshot(t.a)).pending.dataSignature;
+    await t.s.act(t.a,'drop',{paths:[other,...data]});
+    assert.deepEqual(await t.s.act(t.a,'consent',{dataSignature:shown}),{ok:false,code:'STALE_CONSENT'});
+    assert.deepEqual([starts(t),turns(t),await savedConsent(t)],[0,0,null]);
+    assert.equal((await t.s.snapshot(t.a)).pending.plan.name,'다른계획서.md');
+    assert.deepEqual(await t.consent(),{ok:true},'새 창을 보고 누르시면 그 계획서를 심사한다');await t.idle();
+    assert.match(lastPrompts(t),/투자 조건/);
+  }
+});
+
 /* 동의는 적었는데 심사를 시작하지 못했다. 창을 닫으면 까닭이 뒤쪽 화면에만 남고 파일도 다시 놓아야 한다. 창을 그대로 두고 그 안에서 말한다 */
 test('시작하지 못한 심사: 동의 창이 그대로 서서 까닭을 말하고, 거기서 다시 누르면 시작한다. 그만두면 방금 한 동의도 거둔다', async () => {
   for(const [code,say] of [['NETWORK',/인터넷 연결을 본 뒤 다시 눌러 주세요/],['LOGIN',/로그인이 풀려/],['DAILY_LIMIT',/내일 다시 놓아 주세요/],['NOT_CONFIGURED',/아직 열지 못했습니다/]]){
@@ -362,7 +392,7 @@ test('동의 창을 띄운 뒤 같은 경로의 회사 자료 내용이 바뀌�
   assert.deepEqual(await t.s.act(t.a,'consent',{dataSignature:shown}),{ok:false,code:'STALE_CONSENT'},'옛 지문으로는 다시 해도 막힌다');
   assert.deepEqual(await t.s.act(t.a,'consent',{dataSignature:v.pending.dataSignature}),{ok:true},'새 목록을 보고 동의하면 심사한다');
   await t.idle();
-  assert.equal(JSON.parse(await fs.readFile(await t.consentFile(),'utf8')).dataSignature,v.pending.dataSignature);
+  assert.equal(JSON.parse(await fs.readFile(await t.consentFile(),'utf8')).dataSignature,dataSignature(v.pending.data));
   assert.match(lastPrompts(t),/999만 원/);
 });
 
@@ -372,7 +402,6 @@ test('consent.json을 쓰는 사이 다른 놓기가 기다리는 목록을 바�
   const t=await setup({io});
   assert.deepEqual(await t.s.act(t.a,'drop',{paths:[t.plan]}),{ok:true,ask:'consent'});
   const shown=(await t.s.snapshot(t.a)).pending.dataSignature;
-  assert.equal(shown,'none');
   // 본문만 띄운 동의를 쓰는 동안 장부를 붙인 새 놓기가 들어온다
   hook=async()=>{assert.deepEqual(await t.s.act(t.a,'drop',{paths:[t.plan,t.ledger]}),{ok:true,ask:'consent'});};
   assert.deepEqual(await t.s.act(t.a,'consent',{dataSignature:shown}),{ok:false,code:'STALE_CONSENT'});
@@ -485,7 +514,8 @@ function fakeDocument(){
     querySelectorAll(sel){return [...this.walk()].filter(e=>matches(e,sel));}
     querySelector(sel){return this.querySelectorAll(sel)[0]||null;}
     closest(sel){for(let c=this;c&&c.nodeType===1;c=c.parentNode)if(matches(c,sel))return c;return null;}
-    focus(){doc.activeElement=this;}
+    // 브라우저처럼, 초점을 받은 것이 보이게 그것이 든 창을 내린다
+    focus(o){doc.activeElement=this;const d=o?.preventScroll?null:this.closest('.sbz-dialog');if(d&&d!==this)d.scrollTop=900;}
     getBoundingClientRect(){return {top:0,left:0,width:0,height:0};}
     addEventListener(t,f){if(!this.listeners.has(t))this.listeners.set(t,new Set());this.listeners.get(t).add(f);}
     removeEventListener(t,f){this.listeners.get(t)?.delete(f);}
@@ -567,6 +597,20 @@ test('판이 늦게 와 장면이 바뀌어도 사무실 하위 탭 안의 초�
     else assert.equal(doc.activeElement,head,where+': 맨 위 문장으로 옮긴다');
     v.dispose();
   }
+});
+
+test('심사를 시작하지 못해 동의 창이 다시 서면, 초점은 단추에 두고 창은 까닭이 있는 맨 위부터 보인다(2026-12-26)', async () => {
+  const {mountSolioBizplan}=await import('../renderer/solio-bizplan-view.mjs');
+  const doc=fakeDocument(),host=doc.createElement('div'),plan={name:'계획서.md',size:1,chars:10};
+  let snap={ok:true,consent:null,free:{limit:3,used:0,left:3},ready:true,view:{},busy:{at:1,stage:'open',part:0,total:0,title:'',plan,data:[]}};
+  const v=mountSolioBizplan(host,{api:{snapshot:async()=>snap},doc});
+  v.open();await tick();
+  assert.equal(host.querySelector('.sbz-dialog'),null);
+  snap={...snap,busy:null,pending:{plan,data:[],dataSignature:'a'.repeat(64),reconsent:false,agreed:true},notice:{code:'NETWORK'}};await v.room.refresh();
+  const dialog=host.querySelector('.sbz-dialog');
+  assert.ok(dialog.querySelector('.sbz-notice'));
+  assert.deepEqual([doc.activeElement.dataset.act,dialog.scrollTop],['consent',0]);
+  v.dispose();
 });
 
 // ── r4 본체(desktop/src/solio-bizplan.cjs) 회귀: GA18 · GA19 ──
