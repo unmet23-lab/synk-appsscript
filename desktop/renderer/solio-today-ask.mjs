@@ -57,6 +57,7 @@ const TEXT = Object.freeze({
   copied: '답장을 복사했습니다. 손님 대화창에 붙여 넣어 보내 주세요.',
   copyFail: '복사하지 못했습니다. 위의 글을 골라 직접 복사해 주세요.',
   sent: '보냈다고 적지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
+  moved: '업무 폴더가 바뀌어 받은 글만 남겼습니다. 아래 단추를 누르시면 새 가게의 가격표로 다시 읽습니다.',
 });
 
 /* 조정기. send(cmd, value)는 본체의 답({ ok, model, response } 또는 { ok: false, code, message })을 주고, copy(글)는 복사했는지다.
@@ -69,7 +70,7 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
     const acct = account() || null, here = str(shop());
     if (acct !== st.account) st = { account: acct, shop: here, memo: undefined, s: fresh() };
     // 업무 폴더를 바꾸시면 앞 가게의 가격표로 읽은 것은 맞지 않는다. 받은 글만 남겨 다시 읽고, 답장까지 만든 글은 새로 시작한다
-    else if (here && here !== st.shop) { const { step, text, shot, sample } = st.s; st = { ...st, shop: here, ...(st.shop ? { s: fresh(sample || step === 'made' ? {} : { text, shot }) } : {}) }; }
+    else if (here && here !== st.shop) { const { step, text, shot, sample } = st.s; st = { ...st, shop: here, ...(st.shop ? { s: fresh(sample || step === 'made' ? {} : { text, shot, ...(step === 'fill' ? { note: TEXT.moved } : {}) }) } : {}) }; }
   }
   const read = () => { try { return st.account ? store?.get?.(ASK_KEY + st.account) || null : null; } catch { return null; } };
   function memo() {
@@ -257,7 +258,7 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
         case 'image': void readImage(s, value); return true;
         case 'sample': { const x = askSample(today()); st.s = fresh({ text: x.text, sample: x }); void readText(st.s); return true; }
         case 'fix': s.asks = [...ASK_FIELDS]; say(s, '', false, s.values.item ? 'date' : 'item'); return done();
-        case 'make': void make(s); return true;
+        case 'make': if (s.step !== 'fill') return done(); void make(s); return true;
         case 'back': case 'mine': st.s = fresh({ text: id === 'back' && !s.sample ? s.text : '' }); return done();
         case 'copy': void copyText(s); return true;
         case 'sent': void sent(s); return true;

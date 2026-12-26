@@ -384,11 +384,12 @@ test('업무 폴더를 바꾸시면 카드는 앞 가게의 가격표로 읽은 
   for (const shop of ['one', '', 'one']) { h.shop = shop; h.see(); assert.deepEqual(now(), ['fill', ASK, '12000', true], shop); }
   h.shop = 'two'; h.see();
   assert.deepEqual(now(), ['paste', ASK, '', false]);
+  assert.deepEqual([h.see().note, h.see().fail], ['업무 폴더가 바뀌어 받은 글만 남겼습니다. 아래 단추를 누르시면 새 가게의 가격표로 다시 읽습니다.', false]);
   // 답장까지 만든 글은 새 가게에서 다시 꺼내지 않는다
   await h.do('read'); h.fill({ price: '12,000' }); await h.do('make');
   assert.equal(h.see().step, 'made');
   h.shop = 'three'; h.see();
-  assert.deepEqual(now(), ['paste', '', '', false]);
+  assert.deepEqual([...now(), h.see().note], ['paste', '', '', false, '']);
 });
 
 test('카드의 가격표는 가격을 여쭐 때만 서고, 품목을 고치면 굵은 낱말과 세는 말이 지금 품목의 것이 된다', async t => {
