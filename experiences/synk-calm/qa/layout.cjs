@@ -58,6 +58,42 @@ function doors() {
     return lost.length ? [`${way.dataset.room}의 ${e.tagName}[${[r.left, r.top, r.right, r.bottom].map(Math.round).join()}]을 누르면 ${lost.join()}`] : [];
   }));
 }
+/** 첫 화면에서 눈에 보이는 것을 누르면 그 방이 열리는지. 영상의 첫 장에서 노야의 등선을 찾아, 몸은 노야의 방을 열고 그 둘레에 보이는 줄과 천은 제 방을 여는지 본다 */
+async function seen() {
+  const cat = document.querySelector('.cat');
+  const r = cat.getBoundingClientRect();
+  const film = Object.assign(new Image(), { src: cat.poster });
+  await film.decode();
+  const [w, h] = [100, Math.round(100 * r.height / r.width)]; // 영상 너비를 백으로 나눈 눈금으로 잰다
+  const g = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d');
+  g.drawImage(film, 0, 0, w, h);
+  const { data } = g.getImageData(0, 0, w, h);
+  const ridge = Array.from({ length: w }, (_, x) => { let y = 0; while (y < h && data[(y * w + x) * 4 + 2] < 64) y += 1; return y; });
+  const name = document.querySelector('.way.noya > span').getBoundingClientRect();
+  const wide = matchMedia('(min-aspect-ratio: 4/5)').matches;
+  const lost = [];
+  for (let x = 3; x < w; x += 5) for (let y = 3; y < h; y += 5) {
+    const [px, py] = [r.left + x * r.width / w, r.top + y * r.height / h];
+    if (px < 1 || py < 1 || px > innerWidth - 2 || py > innerHeight - 2) continue;
+    const body = y > ridge[x] + 3;
+    const far = y < Math.min(...ridge.slice(Math.max(0, x - 8), x + 9)) - 8; // 털끝과 그 둘레는 어느 쪽이 열려도 된다
+    const label = wide ? py < name.bottom + 48 : py > name.top - 40; // 이름이 놓인 칸은 노야의 것이다
+    if (!body && (!far || label)) continue;
+    const got = document.elementFromPoint(px, py)?.closest('.way')?.dataset.room ?? '없음';
+    if ((got === 'noya') !== body) lost.push(`${body ? '노야의 몸' : '노야 밖에 보이는 것'} (${Math.round(px)}, ${Math.round(py)})을 누르면 ${got}`);
+  }
+  return lost.length > 4 ? [...lost.slice(0, 4), `그 밖에 ${lost.length - 4}곳`] : lost;
+}
+/** 고르는 화면에서 노야의 몸이 글과 단추에 걸리지 않는지 */
+async function body() {
+  const [{ seats, artOf }, { PLATES }] = await Promise.all(['seats', 'noya-gl'].map((f) => import(new URL(`rooms/${f}.mjs`, location.href).href)));
+  const { view } = window.__synkCalmDebug.shell;
+  const [x, y, s] = seats.noya(view);
+  const { left, ridge, floor } = PLATES[artOf(view)];
+  return ['#name', '#when', '#len button', '#scenes button'].flatMap((sel) => [...document.querySelectorAll(sel)]).map((e) => { const g = document.createRange(); g.selectNodeContents(e); return [e, e.matches('button') ? e.getBoundingClientRect() : g.getBoundingClientRect()]; })
+    .filter(([, r]) => r.right > x + left * s + 1 && r.bottom > y + ridge * s && r.top < y + floor * s - 1)
+    .map(([e, r]) => `노야의 몸에 걸림 ${e.id || e.getAttribute('aria-label') || e.textContent.trim()}[${[r.left, r.top, r.right, r.bottom].map(Math.round).join()}]`);
+}
 const HOME = ['.home .mark', '#recordsBtn', '.home h1 span', '.way strong', '.way em'];
 const TOP = ['#backBtn', '#moreBtn', '#mute', '#say strong', '#say > span'];
 const PICK = [...TOP, '#name', '#when', '#len button', '#scenes button'];
@@ -90,7 +126,7 @@ async function room(id, scenes, { open, flaw }) {
     for (const scene of scenes) {
       await pg.evaluate((s) => { const { shell } = window.__synkCalmDebug; if (shell.S.step !== 'pick') shell.back(); shell.choose(s); }, scene);
       await nap(340);
-      out.push(...await pg.evaluate(look, { list: PICK, tag: `고르기 ${scene}` }));
+      out.push(...await pg.evaluate(look, { list: PICK, tag: `고르기 ${scene}` }), ...(id === 'noya' ? await pg.evaluate(body) : []));
     }
     // 이끄는 중: 가장 긴 글을 세워 놓고 본다
     await pg.evaluate(() => { const { shell } = window.__synkCalmDebug; document.querySelector('#begin').click(); shell.S.awake = Infinity; });
@@ -120,7 +156,7 @@ const parts = {
       await resize(pg, w, h);
       await pg.waitForFunction(() => document.querySelector('.calm').classList.contains('is-lit'), null, { timeout: 9000 });
       await pg.waitForTimeout(120);
-      const out = [...await pg.evaluate(look, { list: HOME, tag: '첫 화면' }), ...await pg.evaluate(doors)];
+      const out = [...await pg.evaluate(look, { list: HOME, tag: '첫 화면' }), ...await pg.evaluate(doors), ...await pg.evaluate(seen)];
       for (const line of out) flaw(`흠   ${w}×${h} ${line}`);
       if (!out.length) console.log(`좋음 ${w}×${h} 첫 화면`);
     }

@@ -545,6 +545,125 @@ const parts = {
     await pg.context().close();
   },
 
+  // 첫 화면과 방 사이. 덮는 그림과 그 밑의 그림은 늘 한자리에 겹쳐 있고, 그사이에 창이나 설정이 바뀌면 지금에 맞춰 다시 선다
+  async between({ open }) {
+    const pg = await open('', 390, 844, { phone: true });
+    const cdp = await pg.context().newCDPSession(pg);
+    await cdp.send('Animation.enable');
+    const slow = (rate) => cdp.send('Animation.setPlaybackRate', { playbackRate: rate });
+    const turn = async (w, h) => { await pg.setViewportSize({ width: w, height: h }); await pg.waitForFunction((W) => innerWidth === W, w); };
+    await S(pg, () => window.__synkCalmDebug.app.home.stock());
+    await nap(pg, 2800);
+    /** 덮는 그림과 첫 화면의 그림이 저마다 방의 그림을 어디에 놓았는지 셈해 어긋난 만큼(px)을 돌려준다. 물러나는 방의 그림도 덮는 그림과 함께 움직이는지 본다 */
+    const apart = (room, at = 'pick') => S(pg, async ([id, step]) => {
+      const { seats, hang, seatInFilm, readView } = await import(new URL('rooms/seats.mjs', location.href).href);
+      const pic = document.querySelector('.cover img')?.getBoundingClientRect();
+      if (!pic) return -1;
+      const view = readView(document.querySelector('.calm'));
+      const [full, [x, y, s]] = [hang(id, view, step), seats[id](view, step)];
+      const k = pic.width / full.width;
+      const top = [pic.left - (full.left - x) * k, pic.top - (full.top - y) * k, s * k];
+      const low = seatInFilm(id, view, document.querySelector(id === 'noya' ? '.cat' : '.wood').getBoundingClientRect());
+      const [a, b] = document.querySelector('.cover.is-under') ? ['.cover > div > div', '.stage'].map((sel) => document.querySelector(sel).getBoundingClientRect()) : [pic, pic];
+      return Math.max(Math.abs(top[0] - low[0]), Math.abs(top[1] - low[1]), Math.abs(top[2] - low[2]) * 852, Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width));
+    }, [room, at]);
+    const several = async (room, at) => { const list = []; for (let i = 0; i < 4; i += 1) { list.push(await apart(room, at)); await nap(pg, 130); } return list; };
+    const close = (list) => list.some((v) => v >= 0) && list.every((v) => v < 1.5);
+    const whole = async () => (await where(pg)) === 'home pick - - idle 0' && S(pg, () => !document.querySelector('.cover') && [...document.querySelectorAll('.scene video')].every((v) => getComputedStyle(v).transform === 'none'));
+    for (const room of ['noya', 'strings']) {
+      await slow(0.25);
+      await pg.tap(`.way.${room} strong`);
+      await nap(pg, 900);
+      const came = await several(room);
+      await pg.goBack();
+      const went = await several(room);
+      await slow(1);
+      await nap(pg, 900);
+      ok(`${room}: 들어가다 뒤로 가도 그림이 둘로 보이지 않는다`, close(came) && close(went) && await whole(), [...came, ...went].map((v) => v.toFixed(1)).join());
+      await enter(pg, room);
+      await nap(pg, 300);
+      await slow(0.25);
+      await pg.goBack();
+      const left = await several(room);
+      await slow(1);
+      await nap(pg, 1100);
+      ok(`${room}: 방에서 나올 때도 그림이 둘로 보이지 않는다`, close(left) && await whole(), left.map((v) => v.toFixed(1)).join());
+    }
+    await enter(pg, 'noya');
+    await S(pg, () => window.__synkCalmDebug.shell.sample());
+    await nap(pg, 2500);
+    await slow(0.25);
+    const drawn = () => S(pg, () => window.__synkCalmDebug.shell.frames);
+    await S(pg, () => window.__synkCalmDebug.app.goHome());
+    const was = await drawn();
+    const ended = await several('noya', 'end');
+    const moved = await drawn() - was; // 물러나는 방이 스스로 움직이면 어긋난다
+    await slow(1);
+    await nap(pg, 1100);
+    ok('끝 화면에서 나올 때도 그림이 둘로 보이지 않는다', close(ended) && !moved && await whole(), `${ended.map((v) => v.toFixed(1)).join()}, 그린 장 ${moved}`);
+    /** 덮는 그림이 지금 창의 것이고, 제 비율로, 방이 놓을 자리에 걸려 있는지 */
+    const hung = (room) => S(pg, async (id) => {
+      const { hang, readView } = await import(new URL('rooms/seats.mjs', location.href).href);
+      const pic = document.querySelector('.cover img');
+      if (!pic) return '덮은 그림이 없음';
+      await pic.decode();
+      const [r, view] = [pic.getBoundingClientRect(), readView(document.querySelector('.calm'))];
+      const to = hang(id, view);
+      const off = Math.max(Math.abs(r.left - to.left), Math.abs(r.top - to.top), Math.abs(r.width - to.width), Math.abs(r.height - to.height));
+      const bent = Math.abs(pic.naturalWidth / pic.naturalHeight / (r.width / r.height) - 1);
+      return pic.src.endsWith('-pc.webp') !== view.phone && off < 1 && bent < 0.01 ? '' : `${pic.src.split('/').pop()} 어긋남 ${off.toFixed(1)}, 비율 ${bent.toFixed(3)}`;
+    }, room);
+    for (const room of ['curtain', 'noya']) {
+      await slow(0.25);
+      await pg.tap(`.way.${room} strong`);
+      await nap(pg, 1100);
+      await turn(844, 390);
+      const now = await hung(room);
+      await slow(1);
+      await settled(pg, room);
+      ok(`${room}: 들어가다 돌려도 그림이 늘어나지 않는다`, now === '' && (await where(pg)).startsWith('room pick'), now);
+      await turn(390, 844);
+      await nap(pg, 900);
+      await pg.goBack();
+      await nap(pg, 1300);
+    }
+    // 열린 방에서 돌리기. 보이는 그림은 늘 지금 창의 비율이고, 잇달아 돌려도 제 그림으로 돌아온다
+    await enter(pg, 'noya');
+    await nap(pg, 900);
+    const small = () => S(pg, () => { const c = Object.assign(document.createElement('canvas'), { width: 39, height: 84 }); const g = c.getContext('2d'); g.drawImage(window.__synkCalmDebug.shell.snap(), 0, 0, 39, 84); return [...g.getImageData(0, 0, 39, 84).data]; });
+    const before = await small();
+    await S(pg, () => {
+      window.__bent = 0;
+      window.__look = setInterval(() => { const c = document.querySelector('#stage canvas'); if (Number(getComputedStyle(c).opacity) > 0.05) window.__bent = Math.max(window.__bent, Math.abs(c.width / c.height / (c.clientWidth / c.clientHeight) - 1)); }, 12);
+    });
+    await turn(844, 390);
+    await nap(pg, 1500);
+    await turn(390, 844);
+    await nap(pg, 230);
+    await turn(844, 390);
+    await nap(pg, 230);
+    await turn(390, 844);
+    await nap(pg, 2200);
+    const bent = await S(pg, () => { clearInterval(window.__look); return window.__bent; });
+    const now = await small();
+    const far = now.reduce((n, v, i) => n + Math.abs(v - before[i]), 0) / now.length;
+    ok('열린 방에서 잇달아 돌려도 제 그림이 제 비율로 선다', bent < 0.02 && far < 4 && await S(pg, () => getComputedStyle(document.querySelector('#stage canvas')).opacity === '1'), `비율 ${bent.toFixed(3)}, 그림 차이 ${far.toFixed(1)}`);
+    await pg.goBack();
+    await nap(pg, 1300);
+    // 자라는 도중 움직임 줄이기를 켠다
+    await slow(0.25);
+    await pg.tap('.way.noya strong');
+    await nap(pg, 1100);
+    const half = await apart('noya');
+    await pg.emulateMedia({ reducedMotion: 'reduce' });
+    await nap(pg, 60);
+    const still = await hung('noya');
+    await slow(1);
+    ok('자라는 도중 움직임 줄이기를 켜면 바로 다 자란 자리에 선다', half >= 0 && ['', '덮은 그림이 없음'].includes(still), still); // 그사이에 방이 다 열렸으면 이미 걷혔다
+    await settled(pg, 'noya');
+    await pg.context().close();
+  },
+
   // 버릇과 실수: 두 번 톡톡, 누른 채 다른 창으로, 눈을 감으라는 글 도중에 끈 소리, 열어 둔 기록
   async habits({ open }) {
     const pg = await open('?room=curtain&mode=reset', 390, 844, { phone: true, scale: 2 });
@@ -768,6 +887,18 @@ const parts = {
     const shown = await S(pg, () => ({ flat: document.querySelector('#stage').classList.contains('is-flat'), pic: document.querySelector('#stage').style.backgroundImage.includes('noya'), words: document.querySelector('#scenes').innerText.replace(/\s+/g, ' ') }));
     ok('멈춘 그림과 글로 연다', shown.flat && shown.pic && shown.words === '과열 식히기 초점 모으기 깊은 이완 밤의 전환' && (await said(pg)).startsWith('소리와 글로 이끌어 드릴게요'), JSON.stringify(shown));
     await pg.screenshot({ path: out('flat-pick.png') });
+    // 돌리면 새 그림이 곧바로 제자리에 앉는다. 미끄러지면 그사이에 옛 비율로 늘어나 보인다
+    const bent = () => S(pg, async () => {
+      const cs = getComputedStyle(document.querySelector('#stage'));
+      const [src, size] = [cs.backgroundImage, cs.backgroundSize]; // 같은 순간의 그림과 크기
+      const pic = Object.assign(new Image(), { src: src.slice(5, -2) });
+      await pic.decode();
+      const [w, h] = size.split(' ').map(parseFloat);
+      return Math.abs(pic.naturalWidth / pic.naturalHeight / (w / h) - 1);
+    });
+    const ratios = [];
+    for (const [w, h] of [[844, 390], [390, 844]]) { await pg.setViewportSize({ width: w, height: h }); for (let i = 0; i < 5; i += 1) { await nap(pg, 90); ratios.push(await bent()); } }
+    ok('돌려도 멈춘 그림이 늘어나지 않는다', ratios.every((v) => v < 0.01), ratios.map((v) => v.toFixed(2)).join());
     await tap(pg);
     await step(pg, 'lead', 5000);
     const purr = await S(pg, async () => { // 고르릉이 들숨을 따라 커졌다 작아지는지
@@ -866,6 +997,33 @@ const parts = {
     await begin(pg);
     await nap(pg, 1500);
     ok('숨은 그대로 이끈다', (await state(pg)).status === 'running');
+    /** 지금 그림을 줄여 적어 두고, 앞서 적은 것과 얼마나 다른지 센다 */
+    const moved = () => S(pg, () => {
+      const c = Object.assign(document.createElement('canvas'), { width: 360, height: 225 });
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(window.__synkCalmDebug.shell.snap(), 0, 0, 360, 225);
+      const now = g.getImageData(0, 0, 360, 225).data;
+      const old = window.__old || now;
+      window.__old = now;
+      return now.reduce((n, v, i) => n + (Math.abs(v - old[i]) > 12), 0);
+    });
+    for (const [room, scene] of [['curtain', 'reset'], ['strings', 'focus'], ['noya', 'recover']]) {
+      await S(pg, ([r, s]) => window.__synkCalmDebug.app.enter(r, { scene: s }), [room, scene]);
+      await settled(pg, room);
+      await nap(pg, 3600); // 첫 화면의 빛에서 고른 장면의 빛으로 넘어가는 동안
+      await moved();
+      const steps = [];
+      for (let i = 0; i < 4; i += 1) { await nap(pg, 700); steps.push(await moved()); }
+      ok(`${room}: 고르는 화면의 그림은 서 있다`, steps.every((n) => n < 40), steps.join());
+    }
+    await S(pg, () => window.__synkCalmDebug.app.goHome());
+    const films = () => S(pg, () => [...document.querySelectorAll('.scene video')].map((v) => !v.paused).join());
+    await pg.emulateMedia({ reducedMotion: 'no-preference' });
+    await nap(pg, 1200);
+    const on = await films();
+    await pg.emulateMedia({ reducedMotion: 'reduce' });
+    await nap(pg, 300);
+    ok('앱을 연 뒤에 설정을 바꿔도 곧바로 따른다', on === 'true,true,true' && (await films()) === 'false,false,false', `${on} → ${await films()}`);
     await pg.context().close();
   },
 

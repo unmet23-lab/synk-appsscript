@@ -48,6 +48,9 @@ export class Parts {
     return n;
   }
 
+  /** 소리를 화면의 자리(왼쪽 0, 오른쪽 1)로 옮긴다. 손이 창 밖으로 나가도 끝에 머문다 */
+  lean(node, x) { node.pan?.setTargetAtTime((Math.min(1, Math.max(0, x)) - 0.5) * 1.1, this.now, 0.08); }
+
   /** 가운데 높이 f 둘레만 지나가게 한다. 아래를 깎는 것과 위를 깎는 것 한 쌍이고, q가 클수록 폭이 좁다 */
   band(f, q) {
     const half = 1 / (2 * q);

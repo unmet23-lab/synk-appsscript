@@ -71,13 +71,12 @@
     { "이름": "유학 소개", "주소": { "ko": "https://synk.im/study-abroad/", "en": "https://synk.im/en/study-abroad/", "mn": "https://synk.im/study-abroad/mn/" } },
     { "이름": "유학 이번 주", "주소": { "mn": "https://synk.im/study-abroad/mn/this-week/" } },
     { "이름": "유학 대학 안내", "주소": { "mn": "https://synk.im/study-abroad/mn/jbnu-ug/" } },
-    { "이름": "유학 준비 점검", "시나리오": "path-check", "주소": { "ko": "https://synk.im/study-abroad/check/" } },
+    { "이름": "유학 준비 점검", "주소": { "ko": "https://synk.im/study-abroad/check/", "en": "https://synk.im/study-abroad/check/#en", "mn": "https://synk.im/study-abroad/check/#mn" },
+      "걸음들": [{ "이름": "과정과 급수 고르기", "누름": ["[data-key='track:undergraduate']", "[data-key='topik:3']"], "나와": "[data-key='topik:3'][aria-pressed=true]" }, { "이름": "자금 고르기", "누름": "[data-key='chip:1600']", "나와": "button[data-copy]" }] },
     { "이름": "TOPIK 유효기간", "주소": { "ko": "https://synk.im/study-abroad/topik-expiry/", "en": ["https://synk.im/study-abroad/topik-expiry/", "[data-lang=en]"], "mn": ["https://synk.im/study-abroad/topik-expiry/", "[data-lang=mn]"] },
       "걸음들": [{ "이름": "발표일 넣기", "적기": { "#date": "2025-11-20" }, "나와": "#save" }] },
     { "이름": "PATH 앱", "앱": true, "주소": { "ko": "https://synk.im/path/app/", "en": "https://synk.im/path/app/" },
       "걸음들": [{ "이름": "유학 고르기", "누름": "[data-action=pickGoal][data-id=study]", "나와": "[data-action=studySet]" }, { "이름": "급수 고르기", "누름": "[data-action=studySet] >> nth=4", "나와": "[data-action=pathPick]" }] },
-    { "이름": "유학 상담 관심 등록", "주소": { "ko": "https://synk.im/ub/?lang=ko", "mn": "https://synk.im/ub/?lang=mn" },
-      "걸음들": [{ "이름": "관심 등록하기", "적기": { "#f-email": "walk@example.com" }, "누름": ["label:has([name=who])", "label:has([name=level])", "label:has([name=when])", "label.ub-check", "#f-submit"], "보냄": true, "나와": "#again" }] },
     { "이름": "PATH 일터 VR", "주소": { "ko": "https://synk.im/path/vr/" } },
     { "이름": "PATH 일터 하나", "주소": { "ko": "https://synk.im/path/cafe/" } },
     { "이름": "PATH 기관 안내", "주소": { "ko": "https://synk.im/path/partners/" } },
@@ -112,7 +111,7 @@
   "답": [],
   "살아있어야": [
     "https://workspace.synk.im/api/health", "https://synk-edge-gateway-m7mjzenl4q-du.a.run.app/health", "https://cdn.synk.im/",
-    "https://synk.im/atlas/", "https://synk.im/lab/", "https://synk.im/lab/topik4/", "https://synk.im/path/", "https://synk.im/practice/", "https://synk.im/pulse/",
+    "https://synk.im/atlas/", "https://synk.im/lab/", "https://synk.im/lab/topik4/", "https://synk.im/path/", "https://synk.im/practice/", "https://synk.im/ub/", "https://synk.im/pulse/",
     "https://synk.im/en/atlas/", "https://synk.im/en/lab/", "https://synk.im/en/path/", "https://synk.im/en/pulse/", "https://synk.im/en/pulse/ai/"
   ],
   "사이트맵": "https://synk.im/sitemap.xml"
