@@ -1029,11 +1029,12 @@ async function opsApprovalsEditReply(item){
   crmOpenInquirySendModal(card.inquiry.id,{row:card.inquiry,subject:card.subject,body:card.body,checks:card.checks,card:card.card,together:card.together});
 }
 // 이대로 보내기(2026-12-26): 초안을 고치지 않은 채 「고쳐서 보내기」와 같은 서버 길로 바로 보낸다. 결정을 남기지 않으니 PC가 뒤에 또 보낼 것이 없고, 나가면 서버가 이 카드를 닫는다.
-// 중계가 꺼졌거나 서버가 이 카드를 문의와 잇지 못해 아무것도 나가지 않은 때만 예전처럼 결정을 남겨 PC가 문의를 다시 읽고 보내게 한다. 나갔는지 모를 때 결정을 남기면 두 통이 될 수 있어 남기지 않는다
+// 중계가 꺼져 아무것도 나가지 않은 때만 예전처럼 결정을 남겨 PC가 보내게 한다. 나갔는지 모를 때 결정을 남기면 두 통이 될 수 있어 남기지 않고, 그사이 문의가 바뀐 카드도 넘기지 않는다(PC가 새 초안을 다시 올린다)
 async function opsApprovalsSendReply(item){
   if(opsApprovals.busy)return;
   const user=opsApprovals.userId,switched=()=>{opsApprovalsIdentity();return user!==opsApprovals.userId;};
-  let id='',result=null,problem='',toPc=false;
+  let id='',result=null,problem='';
+  const again='메일이 나갔는지 확인하지 못했어요. 인터넷 연결을 확인하고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.';
   opsApprovals.busy=item.id;opsApprovals.busyKey=`approve:${item.id}`;opsApprovalsPaint();
   try{
     const card=oaObj(await api(`/api/crm/reply-card?id=${encodeURIComponent(item.id)}&fingerprint=${encodeURIComponent(item.fingerprint)}`));
@@ -1041,14 +1042,15 @@ async function opsApprovalsSendReply(item){
     id=String(oaObj(card.inquiry).id||'');
     if(id)result=oaObj(await api(`/api/website-inquiries/${encodeURIComponent(id)}/send-reply`,{confirmSend:true,asIs:true,subject:card.subject,body:card.body,revision:card.inquiry.revision,card:card.card,together:card.together}));
     else problem='이 초안과 이어진 문의를 찾지 못해 보내지 않았어요. 새로고침한 뒤 다시 눌러 주세요.';
+    // 답이 비거나 잘렸으면 서버가 보냈다고 말한 것이 아니다
+    if(!problem&&result.ok!==true&&result.relayOff!==true)problem=again;
   }catch(error){
-    toPc=!id&&error?.code==='SYNK_REPLY_CARD_CHANGED';
-    problem=error?.status&&error.message||(id?'연결이 끊겨 메일이 나갔는지 확인하지 못했어요. 인터넷 연결을 확인하고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.'
+    problem=error?.status&&error.message||(id?'연결이 끊겨 '+again
       :'초안을 불러오지 못해 보내지 않았어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
   }
   if(switched())return;
   opsApprovals.busy='';opsApprovals.busyKey='';opsApprovals.focus=`approve:${item.id}`;
-  if(toPc||!problem&&result?.relayOff===true){void opsApprovalsDecide(item,'approve');return;}
+  if(!problem&&result.relayOff===true){void opsApprovalsDecide(item,'approve');return;}
   opsApprovalsPaint();
   notify(problem||result.message||'고객에게 답변 메일을 보냈어요.');
   if(!problem){

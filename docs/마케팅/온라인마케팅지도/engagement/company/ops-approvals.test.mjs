@@ -2154,14 +2154,19 @@ test('12-26 문의 답장의 「이대로 보내기」는 고치지 않은 초�
   assert.equal(went(c).includes('/api/ops-approvals/decide'),false);assert.equal(c.notices.at(-1),send.message);
   send=new TypeError('Failed to fetch');c=await start();await press(c);
   assert.equal(went(c).includes('/api/ops-approvals/decide'),false);assert.match(c.notices.at(-1),/연결이 끊겨 메일이 나갔는지 확인하지 못했어요/);
+  // 답이 비었거나 잘렸거나 로그인 화면이 왔으면(api는 읽지 못한 답을 {}로 준다) 보냈다고 하지 않고, 보낸 뒤에 하는 일도 하지 않는다
+  for(const broken of [{},{ok:false},{ok:null,message:'보냈어요'}]){
+    send=broken;c=await start();const after=[];c.context.wsOfficeReplySent=id=>after.push(id);await press(c);
+    assert.equal(went(c).includes('/api/ops-approvals/decide'),false);assert.match(c.notices.at(-1),/^메일이 나갔는지 확인하지 못했어요\. .*그대로 한 번 더 눌러 주세요/);assert.deepEqual(after,[]);
+  }
   // 초안을 읽지 못했거나 그사이 바뀌었으면 아무것도 보내지 않는다
   send=null;read=Object.assign(new Error('이미 보내기로 하신 답장이에요. 결정을 되돌린 뒤 고쳐 주세요.'),{status:409,code:'SYNK_REPLY_CARD_SENDING'});c=await start();await press(c);
   assert.deepEqual(went(c),['/api/crm/reply-card']);assert.equal(c.notices.at(-1),read.message);
   read=new TypeError('Failed to fetch');c=await start();await press(c);
   assert.deepEqual(went(c),['/api/crm/reply-card']);assert.match(c.notices.at(-1),/보내지 않았어요/);
-  // 서버가 이 카드를 문의와 잇지 못했으면 나간 것이 없다. 문의를 다시 읽고 보내거나 멈추는 PC에 예전처럼 맡긴다
+  // 그사이 문의가 바뀌었거나 이미 답한 카드는 PC에도 넘기지 않는다. 넘기면 「다음 PC 동기화에서 실행돼요」라고 말해 놓고 나가지 않는다
   read=Object.assign(new Error('이 초안을 쓴 뒤 문의가 바뀌었거나 이미 답한 문의예요.'),{status:409,code:'SYNK_REPLY_CARD_CHANGED'});c=await start();await press(c);
-  assert.deepEqual(went(c),['/api/crm/reply-card','/api/ops-approvals/decide']);
+  assert.deepEqual(went(c),['/api/crm/reply-card']);assert.equal(c.notices.at(-1),read.message);
   // 보내기 직전에 서버가 멈췄으면 결정도 남기지 않고 그 까닭을 보인다
   read=null;send=Object.assign(new Error('보내지 않았어요. 이 초안을 쓴 뒤 이 분이 문의를 더 남기셨어요.'),{status:409,code:'SYNK_REPLY_CARD_NEWS'});c=await start();await press(c);
   assert.equal(went(c).includes('/api/ops-approvals/decide'),false);assert.equal(c.notices.at(-1),send.message);send=null;

@@ -193,14 +193,18 @@ export function createCrmActions({
   // 사람이 초안과 다른 답장을 따로 적어 둔 문의
   const ownDraft = (row, draft) => Boolean(row.draftEdited && row.replyDraft?.trim() && row.replyDraft !== row.classification?.draft && row.replyDraft !== draft);
   // 「이대로 보내기」(input.asIs)는 문의를 다시 열어 보지 않고 누른다. 초안을 올린 뒤 그 분 쪽에서 달라진 것이 있으면 그 까닭을 돌려준다(없으면 null, 2026-12-26).
-  // PC 도구가 보내기 직전에 하던 확인(tools/문의답장/실행.mjs 결정회차)과 같은 잣대다: 지난 글까지 하나라도 권리 요청으로 보이거나, 문의가 더 들어왔거나, 다른 답장이 나갔다
+  // PC 도구가 보내기 직전에 하던 확인(tools/문의답장/실행.mjs 결정회차)과 같은 잣대다: 지난 글까지 하나라도 권리 요청으로 보이거나, 문의가 더 들어왔거나, 다른 답장이 나갔거나,
+  // 메일 기록 없이(전화나 다른 메일로) 답하고 다른 문의를 정리했거나, 보낼 문의에 사람이 따로 적어 둔 답장이 있다
   const NEWS = {
     unread: ['이 분의 지난 문의를 읽지 못했어요.', '문의 접수에서 직접 확인해 주세요.'],
     rights: ['이 분이 개인정보를 지워 달라거나 메일을 그만 보내라고 하신 글이 있어요.', '문의 접수에서 직접 확인해 주세요.'],
     newer: ['이 초안을 쓴 뒤 이 분이 문의를 더 남기셨어요.', '문의 접수에서 새 글을 읽고 고쳐서 보내시거나, 새 글까지 담은 초안을 기다려 주세요.'],
     replied: ['이 초안을 쓴 뒤 이 분께 다른 답장이 나갔어요.', '문의 접수에서 나간 답장을 먼저 확인해 주세요.'],
+    handled: ['이 초안을 쓴 뒤 답변을 마치신 이 분의 다른 문의가 있어요.', '따로 답하셨는지 문의 접수에서 먼저 확인해 주세요.'],
+    drafted: ['이 문의에 따로 적어 두신 답장이 있어요.', '문의 접수에서 그 글을 먼저 확인해 주세요.'],
   };
-  function newsSince(user, { rows, at }, lineKey) {
+  function newsSince(user, { rows, at, body }, inquiry) {
+    const lineKey = normalizeEmail(inquiry.email || '');
     let items = null;
     try { items = websiteInquiries.workspace(user)?.items; } catch { items = null; }
     if (!Array.isArray(items)) return NEWS.unread;
@@ -209,7 +213,10 @@ export function createCrmActions({
     if (theirs.some(rightsRow)) return NEWS.rights;
     if (theirs.some((r) => !inCard.has(r.id) && ['consultation', 'vendor'].includes(r.routing?.kind) && !(before(r.importedAt || r.createdAt) && before(r.submittedAt || r.createdAt)))) return NEWS.newer;
     const sent = theirs.map((r) => replySentMs(r.id));
-    return sent.includes(undefined) ? NEWS.unread : sent.some((ms) => ms !== null && !(ms <= since)) ? NEWS.replied : null;
+    if (sent.includes(undefined)) return NEWS.unread;
+    if (sent.some((ms) => ms !== null && !(ms <= since))) return NEWS.replied;
+    if (theirs.some((r) => !inCard.has(r.id) && ['replied', 'closed'].includes(r.status) && !before(r.updatedAt))) return NEWS.handled;
+    return ownDraft(inquiry, body) ? NEWS.drafted : null;
   }
   // 승인함의 답장 초안을 고쳐서 보낼 창에 넣을 것(2026-12-25). 카드에는 주소도 문의 번호도 없어 지문으로 이은 문의를 함께 돌려준다.
   // 한 통으로 여러 건에 답하는 초안이면 PC 도구처럼 초안과 같은 말로 온 문의 가운데 따로 적어 둔 답장이 없는 가장 나중 것으로 보낸다.
@@ -224,7 +231,7 @@ export function createCrmActions({
     rows.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id));
     const fits = rows.filter((row) => !inquirySendIssue(store, { key: `inquiry-reply:${row.id}:`, to: row.email, body: card.body }));
     const inquiry = fits.find((row) => !ownDraft(row, card.body)) || fits[0] || rows[0];
-    const news = newsSince(user, card, normalizeEmail(inquiry.email || ''));
+    const news = newsSince(user, card, inquiry);
     return { inquiry, subject: card.subject, body: card.body, checks: news ? [news[0] + ' 문의 접수에서 먼저 읽어 주세요.', ...card.checks] : card.checks, card: { id: card.id, fingerprint: card.fingerprint },
       together: rows.filter((row) => row !== inquiry).map(({ id: rowId, revision }) => ({ id: rowId, revision })) };
   }
@@ -243,9 +250,11 @@ export function createCrmActions({
   }
   // 손님이 적은 물음의 지문. 글은 남기지 않고, 나갔는지 모르는 사이 물음이 바뀌었는지만 가른다
   const askedOf = (row) => sha256([row.type, row.message].join('\0')).slice(0, 12);
-  function putUnsure(id, key, subject, asked) {
-    const { replyUnsure: before, ...meta } = readInquiryMeta(id) || {};
-    store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replyUnsure: { key, at: before?.key === key ? before.at : nowIso(), subject: subject.slice(0, 120), asked } });
+  // 그때 답 초안 칸에 있던 글의 지문. 나갔는지 모르는 사이 누가 새 답장을 적어 두었는지 가른다. 같은 글을 거듭 눌러도 처음 누른 때의 것을 둔다
+  const draftOf = (row) => sha256(String(row.replyDraft || '')).slice(0, 12);
+  function putUnsure(id, key, subject, { asked, draft }) {
+    const { replyUnsure: before, ...meta } = readInquiryMeta(id) || {}, first = before?.key === key ? before : { at: nowIso(), draft };
+    store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replyUnsure: { key, at: first.at, subject: subject.slice(0, 120), asked, ...(first.draft ? { draft: first.draft } : {}) } });
   }
   // 그 메일로 남긴 표시를 지운다. 아직 모르는 채로 다시 남길 때는 이번에도 함께 답한 문의(but)의 것만 둔다
   function dropUnsure(key, but = []) {
@@ -310,6 +319,7 @@ export function createCrmActions({
       { subject, body:prepared?.body??body, lineKey, line, seenRevision, prepared, byHand }));
   }
 
+  const MAIL_CUT = '메일을 보내던 중 끊겨 나갔는지 알 수 없어요. 회사 메일의 보낸 편지함을 확인해 주세요. 나가지 않았으면 10분 뒤에 글을 조금 고쳐 다시 보내 주세요.';
   // 받는 분의 줄에 선 뒤의 보내기. 줄을 기다린 사이 앞 보내기가 이 문의나 그 분의 다른 문의를 바꿨을 수 있어 문의를 다시 읽고 번호와 발송 기록을 본다
   async function sendInquiryReplyInLine(user, inquiryId, input, context, { subject, body, lineKey, line, seenRevision, prepared, byHand }) {
     if(prepared){
@@ -319,6 +329,10 @@ export function createCrmActions({
     const replyKey = 'inquiry-reply:' + inquiryId + ':' + sha256(subject + '\0' + body).slice(0, 12);
     // 중계에 묻는 동안 바뀐 것은 아래에서 다시 읽어 본다
     if (pulseMail?.active?.() && await settleUnsure(user, lineKey, prepared ? '' : replyKey, byHand, context)) return { ok: false, relayOff: true };
+    // 「이대로 보내기」를 눌렀다가 나갔는지 모르게 된 답장을 다시 누른 것이면 그것부터 중계에 묻는다. 이미 나갔으면 그사이 온 새 글과 상관없이 아래에서 나간 것으로 적고,
+    // 아직 모르면 「보내지 않았어요」라고 하지 않는다
+    const asIs = byHand && input.asIs === true;
+    const pressed = asIs && pulseMail?.active?.() && readInquiryMeta(inquiryId)?.replyUnsure?.key === replyKey ? await pulseMail.sentState?.(replyKey) : 'none';
     const detail = websiteInquiries.get(user, inquiryId);
     const row = detail?.item || detail;
     if (!row) throw fail('해당 문의를 찾지 못했어요.', 404);
@@ -370,8 +384,9 @@ export function createCrmActions({
     const linked = byHand ? openCardOf(user, inquiryId) : null;
     // 창을 열 때 본 문의들만 함께 답한 것으로 친다. 그 뒤에 온 문의는 이 글이 답하지 않았으니 새 문의로 남아 다음 초안을 받는다
     const shown = byHand ? input.card : undefined, sameCard = Boolean(shown && linked?.id === shown.id && linked.fingerprint === shown.fingerprint);
-    if (byHand && input.asIs === true) {
-      const news = sameCard ? newsSince(user, linked, lineKey) : null;
+    if (asIs && pressed !== 'sent') {
+      const news = sameCard ? newsSince(user, linked, row) : null;
+      if (pressed !== 'none' && (news || !sameCard)) throw fail(pressed === 'sending' ? MAIL_CUT : '앞서 누르신 답장이 나갔는지 아직 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.', 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
       if (news) throw fail('보내지 않았어요. ' + news.join(' '), 409, 'SYNK_REPLY_CARD_NEWS');
       if (!sameCard) throw fail('이 초안을 쓴 뒤 문의가 바뀌었거나 이미 답한 문의예요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_REPLY_CARD_CHANGED');
     }
@@ -387,8 +402,9 @@ export function createCrmActions({
     // PC가 보내는 답장은 함께 답한 문의를 PC가 옮긴다. 나갔는지 모르게 되면 그 문의들에도 표시가 있어야 하니 그 초안의 카드에서 찾는다
     const pcCard = byHand || prepared ? null : openCardOf(user, inquiryId), pcRows = pcCard?.body.trim() === body.trim() ? pcCard.rows : [];
     const joined = byHand ? others.filter((r) => joins(r, sameCard ? linked.body : undefined)).map((r) => r.id) : pcRows.filter((r) => joins(r, body)).map((r) => r.id);
-    // 이 메일이 답하는 물음은 보내기 앞에 적어 둔다. 보내는 사이 손님이 고친 물음을 답한 것으로 치지 않는다
-    const asked = new Map((prepared ? input.quoteApproval.rowIds : [inquiryId, ...joined]).map((id) => { const got = websiteInquiries.get(user, id); return [id, askedOf(got?.item || got)]; }));
+    // 이 메일이 답하는 물음과 그때의 답 초안은 보내기 앞에 적어 둔다. 보내는 사이 손님이 고친 물음을 답한 것으로 치지 않고, 누가 새로 적은 답장을 덮지 않는다
+    const asked = new Map((prepared ? input.quoteApproval.rowIds : [inquiryId, ...joined]).map((id) => { const got = websiteInquiries.get(user, id), r = got?.item || got; return [id, { asked: askedOf(r), draft: draftOf(r) }]; }));
+    const mark = byHand ? readInquiryMeta(inquiryId)?.replyUnsure : null, again = mark?.key === replyKey ? mark : null;
     const invitation=prepared?startQuote(user,input,subject,recipientEmail,prepared):null;
     const key = invitation?.key ?? replyKey;
     let verdict;
@@ -430,7 +446,7 @@ export function createCrmActions({
       const ids = [inquiryId, ...joined];
       dropUnsure(key, ids);
       for (const id of ids) putUnsure(id, key, subject, asked.get(id));
-      throw fail(verdict?.kind === 'unknown' ? '메일을 보내던 중 끊겨 나갔는지 알 수 없어요. 회사 메일의 보낸 편지함을 확인해 주세요. 나가지 않았으면 10분 뒤에 글을 조금 고쳐 다시 보내 주세요.'
+      throw fail(verdict?.kind === 'unknown' ? MAIL_CUT
         : '메일이 나갔는지 확인하지 못했어요. 글을 고치지 말고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.', 502, 'MAIL_SEND_UNCONFIRMED');
     }
     if (!unsure && !['sent', 'duplicate'].includes(verdict?.kind)) {
@@ -449,8 +465,9 @@ export function createCrmActions({
     }else receipt(inquiryId);
     audit(user, 'website-inquiry-reply-sent', inquiryId);
     let updated = null;
-    let statusSyncPending = false;
-    try {
+    // 앞서 누른 것이 나갔는지 모르는 사이 손님이 물음을 고쳤으면 그때 나간 메일은 새 물음에 답한 것이 아니고, 다른 담당자가 새 답장을 적어 두었으면 그 글을 덮을 수 없다. 나간 사실만 남긴다
+    let statusSyncPending = Boolean(again && (again.asked !== askedOf(row) && (unsure || verdict.code === 'duplicate') || again.draft && again.draft !== draftOf(row) && ownDraft(row, body)));
+    if (!statusSyncPending) try {
       updated = websiteInquiries.update(user, inquiryId, {
         revision: row.revision,
         status: 'replied',
@@ -490,7 +507,7 @@ export function createCrmActions({
       ...(statusSyncPending ? { statusSyncPending: true } : {}),
       item: updated?.item || row,
       message: statusSyncPending
-        ? '고객에게 답변 메일은 보냈지만 그사이 다른 담당자가 문의를 수정해 상태는 덮어쓰지 않았어요. 새로고침 후 확인해 주세요.'
+        ? '답변 메일은 나갔지만 그사이 문의가 바뀌어 상태와 적어 두신 글은 그대로 두었어요. 새로고침한 뒤 확인해 주세요.'
         : '고객에게 답변 메일을 보냈고 상태를 답변 완료로 바꿨어요.' + togetherNote,
     };
   }

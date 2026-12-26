@@ -3,6 +3,7 @@
 //   승인 버스는 실제 텔레그램액션.js를 워크스페이스 채널과 OS 임시 폴더 state로 묶어 쓴다. 주소는 예시 도메인만 쓴다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -52,12 +53,13 @@ function 가짜작업실(rows, { 보내기 } = {}) {
   const 기록 = { gets: 0, metaGets: 0, sends: [], updates: [], 보낼때원장: [] };
   const 메타 = new Map();
   // 서버의 직접 메일 보내기처럼 중계가 보낸 뒤 발송 기록을 남긴다(행 상태 갱신과 따로)
-  const 발송적기 = (id, subject, at = ws.지금) => 메타.set(id, { replySentAt: new Date(at).toISOString(), replyDelivery: 'relay', replySubject: String(subject).replace(/\s+/g, ' ').trim().slice(0, 120) });
+  const 발송적기 = (id, subject, at = ws.지금, 본문) => 메타.set(id, { replySentAt: new Date(at).toISOString(), replyDelivery: 'relay', replySubject: String(subject).replace(/\s+/g, ' ').trim().slice(0, 120),
+    ...(본문 === undefined ? {} : { replyKey: `inquiry-reply:${id}:${crypto.createHash('sha256').update(`${subject}\0${본문}`).digest('hex').slice(0, 12)}` }) });
   // 서버가 보내기를 마치면 하는 일: 발송 기록을 남기고, 그 행을 답장함으로 옮기며 답 칸을 보낸 본문으로 바꾼다(사람이 고친 초안으로 적힌다).
   // 응답만 잃는 가짜도 이것을 부른 뒤에 오류를 던져 정상 발송과 같은 행을 남긴다(12회차 GPT B)
   const 보낸행적기 = (id, body, { 갱신때 = ws.지금 } = {}) => {
     const r = 행들.get(id);
-    발송적기(id, body.subject);
+    발송적기(id, body.subject, undefined, body.body);
     Object.assign(r, { status: 'replied', replyDraft: body.body, draftEdited: true, revision: r.revision + 1, updatedAt: new Date(갱신때).toISOString() });
     return r;
   };
@@ -1682,6 +1684,17 @@ test('직접 보내신 답장: 서버가 「직접 보냄」으로 닫은 초안
     직접보냄(p, ws, 카드, 'a2', { subject, body }, 지금 + 30 * 60_000);
     await 실행(p, ['결정처리', '--실행'], { ws, now: 지금 + 40 * 60_000 });
     assert.equal(동기.액션항목(항목들(p).find((x) => x.token === 카드.token)).meta.resultSummary, '이 초안을 그대로 보내셨어요.');
+  }
+  // 보낸 뒤 그 문의의 답 칸에 다음 글을 저장만 해 두었으면 그 글은 나간 글이 아니다. 나간 글의 지문으로 가른다(12-26)
+  for (const [보낸, 바람] of [[(d) => d, '이 초안을 그대로 보내셨어요.'], [(d) => ({ ...d, body: d.body + '\n\nБаярлалаа.' }), '직접 보내신 답장이에요. 이 초안은 닫았어요.']]) {
+    const p = 판(t), ws = 가짜작업실(고정행들());
+    await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기() });
+    const 카드 = 항목들(p).find((x) => 원장읽기(p.dir).cards[x.fingerprint].rowIds.includes('a2')), 초안 = 원장읽기(p.dir).cards[카드.fingerprint].draft;
+    직접보냄(p, ws, 카드, 'a2', 보낸({ subject: 초안.subject, body: 초안.body }), 지금 + 30 * 60_000);
+    Object.assign(ws.행들.get('a2'), { replyDraft: '저장만 해 둔 다음 안내입니다.', revision: ws.행들.get('a2').revision + 1 });
+    await 실행(p, ['결정처리', '--실행'], { ws, now: 지금 + 40 * 60_000 });
+    assert.equal(동기.액션항목(항목들(p).find((x) => x.token === 카드.token)).meta.resultSummary, 바람);
+    assert.doesNotMatch(JSON.stringify(원장읽기(p.dir).cards[카드.fingerprint].sentByHand || ''), /저장만 해 둔/);
   }
   // 그냥 보내지 않기로 하신 카드에는 적지 않는다. 그 뒤에 온 다른 메일을 그 초안을 고친 글로 잘못 잇지 않게 한다
   {

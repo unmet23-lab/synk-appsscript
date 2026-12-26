@@ -131,7 +131,9 @@ export async function 발송기록(ws) {
     // 기록은 있는데 읽을 수 없는 시각은 「발송 없음」으로 보지 않는다. 이미 나간 메일 위에 또 보낼 수 있어 꼴이 다른 것으로 보고 회차를 멈춘다
     // (서버도 같은 기록 앞에서 보내지 않는다, 12회차 GPT). 값이 없거나 null이거나 빈 글이면 기록이 없는 것이다
     if (at === null && 값 !== undefined && 값 !== null && 값 !== '') throw Object.assign(new Error('발송 기록 꼴이 다르다(읽을 수 없는 발송 시각)'), { code: 'META_SHAPE' });
-    if (at !== null) m.set(id, { at, subject: String(v?.replySubject || '') });
+    // print: 나간 제목과 본문의 지문(서버 발송 열쇠의 끝). 답 칸의 글이 정말 나간 글인지 가른다(나간글적기)
+    const print = /:([0-9a-f]{12})$/.exec(String(v?.replyKey || ''))?.[1];
+    if (at !== null) m.set(id, { at, subject: String(v?.replySubject || ''), ...(print ? { print } : {}) });
   }
   return m;
 }
@@ -735,6 +737,7 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
  * 사람이 초안을 고쳐 직접 보낸 답장이면 실제로 나간 글을 처음 초안 곁(c.sentByHand)에 적는다(2026-12-25). 처음 초안(c.draft)은 덮지 않는다.
  * 카드를 쓴 뒤부터 서버가 카드를 닫은 때(닫은때)까지의 발송 기록 가운데 가장 나중 것이 그 메일이다. 그 뒤에 나간 메일은 이 초안을 고친 글이 아니다.
  * 답 칸은 서버가 답변 완료로 바꾸며 나간 글로 갈아 둔 문의의 것만 읽는다. 상태를 바꾸지 못한 문의의 답 칸에는 다른 사람이 적던 글이 있을 수 있다.
+ * 보낸 뒤 그 칸에 다음 글을 저장만 해 두었을 수도 있어, 서버가 남긴 나간 글의 지문과 맞을 때만 쓴다. 맞지 않으면 처음 초안이 그대로 나갔는지를 같은 지문으로 본다(12-26).
  * 이 원장에는 이름을 적지 않으니 그 분이 남긴 모든 문의에서 찾은 이름과 연락처를 가려 적는다 → 나간 글이 초안 그대로면 '그대로', 고친 글이면 '고침',
  * 적지 못했으면 ''(못 적어도 답장은 나갔고 카드는 닫혔다)
  */
@@ -746,9 +749,12 @@ async function 나간글적기(c, ws, 닫은때) {
     const 나간 = 그분.filter((r) => (c.rowIds || []).includes(r.id) && ['replied', 'closed'].includes(r.status) && String(r.replyDraft || '').trim()
       && 기록.has(r.id) && !(기록.get(r.id).at > 끝) && 남의발송(c, r, 기록)).sort((가, 나) => 기록.get(나.id).at - 기록.get(가.id).at)[0];
     if (!나간) return '';
-    const { at, subject } = 기록.get(나간.id);
+    const { at, subject, print } = 기록.get(나간.id);
+    const 맞나 = (제목, 본문) => crypto.createHash('sha256').update(`${제목}\0${본문}`).digest('hex').slice(0, 12) === print;
+    const 글 = !print || 맞나(subject, String(나간.replyDraft)) ? { subject, body: 나간.replyDraft } : 맞나(c.draft?.subject, c.draft?.body) ? c.draft : null;
+    if (!글) return '';
     const 가림글 = (s, 최대) => 손님글다듬기(s, 최대, 손님이름들(그분)).trim();
-    c.sentByHand = { at: new Date(at).toISOString(), subject: 가림글(subject, 200), body: 가림글(나간.replyDraft, 6000) };
+    c.sentByHand = { at: new Date(at).toISOString(), subject: 가림글(글.subject, 200), body: 가림글(글.body, 6000) };
     return c.sentByHand.subject === 가림글(c.draft?.subject, 200) && c.sentByHand.body === 가림글(c.draft?.body, 6000) ? '그대로' : '고침';
   } catch { return ''; }
 }
