@@ -179,10 +179,13 @@ export function createPhase3State({
     return { proposals, active_drafts: drafts, weekly_proposed_count: c.weekly_proposed_count, weekly_cap_reached: c.weekly_cap_reached, funnel: { ...c.funnel },
       l4_strength_count: c.l4_strengths.length, guarded, notice, human_action_notice: T.catalystHumanNotice };
   }
+  // 물러난 두 친구를 고른 옛 기록은 읽을 때 자리를 이어받은 친구로 옮긴다(전에 고른 선택이 사라지지 않게)
+  const OLD_TUTORS = { kkamong: 'noya', marin: 'yuzu' };
   function eduProfileOf(doc) {
     const p = isObject(doc?.profile) ? doc.profile : {};
+    const tutorId = Object.hasOwn(OLD_TUTORS, p.tutorId) ? OLD_TUTORS[p.tutorId] : p.tutorId;
     return {
-      tutorId: MOTIF_CORE.EDU_SUPPORTED_TUTORS.includes(p.tutorId) ? p.tutorId : null,
+      tutorId: MOTIF_CORE.EDU_SUPPORTED_TUTORS.includes(tutorId) ? tutorId : null,
       topikLevel: Number.isSafeInteger(p.topikLevel) && p.topikLevel >= 0 && p.topikLevel <= 6 ? p.topikLevel : 0,
       nativeLang: typeof p.nativeLang === 'string' && NATIVE_LANG_RE.test(p.nativeLang) ? p.nativeLang : 'ko',
       nativeAssistAvailable: p.nativeAssistAvailable === true,

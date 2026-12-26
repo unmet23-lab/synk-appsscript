@@ -1,5 +1,5 @@
 // SYNK 모티프 3단계 Pillar 2 — 엔터 교육 그릇 연동 어댑터(외부 패키지 무의존 순수 ESM).
-// - PULSE IP 튜터(까몽 · 마린 · 몽글) Character Envelope 7축 고정 대역과 최종 클램핑
+// - 여섯 친구 튜터(노야 · 유주 · 몽글) Character Envelope 7축 고정 대역과 최종 클램핑
 // - TOPIK 0~6급 · 모국어 보조 · 미성년 안전 트랙(ageStatus 미확정 포함 fail-closed)
 // - TOPIK 0~2급 외국어 학습자의 짧은 학습 단답을 암묵 거부 · 성격 불만으로 오판하지 않는 언어 장벽 보정
 // - Strata 학습 전용 지식 지도(교육 그릇 한정): 실제 strata/maps 정본 24노드 + recommended_before 간선 내장
@@ -21,15 +21,15 @@ const envelope = (warmth, directness_push, energy, humor, structure_accountabili
 
 // 설계서 3-1절 표 원문 대역
 export const PULSE_TUTOR_ENVELOPES = Object.freeze({
-  kkamong: Object.freeze({
-    id: 'kkamong',
-    name: '까몽',
-    envelope: envelope(band(0.55, 0.9), band(0.25, 0.65), band(0.55, 0.9), band(0.45, 0.85), band(0.35, 0.75), band(0.25, 0.65), band(0.45, 0.85)),
+  noya: Object.freeze({
+    id: 'noya',
+    name: '노야',
+    envelope: envelope(band(0.4, 0.75), band(0.45, 0.8), band(0.2, 0.5), band(0.45, 0.85), band(0.3, 0.65), band(0.35, 0.75), band(0.6, 0.9)),
   }),
-  marin: Object.freeze({
-    id: 'marin',
-    name: '마린',
-    envelope: envelope(band(0.5, 0.85), band(0.35, 0.75), band(0.3, 0.65), band(0.2, 0.55), band(0.55, 0.9), band(0.5, 0.9), band(0.45, 0.8)),
+  yuzu: Object.freeze({
+    id: 'yuzu',
+    name: '유주',
+    envelope: envelope(band(0.65, 0.95), band(0.3, 0.65), band(0.35, 0.65), band(0.25, 0.6), band(0.55, 0.9), band(0.3, 0.65), band(0.4, 0.75)),
   }),
   mongle: Object.freeze({
     id: 'mongle',
@@ -38,7 +38,7 @@ export const PULSE_TUTOR_ENVELOPES = Object.freeze({
   }),
 });
 
-export const EDU_SUPPORTED_TUTORS = Object.freeze(['kkamong', 'marin', 'mongle']);
+export const EDU_SUPPORTED_TUTORS = Object.freeze(['noya', 'yuzu', 'mongle']);
 
 /**
  * 7축 실효 좌표를 튜터 대역으로 최종 클램핑한다. 튜터 미지정(null · 미지원 ID)이면 입력을 그대로 복사해 돌려준다.

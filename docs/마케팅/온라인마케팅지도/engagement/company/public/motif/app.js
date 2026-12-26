@@ -113,7 +113,7 @@ const UI = Object.freeze({
   confirmExpired: '확인 시간이 지나 카드를 닫았습니다. 필요하시면 다시 말씀해 주세요.',
   confirmCancelled: '취소했습니다.',
   close: '닫기',
-  tutorPulse: 'PULSE 튜터',
+  tutorPulse: '한국어 튜터',
   tutorNone: '튜터 없이 공부하기',
   tutorNoneNote: '기본 말투로 함께 공부합니다.',
   reviewDone: '복습 완료',
@@ -146,8 +146,8 @@ const UI = Object.freeze({
 });
 
 const TUTORS = Object.freeze([
-  { id: 'kkamong', name: '까몽' },
-  { id: 'marin', name: '마린' },
+  { id: 'noya', name: '노야' },
+  { id: 'yuzu', name: '유주' },
   { id: 'mongle', name: '몽글' },
 ]);
 const NATIVE_LANGS = Object.freeze([

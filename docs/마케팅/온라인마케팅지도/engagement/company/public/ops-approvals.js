@@ -1,6 +1,6 @@
 'use strict';
 // 운영 승인함(2026-12-07): 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인 대기를 관리자 워크스페이스 한 화면에서 보고 결정한다.
-// 12-12부터 홈페이지 문의 답장 초안(inquiry-reply)도 온다. 상세 본문에 보낼 제목과 본문이 그대로 있고, 승인하면 PC가 회사 메일로 보낸다.
+// 12-12부터 홈페이지 문의 답장 초안(inquiry-reply)도 온다. 상세 본문에 보낼 제목과 본문이 그대로 있고, 「이대로 보내기」를 누르면 회사 서버가 그 자리에서 보낸다(12-26. 그전에는 PC가 30분 회차에 보냈다).
 // 12-25부터 그 초안을 고쳐서 보낼 수 있다. 보통 답장은 「고쳐서 보내기」가 고객 관리의 보내기 창을 초안으로 채워 열고 그 창에서 바로 나간다.
 // 견적 답장은 금액 확인 단계의 「답장 글 고치기」 칸에서 고치고, 최종 확인한 글이 견적서와 함께 나간다.
 // 12-14부터 영업 첫 연락 메일(sales-outreach)도 온다. 카드마다 이대로 보내기, 고칠 점, 건너뛰기 단추가 있고, 대기 카드를 한 번에 승인하는
@@ -264,7 +264,7 @@ function oaNotes(item){
   if(item.kind==='sales-followup')out.push('<span class="oa-note is-safe">임시보관함에만 저장, 자동 발송 없음</span>');
   if(item.kind==='sales-outreach')out.push('<span class="oa-note is-warn">승인하면 이 메일이 받는 기관에 그대로 나가요</span>');
   // 견적 카드는 단추 하나로 바로 나가지 않으므로 견적 칸의 안내가 이 줄을 대신한다
-  if(item.kind==='inquiry-reply'&&!item.sentByHand&&(meta.test===true||!oaQuoteCard(item)))out.push(meta.test===true?'<span class="oa-note is-safe">시험 카드라 승인해도 메일은 나가지 않아요</span>':'<span class="oa-note is-warn">승인하면 이 답장이 손님 메일로 바로 나가요</span>');
+  if(item.kind==='inquiry-reply'&&!item.sentByHand&&(meta.test===true||!oaQuoteCard(item)))out.push(meta.test===true?'<span class="oa-note is-safe">시험 카드라 승인해도 메일은 나가지 않아요</span>':'<span class="oa-note is-warn">승인하면 이 답장이 손님 메일로 바로 나가요. 나간 뒤에는 되돌릴 수 없어요</span>');
   if(item.kind==='auto-patch'&&meta.checksPassed===true)out.push('<span class="oa-note is-ok">검증 통과</span>');
   if(item.kind==='auto-patch'&&meta.checksPassed===false)out.push('<span class="oa-note is-warn">검증 확인 필요</span>');
   return out.length?`<div class="oa-notes">${out.join('')}</div>`:'';
@@ -279,6 +279,7 @@ const OPS_APPROVALS_DETAIL_TITLE={'reels-dm':'보낼 DM과 공개 답글','auto-
 // 종류마다 판이 단추 글을 보내지 않았을 때 쓰는 기본 단추 글
 const OPS_APPROVALS_DEFAULT_LABELS={'hit-followup':['3편 기획 대기열에 올리기','이번엔 제외'],'inquiry-reply':['이대로 보내기','보내지 않기'],'sales-outreach':['이대로 보내기','건너뛰기']};
 // 고칠 점 한 줄을 받는 종류: 시안 승인(다시 요청)과 영업 첫 연락(고칠 점). 영업 첫 연락은 PC가 그 한 줄로 글을 다시 써서 새 카드로 올린다.
+const OPS_APPROVALS_ONE_AT_A_TIME=['approve','edit','reject','choose','cancel','feedback-send','quote-preview','quote-send'];
 const OPS_APPROVALS_FEEDBACK_KINDS=['preview-approval','sales-outreach'];
 // 묶음 날(YYYY-MM-DD)을 「12월 15일」로 보인다
 function oaDay(value){const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(String(value||''));return m?`${Number(m[2])}월 ${Number(m[3])}일`:String(value||'');}
@@ -716,7 +717,7 @@ function opsApprovalsEmpty(){
   return '<div class="oa-empty" data-ws-state="empty"><b>이 종류에는 보여 드릴 항목이 없어요.</b><p>다른 종류를 골라 보세요.</p></div>';
 }
 function opsApprovalsStaleNote(now=Date.now()){
-  return oaStale(now)?'<p class="oa-stale" role="status"><b>PC 동기화가 24시간 넘게 멈춰 있어요.</b> 지금 결정해도 PC가 켜져 동기화할 때까지 실행되지 않아요.</p>':'';
+  return oaStale(now)?'<p class="oa-stale" role="status"><b>PC 동기화가 24시간 넘게 멈춰 있어요.</b> 보통 답장은 지금 눌러도 바로 나가요. 견적 답장과 다른 결정은 PC가 켜져 동기화한 뒤에 실행돼요.</p>':'';
 }
 // 목록 밖에 남은 결정: 판에서 줄이 빠져 PC에 아직 전하지 못한 결정을 알리고, 전하기 전이면 되돌릴 수 있게 한다.
 function oaOrphans(){return oaList(opsApprovals.data?.orphanedDecisions).map(oaObj).filter(entry=>typeof entry.id==='string'&&entry.id&&typeof entry.decisionId==='string'&&entry.decisionId);}
@@ -1027,6 +1028,38 @@ async function opsApprovalsEditReply(item){
   if(!card?.inquiry?.id||state.tab!=='ops-approvals'||(typeof wsLayerOpen==='function'&&wsLayerOpen())){void opsApprovalsLoad({quiet:true});return;}
   crmOpenInquirySendModal(card.inquiry.id,{row:card.inquiry,subject:card.subject,body:card.body,checks:card.checks,card:card.card,together:card.together});
 }
+// 이대로 보내기(2026-12-26): 초안을 고치지 않은 채 「고쳐서 보내기」와 같은 서버 길로 바로 보낸다. 결정을 남기지 않으니 PC가 뒤에 또 보낼 것이 없고, 나가면 서버가 이 카드를 닫는다.
+// 중계가 꺼져 아무것도 나가지 않은 때만 예전처럼 결정을 남겨 PC가 보내게 한다. 나갔는지 모를 때 결정을 남기면 두 통이 될 수 있어 남기지 않고, 그사이 문의가 바뀐 카드도 넘기지 않는다(PC가 새 초안을 다시 올린다)
+async function opsApprovalsSendReply(item){
+  if(opsApprovals.busy)return;
+  const user=opsApprovals.userId,switched=()=>{opsApprovalsIdentity();return user!==opsApprovals.userId;};
+  let id='',result=null,problem='';
+  const again='메일이 나갔는지 확인하지 못했어요. 인터넷 연결을 확인하고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.';
+  opsApprovals.busy=item.id;opsApprovals.busyKey=`approve:${item.id}`;opsApprovalsPaint();
+  try{
+    const card=oaObj(await api(`/api/crm/reply-card?id=${encodeURIComponent(item.id)}&fingerprint=${encodeURIComponent(item.fingerprint)}`));
+    if(switched())return;
+    id=String(oaObj(card.inquiry).id||'');
+    if(id)result=oaObj(await api(`/api/website-inquiries/${encodeURIComponent(id)}/send-reply`,{confirmSend:true,asIs:true,subject:card.subject,body:card.body,revision:card.inquiry.revision,card:card.card,together:card.together}));
+    else problem='이 초안과 이어진 문의를 찾지 못해 보내지 않았어요. 새로고침한 뒤 다시 눌러 주세요.';
+    // 답이 비거나 잘렸으면 서버가 보냈다고 말한 것이 아니다
+    if(!problem&&result.ok!==true&&result.relayOff!==true)problem=again;
+  }catch(error){
+    problem=error?.status&&error.message||(id?'연결이 끊겨 '+again
+      :'초안을 불러오지 못해 보내지 않았어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+  }
+  if(switched())return;
+  opsApprovals.busy='';opsApprovals.busyKey='';opsApprovals.focus=`approve:${item.id}`;
+  if(!problem&&result.relayOff===true){void opsApprovalsDecide(item,'approve');return;}
+  opsApprovalsPaint();
+  notify(problem||result.message||'고객에게 답변 메일을 보냈어요.');
+  if(!problem){
+    if(typeof crmInvalidateCache==='function')crmInvalidateCache({urgent:true,customers:true,reminders:true});
+    if(typeof wsOfficeReplySent==='function')wsOfficeReplySent(id);
+    if(typeof wiLoad==='function')void wiLoad();
+  }
+  void opsApprovalsLoad({quiet:true});
+}
 // 보내기 창에서 메일이 나가면(crm-hub.js) 서버가 이어진 카드를 닫았을 수 있어 목록과 메뉴의 숫자를 다시 맞춘다
 function opsApprovalsReplySent(){if(opsApprovalsAllowed())void opsApprovalsLoad({quiet:true});}
 
@@ -1153,6 +1186,8 @@ document.addEventListener('click',event=>{
     if(opsApprovals.expanded.has(item.id))opsApprovals.expanded.delete(item.id);else opsApprovals.expanded.add(item.id);
     opsApprovals.focus=`toggle:${item.id}`;if(!oaPatchCard(item,'detail'))opsApprovalsPaint();return;
   }
+  // 답장 메일이 나가는 몇 초 동안 다른 카드를 누르면 말없이 버리지 않고 알린다
+  if(opsApprovals.busy&&opsApprovals.busy!==item.id&&OPS_APPROVALS_ONE_AT_A_TIME.includes(action)){notify('앞에서 누르신 것을 처리하고 있어요. 끝나면 다시 눌러 주세요.');return;}
   if(action==='cancel'){void opsApprovalsCancel(item);return;}
   if(action==='zoom'){oaZoom(item,button.dataset.oaMedia);return;}
   if(oaGroup(item)!=='pending')return;
@@ -1167,7 +1202,8 @@ document.addEventListener('click',event=>{
     else if(action==='reject')void opsApprovalsDecide(item,'reject');
     return;
   }
-  if(action==='approve'){void opsApprovalsDecide(item,'approve');return;}
+  // 문의 답장은 회사 서버가 바로 보낸다. 시험 카드는 이어진 문의가 없어 예전처럼 결정만 남긴다. 두 번 누른 손이 다음 카드까지 보내지 않게 연속 클릭은 버린다
+  if(action==='approve'){if(item.kind!=='inquiry-reply'||oaObj(item.meta).test===true)void opsApprovalsDecide(item,'approve');else if(!(event.detail>1))void opsApprovalsSendReply(item);return;}
   if(action==='edit'&&item.kind==='inquiry-reply'){void opsApprovalsEditReply(item);return;}
   if(action==='reject'&&item.kind!=='preview-approval'){if(opsApprovals.feedbackOpen===item.id)opsApprovals.feedbackOpen='';void opsApprovalsDecide(item,'reject');return;}
   if(action==='choose'&&item.kind==='preview-approval'){
