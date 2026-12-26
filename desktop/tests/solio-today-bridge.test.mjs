@@ -44,6 +44,42 @@ test('카드에서 누른 일은 보던 가게의 표시와 함께 본체로 가
   assert.ok(h.sent.length === 3 && h.core.opsData.shop && h.sent.every(x => x.shop === h.core.opsData.shop), JSON.stringify(h.sent.map(x => [x.cmd, x.shop])));
 });
 
+/* 답장이 막 나간 때처럼, 누르신 카드는 그대로인데 자료의 판만 바뀐다 */
+const turn = (h, name) => h.s.run({ action: 'saveRecipe', name, kinds: ['work'] });
+test('답장이 막 나가 자료의 판만 바뀌었으면, 카드가 보시던 그대로일 때 한 번 누른 것으로 끝난다', async t => {
+  const h = await rig(t);
+  await h.s.studio('issue', COND);
+  await h.read();
+  const [o] = await h.orders(), card = h.core.opsData.cards.find(c => c.ids?.includes(o.id)), work = { section: 'ledger', input: { id: o.id, version: o.version, approved: true, op: 'sent' } };
+  assert.ok(card, JSON.stringify(h.core.opsData.cards.map(c => c.id)));
+  const was = h.core.opsData.revision;
+  await turn(h, '첫 순서');
+  const r = await h.core.workListAct({ id: card.id, say: '보냈다고 적었습니다.', work }, () => true);
+  assert.deepEqual([r.ok, r.say, h.sent.length, h.core.opsData.revision === was], [true, '보냈다고 적었습니다.', 2, false], r.note);
+  // 끝낸 카드는 이미 없다. 되돌리기는 본체가 되돌리기 표로 대조한다
+  await turn(h, '다음 순서');
+  const back = await h.core.workListAct({ id: card.id, work: r.undo.work }, () => true);
+  assert.deepEqual([back.ok, h.sent.length, h.core.opsData.cards.some(c => c.id === card.id)], [true, 4, true], back.note);
+  // 다른 방으로 옮기셨으면 다시 부탁하지 않는다
+  await turn(h, '셋째 순서');
+  let calls = 0;
+  const gone = await h.core.workListAct({ id: card.id, work }, () => ++calls < 1);
+  assert.deepEqual([gone.stale, h.sent.length], [true, 5]);
+});
+
+test('그사이 누르신 카드의 내용이 달라졌으면 적지 않고, 바뀐 카드를 보고 다시 누르시게 한다', async t => {
+  const h = await rig(t);
+  await h.s.studio('issue', COND);
+  await h.read();
+  const [o] = await h.orders(), card = h.core.opsData.cards.find(c => c.ids?.includes(o.id)), work = { section: 'ledger', input: { id: o.id, version: o.version, approved: true, op: 'sent' } };
+  await h.s.studio('issue', { ...COND, item: '치즈 케이크 1호', price: 39000, time: '17:00' });
+  const r = await h.core.workListAct({ id: card.id, work }, () => true);
+  assert.deepEqual([r.ok, r.note, h.sent.length, h.core.asked], [false, '그사이 바뀌어 다시 읽습니다.', 1, undefined]);
+  const now = h.core.opsData.cards.find(c => c.id === card.id);
+  assert.deepEqual([now.ids.length, (await h.orders()).every(x => !x.sentAt)], [2, true]);
+  assert.equal((await h.core.workListAct({ id: card.id, work }, () => true)).ok, true, '바뀐 카드를 보고 다시 누르면 적힌다');
+});
+
 test('누르는 사이에 업무 폴더가 바뀌었으면 다른 가게에 적지 않는다', async t => {
   const h = await rig(t);
   await h.s.studio('issue', COND);
@@ -51,7 +87,7 @@ test('누르는 사이에 업무 폴더가 바뀌었으면 다른 가게에 적�
   const [o] = await h.orders(), first = h.core.opsData.shop;
   await h.away();
   const r = await h.core.workListAct({ id: 'a', work: { section: 'ledger', input: { id: o.id, version: o.version, approved: true, op: 'sent' } } }, () => true);
-  assert.deepEqual([r.ok, r.note, h.core.asked], [false, '그사이 바뀌어 다시 읽습니다.', true]);
+  assert.deepEqual([r.ok, r.note, h.sent.length, h.core.opsData.shop === first, h.core.asked], [false, '그사이 바뀌어 다시 읽습니다.', 1, false, undefined], '새로 읽기만 하고 다른 가게에 다시 부탁하지 않는다');
   // 첫 문의 카드는 가게 자료가 바뀌면 새로 읽고 한 번 더 보내지만, 다른 가게로 바뀐 것이면 보내지 않는다
   await h.read();
   await h.ask('text', ASKING); await h.ask('read'); await h.ask('field:price', '48,000');
