@@ -20,12 +20,14 @@ export const GLYPH = { ㄱ: 'g', ㄴ: 'n', ㄷ: 'd', ㄹ: 'r', ㅁ: 'm', ㅂ: 'b
 export const glyphs = (word) => { const [a, v, b] = split(word); return [['a', a], ['v', v], ['b', b]].filter(([, ch]) => ch).map(([slot, ch]) => { const [x, y, sx, sy] = seatAt(slot, ch, v); return { slot, ch, name: `j_${GLYPH[ch]}`, low: slot === 'a' && !isFlat(v) ? `l_${GLYPH[ch]}` : null, x, y: b ? y : y - 0.10, sx, sy }; }); };
 const WIDE = { ㅜ: [0.65, 0.18], ㅗ: [0.65, 0.18], ㅏ: [0.19, 0.41], ㅓ: [0.19, 0.41], ㅣ: [0.09, 0.41] };
 export const sizeOf = (ch) => WIDE[ch] ?? [0.46, 0.27];            // 만질 수 있는 넓이
+/** 집게가 무는 자리(틀 지름을 1로 잰 가로와 세로). 적지 않은 낱자는 한가운데 위를 문다. ㅗ는 짧은 세로획이 집게에 가리면 ㅡ로 읽히고, ㅂ과 ㄴ은 한가운데 위가 비어 있어 왼쪽의 살을 문다 */
+const BITE = { ㅗ: [-0.27, -0.02], ㅂ: [-0.205, 0.14], ㄴ: [-0.205, 0.135], ㅏ: [-0.05, 0.205] };
 /** 톡 누른 닿소리가 앉을 자리. 말이 되는 빈자리가 먼저고, 받침을 채워 진짜 있는 말이 되면 받침이고, 첫소리를 바꿔야만 말이 되면 바꾼다. 밝히는 글자(play의 heatOf)도 이 셈을 쓴다 */
 export function tapSeat(p, ch, known) {
   if (TAILS_ONLY.has(ch)) return 'b';
   const make = (s) => { const a = s === 'a' ? ch : p.a; return a && p.v ? join(a, p.v, (s === 'b' ? ch : p.b) ?? '') : null; };
   for (const s of ['a', 'b']) if (!p[s] && known(make(s))) return s;
-  if (p.a && !p.b && p.a !== ch && !REAL[make('b')] && known(make('a'))) return 'a';
+  if (p.a && !p.b && p.a !== ch && !REAL[make('b')] && (known(make('a')) || REAL[make('a')])) return 'a';
   if (!p.a) return 'a'; if (!p.b) return 'b';
   for (const s of ['b', 'a']) if (p[s] !== ch && known(make(s))) return s;      // 북에서 ㄱ을 누르면 받침이 아니라 첫소리가 바뀌어 국이 된다
   for (const s of ['b', 'a']) if (p[s] !== ch && REAL[make(s)]) return s;      // 돌에서 ㄱ을 누르면 골, 밥에서 ㄷ을 누르면 답
@@ -60,13 +62,15 @@ export function createLetters({ view, on, known }) {
       line.hang = mine.filter((l) => l.state === 'line').map((l) => ({ get at() { return l.t.x; }, load: 2.6 }));
     });
   }
+  /** 줄에서 그 글자의 집게가 선 곳(p)과, 집게에서 글자 한가운데까지의 팔 */
+  const hook = (l, t = l.t.x, s = l.s.x) => { const q = lines[l.line], [gx, gy] = BITE[l.ch] ?? [0, sizeOf(l.ch)[1] / 2], k = hoop.D * s; return { p: q.at(clamp(t + gx * k / Math.hypot(q.to[0] - q.from[0], q.to[1] - q.from[1]))), arm: [-gx * k, -gy * k - 0.034] }; }; S.hook = hook;
   /** 글자를 줄에 건다. from이 있으면 그쪽에서 도르래를 타고 들어온다 */
   function add(ch, { line = 0, order = seq, from = null } = {}) {
     const l = { id: seq += 1, ch, art: ch, want: line, line: Math.min(line, lines.length - 1), order, state: 'line', slot: null, t: spring(0.5, 1.5, 0.72), x: spring(0, 11, 0.62), y: spring(0, 11, 0.62), s: spring(v.scale, 8, 0.42), sx: spring(1, 9, 0.5), sy: spring(1, 9, 0.5), r: spring(0, 5.5, 0.38), q: spring(0, 9, 0.30), peg: spring(1, 14, 0.5), swing: 0, swingV: 0, last: null, trail: [], glow: 0, lean: spring(0, 3, 0.5), lit: spring(1, 2.4, 0.8), born: 0, shy: 0 };
     list.push(l); spread(false);
     if (from) l.t.jump(from === 'right' ? 1.12 : -0.12), l.t.to = l.t.to; else l.t.jump(l.t.to);
     if (from) spread(false);
-    const p = lines[l.line].at(l.t.x); l.at = [p[0], p[1] - 0.1]; l.turn = 0; l.pegAt = p;
+    const { p } = hook(l); l.at = [p[0], p[1] - 0.1]; l.turn = 0; l.pegAt = p;
     return l;
   }
   const isTurned = () => Math.abs(hoop.base % TAU) > 1;
@@ -184,8 +188,8 @@ export function createLetters({ view, on, known }) {
     hoop.turn.x -= hoop.base; hoop.turn.to = 0; hoop.screw = ((hoop.screw ?? 0) + hoop.base) % TAU; hoop.base = 0; hoop.tick = 0; hoop.dip.kick(-0.7); hoop.wave = { x: 0, y: 0, t: 0, k: 1 };
     on.flip?.(w); on.change?.(w, parts(), 'flip');
   }
-  /** 지금 놓으면 말이 되는 글자들. hot은 { 낱자: 세기 }, 비우면 모두 같은 밝기다. 바뀐 순간 왼쪽부터 물결처럼 한 번 들썩인다 */
-  S.heat = (hot) => { const key = (o) => (o ? Object.entries(o).map((e) => e.join('')).sort().join() : ''), new_ = key(hot) !== key(S.hot); S.hot = hot; for (const l of list) l.lit.to = !hot ? 1 : hot[l.ch] ? 1.16 : 0.50; if (new_ && hot) S.ripple(); };
+  /** 지금 놓으면 말이 되는 글자들. hot은 { 낱자: 세기 }, 비우면 모두 같은 밝기다. 몽글이 떠올린 말로 이끄는 글자(2.5)가 있으면 그것만 환하고 나머지는 한 걸음 물러선다. 바뀐 순간 왼쪽부터 물결처럼 한 번 들썩인다 */
+  S.heat = (hot) => { const key = (o) => (o ? Object.entries(o).map((e) => e.join('')).sort().join() : ''), new_ = key(hot) !== key(S.hot); S.hot = hot; const lead = hot && Object.values(hot).some((k) => k >= 2.5); for (const l of list) l.lit.to = !hot ? 1 : !hot[l.ch] ? 0.50 : !lead ? 1.16 : hot[l.ch] >= 2.5 ? 1.32 : 0.84; if (new_ && hot) S.ripple(); };
   S.ripple = () => { S.wave = { t: -0.12, done: new Set() }; };
   function ripple(dt) { const w = S.wave; if (!w) return; w.t += dt; const mine = list.filter((l) => l.state === 'line' && S.hot?.[l.ch]).sort((a, b) => a.at[0] - b.at[0]); mine.forEach((l, i) => { if (w.t < i * 0.085 || w.done.has(l.id)) return; w.done.add(l.id); const k = S.hot[l.ch]; l.s.kick(2.6 * k); l.swingV += (i % 2 ? 1.6 : -1.6) * k; l.glow = Math.max(l.glow, 0.34 * k); lines[l.line]?.pluck(l.t.x, 0.0035 * k, 1.8); on.ripple?.(l, i, k); }); if (w.t > 1.6) S.wave = null; }
   /** 저 혼자 하는 손짓: 글자가 스스로 틀 쪽으로 폴짝 갔다 온다 */
@@ -210,13 +214,13 @@ export function createLetters({ view, on, known }) {
     for (const l of [...list]) {
       l.t.step(dt); l.r.step(dt); l.s.step(dt); l.q.step(dt); l.peg.step(dt); l.sx.step(dt); l.sy.step(dt); l.lean.step(dt); l.lit.step(dt); if (l.glow > 0) l.glow = Math.max(0, l.glow - dt * 0.9); if (l.born > 0) l.born = Math.max(0, l.born - dt);
       if (l.state === 'line') {
-        const q = lines[l.line]; if (!q) continue; const p = q.at(l.t.x), [, h] = sizeOf(l.ch), arm = h * hoop.D * l.s.x / 2 + 0.034;
+        const q = lines[l.line]; if (!q) continue; const { p, arm } = hook(l);
         // 줄이 흔들리면 매달린 글자도 흔들린다
         const ax = l.last ? (p[0] - l.last[0]) / dt : 0, acc = clamp((ax - (l.ax ?? 0)) / dt, -60, 60); l.ax = ax; l.last = [p[0], p[1]];
         l.swingV += (-46 * Math.sin(l.swing - l.lean.x) - 3.0 * l.swingV - acc * 1.5) * dt; l.swing = clamp(l.swing + l.swingV * dt, -1.1, 1.1);
-        let x = p[0] + Math.sin(l.swing) * arm, y = p[1] - Math.cos(l.swing) * arm;
+        const c = Math.cos(l.swing), s = Math.sin(l.swing); let x = p[0] + arm[0] * c - arm[1] * s, y = p[1] + arm[0] * s + arm[1] * c;
         const e0 = l.seen ? 1 - Math.exp(-dt * 3.2) : 1; l.seen = l.seen ? [mix(l.seen[0], x, e0), mix(l.seen[1], y, e0)] : [x, y]; l.rest = [x, y];
-        if (l.shy > 0) { l.shy -= dt; const k = Math.sin(clamp(1 - l.shy / 1.25) * Math.PI), w = S.want.find((o) => o.ch === l.ch), g = w ? global(...seatAt(w.slot, l.ch, vowel())) : [hoop.x, hoop.y]; const e = smooth(0, 1, k) * 0.62; x = mix(x, g[0], e); y = mix(y, g[1], e) + Math.sin(k * Math.PI) * 0.04; l.s.to = mix(v.scale, 0.95, e); l.trail.push([x, y, 0]); if (l.shy <= 0) { l.s.to = v.scale; q.pluck(l.t.x, 0.02, 2); on.shy?.(l); } }
+        if (l.shy > 0) { l.shy -= dt; const u = clamp(1 - l.shy / 1.25), k = smooth(0, 0.40, u) * (1 - smooth(0.62, 1, u)), w = S.want.find((o) => o.ch === l.ch), g = w ? global(...seatAt(w.slot, l.ch, vowel())) : [hoop.x, hoop.y]; const e = k * (w ? 0.96 : 0.62); x = mix(x, g[0], e); y = mix(y, g[1], e) + Math.sin(k * Math.PI) * 0.04; l.s.to = mix(v.scale, 0.95, e); l.trail.push([x, y, 0]); if (l.shy <= 0) { l.s.to = v.scale; q.pluck(l.t.x, 0.02, 2); on.shy?.(l); } }
         if (l.trail.length) { for (const o of l.trail) o[2] += dt; l.trail = l.trail.filter((o) => o[2] < 0.6); }
         l.at = [x, y]; l.turn = l.swing; l.x.jump(x); l.y.jump(y); l.pegAt = [p[0], p[1], p[2]];
       } else if (l.state === 'held') {
@@ -232,7 +236,7 @@ export function createLetters({ view, on, known }) {
         l.at = [l.x.x, l.y.x];
       } else if (l.state === 'home') {
         if (l.twin && l.twin.state !== 'line') { l.twin = null; spread(); }      // 돌아가는 사이 줄에 있던 쌍둥이가 틀로 갔으면 제가 그 자리에 걸린다
-        const q = lines[l.line], twin = l.twin ?? (S.refill && list.find((o) => o !== l && o.ch === l.ch && o.state === 'line')) ?? null, t = twin ? twin.t.x : l.t.to, p = q.at(t), [, h] = sizeOf(l.ch), ty = p[1] - (h * hoop.D * v.scale / 2 + 0.034); l.fast += dt; l.x.hz = l.y.hz = 2.9; l.x.zeta = 0.86; l.y.zeta = 0.70; l.x.to = p[0]; l.y.to = ty; l.x.step(dt); l.y.step(dt); l.r.to = clamp(-l.x.v * 0.18, -0.7, 0.7); l.sx.to = l.sy.to = 1;
+        const q = lines[l.line], twin = l.twin ?? (S.refill && list.find((o) => o !== l && o.ch === l.ch && o.state === 'line')) ?? null, t = twin ? twin.t.x : l.t.to, { p: pin, arm } = hook(l, t, v.scale), p = [pin[0] + arm[0], pin[1]], ty = pin[1] + arm[1]; l.fast += dt; l.x.hz = l.y.hz = 2.9; l.x.zeta = 0.86; l.y.zeta = 0.70; l.x.to = p[0]; l.y.to = ty; l.x.step(dt); l.y.step(dt); l.r.to = clamp(-l.x.v * 0.18, -0.7, 0.7); l.sx.to = l.sy.to = 1;
         l.at = [l.x.x, l.y.x]; l.turn = l.r.x;
         if (Math.hypot(l.x.x - p[0], l.y.x - ty) < 0.035 || l.fast > 1.4) { if (twin) { twin.q.kick(5); list.splice(list.indexOf(l), 1); spread(); } else { l.state = 'line'; l.t.jump(t); l.swing = clamp(-l.x.v * 0.35, -0.7, 0.7); l.swingV = 0; l.last = null; l.peg.jump(1.5); l.peg.to = 1; spread(); } q.pluck(t, 0.018, 2.2); on.home?.(l, 'hung'); }
       }
