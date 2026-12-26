@@ -136,7 +136,7 @@ class Frost {
     pane.fit(w, h, artOf(view), seats.window(view), clamp(this.best, 1, 1.6));
     // 처음부터 적혀 있는 한마디
     const size = phone ? Math.min(w * 0.222, h * 0.125) : Math.min(h * 0.142, w * 0.1);
-    const [x, y] = phone ? [(w - size * 3.16) / 2, h * 0.222] : [Math.max(48, w * 0.105), h * 0.168];
+    const [x, y] = phone ? [(w - size * 3.16) / 2, h * 0.222] : [Math.max(48, w * 0.105), Math.max(58, h * 0.168)]; // 납작한 창에서도 위 줄 아래에 적는다
     const r = clamp(size * 0.066, 4.6, 11);
     pane.write([...trace(['적으면', '걷혀요'], { x, y, size, r }), ...drip(x + size * 3.08, y + size * 2.26, size * 0.62, r * 0.3, 4)]);
     if (this.raf) this.draw(); // 크기를 고친 그림판은 비어 있다. 다음 장을 기다리지 않는다

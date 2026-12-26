@@ -27,7 +27,7 @@
 
 @media (max-aspect-ratio: 79999/100000) and (min-width: 700px) {
   .own :is(.hint, .help) { left: 48px; }
-  .own .hint { bottom: calc(var(--safe-b) + 112px); font-size: 20px; }
+  .own .hint { bottom: calc(var(--safe-b) + 112px); font-size: 20px; color: rgba(255, 255, 255, 0.96); } /* 넓은 유리는 아래쪽이 더 밝게 서린다 */
   .own .help { bottom: calc(var(--safe-b) + 44px); height: 48px; padding: 0 18px; font-size: 17px; }
 }
 @media (min-aspect-ratio: 4/5) {

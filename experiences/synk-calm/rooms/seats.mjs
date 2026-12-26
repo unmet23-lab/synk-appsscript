@@ -33,7 +33,11 @@ export function drape(w, h, [a, b]) {
 export const seats = {
   curtain: ({ w, h, phone }) => drape(w, h, phone ? [852, 1847] : SIZE.pc),
 
-  window: (view) => fillOut(view.w, view.h, NIGHT[artOf(view)]),
+  /** 눕힌 휴대폰처럼 납작한 창에서는 처마 끝 풍경(그림의 323픽셀째)과 불 켜진 창(760픽셀째까지)이 함께 보이는 데까지만 위를 덜어 낸다 */
+  window(view) {
+    const [x, y, s] = fillOut(view.w, view.h, NIGHT[artOf(view)]);
+    return [x, view.phone ? y : Math.max(y, Math.min(0, 60 - 323 * s, view.h - 760 * s)), s];
+  },
 
   /** 줄은 늘 화면 양끝을 지나고, 글과 단추는 그 위와 아래의 검은 자리에 놓인다. crest는 맨 위 줄이 지나는 높이(그림 픽셀) */
   strings(view, step = 'pick', [wide] = SIZE[artOf(view)], crest = 330) {

@@ -3,7 +3,7 @@ const path = require('path');
 const { PNG } = require(path.join(path.dirname(require.resolve('playwright-core/package.json', { paths: [path.resolve(__dirname, '../../..')] })), 'lib/utilsBundle'));
 const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
 const light = (rgb) => 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
-const SIZES = { pc: [1440, 900, {}], ph: [390, 844, { phone: true, scale: 1 }], flat: [844, 390, { phone: true, scale: 1 }], tab: [768, 1024, { phone: true, scale: 1 }] };
+const SIZES = { pc: [1440, 900, {}], ph: [390, 844, { phone: true, scale: 1 }], flat: [844, 390, { phone: true, scale: 1 }], tab: [768, 1024, { phone: true, scale: 1 }], ...(process.env.SIZE ? { own: [...process.env.SIZE.split('x').map(Number), {}] } : {}) }; // 다른 크기를 보려면 SIZE="1024x1366"에 own-<방>
 const WAY = { curtain: 'reset', strings: 'focus', noya: 'sleep' };
 
 /** 보이는 글의 자리와 색. 쪽 안에서 돈다 */
