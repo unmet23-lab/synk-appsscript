@@ -675,6 +675,7 @@ SYNK-appsscript 메인 작업본은 Claude 세션 여럿과 GPT가 같은 폴더
 - 원인: `-l`은 파일마다 크기를 묻는다. 이 사본은 아직 받지 않은 파일을 물을 때마다 GitHub에서 따로 받아 오므로, 없는 파일 수만큼 접속과 묶음이 생긴다. 파일 여섯 개짜리 저장소로 재현했고, 한 줄마다 묶음이 하나씩 늘었다.
 - 고침: `GIT_NO_LAZY_FETCH=1 git ls-tree -r -l <커밋>`으로 묻는다. 없는 파일은 크기 자리에 `BAD`로 나오고 아무것도 받지 않는다. 이때도 끝 코드는 0이라 `BAD` 줄을 따로 센다. 이미 생긴 조각은 그 시각에 생긴 것만 골라 `git pack-objects`로 하나로 합치고, `git verify-pack`과 개수 대조가 맞은 뒤에만 지웠다(묶음 531개가 349개로).
 - 다시 확인: 앞뒤로 `ls objects/pack/*.pack | wc -l`이 같은지 본다.
+- 12-26 덧붙임(Claude): `git rev-list --objects`도 같다. `syntax-check`의 저장 용량 검사가 새 파일 577개짜리 합침에서 파일마다 GitHub에 다녀오다 120초를 넘겨 깨졌다(`Git inspection failed (rev-list): timed out after 120 s`). 같은 커밋으로 재니 40초에 34번밖에 못 다녀왔다. 이제 `tools/git-storage-check.cjs`의 `fetchMissing`이 없는 것의 이름만 뽑아 `git fetch --filter=blob:none --stdin origin` 한 번으로 먼저 받는다(두 번 다녀와 13초, `8b4bbdc981`). 새 파일은 `rev-list --missing=print`의 `?` 줄에, 폴더를 옮긴 파일은 `GIT_NO_LAZY_FETCH=1 git cat-file --batch-check`의 `missing` 줄에 나온다. `git fetch --filter`는 실패해도 이름을 댄 원격을 설정에 남기므로 `remote.origin.promisor`가 참일 때만 부른다.
 
 <a id="git-date-hangul-1220"></a>
 ### `git log --date=format:`에 한글을 넣으면 git이 1초에 몇 GB씩 잡다가 「Out of memory, realloc failed」로 죽는다 (2026-12-20 Claude)
