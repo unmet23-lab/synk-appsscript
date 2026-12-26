@@ -54,16 +54,22 @@ class EveningTests(unittest.TestCase):
     def test_a_fault_that_passes_costs_nothing(self):
         self.assertEqual((self.run_once(configs=[{}, CONFIG]), self.waits, self.sent, self.state()['status']), (0, [0, 600], [], 'success'))
 
-    def test_the_failure_is_mailed_even_when_the_disk_is_full(self):
+    def test_a_disk_that_takes_no_more_stops_neither_the_mail_nor_the_copy(self):
         def full(path, value): raise OSError(28, 'No space left on device')
-        self.assertEqual(self.run_once(failing='pg_dump', save=full), 1)
-        self.assertEqual(self.mailed(), [('SYNK_SERVER_BACKUP_FAILED', 'company', 'EVENING_PG_DUMP_FAILED', 'evening-20261226')])
+        self.assertEqual((self.run_once(26, failing='pg_dump', save=full), len(self.mailed())), (1, 1))
+        self.assertEqual((self.run_once(27, save=full), len(self.mailed()), self.names()), (1, 1, ['db-20261227.dump']))
 
-    def test_a_failure_that_could_not_be_mailed_goes_out_the_next_evening(self):
+    def test_a_copy_in_place_is_not_dumped_again_when_an_old_one_cannot_be_deleted(self):
+        for day in range(19, 26): self.run_once(day)
+        self.calls.clear()
+        with patch.object(pathlib.Path, 'unlink', side_effect=OSError(5, 'Input/output error')): self.assertEqual(self.run_once(26), 0)
+        self.assertEqual((len(self.calls), len(self.names()), self.state()['bytes']), (3, 9, 26))
+
+    def test_failures_that_could_not_be_mailed_go_out_the_next_evening(self):
         with self.assertRaises(TimeoutError): self.run_once(26, failing='pg_dump', offline=True)
-        self.assertEqual([self.run_once(day) for day in (27, 28)], [0, 0])
-        self.assertEqual(self.mailed(), [('SYNK_SERVER_BACKUP_FAILED', 'company', 'EVENING_PG_DUMP_FAILED', 'evening-20261226')])
-        self.assertEqual((self.state()['status'], self.names()), ('success', ['db-20261227.dump', 'db-20261228.dump', 'state.json']))
+        self.assertEqual([self.run_once(27, failing='pg_restore'), self.run_once(28)], [1, 0])
+        self.assertEqual([(error, run) for _, _, error, run in self.mailed()], [('EVENING_PG_DUMP_FAILED', 'evening-20261226'), ('EVENING_PG_RESTORE_FAILED', 'evening-20261227')])
+        self.assertEqual((self.state()['status'], self.names()), ('success', ['db-20261228.dump', 'state.json']))
 
 
 if __name__ == '__main__': unittest.main()

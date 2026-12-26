@@ -42,11 +42,11 @@ def copy(started):
     client('pg_restore', '-f', '/dev/null', str(part))  # reads every block, so a cut file does not pass
     tables = client('pg_restore', '-l', str(part)).count(' TABLE DATA ')
     if tables < 50: raise RuntimeError('EVENING_DUMP_INVALID')
-    target = PLACE / f'db-{started.astimezone(KST):%Y%m%d}.dump'
-    part.replace(target)
-    for old in sorted(PLACE.glob(f'db-{"[0-9]" * 8}.dump'))[:-KEEP]:  # not one set aside under another name
-        with contextlib.suppress(OSError): old.unlink()
-    return {'status': 'success', 'file': target.name, 'bytes': target.stat().st_size, 'tables': tables}
+    target, size = PLACE / f'db-{started.astimezone(KST):%Y%m%d}.dump', part.stat().st_size
+    part.replace(target)  # nothing after this may fail: it would count tonight's copy as missing and dump again over it
+    with contextlib.suppress(OSError):
+        for old in sorted(PLACE.glob(f'db-{"[0-9]" * 8}.dump'))[:-KEEP]: old.unlink()  # not one set aside under another name
+    return {'status': 'success', 'file': target.name, 'bytes': size, 'tables': tables}
 
 
 def report(failure):
@@ -62,7 +62,7 @@ def report(failure):
 
 
 def main():
-    started, unsent = watch.now(), PLACE / 'unsent.json'
+    started, unsent, saved = watch.now(), PLACE / 'unsent.json', False
     for wait in (0, 600, 3600):  # a short network fault must not cost the evening
         time.sleep(wait)
         try: state = copy(started); break
@@ -70,15 +70,17 @@ def main():
             state = {'status': 'failed', 'error': str(e) if type(e) is RuntimeError else 'EVENING_COPY_FAILED'}
     print(json.dumps(state))
     failed = state['status'] == 'failed'
-    failure = {'error': state['error'], 'runId': f'evening-{started:%Y%m%d}', 'occurredAt': watch.now().isoformat()} if failed else watch.read(unsent)
+    owed = watch.read(unsent) or []  # failures no mail has told yet
+    if failed: owed.append({'error': state['error'], 'runId': f'evening-{started:%Y%m%d}', 'occurredAt': watch.now().isoformat()})
+    with contextlib.suppress(OSError): (PLACE / 'db.part').unlink(missing_ok=True)
     with contextlib.suppress(OSError):  # a full disk must not keep the failure from being mailed
-        (PLACE / 'db.part').unlink(missing_ok=True)
         watch.save(PLACE / 'state.json', dict(state, startedAt=started.isoformat(), completedAt=watch.now().isoformat()))
-        if failure: watch.save(unsent, failure)
-    if failure:  # tonight's, or an earlier one that could not be sent
-        report(failure)
+        saved = True
+    if owed:
+        with contextlib.suppress(OSError): watch.save(unsent, owed)
+        for failure in owed: report(failure)
         unsent.unlink(missing_ok=True)
-    return int(failed)
+    return int(failed or not saved)
 
 
 if __name__ == '__main__': sys.exit(main())
