@@ -26,7 +26,7 @@ const 로그 = (...이름들) => 이름들.flatMap((이름, i) => [
 ]).join('\n');
 
 /** runs = { 'syntax-check.yml': [run…] }, 로그들 = { run번호: 글 | null(못 받음) }, jobs들 = { run번호: jobs }, 통째들 = { run번호: --log의 글 }, 주석들 = { 작업번호: [글…] } */
-function 가짜({ runs = {}, 로그들 = {}, jobs들 = {}, 통째들 = {}, 주석들 = {}, 막힘 = false, 조상 = () => true, 받기 = true } = {}) {
+function 가짜({ runs = {}, 로그들 = {}, jobs들 = {}, 통째들 = {}, 주석들 = {}, 못읽는목록 = [], 막힘 = false, 조상 = () => true, 받기 = true } = {}) {
   const 부름 = [];
   const sh = (cmd, args) => {
     부름.push([cmd, ...args].join(' '));
@@ -34,6 +34,7 @@ function 가짜({ runs = {}, 로그들 = {}, jobs들 = {}, 통째들 = {}, 주�
     if (cmd === 'git' && args[0] === 'fetch') return 받기 ? { ok: true, out: '' } : { ok: false, 사유: 'git 종료 128' };
     if (cmd === 'git' && args[0] === 'merge-base') return 조상(args[2]) ? { ok: true, out: '' } : { ok: false, 사유: 'git 종료 1' };
     if (막힘) return { ok: false, 사유: 'HTTP 502: Server Error' };
+    if (args[1] === 'list' && 못읽는목록.includes(args[args.indexOf('--workflow') + 1])) return { ok: false, 사유: 'HTTP 502' };
     if (args[1] === 'list') return { ok: true, out: JSON.stringify(runs[args[args.indexOf('--workflow') + 1]] || []) };
     if (args[0] === 'api') {
       const 글들 = 주석들[/check-runs\/(\d+)\/annotations\?per_page=100$/.exec(args[1])[1]];
@@ -291,6 +292,127 @@ test('명령: L0 판정은 끝 코드 0과 4로 가르고, --작업이 있을 �
       assert.throws(() => 부르기(['--json'], 빨강둘(), 7), undefined, 깨진);
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ── 가끔 깨지는 시험(12-26) ──
+const 가끔돌기 = (앞, 준, 시) => {
+  const { sh, 부름 } = 가짜(준);
+  return { ...감시.판정({ 앞, 읽음: 감시.깃허브읽기({ sh, 앞실행: 앞.실행, 앞성패: 앞.성패, 지금: 날(시) }), 지금: 날(시) }), 부름 };
+};
+/** 「xoxo」 = 깨짐, 통과, 깨짐, 통과(만든 때 차례). 번호는 시각과 같다 */
+const 줄 = (꼴, 첫시 = 1, 이름 = '가') => ({
+  runs: { 'syntax-check.yml': [...꼴].map((c, i) => run(첫시 + i, c === 'x' ? 'failure' : 'success', 첫시 + i)).reverse() },
+  로그들: Object.fromEntries([...꼴].map((c, i) => [첫시 + i, c === 'x' ? 로그(이름) : null])),
+});
+
+test('통과했다 깨졌다를 사흘에 세 번 되풀이한 시험은 지금 초록이어도 맡기고, 초록 한 번으로 닫지 않는다', () => {
+  assert.deepEqual(가끔돌기(빈(), 줄('oxoxo'), 6).맡길, [], '두 번까지는 기다린다');
+  const r = 가끔돌기(빈(), 줄('oxoxoxo'), 8);
+  assert.deepEqual(이름들(r), ['가']);
+  const [id] = r.맡길;
+  const [볼] = 감시.볼것(JSON.parse(JSON.stringify(r.새상태)));
+  assert.match(볼.가끔, /7개 가운데 3개에서 깨졌고, 통과했다가 다시 깨진 것이 3번/);
+  assert.match(감시.볼것(가끔돌기(빈(), 줄('oxxoxoxo'), 9).새상태)[0].가끔, /8개 가운데 4개에서 깨졌고, 통과했다가 다시 깨진 것이 3번/);
+  assert.deepEqual(볼.실행.map((x) => x.run), [6, 4, 2]);
+  assert.match(볼.오류, /가 값이 다르다/);
+  const 뒤 = 가끔돌기(r.새상태, 줄('oxoxoxoo'), 9).새상태.사건[id];
+  assert.equal(뒤.닫힘, null);
+  // 사흘 동안 한 번도 안 깨지면 닫는다
+  assert.ok(가끔돌기(r.새상태, 줄('ooo', 70), 80).새상태.사건[id].닫힘);
+});
+
+test('이어 깨졌다가 고쳐진 것은 한 번으로 세고, 고쳤다고 적은 뒤에는 그 뒤에 또 세 번 깨져야 다시 맡긴다', () => {
+  assert.deepEqual(가끔돌기(빈(), 줄('oxxxxoxo'), 9).맡길, []);
+  // 지난 실행을 다시 돌려 초록이 되면 나중 결과만 센다(한 실행을 깨짐과 통과로 두 번 세지 않는다)
+  const 다시 = 줄('oxxoxo'), 앞 = 가끔돌기(빈(), 다시, 7);
+  다시.runs['syntax-check.yml'] = 다시.runs['syntax-check.yml'].map((r) => (r.databaseId === 2 ? { ...run(2, 'success', 2), attempt: 2 } : r));
+  assert.deepEqual(가끔돌기(앞.새상태, 다시, 8).맡길, []);
+  const 첫 = 가끔돌기(빈(), 줄('oxoxoxo'), 8), [id] = 첫.맡길;
+  const s = JSON.parse(JSON.stringify(첫.새상태));
+  감시.볼것(s, { 시작: true, 지금: 날(8) });
+  const 적음 = 감시.기록하기(s, { 사건: [{ id, 결과: '고침', 커밋: 'abcdef1', 글: '기다리는 시간을 고쳤다' }] }, { 지금: 날(9), 원격에있나: () => true });
+  assert.deepEqual(가끔돌기(적음, 줄('oxoxoxoxoxo'), 12).맡길, [], '고친 뒤에는 한 번 깨졌을 뿐이다');
+  assert.deepEqual(가끔돌기(적음, 줄('oxoxoxooooxoxoxo'), 17).맡길, [id]);
+  // 적기 바로 앞의 통과를 이어 본다 — 그 뒤 첫 실행이 깨진 것도 통과했다가 깨진 것이다
+  assert.deepEqual(가끔돌기(적음, 줄('oxoxoxooxoxoxo'), 15).맡길, [], '9시에 만들어진 것은 적기 전의 것이다');
+  assert.deepEqual(가끔돌기(적음, 줄('oxoxoxoooxoxoxo'), 16).맡길, [id]);
+  // 못 고친 것은 다시 부르지 않고, 마지막으로 깨진 지 하루가 안 됐을 때만 아침 점검에 남는다
+  const 못 = 감시.기록하기(s, { 사건: [{ id, 결과: '못 고침', 글: '계정 코드라 사람이 올려야 합니다' }] }, { 지금: 날(9), 원격에있나: () => true });
+  const 또 = 가끔돌기(못, 줄('oxoxoxooooxoxoxo'), 17);
+  assert.deepEqual(또.맡길, []);
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-flaky-')), 상태파일 = path.join(폴더, '상태.json');
+  try {
+    fs.writeFileSync(상태파일, JSON.stringify(또.새상태)); // 마지막으로 깨진 것은 15시
+    assert.deepEqual([38, 40].map((시) => 감시.점검({ 상태파일, 지금: 날(시) }).length), [1, 0]);
+  } finally { fs.rmSync(폴더, { recursive: true, force: true }); }
+  // 새 실행이 없는 채 사흘이 지나도, 최신 둘이 아직 그 시험으로 빨간 동안에는 닫았다가 다시 맡기지 않는다
+  let 오래 = 가끔돌기(못, 줄('oxoxoxoooxx'), 12);
+  for (const 시 of [85, 88, 91]) { 오래 = 가끔돌기(오래.새상태, 줄('oxoxoxoooxx'), 시); assert.deepEqual([오래.맡길, 오래.새상태.사건[id].닫힘], [[], null]); }
+});
+
+test('한 시험을 이어 깨진 사건과 가끔 깨진 사건이 함께 맡기지 않고, 맡긴 뒤의 새 실행만 다시 센다', () => {
+  const 이어id = 'syntax-check:', 가끔인가 = (id) => id.startsWith('가끔:');
+  // 이어 깨져 맡긴 시험이 초록 한 번으로 닫혀도, 그 앞의 깨짐으로 다시 맡기지 않는다(도는 회차와 여덟 번 불러 본 것을 잊지 않게)
+  const 첫 = 가끔돌기(빈(), 줄('oxoxoxx'), 8);
+  assert.deepEqual(첫.맡길.map(가끔인가), [false]);
+  assert.deepEqual(가끔돌기(첫.새상태, 줄('oxoxoxxo'), 9).맡길, []);
+  assert.deepEqual(가끔돌기(첫.새상태, 줄('oxoxoxxoxoxo'), 13).맡길, [], '맡긴 뒤로는 두 번이다');
+  const 새로 = 가끔돌기(첫.새상태, 줄('oxoxoxxoxoxoxo'), 15);
+  assert.deepEqual([새로.맡길.map(가끔인가), 새로.맡길[0].includes(이어id)], [[true], true]);
+  // 가끔 깨져 맡긴 회차가 도는 동안에는 이어 깨져도 기다리고, 그 회차가 고쳤다고 적으면 그 뒤에 만들어진 실행 둘을 본다
+  const 가끔첫 = 가끔돌기(빈(), 줄('oxoxoxo'), 8), [id] = 가끔첫.맡길, s = JSON.parse(JSON.stringify(가끔첫.새상태));
+  감시.볼것(s, { 시작: true, 지금: 날(8) });
+  const 도는중 = 가끔돌기(s, 줄('oxoxoxoxx'), 10);
+  assert.deepEqual(도는중.맡길, []);
+  const 적음 = 감시.기록하기(도는중.새상태, { 사건: [{ id, 결과: '고침', 커밋: 'abcdef1', 글: '기다리는 시간을 고쳤다' }] }, { 지금: 날(10), 원격에있나: () => true });
+  assert.deepEqual(가끔돌기(적음, 줄('oxoxoxoxxx'), 11).맡길, [], '하나는 고치기 전의 실행이다');
+  const 이어 = 가끔돌기(적음, 줄('oxoxoxoxxxxx'), 13);
+  assert.deepEqual(이어.맡길.map(가끔인가), [false]);
+  assert.deepEqual(감시.볼것(이어.새상태).map((x) => [x.가끔, x.앞결과.map((y) => y.결과)]), [[undefined, ['고침']]]);
+  // 회차가 시작도 못 한 채 이어 깨지면 이어 깨진 사건이 넘겨받아 한 번만 맡긴다
+  const 넘김 = 가끔돌기(가끔첫.새상태, 줄('oxoxoxoxx'), 10);
+  assert.deepEqual([넘김.맡길.map(가끔인가), Boolean(넘김.새상태.사건[id].닫힘)], [[false], true]);
+});
+
+test('가끔 깨지는 것을 셀 때 로그는 한 번에 넷까지만 받고 다시 받지 않으며, 못 읽은 실행과 통째로 깨진 실행은 세지 않는다', () => {
+  const 준 = 줄('oxoxoxoxoxoxo');
+  const 로그부름 = (r) => r.부름.filter((x) => x.includes('--log-failed')).length;
+  const 첫 = 가끔돌기(빈(), 준, 14);
+  assert.equal(로그부름(첫), 4);
+  assert.equal(첫.맡길.length, 1);
+  const 둘 = 가끔돌기(첫.새상태, 준, 15);
+  assert.equal(로그부름(둘), 2);
+  assert.equal(로그부름(가끔돌기(둘.새상태, 준, 16)), 0);
+  const 많음 = 줄('oxoxoxo');
+  for (const n of [2, 4, 6]) 많음.로그들[n] = 로그(...Array.from({ length: 21 }, (_, i) => `시험${i}`));
+  assert.deepEqual(가끔돌기(빈(), 많음, 8).맡길, []);
+  assert.deepEqual(가끔돌기(빈(), { ...준, 로그들: {} }, 14).맡길, []);
+  // 최신 빨강 둘을 이어 깨졌는지 보려고 받은 것도 넷에 넣고, 한 번 읽은 것은 그쪽에서도 다시 받지 않는다
+  assert.equal(로그부름(가끔돌기(빈(), 줄('oxoxoxoxx'), 10)), 4);
+  const 넷 = 줄('oxxo'), 본뒤 = 가끔돌기(빈(), 넷, 5);
+  넷.runs['syntax-check.yml'][0] = { ...run(4, '', 4), attempt: 2 };
+  const 도는중 = 가끔돌기(본뒤.새상태, 넷, 6);
+  assert.deepEqual([로그부름(본뒤), 로그부름(도는중), 도는중.맡길.length], [2, 0, 1]);
+  // 로그를 못 받는 실행은 뒤로 미뤄, 그 앞에 깨진 것들의 차례가 온다
+  const 못받음 = 줄('oxoxoxoxoxoxoxo');
+  for (const n of [8, 10, 12, 14]) 못받음.로그들[n] = null;
+  const 한번 = 가끔돌기(빈(), 못받음, 16);
+  assert.deepEqual([한번.맡길.length, 가끔돌기(한번.새상태, 못받음, 19).맡길.length], [0, 1]);
+  assert.match(가끔돌기(한번.새상태, 못받음, 19).새상태.못읽음.까닭, /run \d+: 로그를 못 받음/, '못 읽은 것으로도 센다');
+  // 목록 100개 밖으로 밀려난 실행도 잊지 않고, 다시 돌린 실행은 끝날 때까지 뺀다
+  const 앞쪽 = 줄('oxoxoxo'), 먼저 = 가끔돌기(빈(), { ...앞쪽, 로그들: {} }, 8);
+  assert.deepEqual(가끔돌기(먼저.새상태, { ...줄('ooo', 8), 로그들: 앞쪽.로그들 }, 11).맡길.length, 1);
+  const 취소 = 줄('oxoxo'), 본 = 가끔돌기(빈(), 취소, 6), 더 = 줄('oxoxoxo');
+  for (const 결론 of ['cancelled', '']) {
+    더.runs['syntax-check.yml'] = 더.runs['syntax-check.yml'].map((r) => (r.databaseId === 2 ? { ...run(2, 결론, 2), attempt: 2 } : r));
+    assert.deepEqual(가끔돌기(본.새상태, 더, 8).맡길, []);
+  }
+  // 시험 이름이 없는 로그는 단계 이름을 못 읽었어도 한 회차에 한 번만 받는다
+  const 단계 = { runs: { 'syntax-check.yml': [run(2, 'failure', 2), run(1, 'success', 1)] }, 로그들: { 2: 'check\tset up\t##[error]Process completed with exit code 1.' } };
+  assert.equal(로그부름(가끔돌기(빈(), 단계, 3)), 1);
+  // 이번에 목록을 못 읽은 워크플로는 앞서 모은 것만으로 맡기거나 닫지 않는다
+  const 열린 = 가끔돌기(빈(), 줄('oxoxoxo'), 8), 막힌 = 가끔돌기(열린.새상태, { ...줄('oxoxoxo'), 못읽는목록: ['syntax-check.yml'] }, 90);
+  assert.deepEqual([열린.맡길.length, 막힌.맡길, 막힌.새상태.사건[열린.맡길[0]].닫힘], [1, [], null]);
 });
 
 test('사람 없이 올려도 되는 변경: 작은 고침만 되고 관문 · 돈 · 시험 약화 · 큰 변경은 막는다', async () => {
