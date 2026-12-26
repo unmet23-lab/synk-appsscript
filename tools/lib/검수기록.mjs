@@ -54,10 +54,16 @@ export async function 차례로(폴더, 수, 할일, 간격ms = 3000) {
   try { return await 할일(); } finally { 쥔.놓기(); }
 }
 
-/** 계정이 하나도 없다는 답은 반 시간 동안 함께 쓴다. 검수마다 사본을 차린 뒤에야 알아채면 눈 하나에 몇 분씩 버린다. */
+/**
+ * 계정이 하나도 없다는 답은 반 시간 동안 함께 쓴다. 검수마다 사본을 차린 뒤에야 알아채면 눈 하나에 몇 분씩 버린다.
+ * 쓴 양을 읽은 계정이 하나도 없는 답은 믿지 않는다. 계정이 한꺼번에 다 풀린 것이 아니라 PC가 붐벼 못 읽은 것이다. 옛 도구를 쓰는 작업본이 그런 답을 남겨, 새 도구의 검수 둘이 멀쩡한 GPT를 못 불렀다(12-26)
+ */
 const 쉬는눈파일 = (뿌리, 누가) => path.join(기록뿌리(뿌리), `쉬는눈_${누가}.txt`);
 export function 쉬는까닭(뿌리, 누가) {
-  try { return Date.now() - fs.statSync(쉬는눈파일(뿌리, 누가)).mtimeMs < 30 * 60_000 ? fs.readFileSync(쉬는눈파일(뿌리, 누가), 'utf8') : ''; } catch { return ''; }
+  try {
+    const 파일 = 쉬는눈파일(뿌리, 누가), 까닭 = Date.now() - fs.statSync(파일).mtimeMs < 30 * 60_000 ? fs.readFileSync(파일, 'utf8') : '';
+    return 까닭.includes('로그인 필요·조회 실패') && !까닭.includes('(주간 ') ? '' : 까닭;
+  } catch { return ''; }
 }
 export const 쉬게하기 = (뿌리, 누가, 까닭) => { try { fs.writeFileSync(쉬는눈파일(뿌리, 누가), 까닭); } catch { /* 다음 검수가 한 번 더 불러 볼 뿐이다 */ } };
 

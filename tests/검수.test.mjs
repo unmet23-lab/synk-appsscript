@@ -671,7 +671,7 @@ test('사본의 앱이 옆 사본으로 이어져 있으면 그 꾸러미는 치
 
 test('계정이 하나도 없는 눈은 반 시간 동안 다시 부르지 않고 다음 눈이 바로 보되, 계정이 답을 늦게 한 것뿐이면 다음 검수가 다시 부른다', async (t) => {
   const { 저장소, 작업, g, 기록 } = 무대(t);
-  const 이름들 = ['a', 'b', 'c'], 제품 = (값) => Object.fromEntries(이름들.map((x) => [`app/${x}.cjs`, `exports.${x}=${값};\n`]));
+  const 이름들 = ['a', 'b', 'c', 'd'], 제품 = (값) => Object.fromEntries(이름들.map((x) => [`app/${x}.cjs`, `exports.${x}=${값};\n`]));
   짓기(저장소, { ...제품(1), 'app/package.json': '{}' });
   g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
   g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
@@ -684,8 +684,11 @@ test('계정이 하나도 없는 눈은 반 시간 동안 다시 부르지 않�
     return { 됨: true, 까닭: '', 분: 1 };
   } });
   process.chdir(작업);
-  for (const x of 이름들) assert.equal(await 치기('깨보기', `skip-${x}`, `app/${x}.cjs`, '--쓴이', 'claude', '--배경', '값을 바꾼다'), 0);
-  assert.deepEqual(부른눈, ['gpt', 'opus', 'gpt', 'opus', 'opus']);
+  for (const x of 이름들) {
+    if (x === 'd') 쉬게하기(작업, 'gpt', '쓸 수 있는 GPT 계정이 없다: bake1 로그인 필요·조회 실패, bake2 로그인 필요·조회 실패'); // 옛 도구를 쓰는 작업본은 하나도 못 읽은 것까지 이렇게 남긴다
+    assert.equal(await 치기('깨보기', `skip-${x}`, `app/${x}.cjs`, '--쓴이', 'claude', '--배경', '값을 바꾼다'), 0);
+  }
+  assert.deepEqual(부른눈, ['gpt', 'opus', 'gpt', 'opus', 'opus', 'gpt', 'opus']);
   assert.match(기록('skip-a').회차[0].눈들[0].막힘, /시간을 넘겼다: bake1 .*100%\), bake2 제때 답하지 않음/);
   assert.match(기록('skip-c').회차[0].눈들[0].막힘, /GPT 계정이 없다/, '왜 다른 눈이 봤는지는 기록에 남는다');
 });
