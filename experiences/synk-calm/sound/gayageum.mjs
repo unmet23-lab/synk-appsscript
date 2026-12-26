@@ -13,6 +13,7 @@ const LONG = [ // 음마다의 길이(초). 여리게, 보통으로, 세게
 ];
 const REST = 0.12; // 음 앞마다 둔 빈 자리(초)
 const FIRST = 0.12216; // 첫 음이 처음으로 커지는 때(초)
+const WHOLE = LONG.flat().reduce((a, secs) => a + secs + REST, -REST); // 첫 음에서 마지막 음까지(초)
 
 const hold = (wave) => {
   const b = new AudioBuffer({ length: wave.length, sampleRate: RATE });
@@ -23,8 +24,8 @@ const hold = (wave) => {
 async function part(url) {
   const x = (await decode(url, 1, RATE)).getChannelData(0);
   const up = x.findIndex((v) => Math.abs(v) > 0.1);
-  if (up < 0) throw new Error('소리가 비어 있습니다');
   let from = Math.max(0, up - Math.round((FIRST - REST) * RATE));
+  if (up < 0 || x.length < from + WHOLE * RATE) throw new Error('소리가 비었거나 잘렸습니다');
   return LONG.map((row) => row.map((secs) => {
     const n = Math.round(secs * RATE);
     const b = hold(x.subarray(from, from + n));
@@ -37,11 +38,16 @@ const takes = once(new URL('../assets/strings/plucks.mp3', import.meta.url), par
 // 녹음이 오기 전에 손이 먼저 닿으면 셈으로 지은 소리가 대답한다. 음 하나를 짓는 데 몇십 분의 1초가 걸려서 화면이 멈칫하지 않게 다른 일꾼에게 맡긴다
 const spare = [];
 let helper = null;
-let built = false; // 한 번만 맡긴다. 일꾼을 못 부르는 기기에서는 뜯을 때 하나씩 짓는다
+let built = false; // 한 번만 짓는다
 const recipe = (i) => [RATE, OPEN[i], { secs: 5.2 - i * 0.16, seed: 11 + i * 7 }];
 function dismiss() {
   helper?.terminate();
   helper = null;
+}
+/** 일꾼을 못 부르는 기기에서는 틈틈이 하나씩 짓는다 */
+function alone() {
+  dismiss();
+  OPEN.forEach((_, i) => setTimeout(() => { if (!takes.got) spare[i] ||= hold(pluckWave(...recipe(i))); }, 30 + i * 70));
 }
 function build() {
   if (built) return;
@@ -49,9 +55,9 @@ function build() {
   try {
     helper = new Worker(new URL('./pluck-worker.mjs', import.meta.url), { type: 'module' });
     helper.onmessage = ({ data: { i, wave } }) => { spare[i] ||= hold(wave); if (i === OPEN.length - 1) dismiss(); };
-    helper.onerror = dismiss;
+    helper.onerror = alone;
     OPEN.forEach((_, i) => helper.postMessage({ i, job: recipe(i) }));
-  } catch (_) { helper = null; }
+  } catch (_) { alone(); }
 }
 
 /** 녹음을 받는다. 오기 전까지 쓸 소리도 함께 짓다가, 녹음이 오면 그만둔다 */
@@ -185,6 +191,13 @@ export class StringSound extends Parts {
     wet.connect(this.room);
     this.book(s, t);
     this.live[i] = { s, v, at: t };
+  }
+
+  /** 거둔 음은 잊는다. 기억해 두면 같은 줄을 다시 뜯을 때 거둔 음의 끝을 늦춰 되살리고, 둘이 겹쳐 울린다 */
+  flush() {
+    const t = super.flush();
+    this.live = this.live.map((o) => (o?.at > t ? null : o));
+    return t;
   }
 
   /** 떨리는 줄에 손이 닿으면 소리가 잠긴다 */
