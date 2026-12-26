@@ -179,6 +179,9 @@ test('화면', { timeout: 600000 }, async t => {
     if (clock) await p.clock.setFixedTime(new Date(clock));
     await p.goto(`${origin}/ai/owners/sheet/${path}`);
     await p.waitForSelector('.cam.set', { state: 'attached' });
+    // 시험은 사람보다 빨리 이어 눌러 두 번 누르는 버릇으로 걸러진다. 사이에 다른 키를 쳐서 따로 누른 것으로 알린다
+    const click = p.click.bind(p);
+    p.click = async (...a) => { await p.keyboard.press('Shift'); await click(...a); };
     t.after(async () => { await c.close(); assert.deepEqual(errors, []); });
     return { p, sent };
   }
@@ -394,7 +397,7 @@ test('화면', { timeout: 600000 }, async t => {
   await t.test('「본문으로 바로 가기」는 묻던 화면에 머문다', async t => {
     const { p } = await visit(t, { width: 1440 });
     await p.fill('#first-name', SHOP.name); await p.press('#first-name', 'Enter'); await p.waitForSelector('.v-ask:not([hidden])');
-    await p.locator('.skip').focus(); await p.keyboard.press('Enter');
+    await p.waitForTimeout(620); await p.locator('.skip').focus(); await p.keyboard.press('Enter');
     assert.equal(await p.isVisible('.v-ask'), true); assert.equal(await p.evaluate(() => document.activeElement.id), 'main');
     await p.evaluate(() => { location.hash = 'main'; }); await p.waitForTimeout(100); assert.equal(await p.isVisible('.v-ask'), true);
   });
@@ -542,4 +545,32 @@ test('화면', { timeout: 600000 }, async t => {
     await p.goBack(); await p.waitForSelector('.v-open:not([hidden])');
     assert.equal(await p.inputValue('#first-name'), SHOP.name);
   });
+
+  await t.test('단추를 두 번 눌러도 한 걸음만 간다: 물음을 건너뛰지 않고, 동의 칸이 저절로 눌리지 않는다', async t => {
+    await Promise.all([[390, 844], [360, 640], [1440, 900]].map(async ([width, height]) => {
+      const { p } = await visit(t, { width, height }), at = `${width}x${height}`, seen = sel => p.locator(sel).isVisible();
+      const twice = async sel => {
+        await p.waitForTimeout(620); await p.locator(sel).scrollIntoViewIfNeeded(); // 앞에서 누른 것과 따로
+        const b = await p.locator(sel).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+        await p.mouse.click(x, y); await p.waitForTimeout(200); await p.mouse.click(x, y); await p.waitForTimeout(100);
+      };
+      const nth = () => p.locator('[data-nth]').innerText();
+      await twice('.start .fire'); assert.equal(await nth(), '첫째 줄', at);
+      await p.fill('#answer', SHOP.name);
+      if (width < 900) await twice('[data-next]'); else { await p.press('#answer', 'Enter'); await p.waitForTimeout(150); await p.press('#answer', 'Enter'); }
+      assert.deepEqual([await nth(), await p.locator('#ask-err').innerText()], ['둘째 줄', ''], `${at} 다음 물음이 오류와 함께 뜨지 않는다`);
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'answer', '둘째 누름이 적을 칸의 자판을 거두지 않는다');
+      await p.fill('#answer', SHOP.goods); await twice('[data-next]'); assert.equal(await nth(), '셋째 줄', `${at} 가격 물음을 건너뛰지 않는다`);
+      for (const id of ['price', 'terms', 'worry']) await answer(p, id);
+      await p.fill('#answer', SHOP.why); await twice('[data-next]');
+      assert.deepEqual([await seen('.v-send'), await p.locator('#agree').isChecked(), await p.locator('#send-err').innerText()], [true, false, ''], `${at} 동의는 직접 누른 때만 된다`);
+      await p.click('.top [data-go=sheet]'); await p.click('.top [data-go=paste]'); await p.fill('#pasted', '값: 1호 45,000원\n파는 것: 쿠키');
+      await twice('[data-take]');
+      assert.deepEqual([await seen('.v-clash'), await p.locator('.pair input:checked').evaluateAll(all => all.map(e => e.value))], [true, ['mine', 'mine']], `${at} 고르는 화면을 지나치거나 저절로 고르지 않는다`);
+      await twice('[data-settle]'); assert.ok(await seen('.v-sheet'), `${at} 채운 한 장을 보고 간다`);
+      await twice('[data-wipe]'); assert.ok(await seen('.wipe'), `${at} 지울지 묻는 말이 남는다`);
+      await p.waitForTimeout(620); await p.click('[data-wipe-no]'); assert.equal(await seen('.wipe'), false, `${at} 따로 누르면 그대로 듣는다`);
+    }));
+  });
+
 });

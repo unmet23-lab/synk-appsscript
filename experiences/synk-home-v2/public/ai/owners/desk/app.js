@@ -2,6 +2,7 @@ import { home, profile, care, sureProfile } from './start.js?v=20261226a';
 import { order, leads, quote, cash } from './trade.js?v=20261216c';
 import { promo, site } from './create.js';
 import { grants, reviews, guide } from './study.js';
+import { dropSecondPress } from '../sheet/press.mjs?v=20261226a';
 
 const STORAGE_KEY = 'synk_owners_desk_v1';
 const MAX_UNDO = 30;
@@ -1380,6 +1381,8 @@ function isEditableTarget(el) {
 }
 
 function bindEvents() {
+  dropSecondPress(() => location.hash + dom.confirmTitle.textContent); // 확인 창은 묻는 것이 바뀌어도 같은 단추를 쓴다
+
   document.addEventListener('submit', (e) => {
     e.preventDefault();
   }, true);
