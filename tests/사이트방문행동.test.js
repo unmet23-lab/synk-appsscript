@@ -52,6 +52,17 @@ async function 모으기(폴더, 행들, { 범위 = 공개범위, 앞요약 = nu
   return 요약;
 }
 
+test('파는 쪽은 핵심 행동 신호가 없어도 날마다의 방문과 누름을 남기고, 세는 목록에 없는 쪽은 0으로 적지 않는다', async t => {
+  const 책 = '/ai/book/', 책방문 = { ...방문, 쪽: 책 }, 크몽 = { ...책방문, 기록: '누름', '누른 것': '다른 바깥 링크' };
+  const 행들 = [줄(책방문), 줄(책방문), 줄(크몽), 줄(책방문, '2026-12-01T14:59:59Z'), 줄(크몽, 마감), 줄({ ...책방문, 쪽: '/studio/' })];
+  const s = await 모으기(임시폴더(t), 행들, { 범위: { ...공개범위, measured: [...공개범위.measured, 책] } });
+  assert.deepEqual(s.행동.파는쪽.map(x => x.쪽), [책]);
+  const 날 = Object.fromEntries(s.행동.파는쪽[0].날마다.map(x => [x.날, x]));
+  assert.deepEqual(날['2026-12-02'], { 날: '2026-12-02', 방문: 2, 행동별: { '다른 바깥 링크': 1 } });
+  assert.deepEqual(날['2026-12-01'], { 날: '2026-12-01', 방문: 1, 행동별: {} });
+  assert.equal(s.행동.화면별.some(x => x.쪽 === 책), false, '핵심 행동 판정에는 섞이지 않는다');
+});
+
 function 조회(자리, ...인자) {
   return spawnSync(process.execPath, [require.resolve('../tools/사이트방문/모으기.js'), '행동보기', ...인자],
     { encoding: 'utf8', env: { ...process.env, SYNK_SITE_VISITS_SUMMARY: 자리 } });
