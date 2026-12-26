@@ -241,10 +241,11 @@
         if (!e.isIntersecting) return;
         io.disconnect();
         if (!year.classList.contains('wait')) return;          // 여기 오기 전에 이미 움직임을 멈췄다
-        const pics = $$('.stage img', year);
-        if (!pics.every((i) => i.complete && i.naturalWidth)) return may();                    // 빈 벽을 아직 못 받았으면 다 쌓인 채로 보인다
-        Promise.allSettled(pics.map((i) => i.decode())).then(() => {
+        // 그림이 1.5초 안에 다 오면 쌓기 시작하고, 못 오면 다 쌓인 채로 보인다
+        const pics = $$('.stage img', year).map((i) => i.decode().catch(() => { if (!i.naturalWidth) throw i; })), late = new Promise((ok, no) => setTimeout(no, 1500));
+        Promise.race([Promise.all(pics), late]).then(() => true, () => false).then((ready) => {
           if (!year.classList.contains('wait')) return;        // 그사이 손님이 달을 골랐거나 움직임을 멈췄다
+          if (!ready) return may();
           year.classList.add('begun');
           let t = 0;
           for (const m of [1, 4, 5]) { tour.push(setTimeout(put, t, m)); t += pile(m).dataset.n * BEAT + 260; }
