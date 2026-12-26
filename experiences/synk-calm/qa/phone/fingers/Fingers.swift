@@ -162,20 +162,23 @@ final class Fingers: XCTestCase {
   }
 
   // MARK: 유리창
+  /// 다른 앱에 갔다 온다. 느린 맥은 홈 단추를 2분 뒤에야 듣기도 해서, 쪽이 가려진 것을 보고 돌아온다
+  private func away(_ s: Double) { XCUIDevice.shared.press(.home); if !until(180, { text("hidden") == "1" }) { say("홈 단추가 안 먹음") }; rest(s); safari.activate() }
   /// 숨을 이끌지 않는 방이다. 적고, 걷히고, 다시 서리고, 다른 앱에 다녀오고, 도움 전화를 열고, 눕히고, 밀어서 나온다
   private func pane() {
     guard enter("window") else { return }
     judge("window 손대기 전에 소리 길이 열려 있다") { until(20) { text("audio") == "running" } && text("flat") == "0" }
     judge("window 들어서면 풍경이 한 번 운다") { until(40) { number("rung") >= 1 } }
     until(40) { text("words").contains("적어 보세요") }; rest(1); shot("window-1-frost"); fits("window 서린 창")
+    let bells = number("rung") // 풍경은 창 위쪽이 걷히는 5초쯤에 운다. 느린 기계에서는 적은 자리를 보는 사이에 이미 울어 있다
     let y = 0.7; rub(y, 3); shot("window-2-write")
     let wrote = fog((0.5, y), (0.5, 0.92)); judge("window 손끝이 지난 자리만 맑아진다 \(wrote)") { text("wrote") == "1" && wrote.count == 2 && wrote[0] < 0.5 && wrote[1] > 0.6 }
     judge("window 적으면 처음 글과 안내가 물러난다") { until(20) { text("words") == "" } }
-    let bells = number("rung"); until(200) { number("clear") >= 38 }; rest(2); shot("window-3-night")
+    until(200) { number("clear") >= 38 }; rest(2); shot("window-3-night")
     let night = fog((0.5, 0.4), (0.5, 0.9)); judge("window 저절로 다 걷히고 풍경이 운다 \(night)") { number("clear") >= 38 && number("rung") > bells && night.count == 2 && night[0] < 0.1 && night[1] < 0.1 }; fits("window 다 걷힌 밤")
     tell("__keep([0.62,0.5],[0.5,0.6])"); coord(middle).press(forDuration: 12); shot("window-4-breath"); fresh()
     let misty = (page()["most"] as? [NSNumber])?.map { $0.doubleValue } ?? []; tell("__keep()"); judge("window 꾹 누르면 다시 서린다 \(misty)") { misty.count == 2 && misty[0] > 0.5 && misty[1] > 0.5 }
-    rest(2); rub(y, 2); XCUIDevice.shared.press(.home); rest(8); safari.activate(); rest(4)
+    rest(2); rub(y, 2); away(5); rest(4)
     let after = fog((0.5, y), (0.2, y)); shot("window-5-return")
     let even = after.count == 2 && abs(after[0] - after[1]) < 0.1, night2 = number("clear") >= 38 // 다 걷힌 밤에 떠났으면 밤 그대로다. 적은 자국만 없으면 된다
     judge("window 다른 앱에 다녀오면 적은 것이 없다 \(after)") { until(30) { text("hidden") == "0" && age() < 10 } && even && (night2 || after[0] > 0.9) }

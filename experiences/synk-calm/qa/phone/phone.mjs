@@ -23,7 +23,7 @@ const word = (x) => (typeof x === 'string' ? x : JSON.stringify(x));
 const log = (...a) => { const line = `${((Date.now() - START) / 1000).toFixed(0).padStart(4)}초 ${a.map(word).join(' ')}`; console.log(line); fs.appendFileSync(`${OUT}/log.txt`, `${line}\n`); };
 const check = (ok, what, detail = '') => { results.push([Boolean(ok), what]); log(`${ok ? '통과' : '실패'} ${what}${detail === '' ? '' : ` — ${word(detail)}`}`); return Boolean(ok); };
 
-// ---------------------------------------------------------------- 기기: js(쪽에서 돌릴 글), go(주소), path(점들, 한 마디 ms) = 떼지 않고 쓸기, hold(점, 될 때까지) = 꾹 누르고 있기, shot(이름), turn(눕히기)
+// ---------------------------------------------------------------- 기기: js(쪽에서 돌릴 글), go(주소), path(점들, 한 마디 ms) = 떼지 않고 쓸기, flick(점, 점, 누를 점) = 빠르게 쓸고 곧바로 누르기, hold(점, 될 때까지) = 꾹 누르고 있기, shot(이름), turn(눕히기)
 let phone;
 if (MODE === 'dry') {
   const { createRequire } = await import('node:module');
@@ -47,6 +47,13 @@ if (MODE === 'dry') {
         await sleep(36);
       }
       await touch('touchEnd');
+    },
+    async flick(a, b, then) {
+      await touch('touchStart', ...a);
+      for (let k = 1; k <= 8; k += 1) { await touch('touchMove', ...[0, 1].map((j) => a[j] + (b[j] - a[j]) * (k / 8))); await sleep(10); }
+      await touch('touchEnd');
+      await sleep(100);
+      await phone.path([then], 40);
     },
     async hold(p, done) { await touch('touchStart', ...p); await done(); await touch('touchEnd'); },
     shot: (name) => pg.screenshot({ path: `${OUT}/${name}.png` }),
@@ -114,6 +121,7 @@ if (MODE === 'dry') {
       cmd.push(`input motionevent UP ${on(points.at(-1))}`);
       await later(['shell', cmd.join('; ')]);
     },
+    async flick(a, b, then) { await later(['shell', `input swipe ${on(a)} ${on(b)} 80; input tap ${on(then)}`]); },
     async hold(p, done) { shell(`input motionevent DOWN ${on(p)}`); await done(); shell(`input motionevent UP ${on(p)}`); },
     async shot(name) { const b = await later(['exec-out', 'screencap', '-p']); if (b?.length > 1000) fs.writeFileSync(`${OUT}/${name}.png`, b); else log('못 찍음', name); },
     async turn(flat) { shell('settings put system accelerometer_rotation 0'); shell(`settings put system user_rotation ${flat ? 1 : 0}`); await sleep(2500); },
@@ -299,11 +307,11 @@ if (!FLAT) await step('유리창', async () => {
   s = await until((v) => v.words?.includes('적어 보세요'), 40000);
   await visible('window-1-frost', '서린 창');
   fits(s, '서린 창');
+  const rung = (await look()).rung; // 풍경은 창 위쪽이 걷히는 5초쯤에 운다. 느린 기계에서는 적은 자리를 보는 사이에 이미 울어 있다
   await rub(0.7, 1400);
   let at = await settle((a) => a[0] < 0.5, 15000, [0.5, 0.7], [0.5, 0.92]);
   await later('window-2-write');
   check((await look()).wrote && at[0] < 0.5 && at[1] > 0.6, '손끝이 지난 자리만 맑아진다', at);
-  const rung = (await look()).rung;
   s = await until((v) => v.clear >= 38, 480000); // 걷히는 시간도 그린 장으로 간다. 1초에 한 장 그리는 기기에서는 38초가 몇 분이 된다
   at = await fog([0.5, 0.4], [0.5, 0.9]);
   await visible('window-3-night', '다 걷힌 밤');
@@ -315,6 +323,19 @@ if (!FLAT) await step('유리창', async () => {
   at = await fog([0.5, 0.5], [0.4, 0.6]);
   await later('window-4-breath');
   check(Math.min(...at) > 0.5, '꾹 누르면 다시 서린다', at);
+  // 크롬은 빠르게 쓸고 나면 화면이 미끄러지는 줄 알고 길게는 1초까지 누름을 삼킨다. calm.mjs가 쓰는 움직임을 막아 두었다.
+  // 늦게 누르면 고장 난 앱에서도 눌린다. 쪽 안의 시계로 [쓸기에 걸린 ms, 뗀 뒤 누르기까지 ms]를 재서 1초 안에 누른 것만 센다
+  await phone.js(`(() => { let down = 0, up = 0; window.__beat = []; addEventListener('pointerdown', (e) => { if (e.target.closest('button')) window.__beat = [up - down, e.timeStamp - up].map(Math.round); else down = e.timeStamp; }, true); addEventListener('pointerup', (e) => { if (!e.target.closest('button')) up = e.timeStamp; }, true); })()`);
+  const tries = [];
+  const soon = () => tries.filter(([, drawn, gap]) => drawn < 500 && gap < 1000).length;
+  while (tries.length < 8 && soon() < 3) {
+    await phone.flick([w * 0.15, h * 0.5], [w * 0.85, h * 0.5], (await spot('more')).slice(0, 2));
+    tries.push([(await until((v) => v.menu, 8000)).ok, ...await phone.js('window.__beat')]);
+    await phone.js('window.__beat = []; __synkCalmDebug.app.menus.hide()');
+    await until((v) => !v.menu, 8000);
+    await sleep(1200);
+  }
+  check(soon() === 3 && tries.every(([hit]) => hit), '빠르게 쓸고 곧바로 누른 단추도 눌린다', tries);
   if (MODE === 'android') {
     await rub(0.7, 1400);
     phone.shell('input keyevent KEYCODE_HOME');
@@ -327,6 +348,15 @@ if (!FLAT) await step('유리창', async () => {
     s = await press('help', (v) => v.sheet === 'near');
     await later('window-6-help');
     check(s.ok, '도움 전화가 열린다');
+    // 밀 글이 없는 시트에서도 크롬은 쓸고 난 뒤의 누름을 삼킨다. 급할 때 누르는 전화라 따로 본다. 전화는 걸지 않고 눌린 것만 센다
+    const [hint, call] = await phone.js(`(() => { window.__rang = 0; addEventListener('click', (e) => { if (e.target.closest('a.call')) { e.preventDefault(); window.__rang += 1; } }, true); return ['.part-hint', 'a.call'].map((q) => { const r = document.querySelector('#nearSheet ' + q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); })()`);
+    const rang = [];
+    for (const [from, to] of [[0.2, 0.85], [0.85, 0.2]]) {
+      await phone.flick([w * from, hint[1]], [w * to, hint[1]], call);
+      await sleep(1500);
+      rang.push([await phone.js('window.__rang'), (await look()).sheet]);
+    }
+    check(rang.join() === '1,near,2,near', '도움 전화의 글을 옆으로 쓸고 곧바로 눌러도 전화가 걸린다', rang);
     phone.shell('input keyevent KEYCODE_BACK');
     check((await until((v) => v.sheet === '-' && v.view === 'room', 9000)).ok, '뒤로 가면 시트만 닫힌다');
     await sleep(900);
