@@ -634,7 +634,8 @@ const parts = {
     const before = await small();
     await S(pg, () => {
       window.__bent = 0;
-      window.__look = setInterval(() => { const c = document.querySelector('#stage canvas'); if (Number(getComputedStyle(c).opacity) > 0.05) window.__bent = Math.max(window.__bent, Math.abs(c.width / c.height / (c.clientWidth / c.clientHeight) - 1)); }, 12);
+      // 화면에 나갈 장마다 잰다. 창이 바뀐 소식을 받기 전의 찰나는 화면에 나가지 않는다
+      window.__look = requestAnimationFrame(function look() { const c = document.querySelector('#stage canvas'); if (Number(getComputedStyle(c).opacity) > 0.05) window.__bent = Math.max(window.__bent, Math.abs(c.width / c.height / (c.clientWidth / c.clientHeight) - 1)); window.__look = requestAnimationFrame(look); });
     });
     await turn(844, 390);
     await nap(pg, 1500);
@@ -644,9 +645,9 @@ const parts = {
     await nap(pg, 230);
     await turn(390, 844);
     await nap(pg, 2200);
-    const bent = await S(pg, () => { clearInterval(window.__look); return window.__bent; });
-    const now = await small();
-    const far = now.reduce((n, v, i) => n + Math.abs(v - before[i]), 0) / now.length;
+    const bent = await S(pg, () => { cancelAnimationFrame(window.__look); return window.__bent; });
+    let far = Infinity; // 자는 노야의 배는 제 숨으로 오르내린다. 처음 본 때와 같은 숨이 돌아올 때까지 견준다
+    for (let i = 0; i < 20 && far > 3; i += 1) { const now = await small(); far = Math.min(far, now.reduce((n, v, k) => n + Math.abs(v - before[k]), 0) / now.length); await nap(pg, 300); }
     ok('열린 방에서 잇달아 돌려도 제 그림이 제 비율로 선다', bent < 0.02 && far < 4 && await S(pg, () => getComputedStyle(document.querySelector('#stage canvas')).opacity === '1'), `비율 ${bent.toFixed(3)}, 그림 차이 ${far.toFixed(1)}`);
     await pg.goBack();
     await nap(pg, 1300);

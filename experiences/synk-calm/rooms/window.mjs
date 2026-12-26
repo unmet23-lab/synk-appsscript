@@ -39,7 +39,7 @@ function along(rows, x) {
 
 class Frost {
   constructor(place, tools) {
-    Object.assign(this, { place, tools, over: false, held: false, lostAt: -Infinity });
+    Object.assign(this, { place, tools, over: false, held: true, lostAt: -Infinity }); // held인 동안에는 그리지도, 손길과 글쇠를 받지도 않는다. 첫 장을 그리면 풀린다
     this.mouse = tools.root.classList.contains('has-fine-pointer');
     this.hands = new Map(); // 지금 창에 닿아 있는 손끝들. 떼면 곧바로 잊는다
     this.S = {
@@ -99,6 +99,7 @@ class Frost {
     if (this.over) return;
     this.step(1e-4);
     this.draw();
+    this.held = false;
     if (this.raf) return;
     window.addEventListener('resize', this.turned);
     window.addEventListener('keyup', this.up);
@@ -118,7 +119,6 @@ class Frost {
       if (this.over) return;
       this.wipe();
       await this.light();
-      this.held = false;
     } catch (error) { if (!this.over) this.tools.fail(error); }
   }
 

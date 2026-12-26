@@ -18,7 +18,7 @@
 /* 도움 전화 시트 */
 .call { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 18px 0 17px; border-top: 1px solid var(--rule); touch-action: manipulation; }
 .call:first-child { border-top: 0; padding-top: 10px; }
-.call b { font-size: 36px; font-weight: 300; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
+.call b { font-size: min(36px, 10.5vw); font-weight: 300; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
 .call:first-child b { font-weight: 700; }
 .call span { font-size: 15.5px; color: var(--ink-2); text-align: right; }
 .call:active { opacity: 0.6; }

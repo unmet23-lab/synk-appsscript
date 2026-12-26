@@ -310,7 +310,7 @@ const parts = {
   },
 
   // 소리는 손님이 손을 댄 그 순간에만 열 수 있다. 아이폰은 0.75초와 45픽셀 안에서 뗀 손길과 단추에만 내준다
-  async sound({ open }) {
+  async sound({ open, base }) {
     const APPLE = () => {
       let now = false;
       let from = null;
@@ -327,6 +327,20 @@ const parts = {
       };
       Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto' } });
     };
+    const slow = await open('', ...PHONE.slice(0, 2), { ...PHONE[2], init: SPY, net: ['**/assets/window/*.webp', async (r) => { await new Promise((k) => { setTimeout(k, 5000); }); await r.continue().catch(() => {}); }] });
+    await slow.goto(`${base}index.html?room=window`, { waitUntil: 'domcontentloaded' });
+    await till(slow, () => document.querySelector('#stage canvas'));
+    const early = await finger(slow);
+    await early.down(0.5, 0.5);
+    await nap(slow, 700);
+    await early.move(0.6, 0.5);
+    const soon = await S(slow, () => [document.querySelector('.calm').dataset.ready, document.elementFromPoint(195, 422)?.className || document.elementFromPoint(195, 422)?.tagName].join());
+    await early.up();
+    await settled(slow);
+    await nap(slow, 900);
+    ok('다 열리기 전에 닿은 손길에도 김이 온전하다', soon.startsWith('false') && (await fog(slow, 0.5, 0.6)) > 0.98 && !(await see(slow)).wrote, `${soon} ${await fog(slow, 0.5, 0.6)}`);
+    await slow.context().close();
+
     const pg = await open('?room=window', ...PHONE.slice(0, 2), { ...PHONE[2], init: [SPY, APPLE] });
     const hand = await finger(pg);
     ok('주소로 바로 들어오면 소리 없이 열리고, 손을 대기 전에는 조르지 않는다', (await see(pg)).sound === 'suspended' && await told(pg, HINT.first), await see(pg));
@@ -423,6 +437,8 @@ const parts = {
     await late.click('.way.window strong');
     await nap(late, 1500);
     const waiting = await S(late, () => Boolean(document.querySelector('.cover')));
+    await late.keyboard.press('Space');
+    ok('열리는 중에 누른 글쇠는 흘려보낸다', !(await S(late, () => window.__synkCalmDebug.own.room.hands.size)));
     await S(late, () => window.__synkCalmDebug.app.goHome());
     await nap(late, 900);
     await late.click('.way.curtain strong');
