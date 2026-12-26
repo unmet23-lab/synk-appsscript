@@ -980,27 +980,29 @@ function 합치기({ root, 바탕, 머리, 이름, 부르기 = gh, 쉼ms = 3000 
   return 1;
 }
 
-/** 받다 멈춘 git이 무엇을 기다리던 중인지 적고, 이 사본에서 도는 git과 그것이 쥔 잠금만 치운다. 저장소를 통째로 받는 검사 넷도 같은 글을 쓴다. */
-const 멈춘git치우기 = `ps -C git,git-remote-http -o pid,etimes,stat,wchan:24,args || true; ss -tnpie | grep -A1 git-remote || true
-for p in $(pgrep -x 'git|git-remote-http'); do if [ "$(readlink "/proc/$p/cwd")" = "$PWD" ]; then kill -9 "$p"; fi; done
-rm -f .git/index.lock .git/info/sparse-checkout.lock
+/** 받다 멈춘 git이 무엇을 기다리던 중인지 적고 끝낸다. 이 사본에서 도는 것만 적고 끈다. 저장소를 통째로 받는 검사 넷도 같은 글을 쓴다. */
+const 멈춘git치우기 = `here=$(for p in $(pgrep -x 'git|git-remote-http'); do if [ "$(readlink "/proc/$p/cwd")" = "$PWD" ]; then echo "$p"; fi; done)
+for p in $here; do ps -o pid=,etimes=,stat=,wchan:24=,args= -p "$p"; ss -tnpio | grep -A1 "pid=$p,"; done || true
+for p in $here; do kill -9 "$p" || true; done
 `;
 
 /** 도구만 받은 사본에 나머지 파일을 편다. 받을 목록은 시험이 원래 도는 워크플로의 것을 쓴다 — 여기 또 적으면 두 곳이 어긋난다.
  *  「넓게」는 wide-tests.yml의 시험을 고른 때다. 그 시험은 그림과 소리도 읽어서, 없으면 깨지거나 켜 둔 시험 서버를 못 닫고 끝없이 기다린다.
- *  파일을 달라고 해도 답이 영영 오지 않을 때가 있는데 git은 스스로 놓지 않는다(12-26, 보통 1~2분인 걸음이 10분 한도까지 서 있다가 시험도 못 해 보고 두 번 깨졌다).
+ *  파일을 받던 연결이 아주 느려지거나 멈춰도 git은 스스로 놓지 않는다(12-26, 보통 1~2분인 걸음이 10분 한도까지 서 있다가 시험도 못 해 보고 두 번 깨졌다).
  *  받을 파일의 목록은 통째로 보내 3분의 1로 압축되게 하고(http.postBuffer), 그래도 5분 안에 못 받으면 그 git을 치우고 새 연결로 한 번 더 받는다. */
 function 펼치기(root, 어디, { 첫한도 = 300000 } = {}) {
   const 받기 = (인자, 옵션) => {
     const env = { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.postBuffer', GIT_CONFIG_VALUE_0: '33554432' };
-    const 부르기 = (timeout) => 돌리기('git', ['sparse-checkout', ...인자], { cwd: root, env, timeout, ...옵션 });
-    try { 부르기(첫한도); } catch (e) {
-      if (!/ETIMEDOUT|could not fetch \w+ from promisor remote/.test(e.message)) throw e; // 잠금처럼 받기와 상관없는 실패는 다시 하지 않는다
-      const 치운것 = spawnSync('bash', ['-c', 멈춘git치우기], { cwd: root, encoding: 'utf8', timeout: 30000, windowsHide: true });
-      console.log(`  파일을 받다 멈춰 새 연결로 한 번 더 받는다: ${e.message}\n${치운것.stdout || ''}`);
-      부르기(600000);
+    let 못받음;
+    for (const timeout of [첫한도, 600000]) {
+      try { 돌리기('git', ['sparse-checkout', ...인자], { cwd: root, env, timeout, ...옵션 }); return 0; } catch (e) {
+        if (!/ETIMEDOUT|could not fetch \w+ from promisor remote/.test(e.message)) throw e; // 잠금처럼 받기와 상관없는 실패는 다시 하지 않는다
+        const 치운것 = spawnSync('bash', ['-c', `${멈춘git치우기}rm -f .git/index.lock .git/info/sparse-checkout.lock`], { cwd: root, encoding: 'utf8', timeout: 30000, windowsHide: true });
+        console.log(`  파일을 받다 끊겼다: ${e.message}\n${치운것.stdout || ''}`);
+        못받음 = e;
+      }
     }
-    return 0;
+    throw 못받음;
   };
   if (어디 === '화면') {
     const 폴더 = [...new Set(화면들.map((x) => x.폴더))];

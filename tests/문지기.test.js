@@ -388,7 +388,7 @@ test('펼치기: 받을 목록을 통째로 보내고, 파일을 받던 연결�
   끊기(1);
   assert.equal(문지기.펼치기(사본), 0);
   assert.deepEqual([부름(), 있나()], [[통째, 통째], true]);
-  assert.equal(알림.mock.callCount(), 2);
+  assert.equal(알림.mock.callCount(), 3, '두 번째까지 끊긴 것도 적는다');
   for (const x of 알림.mock.calls) assert.match(x.arguments[0], 까닭);
   if (process.platform === 'win32') return; // Windows의 git은 껍데기만 끊기고 속이 남는다. 이 걸음은 GitHub의 Linux 기계에서만 돈다
   const 멈출것 = 새사본('stall');
@@ -396,7 +396,7 @@ test('펼치기: 받을 목록을 통째로 보내고, 파일을 받던 연결�
   알림.mock.mockImplementation(() => 끊기(0)); // 첫 시도를 놓았다고 적을 때 길이 풀린다
   assert.equal(문지기.펼치기(멈출것, undefined, { 첫한도: 4000 }), 0);
   assert.equal(있나(멈출것), true);
-  assert.match(알림.mock.calls[2].arguments[0], /ETIMEDOUT[^]*git .*fetch/, '멈춘 git이 무엇을 기다리던 중인지 기록에 남긴다');
+  assert.match(알림.mock.calls[3].arguments[0], /ETIMEDOUT[^]*git .*fetch/, '멈춘 git이 무엇을 기다리던 중인지 기록에 남긴다');
   const 여기git = (p) => { try { return fs.readFileSync(`/proc/${p}/comm`, 'utf8') === 'git\n' && fs.readlinkSync(`/proc/${p}/cwd`) === fs.realpathSync(멈출것); } catch { return false; } };
   assert.deepEqual(fs.readdirSync('/proc').filter(여기git), [], '끊긴 git이 뒤에 남아 두 번째 받기와 자리를 다투지 않는다');
 });
