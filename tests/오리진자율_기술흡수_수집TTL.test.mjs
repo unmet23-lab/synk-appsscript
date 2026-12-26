@@ -404,6 +404,14 @@ test('B5 L0 수요 스캔 · 공모 감시 · 게시 — 인계 없음은 완결
       const r = 세기(json, { code });
       assert.deepEqual([r.code, r.result.판정, r.result.원천상태], [4, 'escalate', '읽기 실패']);
     }
+    // 회차가 작업 폴더를 따로 받으면(실행기의 --작업폴더) 그 폴더의 편을 센다
+    const 오늘 = l0.kstDate(), 게시 = path.join(repo, 'docs', '마케팅', `synkbrief_새편_${오늘.replaceAll('-', '')}`, '게시');
+    fs.mkdirSync(게시, { recursive: true });
+    fs.writeFileSync(path.join(게시, 'final.mp4'), '영상');
+    fs.writeFileSync(path.join(게시, '준비.json'), JSON.stringify({ 브랜드: 'synkbrief', 슬롯: 오늘, 상태: '완성', 검사: { 결과: '확인할 것' }, 최종본: '게시/final.mp4',
+      판: [{ 계정: 'synkbrief-instagram', 파일: '게시/final.mp4', 시각: `${오늘}T21:00:00+09:00` }] }));
+    const 폴더회차 = q(['--작업', 'synk-sns-final-check']);
+    assert.deepEqual([폴더회차.code, 폴더회차.result.까닭], [4, '볼 편 1, 등록할 편 0']);
   } finally { rm(repo); }
 });
 

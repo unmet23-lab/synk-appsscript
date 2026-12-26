@@ -4,7 +4,7 @@
 //         50%·90%·100%(실제)와 100%(예상)에 결제 관리자 메일 + Pub/Sub 토픽 path-media-budget.
 //   차단: 그 토픽으로 깨는 Cloud Functions 2세대 path-media-cap(index.js). 한도 이상이면 버킷 공개를 닫고, 새 달에 다시 연다.
 // 사용: node tools/path-media-cap/deploy.mjs [--amount 10000]
-//       node tools/path-media-cap/deploy.mjs --최근   배포하지 않고, 차단 함수가 0원보다 큰 비용을 읽은 마지막 때만 본다(30일 안에 없으면 30일 앞)
+//       node tools/path-media-cap/deploy.mjs --최근   배포하지 않고, 차단 함수가 0원보다 큰 비용을 읽은 마지막 때(at)만 본다(30일 안에 없으면 찾아본 첫날을 since로)
 // 프로젝트의 결제 계정을 옮기면 옛 계정의 예산은 따라오지 않아 차단이 헛돈다. 옮긴 날 이 도구를 다시 돌리면 새 계정에 예산을 세우고
 // 함수가 새 계정의 알림만 듣게 맞춘다. 프로젝트 하나만 보는 예산은 프로젝트 주인 권한으로 만들 수 있어 결제 계정 권한은 필요 없다.
 // 토큰은 tools/모델정책.js가 붙인 unmet27 계정을 쓰고 출력하지 않는다.
@@ -23,12 +23,10 @@ const PROJECT = 'synk-path-media', REGION = 'asia-northeast3', BUCKET = 'synk-pa
 // 결제 연결을 읽는 Cloud Billing API는 이 프로젝트에 켜 두지 않아, 켜져 있는 회사 프로젝트의 할당으로 읽는다.
 const BILLING_READ_QUOTA = 'synk-bake-unmet27';
 const TOPIC = `projects/${PROJECT}/topics/path-media-budget`, FUNCTION = 'path-media-cap';
-const amountIndex = process.argv.indexOf('--amount');
-// 읽기(--최근)를 잘못 적었는데 배포가 도는 일을 막는다
-const strange = process.argv.slice(2).filter((arg, i) => !['--amount', '--최근'].includes(arg) && !(amountIndex > 0 && i === amountIndex - 1));
-const AMOUNT = amountIndex > 0 ? process.argv[amountIndex + 1] : '10000';
-if (!/^[1-9]\d*$/.test(AMOUNT)) strange.push(`--amount ${AMOUNT ?? ''}`);
-if (strange.length) throw new Error(`unknown argument, nothing was deployed: ${strange.join(' ')}`);
+// 위에 적은 세 꼴만 받는다. 읽기(--최근)나 금액을 잘못 적었는데 배포가 도는 일을 막는다
+const args = process.argv.slice(2).join(' ');
+if (!/^(--최근|--amount [1-9]\d*)?$/.test(args)) throw new Error(`unknown argument, nothing was deployed: ${args}`);
+const AMOUNT = args.split('--amount ')[1] || '10000';
 const RUNTIME_SA = `path-media-cap@${PROJECT}.iam.gserviceaccount.com`, BUILD_SA = `path-media-build@${PROJECT}.iam.gserviceaccount.com`;
 
 async function call(method, url, body, headers = {}) {
@@ -96,11 +94,17 @@ async function ensureCapRole() {
 
 // 읽기만 하고 끝낸다: 차단 함수가 0원보다 큰 비용을 읽은 마지막 때. tools/결과감시.json이 부른다. 배포 단계보다 앞에 있어야 읽으려다 배포가 돌지 않는다.
 if (process.argv.includes('--최근')) {
-  const since = new Date(Date.now() - 30 * 86_400_000).toISOString(); // 로그가 남는 동안. 여기에도 없으면 이때를 적어 아침 점검이 늦었다고 말하게 한다
-  const r = must(await call('POST', 'https://logging.googleapis.com/v2/entries:list', { resourceNames: [`projects/${PROJECT}`],
-    filter: `resource.type="cloud_run_revision" AND resource.labels.service_name="${FUNCTION}" AND timestamp>="${since}" AND jsonPayload.cost>0`, orderBy: 'timestamp desc', pageSize: 1 }), 'read cap log');
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString(), until = Date.now() + 120_000; // 로그가 남는 동안을, 아침 점검이 3분에 끊기 전까지 찾는다
+  // 함수가 듣지 않고 버린 알림(지난달 것, 늦게 온 것)에도 금액이 적혀 있어 뺀다
+  const query = { resourceNames: [`projects/${PROJECT}`], orderBy: 'timestamp desc', pageSize: 1,
+    filter: `resource.type="cloud_run_revision" AND resource.labels.service_name="${FUNCTION}" AND timestamp>="${since}" AND jsonPayload.cost>0 AND jsonPayload.action!="ignored"` };
+  let r = {};
+  do { // 덜 찾은 답은 빈 채로 다음 쪽 표시만 온다
+    if (Date.now() > until) throw new Error('the cap log search did not finish');
+    r = must(await call('POST', 'https://logging.googleapis.com/v2/entries:list', { ...query, pageToken: r.nextPageToken }), 'read cap log');
+  } while (!r.entries?.length && r.nextPageToken);
   const e = r.entries?.[0];
-  console.log(JSON.stringify(e ? { at: e.timestamp, cost: e.jsonPayload.cost, budget: e.jsonPayload.budget } : { at: since, cost: 0 }));
+  console.log(JSON.stringify(e ? { at: e.timestamp, cost: e.jsonPayload.cost, budget: e.jsonPayload.budget } : { since, cost: 0 }));
   process.exit(0);
 }
 

@@ -329,9 +329,11 @@ function defaultContestRunner(repo) {
   try { return JSON.parse(r.stdout); } catch { return null; }
 }
 
-// 볼 편은 이 코드가 있는 사본(예약에서는 운영 사본)에서 센다. 영상은 도구가 공용 작업본에서 찾는다.
+// 볼 편은 이 코드가 있는 사본(예약에서는 운영 사본)에서 센다. 회차가 작업 폴더를 따로 받았으면 AI도 거기서 보니 그 폴더를 센다.
+// 영상은 도구가 공용 작업본에서 찾는다.
 // 바쁜 PC에서는 2분을 넘겨 9분까지 기다린다. 실행기 한도(10분)보다 짧아야 넘겼을 때 도구가 혼자 남지 않는다.
-const defaultFinalCheckRunner = () => runRepoTool(CODE_ROOT, 'tools/최종확인.js', ['대기', '--json'], { timeout: 540_000 });
+const defaultFinalCheckRunner = (repo) => runRepoTool(CODE_ROOT, 'tools/최종확인.js',
+  ['대기', '--json', ...(path.relative(defaultRepo(), repo) ? ['--폴더', path.join(repo, 'docs', '마케팅')] : [])], { timeout: 540_000 });
 
 /** 판정 하나. 부수효과 없음(contestRunner 제외). */
 export function decide({ job, repo, date, round, nowMs, contestRunner = defaultContestRunner, finalCheckRunner = defaultFinalCheckRunner, env = process.env, live = false, drainRunner }) {
@@ -342,7 +344,7 @@ export function decide({ job, repo, date, round, nowMs, contestRunner = defaultC
     case 'synk-daily-publish':
     case 'synk-daily-threads': return judgePublishLike({ repo, date, job });
     case 'ledger-drain': return judgeLedgerDrain({ date, env, repo, live, ...(drainRunner ? { drainRunner } : {}) });
-    case 'synk-sns-final-check': { const r = finalCheckRunner(); return judgeFinalCheck({ date, nowMs, waiting: r.code === 0 ? r.json : null }); }
+    case 'synk-sns-final-check': { const r = finalCheckRunner(repo); return judgeFinalCheck({ date, nowMs, waiting: r.code === 0 ? r.json : null }); }
     default: throw new Error(`모르는 작업: ${job}`);
   }
 }
