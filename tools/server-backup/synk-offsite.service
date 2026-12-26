@@ -1,3 +1,4 @@
+# Its name must not say backup: while a synk-* service with that word runs, the company app cannot be released.
 [Unit]
 Description=SYNK evening copy of what customers would lose, to storage outside Google
 After=network-online.target

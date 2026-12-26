@@ -6,37 +6,42 @@
 // cannot delete: what restic removes there is only hidden, for 30 days.
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const { spawn } = require('node:child_process'), { Readable } = require('node:stream'), { pipeline } = require('node:stream/promises');
-const { drive, oauth, storageIdentity, STORAGE_LIST_SQL, storageToBackup } = require('./backup.cjs');
+const { drive, oauth, storageIdentity, STORAGE_LIST_SQL, storageToBackup, verifyKeyDependency } = require('./backup.cjs'), { keyId } = require('./cipher.cjs');
 
-const HOST = 'synk-company', REPOSITORIES = ['server', 'supabase'], DAY = 86400000;
+const HOST = 'synk-company', REPOSITORIES = ['server', 'supabase'], HOUR = 3600000, DAY = 24 * HOUR;
 // The rows of these two run logs are most of what Supabase sends, and nobody needs them back (evening-db.py).
 const RUN_LOGS = ['cron.job_run_details', 'ops.cron_runs'];
 // A database in use cannot be copied as a file: the archive holds a consistent copy of both. Drafts of requests nobody sent
-// are promised to be gone in 14 days. The last one is a cache.
-const LEFT_OUT = ['company.sqlite*', 'messenger/messenger.sqlite*', 'pulse-request-media', 'ws-bundle-cache'];
+// are promised to be gone in 14 days. Then a cache, and films that are still arriving.
+const LEFT_OUT = ['company.sqlite*', 'messenger/messenger.sqlite*', 'pulse-request-media', 'ws-bundle-cache', 'studio-media/*.upload', 'studio-media/.fetch-*'];
 const EXTENSION = { document: 'docx', sheet: 'xlsx' };
 
 const need = (ok, code) => { if (!ok) throw Error(code); };
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const readOr = (file, other) => { try { return read(file); } catch { return other; } }; // one that is not there yet, or that a power cut spoiled
 function write(file, value) { fs.writeFileSync(`${file}.part`, JSON.stringify(value), { mode: 0o600 }); fs.renameSync(`${file}.part`, file); }
+async function measure(file) {
+  const md5 = crypto.createHash('md5'), sha256 = crypto.createHash('sha256'); let bytes = 0;
+  for await (const part of fs.createReadStream(file)) { md5.update(part); sha256.update(part); bytes += part.length; }
+  return { bytes, md5: md5.digest(), sha256: sha256.digest('hex') };
+}
 /** Keeps what was asked for as a file and tells what arrived. */
 async function keep(answer, file) {
   need(answer.ok, `HTTP_${answer.status}`);
-  const md5 = crypto.createHash('md5'), sha256 = crypto.createHash('sha256'); let bytes = 0;
-  await pipeline(Readable.fromWeb(answer.body), async function* (source) { for await (const part of source) { md5.update(part); sha256.update(part); bytes += part.length; yield part; } }, fs.createWriteStream(file, { mode: 0o600 }));
-  return { bytes, md5: md5.digest(), sha256: sha256.digest('hex') };
+  await pipeline(Readable.fromWeb(answer.body), fs.createWriteStream(file, { mode: 0o600 }));
+  return measure(file);
 }
 
-/** Runs a program to its end. What it says can quote data, so that goes to a file only root reads, and only `code` is told. */
-const runner = log => (command, args, { code, env, to = 'pipe' }) => new Promise((resolve, reject) => {
-  const child = spawn(command, args, { stdio: ['ignore', to, log], env: { ...process.env, ...env } }), said = [];
+/** Runs a program to its end, or until the time is up. What it says can quote data, so that goes to a file only root reads, and only `code` is told. */
+const runner = (log, until) => (command, args, { code, env, to = 'pipe' }) => new Promise((resolve, reject) => {
+  const child = spawn(command, args, { stdio: ['ignore', to, log], env: { ...process.env, ...env }, timeout: Math.max(1, until - Date.now()), killSignal: 'SIGKILL' }), said = [];
   child.stdout?.on('data', bytes => said.push(bytes));
   child.on('error', () => reject(Error(code)));
-  child.on('close', status => status === 0 ? resolve(Buffer.concat(said).toString('utf8')) : reject(Error(`${code}_${status}`)));
+  child.on('close', (status, signal) => status === 0 ? resolve(Buffer.concat(said).toString('utf8')) : reject(Error(`${code}_${status ?? signal}`)));
 });
 
 /** One try at an evening: every part by its name, and what keeps a repository in order. */
-function evening({ conf, state, here, units, python, restic, run }) {
+function evening({ conf, state, here, units, python, restic, run, memory, started }) {
   const config = read(path.join(conf, 'config.json')), secrets = read(path.join(conf, 'credentials.json')), place = read(path.join(conf, 'offsite.json'));
   const pg = path.join(here, 'pg-client.py'), login = ['-h', config.dbHost, '-p', '5432', '-U', config.dbUser, '-d', 'postgres', '-w'];
   const google = (credentials, email) => drive(oauth(credentials, email, config.restrictedClientId));
@@ -62,17 +67,24 @@ function evening({ conf, state, here, units, python, restic, run }) {
       return send('server', 'archive', '--stdin-filename', path.basename(file, '.gz'), '--stdin-from-command', '--', 'gzip', '-dc', file);
     },
     async files() {
-      const data = path.dirname(path.dirname((await sources()).registryPath)), change = path.join(data, 'media-cloud-switch.json');
+      const { registryPath, media } = await sources(), data = path.dirname(path.dirname(registryPath));
       const sent = await send('server', 'files', ...LEFT_OUT.map(name => `--exclude=${path.join(data, name)}`), data, conf, here, units);
-      need(!fs.existsSync(change) || read(change).mode !== 'evict', 'FILMS_LEAVE_THE_DISK'); // from then on some are only in Google's bucket
+      // A film the archive lists can be off the disk because it was deleted since, or because the server now keeps it only in Google's
+      // bucket. The next archive tells them apart: it still lists the second kind. The copies of the last 50 days hold it until then.
+      const away = (media?.objects ?? []).filter(one => fs.statSync(path.join(data, 'studio-media', one.diskName), { throwIfNoEntry: false })?.size !== one.bytes);
+      memory.away = Object.fromEntries(away.map(({ diskName }) => [diskName, memory.away[diskName] ?? started.getTime()]));
+      need(Object.values(memory.away).every(since => since > Date.parse(media.createdAt)), 'FILMS_LEFT_THE_DISK');
       return sent;
     },
     async documents() {
       const { registryPath, activeConnectionId, files } = await sources(), { connections } = read(registryPath), folder = empty('documents'), open = {};
       const from = id => open[id] ??= (async () => { const { credentials, email } = connections.find(one => one.id === id), account = google(credentials, email); await account.identity(); return account; })();
       const active = await from(activeConnectionId);
-      for (const { id, role, exportMime } of read(path.join(conf, 'native.json')))
-        await keep(await active.req(`files/${id}/export?mimeType=${encodeURIComponent(exportMime)}`), path.join(folder, `${role}.${EXTENSION[exportMime.split('.').at(-1)]}`));
+      for (const { id, role, exportMime } of read(path.join(conf, 'native.json'))) {
+        const file = path.join(folder, `${role}.${EXTENSION[exportMime.split('.').at(-1)]}`);
+        await keep(await active.req(`files/${id}/export?mimeType=${encodeURIComponent(exportMime)}`), file);
+        need(fs.readFileSync(file).toString('latin1', 0, 2) === 'PK', 'DOCUMENT_BROKEN'); // both kinds are zip files
+      }
       for (const { fileId, connectionId, remoteId, md5 } of files) {
         const came = await keep(await (await from(connectionId)).req(`files/${remoteId}?alt=media`), path.join(folder, `attachment-${fileId}`));
         need(came.md5.toString('hex') === md5, 'ATTACHMENT_CHANGED');
@@ -93,28 +105,27 @@ function evening({ conf, state, here, units, python, restic, run }) {
     },
     // What customers put in Supabase's own storage stays here between evenings, so that only new files are fetched: the free plan sends 5 GB a month.
     async storage() {
-      const folder = path.join(state, 'storage'), index = path.join(folder, 'index.json');
-      fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-      const had = new Set((fs.existsSync(index) ? read(index) : []).map(one => JSON.stringify(one)));
+      const folder = path.join(state, 'storage'); fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
       const listed = storageToBackup(JSON.parse(await run(python, ['-I', pg, 'psql', ...login, '-X', '-q', '-At', '-c', STORAGE_LIST_SQL], { code: 'STORAGE_LIST' })));
-      const objects = listed.map(one => ({ ...one, file: crypto.createHash('sha256').update(`${one.bucket_id}/${one.name}`).digest('hex') })); // customers choose the names
+      const objects = listed.map(one => ({ ...one, file: crypto.createHash('sha256').update(JSON.stringify(one)).digest('hex') })); // customers choose the names, and a changed file is a new one
       for (const one of objects) {
-        const file = path.join(folder, one.file);
-        if (had.has(JSON.stringify(one)) && fs.existsSync(file)) continue;
+        const file = path.join(folder, one.file), same = ({ bytes, md5 }, etag) => storageIdentity(one, etag, { bytes, md5b64: md5.toString('base64') });
+        try { same(await measure(file), one.etag); continue; } catch { /* a new one, or one that the disk spoiled */ }
         const answer = await fetch(`https://${config.dbRef}.supabase.co/storage/v1/object/authenticated/${`${one.bucket_id}/${one.name}`.split('/').map(encodeURIComponent).join('/')}`,
           { headers: { Authorization: `Bearer ${secrets.storageKey}`, apikey: secrets.storageKey }, signal: AbortSignal.timeout(1800000) });
-        const came = await keep(answer, `${file}.part`);
-        storageIdentity(one, answer.headers.get('etag'), { bytes: came.bytes, md5b64: came.md5.toString('base64') });
-        fs.renameSync(`${file}.part`, file); // a file under its own name is always a whole one
+        same(await keep(answer, `${file}.part`), answer.headers.get('etag'));
+        fs.renameSync(`${file}.part`, file);
       }
-      const kept = new Set(['index.json', ...objects.map(one => one.file)]);
+      const kept = new Set(objects.map(one => one.file));
       for (const name of fs.readdirSync(folder)) if (!kept.has(name)) fs.rmSync(path.join(folder, name));
-      write(index, objects);
+      write(path.join(folder, 'index.json'), objects);
       return { ...await send('supabase', 'storage', folder), objects: objects.length }; // an empty list goes too, so that a deleted file ages out
     },
     async vault() {
-      const from = google(secrets.drive77, '77yuhbs@gmail.com'), folder = empty('vault');
-      for (const { driveFileId, sha256, path: name } of read(path.join(conf, 'vault-key-dependency.json')).remote) {
+      const from = google(secrets.drive77, '77yuhbs@gmail.com'), folder = empty('vault'), dependency = read(path.join(conf, 'vault-key-dependency.json'));
+      await from.identity();
+      await verifyKeyDependency(from, dependency, config.dbRef, keyId(fs.readFileSync(path.join(conf, 'public.pem'), 'utf8'))); // this project's key, under the owner's lock
+      for (const { driveFileId, sha256, path: name } of dependency.remote) {
         const came = await keep(await from.req(`files/${driveFileId}?alt=media`), path.join(folder, path.basename(name)));
         need(came.sha256 === sha256, 'VAULT_KEY_CHANGED');
       }
@@ -125,36 +136,40 @@ function evening({ conf, state, here, units, python, restic, run }) {
     /** Frees the lock of a run that was cut off. One in use stays. */
     unlock: name => repository(name, ['unlock', '--quiet']),
     /** 50 days here, 7 until the next time, 30 hidden and a day or two there: what a customer deletes is gone within 90. */
-    async tidy(name, week) {
+    async tidy(name, turn) {
       await repository(name, ['forget', '--quiet', '--group-by', 'tags', '--keep-within', '50d', '--prune', '--max-unused', '0']);
-      await repository(name, ['check', '--quiet', `--read-data-subset=${week % 8 + 1}/8`]); // in eight weeks everything has been read back once
+      await repository(name, ['check', '--quiet', `--read-data-subset=${turn % 8 + 1}/8`]); // in eight turns everything has been read back once
       return {};
     } };
 }
 
 /** The event the morning backup's alert policy mails. The policy's text names the morning's files, so the error names ours. */
-async function report(failed, at) {
-  const project = 'synk-bake-unmet27';
+async function report({ failed, at }) {
+  const project = 'synk-bake-unmet27', when = new Date(at).toISOString();
   const ask = async (url, options) => { const answer = await fetch(url, { ...options, signal: AbortSignal.timeout(30000) }); need(answer.ok, 'REPORT_REFUSED'); return answer.json(); };
   const { access_token: token } = await ask('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token', { headers: { 'Metadata-Flavor': 'Google' } });
-  const error = `OFFSITE ${Object.entries(failed).map(([name, code]) => `${name} ${code}`).join(', ')} (see offsite/state.json and synk-server-backup-offsite.service)`;
+  const error = `OFFSITE ${Object.entries(failed).map(([name, code]) => `${name} ${code}`).join(', ')} (see offsite/state.json and synk-offsite.service)`;
   await ask('https://logging.googleapis.com/v2/entries:write', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({
     logName: `projects/${project}/logs/synk_server_backup`, resource: { type: 'global', labels: { project_id: project } },
-    entries: [{ severity: 'ERROR', jsonPayload: { event: 'SYNK_SERVER_BACKUP_FAILED', role: 'company', error, runId: `offsite-${at.toISOString().slice(0, 10)}`, occurredAt: at.toISOString() } }] }) });
+    entries: [{ severity: 'ERROR', jsonPayload: { event: 'SYNK_SERVER_BACKUP_FAILED', role: 'company', error, runId: `offsite-${when.slice(0, 10)}`, occurredAt: when } }] }) });
 }
 
 async function main({ conf = '/etc/synk-server-backup', state = '/var/lib/synk-server-backup/offsite', here = __dirname, units = '/etc/systemd/system',
   python = '/usr/bin/python3', restic = path.join(__dirname, 'bin/restic'), run, sleep = ms => new Promise(done => setTimeout(done, ms)), now = Date.now } = {}) {
   fs.mkdirSync(state, { recursive: true, mode: 0o700 });
-  const started = new Date(now()), done = {}, failed = {}, stateFile = path.join(state, 'state.json');
-  run ??= runner(fs.openSync(path.join(state, 'last.log'), 'w', 0o600));
-  const tidied = { ...(fs.existsSync(stateFile) ? read(stateFile).tidied : {}) };
+  const started = new Date(now()), until = started.getTime() + 3 * HOUR, stateFile = path.join(state, 'state.json'), done = {}, failed = {};
+  const memory = { tidied: {}, away: {}, untold: [], ...readOr(stateFile, {}).memory }; // what one evening leaves for the next
+  run ??= runner(fs.openSync(path.join(state, 'last.log'), 'w', 0o600), until);
   for (const minutes of [0, 10, 60]) { // a short fault of a network must not cost the evening
+    if (now() + minutes * 60000 > until) break; // systemd ends this after four hours, and then nobody is told
     await sleep(minutes * 60000);
-    const { parts, unlock, tidy } = evening({ conf, state, here, units, python, restic, run }), jobs = { ...parts };
+    let plan;
+    try { plan = evening({ conf, state, here, units, python, restic, run, memory, started }); delete failed.settings; } catch { failed.settings = 'UNREADABLE'; continue; }
+    const jobs = { ...plan.parts };
     for (const name of REPOSITORIES) {
-      await unlock(name).catch(() => {}); // when it cannot, the parts say why
-      if (started - (tidied[name] ?? 0) > 6.5 * DAY) jobs[`tidy-${name}`] = async () => { await tidy(name, Math.floor(started / DAY / 7)); tidied[name] = started.getTime(); return {}; };
+      await plan.unlock(name).catch(() => {}); // when it cannot, the parts say why
+      const { at = 0, turn = 0 } = memory.tidied[name] ?? {};
+      if (started - at > 6.5 * DAY) jobs[`tidy-${name}`] = async () => { await plan.tidy(name, turn); memory.tidied[name] = { at: started.getTime(), turn: turn + 1 }; return {}; };
     }
     for (const [name, job] of Object.entries(jobs)) {
       if (name in done) continue;
@@ -166,8 +181,9 @@ async function main({ conf = '/etc/synk-server-backup', state = '/var/lib/synk-s
   }
   const bad = Object.keys(failed).length > 0;
   console.log(JSON.stringify({ done, failed }));
-  try { write(stateFile, { status: bad ? 'failed' : 'success', startedAt: started, completedAt: new Date(now()), done, failed, tidied }); }
-  finally { if (bad) await report(failed, started); } // a full disk must not keep the failure from being mailed
+  if (bad) memory.untold.push({ failed, at: started });
+  try { while (memory.untold.length) { await report(memory.untold[0]); memory.untold.shift(); } } catch { /* the next evening tells it */ }
+  write(stateFile, { status: bad ? 'failed' : 'success', startedAt: started, completedAt: new Date(now()), done, failed, memory }); // after the mail: a full disk stops here
   return bad ? 1 : 0;
 }
 
