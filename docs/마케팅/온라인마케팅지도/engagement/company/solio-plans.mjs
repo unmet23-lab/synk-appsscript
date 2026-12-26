@@ -21,7 +21,8 @@ export const SOLIO_PLANS = freeze({
 
 // 손님 문의를 AI가 알아듣는 일(2026-12-25). 유호님이 켜라고 하시기 전까지 꺼 둔다. 끄고 켜는 자리는 여기 하나다.
 // 꺼져 있으면 서버는 바로 부르는 요청을 받지 않고, 앱은 서버에 먼저 물어보므로 손님 글을 보내지 않는다.
-export const SOLIO_READ = Object.freeze({ live: false });
+// live만 켜면 SOLIO_WORK_OPEN에 해시로 적은 시험 계정에서만 열린다. everyone은 모두에게 열어도 된다고 따로 말씀하신 뒤에 켠다.
+export const SOLIO_READ = Object.freeze({ live: false, everyone: false });
 
 export const SOLIO_WORK_LIMITS = Object.freeze({
   runAsks: 45, runCalls: 180, callsPerDay: 3000, liveAsks: 2, perMinute: 60, bodyBytes: 131072, bodyChars: 100000,

@@ -7,7 +7,7 @@ import { Duplex } from 'node:stream';
 import { createSolioWork, openHash, SOLIO_WORK_PATH } from './solio-work.mjs';
 import { SOLIO_PLANS, SOLIO_READ, SOLIO_WORK_LIMITS } from './solio-plans.mjs';
 import { slotAt, spreadMs, periodKey, resumeAt, nextAt } from './solio-work-time.mjs';
-import { holdTokens, requestBytes } from './solio-work-models.mjs';
+import { holdTokens, requestBytes, usedTokens } from './solio-work-models.mjs';
 import { renderJob, sealPack } from './solio-work-pack.mjs';
 import { createNativeBearerIdentity, NATIVE_ENTRY_IDENTITY } from './entry-destinations.mjs';
 
@@ -959,7 +959,7 @@ const readPack = sealPack({ v: 1, jobs: { ...pack.jobs, r1: readJob } }, PACK_KE
 const NOW = { version: 1, op: 'now', job: 'r1', store: 'shop-private', rows: ['row-private', 'row two', 'rule-private'], doc: 'guest-private' };
 const PICKED = { lines: [{ n: 2, count: 3 }], rules: [{ n: 3, times: 1 }], date: '2026-12-20', human: false };
 const fit = (model, init) => success(model, init.body.includes(NOW.doc) ? PICKED : answer);
-const opened = ({ fetch = fit, ...more } = {}) => setup({ pack: readPack, read: { live: true }, fetch, ...more });
+const opened = ({ fetch = fit, ...more } = {}) => setup({ pack: readPack, read: { live: true, everyone: true }, fetch, ...more });
 
 test('문의 읽기는 기본이 꺼짐이고, 꺼져 있으면 새 꾸러미를 받아도 답과 장부가 글자 하나 다르지 않다', async () => {
   assert.equal(SOLIO_READ.live, false);
@@ -991,6 +991,36 @@ test('켜면 회차 없이 그 자리에서 읽고 회차 몫과 따로 센다',
   assert.equal((await s.call(ASK)).run.used, 1);
   const status = await s.call(STATUS);
   assert.deepEqual([status.run.used, status.read.used], [1, 1]);
+});
+
+test('켜도 해시로 적은 시험 계정에서만 먼저 읽고, 모두에게는 따로 켜야 열린다', async () => {
+  assert.equal(SOLIO_READ.everyone, false);
+  const s = opened({ read: { live: true, everyone: false } }), status = await s.call(STATUS);
+  // 회차 일이 모두에게 열려 있어도 문의 읽기는 알리지도 받지도 않는다.
+  assert.deepEqual([status.open, Object.hasOwn(status, 'read')], [true, false]);
+  errorOf(await s.call(NOW), 403, 'CLOSED');
+  assert.equal(s.row(), null);
+  assert.equal((await s.call(ASK)).ok, true);
+  s.env.SOLIO_WORK_OPEN_2 = openHash(OTHER);
+  errorOf(await s.call(NOW), 403, 'CLOSED');
+  s.env.SOLIO_WORK_OPEN_2 += '.' + openHash(USER);
+  assert.equal((await s.call(STATUS)).read.used, 0);
+  assert.equal((await s.call(NOW)).read.used, 1);
+  assert.deepEqual(s.calls, ['luna', 'luna']);
+  const off = opened({ read: { live: false, everyone: true } });
+  assert.equal(Object.hasOwn(await off.call(STATUS), 'read'), false);
+  errorOf(await off.call(NOW), 400, 'INVALID_INPUT');
+});
+
+test('큰 모델로 읽으면 쓴 양을 그 값의 배수로 세고, 회차 일의 모델은 그대로다', async () => {
+  const seen = [], jobs = { ...pack.jobs, r1: { ...readJob, models: ['sonnet'], effort: { sonnet: 'low' } } };
+  const s = opened({ pack: sealPack({ v: 1, jobs }, PACK_KEY), fetch: (model, init) => { seen.push(JSON.parse(init.body)); return fit(model, init); } });
+  assert.deepEqual((await s.call(NOW)).answer, PICKED);
+  assert.deepEqual([seen[0].model, seen[0].output_config.effort], ['claude-sonnet-5-6', 'low']);
+  const { t, by } = s.row().days[day].read;
+  assert.deepEqual([Object.keys(by), t], [['1:sonnet'], usedTokens('sonnet', initial, { in: 10, cw: 0, cr: 0, out: 2 })]);
+  assert.equal((await s.call(ASK)).ok, true);
+  assert.equal(seen[1].model, 'gpt-6-luna');
 });
 
 test('그 자리에서 부르는 요청은 정한 칸이 모두 있을 때만 받고 두 갈래의 일을 섞지 않는다', async () => {
@@ -1097,7 +1127,7 @@ test('꺼져 있으면 문의 읽기의 모델은 이 길을 열지 않고, 켜�
   const only = sealPack({ v: 1, jobs: { n1: { ...job, models: ['luna'], effort: { luna: 'low' } }, r1: { ...readJob, models: ['haiku'], effort: { haiku: 'low' } } } }, PACK_KEY);
   const env = Object.fromEntries(Object.entries(KEYS).filter(([name]) => !/OPENAI/.test(name)));
   assert.equal((await setup({ pack: only, env }).call(STATUS)).open, false);
-  const status = await setup({ pack: only, env, read: { live: true } }).call(STATUS);
+  const status = await setup({ pack: only, env, read: { live: true, everyone: true } }).call(STATUS);
   assert.deepEqual([status.open, status.read.used], [true, 0]);
   const wrong = { ...PICKED, lines: [{ n: 9, count: 1 }] }, s = opened({ fetch: (model, init) => success(model, init.body.includes(NOW.doc) && model === 'luna' ? wrong : init.body.includes(NOW.doc) ? PICKED : answer) });
   for (let i = 0; i < 4; i++) assert.equal((await s.call(NOW)).ok, true);

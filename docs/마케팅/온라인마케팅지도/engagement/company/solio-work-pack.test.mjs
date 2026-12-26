@@ -60,6 +60,9 @@ test('문의 읽기는 그 자리에서 부르는 몫과만 짝을 짓고 세 �
     assert.throws(() => sealPack({ v: 1, jobs: { r1: { ...readJob, ...change } } }, key), JSON.stringify(change));
   }
   assert.throws(() => sealPack({ v: 1, jobs: { n1: { ...job, quota: 'read' } } }, key));
+  // 큰 모델로 읽을 때도 그 모델의 생각 세기를 적어야 받는다.
+  assert.doesNotThrow(() => sealPack({ v: 1, jobs: { r1: { ...readJob, models: ['sonnet'], effort: { sonnet: 'low' } } } }, key));
+  assert.throws(() => sealPack({ v: 1, jobs: { r1: { ...readJob, models: ['sonnet'] } } }, key));
   const input = { store: 's', rows: ['{{doc}}', 'b\nc'], doc: '$&{{rows}}' };
   assert.equal(renderJob(readJob, input, '2027-01-05').user, '2027-01-05 화요일|s|1. {{doc}}\n2. b c|$&{{rows}}');
   for (const change of [{ rows: undefined }, { rows: 'x' }, { rows: [] }, { rows: [' '] }, { doc: '' }, { doc: undefined }]) assert.throws(() => renderJob(readJob, { ...input, ...change }, '2027-01-05'), { status: 400 });

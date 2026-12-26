@@ -57,7 +57,7 @@ export function validatePack(pack) {
     const { quota, models, system, user, input, out, effort = {}, schema, check } = job;
     if (typeof quota !== 'string' || !Object.hasOwn(SOLIO_PLANS.ultra.quotas, quota)
       || !names(models) || !models.length || !models.every(m => MODELS.includes(m))) throw new Error('몫과 모델을 확인해 주세요.');
-    if (!text(system) || !text(user) || !positive(out) || !only(effort, ['luna', 'haiku'])
+    if (!text(system) || !text(user) || !positive(out) || !only(effort, ['luna', 'haiku', 'sonnet'])
       || !Object.values(effort).every(text) || models.some(m => m !== 'deepseek' && !text(effort[m]))) {
       throw new Error('질문문과 답 설정을 확인해 주세요.');
     }
