@@ -30,8 +30,8 @@ keep-word{white-space:nowrap}
 .dark{--ink:var(--wh);--bg:var(--bk);--line:rgba(255,255,255,.2);--dim:#c9c9c9;background:var(--bg);color:var(--ink)}
 .dark :focus-visible{outline-color:var(--sun)}
 .wrap{max-width:1440px;margin:0 auto;padding:0 var(--pad)}
-.skip{position:fixed;left:12px;top:-70px;z-index:60;padding:12px 16px;background:var(--bk);color:var(--wh);font-weight:700;font-size:15px}
-.skip:focus{top:12px}
+.skip{position:fixed;left:12px;bottom:100%;z-index:60;padding:12px 16px;background:var(--bk);color:var(--wh);font-weight:700;font-size:15px}
+.skip:focus{bottom:auto;top:12px}
 
 /* 절 제목 */
 h2{font:700 clamp(32px,3.75vw,54px)/1.16 var(--kr);letter-spacing:-.05em;text-wrap:balance}
@@ -325,6 +325,7 @@ h2{font:700 clamp(32px,3.75vw,54px)/1.16 var(--kr);letter-spacing:-.05em;text-wr
   html[style*="--tz"] .btn{white-space:normal;text-align:center;padding-block:10px}
   .try-in{padding-bottom:28px}
   .try-in img{bottom:18px;width:min(24vw,150px)}
+  html[style*="--tz"] .try-in>span{display:block;padding-right:calc(min(24vw,150px) + 12px)}
   .try-won{font-size:calc(min(19.6vw,170px)/var(--tz,1))}
 }
 
@@ -354,7 +355,12 @@ html[data-sheet="1"]{overflow:hidden}
   body{font-size:16.5px}
   .top{grid-template-columns:1fr auto}
   .top nav{display:none}
-  .logo img{height:21px}
+  /* 글씨를 키워도 로고는 제 크기로 두고, 오른쪽 말 고르기와 단추는 한 줄에 드는 만큼만 커진다 */
+  .logo img{flex:none;max-width:none;height:21px}
+  .lang{font-size:min(13px,calc(min(16.9px,4.7vw)/var(--tz,1)))}
+  .top-buy{font-size:min(15px,calc(min(19.5px,5.4vw)/var(--tz,1)))}
+  html[style*="--tz"] .top{gap:10px}
+  html[style*="--tz"] .top-r{gap:12px}
   .hero{display:block;min-height:0}
   .hero-bg{object-position:50% 100%}
   .hero-in{width:auto;margin:0;padding:calc(var(--top) + 26px) var(--pad) 104vw}

@@ -88,13 +88,13 @@ summary.line::after{transform:rotate(135deg);margin-top:-7px}
 .fold .sf .sf-grid{gap:0 96px;margin-top:36px;align-items:stretch}
 .fold .sf .sf-sub{font-size:17px;font-weight:800;margin:0 0 6px;outline:0}
 .fold .sf .sf-note{font-size:14px;line-height:1.7}
-.fold .sf .sf-result{margin-top:4px;padding:0;background:none;border-radius:0;font-size:calc(min(2.1vw,4vh)/var(--tz,1));font-weight:300;letter-spacing:-.05em;line-height:1.42;text-wrap:pretty}
+.fold .sf .sf-result{margin-top:4px;padding:0;background:none;border-radius:0;font-size:min(2.1vw,4vh);font-weight:300;letter-spacing:-.05em;line-height:1.42;text-wrap:pretty}
 .fold .sf .sf-eyebrow+.sf-result{font-weight:800}
 /* 고른 답의 풀이 */
 .fold .sf .sf-row+div[role=status]:not(:empty){margin-top:14px;padding-top:18px;border-top:1px solid currentColor}
 /* 고르는 답도 한 줄에 하나 */
 .fold .sf .sf-row{display:block;margin-top:22px}
-.fold .sf .sf-btn{display:flex;align-items:center;width:100%;min-height:64px;padding:0;border:0;border-top:1px solid var(--sf-line);border-radius:0;background:none;color:inherit;font-size:calc(min(2.1vw,4vh)/var(--tz,1));font-weight:300;letter-spacing:-.05em;transition:none}
+.fold .sf .sf-btn{display:flex;align-items:center;width:100%;min-height:64px;padding:0;border:0;border-top:1px solid var(--sf-line);border-radius:0;background:none;color:inherit;font-size:min(2.1vw,4vh);font-weight:300;letter-spacing:-.05em;transition:none}
 .fold .sf .sf-btn:not(.sf-alt),.fold .sf .sf-btn[aria-pressed=true],.fold .sf .sf-btn[aria-pressed=true]:hover:not(:disabled){background:none;color:inherit;font-weight:800}
 .fold .sf .sf-btn:focus-visible{outline:0;font-weight:800;box-shadow:inset 6px 0 0 currentColor;padding-left:18px}
 .fold .sf .sf-btn::after{content:'';flex:none;width:10px;height:10px;margin:0 4px 0 auto;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
@@ -242,7 +242,7 @@ summary.line::after{transform:rotate(135deg);margin-top:-7px}
   .fold .sf>:first-child{grid-template-columns:1fr}
   .fold .sf .sf-grid{grid-template-columns:minmax(0,1fr);gap:26px;margin-top:26px}
   .fold .sf .sf-title{font-size:calc(min(7.4vw,52px)/var(--tz,1))}
-  .fold .sf .sf-result,.fold .sf .sf-btn{font-size:calc(min(5.4vw,38px)/var(--tz,1))}
+  .fold .sf .sf-result,.fold .sf .sf-btn{font-size:min(5.4vw,38px)}
   .faq-a{font-size:16px}
   .end{display:block;min-height:0}
   .end>*{padding:26px var(--pad) 24px;gap:54px}

@@ -249,6 +249,33 @@ test('홈페이지 이동 준비', async t => {
     while (starts.length) await Promise.all(starts.splice(0, 4).map(look));
   });
 
+  await t.test('글자를 1.5배로 키운 짧은 휴대폰에서 SHIFT 모티프 칸은 글만큼 길어져 두 문장과 이름표, 단추가 겹치지 않는다', async t => {
+    const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', woff2: 'font/woff2' };
+    await Promise.all(['/shift/', '/en/shift/'].map(async start => {
+      const page = await browser.newPage({ viewport: { width: 360, height: 600 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+      page.setDefaultTimeout(20000);
+      t.after(() => page.close());
+      await page.route('**/*', route => {
+        const url = new URL(route.request().url()), name = url.pathname.slice(1) + (url.pathname.endsWith('/') ? 'index.html' : '');
+        const kind = type[name.split('.').pop()], file = new URL(name, root);
+        if (url.origin !== origin || !kind || (name.endsWith('.js') && !name.endsWith('/textscale.js')) || !fs.existsSync(file)) return route.abort();
+        return route.fulfill({ contentType: kind, body: fs.readFileSync(file) });
+      });
+      await page.goto(origin + start);
+      const gaps = () => page.evaluate(async () => {
+        await document.fonts.ready;
+        const box = document.querySelector('.motif'), at = q => box.querySelector(q).getBoundingClientRect(), end = box.getBoundingClientRect().bottom;
+        return [at('.two').top - at('.hd p').bottom, at('.pick .fact').top - at('.two').bottom, end - at('.pick button:last-child').bottom].map(Math.round);
+      });
+      const before = await gaps();
+      assert.ok(Math.min(...before) >= 0, start + ' 키우지 않은 화면 ' + before);
+      await page.evaluate(() => document.documentElement.append(Object.assign(document.createElement('style'), { textContent: 'html{-webkit-text-size-adjust:150%!important;text-size-adjust:150%!important}' })));
+      await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--tz') > 1.4);
+      const big = await gaps();
+      assert.ok(big[0] >= 20 && big[1] >= 20 && big[2] >= 0, start + ' 문장과 설명, 문장과 이름표, 단추와 칸 바닥 사이 ' + big);
+    }));
+  });
+
   await t.test('강의 쪽 「회사의 하루」는 재생을 불러야 영상을 받는 아이폰에서도 시작해 하루를 한 바퀴 돈다', async t => {
     // 낮, 자정 바로 앞, 자정 바로 뒤(그림을 처음 한 번씩 받지 못한다), 도는 사이에 영상이 말없이 끊긴 때,
     // 가려 둔 영상의 장을 알려 주지 않는 브라우저, 떠날 칸의 장 알림을 놓치고 재생 위치도 알려 주지 않는 때,
