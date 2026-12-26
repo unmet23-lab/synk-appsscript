@@ -723,3 +723,16 @@ SYNK-appsscript 메인 작업본은 Claude 세션 여럿과 GPT가 같은 폴더
 - 고침: `보존사본정리.js`가 다 챙기고 다시 확인한 뒤, 지우기 직전에 `output/크레딧작업/보존사본정리/지우는중/<사본>.json`을 남긴다. 다음 점검은 이 표시가 있는 반쪽만 맨 먼저 마저 치우고, 표시 뒤에 새로 쓰인 파일이 있거나 가지와 커밋이 다르면 남긴다. 표시가 없는 반쪽은 지우지 않고 「표시가 없음」으로 보고한다.
 - 표시가 없는 반쪽을 손으로 치울 때(12-23에 이렇게 했다): `D:\SYNK_정리대기\<날짜>_예약보존결과물\<사본>`의 `미커밋상태.txt` 줄마다 챙긴 파일이 있는지 보고, 폴더 안에 연결(junction, symlink)이 없는 것을 확인한 뒤 폴더를 지우고 `git worktree remove --force <자리>`로 장부에서 그 하나만 뺐다. `git worktree prune`은 다른 세션의 사본까지 뺄 수 있어 쓰지 않는다.
 - 다시 확인: `node --test tests/보존사본정리.test.js`. 실제로는 `node tools/클로드예약/보존사본정리.js`(미리 보기)의 남김에 끊긴 사본이 없고 `지우는중` 폴더가 비어 있다.
+
+<a id="gate-merged-old-media-1226"></a>
+
+### 문지기가 내 것이 아닌 영상을 짚으며 「저장 용량 검사: excluded-binary」로 막는다 — 가지가 합쳐 온 본선에서 그 영상이 그 뒤에 바뀌었다 (2026-12-26 Claude, 솔리오 가격표)
+- 증상: `desktop`의 파일 17개만 고친 가지를 `node tools/문지기.js 올리기`로 보내면 「277 changed path/blob pairs, 86 new blobs / excluded-binary: experiences/synk-calm/assets/home/room-noya.mp4」로 멈춘다. 그 영상은 만진 적이 없다.
+- 원인: 용량 검사(`tools/git-storage-check.cjs`)는 `git log -m <본선>..<내 커밋>`으로 합침 커밋까지 풀어 파일마다 본다. 가지에서 본선을 합쳐 받은 뒤 본선이 그 영상을 새것으로 바꾸면, 합침 커밋에 남은 옛 영상이 「본선에 없는 영상을 새로 올린다」로 보인다. 본선을 다시 합쳐 받아도 앞 합침 커밋이 남아 풀리지 않는다.
+- 고침: 내 고침만 최신 본선 바로 위에, 합침이 없는 커밋으로 다시 묶어 새 가지로 보낸다. 작업 사본은 건드리지 않고 따로 둔 색인으로 한다.
+  1. 마지막으로 합친 본선 뒤에 본선이 내 파일을 고쳤는지 본다: `git diff --name-only <합친 본선> origin/master -- <내 폴더>`가 비어 있어야 한다. 비어 있지 않으면 본선을 먼저 합쳐 받아 겹친 곳을 고른다.
+  2. `export GIT_INDEX_FILE=<빈 자리>` → `git read-tree origin/master` → `git ls-tree <내 커밋> -- <내 파일…> | git update-index --index-info` → `git write-tree` → `git commit-tree <나무> -p <바로 앞 커밋> -F <글>`. 나눠 둔 커밋마다 되풀이하고 `unset GIT_INDEX_FILE`.
+  3. `git branch <새 가지> <커밋>`, `git worktree add --no-checkout <자리> <새 가지>`로 작은 사본을 만들고 `MSYS_NO_PATHCONV=1 git sparse-checkout set --no-cone '/tools/' '/package.json'`로 도구만 꺼내 거기서 보낸다. 앞에 `MSYS_NO_PATHCONV=1`이 없으면 Git Bash가 `/tools/`를 `C:/Program Files/Git/tools/`로 바꿔 아무것도 꺼내지 못한다.
+- 다시 확인: 앞 가지와 새 커밋의 `git diff --name-only`가 내 폴더에서 비고, 문지기가 「보냈다 · 파일 17개」라고 적는다.
+- 함께 겪은 것: 폴더 몇만 꺼낸 사본에서 `desktop` 시험을 돌리면 `merge-wipe`는 `packages/motif`를, `renderer-host`는 `atlas/personalization`을 못 찾아 깨진다. 코드의 흠이 아니니 `git sparse-checkout add packages atlas`를 하고 다시 돌린다.
+- 이어진 시험은 이 PC에서 돌리지 않는다. `node tools/문지기.js 올리기 --합치지않음 --기다림`이면 GitHub가 저장소 전체를 받아 돌려 주고 빠진 폴더도 없다. 업무 방 시험(`solio-work-room.test.mjs`)이 든 묶음 141건이 거기서는 17초였고, 붐비는 이 PC에서는 그 파일 하나가 15분을 넘겼다.
