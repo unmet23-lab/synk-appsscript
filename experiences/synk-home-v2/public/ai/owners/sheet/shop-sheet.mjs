@@ -642,31 +642,57 @@ export async function unpackSheet(code) {
   } catch { return null; }
 }
 
-// 「확인 필요」라고 적은 말. 「확인 필요 없음」과 「예약 확인 필요한 분」은 그 표시가 아니다. OPENS는 그 말로 시작한 줄, LONE은 그 말만 적은 것
-const OPEN = /확인이? ?필요(?!한| ?[는가도]? ?없)/u, OPENS = /^[^\p{L}\p{N}]*(?:추가 ?)?확인이? ?필요(?!한| ?[는가도]? ?없)/u, LONE = /^[^\p{L}\p{N}]*(?:추가 ?)?확인이? ?필요(?:함|합니다|해요|하다)?[^\p{L}\p{N}]*$/u;
-// 그 뒤에 적은 할 일(「장부에서 세기」)과 어림(「200상자쯤」)도 아직 모르는 것이다
-const TASK = /(?:[세재묻찾보적하]기|볼 ?것|확인)[\s.!~)]*$|쯤|정도|것 같|대략|아마/u;
+// 「확인 필요」라고 적은 말. 「확인 필요 없음」, 「예약 확인 필요한 분」, 「입금 확인 필요 시」는 그 표시가 아니다. OPENS는 그 말로 시작한 줄, LONE은 그 말만 적은 것
+const NEED = '(?:추가 ?)?확인이? ?필요(?!한(?! ?(?:데|상태|상황|지))| ?시(?:에|엔)?(?![가-힣])| ?[는가도]? ?없)';
+const OPEN = new RegExp(NEED, 'u'), OPENS = new RegExp(`^[^\\p{L}\\p{N}]*${NEED}`, 'u'), LONE = /^[^\p{L}\p{N}]*(?:추가 ?)?확인이? ?필요(?:함|합니다|해요|하다|한 ?상태)?[^\p{L}\p{N}]*$/u;
+// 그 옆에 적은 메모: 늘 모르는 것(「남편과 상의」, 「옆 가게는 7일」), 할 일(「장부에서 세기」), 어림(「200상자쯤」), 옛 값(「작년 8,000원」)
+const NOTYET = /것 같|아마|물어|여쭤|알아보|모르|모름|아직|상의|의논|정해야|[다라]고 (?:함|해|하)|(?:옆|다른) ?(?:가게|집)|[?？]|(?:[할인한될는은일]지|확인|볼 ?것)[\s.!~)]*$/u;
+const CHORE = /(?:[세재묻찾보적하]기|(?:께|에게|한테|거래처에|본사에|[과와랑]) ?(?:전화|연락|문의)|[아어여해]야 ?(?:함|한다|해))[\s.!~)]*$|(?:장부|영수증)에 ?(?:있|적)/u;
+const ROUGH = /쯤|정도|대략|대충/u, OLD = /보통|원래|예전|작년|지난|예상/u;
 // 한 줄을 마디로 나누는 자리. 천 단위 쉼표와 괄호 안은 나누지 않는다
 const PARTS = /((?:\s*[·ㆍ、;]\s*|\s+\/\s+|,(?!\d{3}(?!\d))\s*|[.!?]\s+)(?![^(（\n]*[)）]))/u;
+// 값이나 영업시간 자체가 아니라 거기에 딸린 일: 「10시~19시 (공휴일 확인 필요)」, 「5,000원, 배송비는 확인 필요」
+const EXTRA = /^\s*(공휴일|명절|연휴|설|추석|주말|[월화수목금토일]요일|배송|배달|택배|퀵|주차|출장)/u;
+// 이름 없이 값만 적은 마디(「8,000원부터」)와, 값이나 약속 없이 이름만 적은 마디(「토요일, 일요일은 확인 필요」의 「토요일」)
+const nameless = bit => /\d/.test(bit) && !bit.replace(/[만천백]?원|[만천백](?=[\s\d]|$)|부터|까지|이상|이하|[^\p{L}]/gu, '');
+const nameOnly = bit => !/\d|[:：]|[은는] \S|[.!?]\s*$/u.test(bit) && bit.trim().split(' ').length < 3 && !/(?:수령|필수|가능|불가|금지|무료|유료|휴무|휴업|쉼|마감|제외|포함|별도|없음|있음|결제|환영|문의|[다요함됨])[\s,/·ㆍ、;]*$/u.test(bit);
+// 「확인 필요」 바로 뒤에서도 따로 선 말로 믿는 것: 이름과 값이 함께 있는 것(「허리 12,000원」), 무엇의 약속인지 적은 것(「월요일 휴무」, 「취소는 전날까지」, 「매장 수령」)
+const PRICED = /^(?!(?:총|각|약|개당|최소|최대|한 ?(?:벌|개|장|분|번|건|시간)) ?\d)\D*\p{L}\D*\d/u;
+const RULE = /^\D*(?:[월화수목금토일]요일|평일|주말|공휴일|명절)\S* \S|^\S+(?:[은는] |[:：] ?)\S|^(?:매장|현장|방문|택배|배달|배송|퀵|포장|예약|주차|반려동물|애견|현금|카드|계좌|선불)\S* (?:수령|필수|가능|불가|금지|무료|유료|결제|환영|안 ?됨|없음|마감)$|(?:니다|세요|[가-힣]요)[.!~)]*$/u;
+const stands = (id, bit) => id === 'goods' ? !nameless(bit) : id === 'price' ? PRICED.test(bit) : id === 'terms' && RULE.test(bit);
+// 메모로 볼 마디인가. near는 「확인 필요」와 한 줄에 적은 것. 운영 조건의 「예약은 사장님께 전화」, 「수선은 보통 이틀」, 근거의 「작년 3,200벌」은 아랫줄에 적었으면 제 말이다
+const isMemo = (id, bit, near) => NOTYET.test(bit) || (CHORE.test(bit) && !(id === 'terms' && RULE.test(bit)))
+  || ((near || id !== 'terms') && ROUGH.test(bit)) || ((near || id === 'price') && OLD.test(bit)) || (near && !stands(id, bit));
 function settled(id, text) {
-  const out = []; let open = false;
-  // 괄호에 적은 표시는 앞말이 모르는 것이라는 뜻이다. 파는 것의 「지퍼 갈기(값 확인 필요)」는 괄호만 뗀다
-  for (const row of text.replace(/\s*[(（[][^()（）[\]\n]*[)）\]]/gu, said => !OPEN.test(said) ? said : id === 'goods' && !OPENS.test(said) ? '' : ' 확인 필요').split('\n')) {
+  const out = []; let open = false, vague = false;
+  // 괄호에 적은 표시는 앞말이 모르는 것이라는 뜻이다(\uE000으로 적어 둔다). 파는 것의 「지퍼 갈기(값 확인 필요)」와 앞에서 말하지 않은 딸린 일은 괄호만 떼고, 따로 한 줄에 적은 괄호는 그 줄의 말로 읽는다
+  const rows = text.replace(/(\s*)[(（[]([^()（）[\]\n]*)[)）\]]/gu, (said, gap, inner, at, all) => {
+    if (!OPEN.test(inner)) return said;
+    const aside = EXTRA.exec(inner);
+    if ((id === 'goods' && !OPENS.test(inner)) || (aside && !all.slice(0, at).includes(aside[1]))) return '';
+    return !at ? ' 확인 필요' : gap.includes('\n') && !LONE.test(inner) ? `\n${inner}` : ' \uE000';
+  }).split('\n');
+  for (const row of rows) {
     if (OPENS.test(row)) {
-      if (LONE.test(row) && /[:：]\s*$/.test(out.pop() ?? '')) { open = true; continue; } // 「주차:」 아랫줄에 적은 것은 그 이름만 뺀다
-      break;
+      if (LONE.test(row) && /[:：]\s*$/.test((out.pop() ?? []).join(''))) { open = true; continue; } // 「주차:」 아랫줄에 적은 것은 그 이름만 뺀다
+      vague = true; break;
     }
-    const bits = row.split(PARTS), kept = [];
+    const bits = row.split(PARTS), kept = []; let near = false;
     for (let i = 0; i < bits.length; i += 2) {
-      if (OPEN.test(bits[i])) { open = true; if (LONE.test(bits[i])) kept.pop(); }
-      else if (!open || !TASK.test(bits[i])) kept.push(bits[i] + (bits[i + 1] || ''));
+      const bit = bits[i].trim(), mark = OPEN.test(bit);
+      if (mark || bit.includes('\uE000')) {
+        open = true; near ||= mark; vague ||= !EXTRA.test(bit);
+        if (LONE.test(bit) || bit === '\uE000') kept.pop();
+        if (mark && (id === 'price' || id === 'terms')) while (kept.length && nameOnly(kept[kept.length - 1])) kept.pop();
+      } else if (!open || !isMemo(id, bit, near)) kept.push(bits[i] + (bits[i + 1] || ''));
     }
-    out.push(kept.join('').replace(/[\s,/·ㆍ、;]+$/u, ''));
+    out.push(kept);
   }
-  return out.join('\n');
+  return out.map(kept => kept.filter(bit => !(id === 'price' && vague && nameless(bit))).join('').replace(/[\s,/·ㆍ、;]+$/u, '')).join('\n');
 }
 /** 확인이 끝난 말만 남긴 한 장. 적힌 글을 사실로 옮겨 쓰는 코드(광고의 특징과 값, 손님께 드리는 답)가 이것을 읽는다. 저장하거나 사람에게 보일 때는 적은 그대로 둔다.
- * 「확인 필요」가 든 마디는 빼고, 그 말로 시작한 줄은 그 칸의 아랫줄까지 뺀다. 그 말만 따로 적었으면 바로 앞의 말이 모르는 것이다. 헷갈리면 뺀다: 모르는 것을 사실로 쓰느니 빈칸이 낫다 */
+ * 「확인 필요」가 든 마디와 그 앞에 나란히 적은 이름, 그 뒤에 적은 메모를 빼고, 그 말로 시작한 줄은 그 칸의 아랫줄까지 뺀다. 그 말만 따로 적었으면 바로 앞의 말이 모르는 것이다.
+ * 품목의 값을 모르면 이름 없는 값도 뺀다. 무엇의 값인지 모른다. 헷갈리면 뺀다: 모르는 것을 사실로 쓰느니 빈칸이 낫다 */
 export function sureSheet(sheet) {
   const s = cleanSheet(sheet);
   for (const id of Object.keys(s)) if (OPEN.test(s[id])) s[id] = settled(id, s[id]);

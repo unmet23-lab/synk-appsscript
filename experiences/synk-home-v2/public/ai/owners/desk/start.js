@@ -1224,9 +1224,20 @@ export function sureProfile(prof) {
   }
   return out;
 }
-/** 손님이 물은 것 가운데 아직 모르는 것이 있는가: 답장에서 뺀 말의 낱말이 문의에 들어 있다 */
+// 낱말 끝의 조사를 떼고, 값과 시각의 숫자, 어디에나 쓰는 말은 보지 않는다. 「3호」 같은 이름은 본다
+const nouns = (s) => (s.match(/[\p{L}\p{N}]+/gu) || []).map((w) => w.replace(/(.)[은는이가을를도의에만과와로랑]$/u, '$1')).filter((w) => !/^(?:\d+(?:[원시분월일년개명번천만].*)?$|확인|필요|값|가격|금액|비용|요금|기준|시간|여부|규정|얼마|나머지)/.test(w));
+// 「주말」을 모르는데 토요일을 물으셨다면 모르는 것을 물으신 것이다
+const KIN = [['주말', /토요일|일요일|토욜|일욜/], ['평일', /[월화수목금]요일/], ['공휴일', /휴일|명절|연휴|설날|추석/]];
+/** 손님이 물은 것 가운데 아직 모르는 것이 있는가: 「확인 필요」 앞에 적은 이름이 문의에 들어 있다. 띄어쓰기는 보지 않고, 「펌」 같은 한 글자는 낱말이 똑같을 때만 본다 */
 export function askedUnsure(prof, sure, inquiry) {
-  return Object.keys(SURE_AS).some((k) => sure[k] !== prof[k] && (prof[k].match(/[\p{L}\p{N}]{2,}/gu) || []).map((w) => w.replace(/(..)[은는이가을를도의에]$/u, '$1')).some((w) => !/^(?:확인|필요)/.test(w) && inquiry.includes(w) && !sure[k].includes(w)));
+  const said = inquiry.replace(/\s+/g, ''), asked = nouns(inquiry);
+  return Object.keys(SURE_AS).some((k) => {
+    if (sure[k] === prof[k]) return false;
+    const bits = prof[k].split(/확인이? ?필요/), known = nouns(sure[k]);
+    const names = nouns(bits.slice(0, -1).join(' ')); // 뒤에 적은 할 일의 낱말은 이름이 아니다. 「확인 필요: 환불, 주차」처럼 앞에 이름이 없을 때만 뒤를 본다
+    return (names.length ? names : nouns(bits[bits.length - 1])).some((w) => !known.includes(w) && (w.length < 2 ? asked.includes(w)
+      : said.includes(w) || asked.some((a) => a.length > 1 && w.startsWith(a)) || KIN.some(([all, one]) => (w === all && one.test(said)) || (one.test(w) && said.includes(all)))));
+  });
 }
 
 export function profile(ctx) {
