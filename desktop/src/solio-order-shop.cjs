@@ -21,7 +21,7 @@ const RULE=/^(?:영업시간|휴무일|최소 준비시간|시간당 제작 한�
 // 이름 안에서 값 뒤에 빗금이나 쉼표가 이어지면(「6구 12,000원 / 보냉백 2,000원」) 여러 상품이 뭉친 줄이다
 const MIXED=/\d\s*(?:[만천]\s*원?|원)\s*[,~/|•·▪ᆞ・]/;
 // 요일에 붙어 그날 값이 달라진다는 말, 나머지 날을 부르는 말
-const LIFTS=new RegExp(`추가|할증|가산|인상|할인|별도|문의|협의|상이|다르|다릅|다름|달라|웃돈|[+%]|퍼센트|더(?![가-힣])|${TIMES}`),USUAL=/^(?:기본|평소|평상시|그외|나머지)(?:요일|날)?$/;
+const LIFTS=new RegExp(`추가|할증|가산|인상|할인|별도|문의|협의|(?<!\\d ?[가-힣]{0,3} ?이)상이|다르|다릅|다름|달라|웃돈|[+%]|퍼센트|더(?![가-힣])|${TIMES}`),USUAL=/^(?:기본|평소|평상시|그외|나머지)(?:요일|날)?$/;
 // 글 끝의 값: 250,000 · 25만 · 4만 3천 · 4만 3,000 · 4.3만 · 3천 · 3천500
 const WON=/^(.*?)(₩ ?)?(?:(\d{1,3}(?:,\d{3}){1,2}|\d{1,9})|(\d{1,4}|\d{1,2},\d{3}) ?만(?: ?(\d) ?천(?: ?(\d{3}))?| ?(\d{3,4}|\d,\d{3}))?|(\d{1,3})\.(\d) ?만|(\d{1,3}) ?천(?: ?(\d{3}))?)( ?원)?$/;
 const num=s=>Number((s||'0').replace(/,/g,''));
@@ -64,7 +64,7 @@ const grows=(a,b)=>{
 // 조건(주말, 10개 이상, 부가세 별도)이나 상품 칸에 없는 이름이 하나라도 끼면 그 줄은 통째로 둔다
 const COMMA='(?<!\\d),|,(?!\\d{3}(?!\\d))',BAR='|/(?! ?(?:1 ?)?'+EACH+' ?(?:$|[/|,、]))|[|•·▪ᆞ・]',CUTS=['(?!)',COMMA,COMMA+BAR,COMMA+BAR+'|(?<=원)\\.?\\s+(?!/ ?(?:1 ?)?'+EACH+' ?(?:$|[/|,、]))'].map(s=>new RegExp(s));
 // 가격 칸의 줄마다 { line, item, price }. 상품의 값으로 서지 않는 줄은 적힌 글(line)만 있다
-function priceRows(canon){
+function priceRows(canon,loose=false){
   // 가게 업무에 이름과 단가를 나눠 등록한 품목은 글로 합쳐 다시 풀지 않는다. 가격 칸이 한 줄인지도 사장님이 적은 글로만 센다
   const given=canon.priceList,typed=lines(given?given.typed:canon.pricing);
   // 상품 칸의 「딸기 케이크 1호, 2호」에서 떨어져 나온 2호는 상품 이름이 아니다. 「딸기 케이크, 도시락」의 도시락은 상품이다
@@ -264,32 +264,145 @@ function priceRows(canon){
     const m=PRICED.exec(line),item=m&&!MIXED.test(m[1])?m[1].replace(/^(?:(?:[-*•·▪ᆞ・‣○●■□★☆✓✔]|\d{1,2}(?:\)|\.(?=[\s가-힣])))\s*)+/,'').trim():'',price=m?num(m[2]):0;
     return item&&price?{line,item,price}:{line};
   },list=(known?got.flat():typed.flatMap(plain)).map(v=>v.said?{...v,...(v.line?row(v.line):{line:v.said})}:row(v));
+  if(loose)return known?null:clear();
   // 「가족사진 25만 원, 주말 5만 원」의 5만 원은 더 받는 값일 수 있다. 앞에 적은 값과 견주어 너무 싸거나 비싸면 그날의 값을 여쭌다
   const likely=(r,i)=>list.slice(0,i).every(o=>!o.item||flat(apart(o.item)?.rest||o.item)!==r.near||r.price>=o.price*(/[1-4]/.test(r.on)?.4:.8)&&r.price<=o.price*4);
   const rows=known?list.map((r,i)=>r.near?likely(r,i)?{line:r.line,item:r.item,price:r.price}:{line:r.said,ask:true}:r.said?{line:r.line,...(r.ask?{ask:true}:{}),...(r.lead?{lead:true}:{}),...(r.own?{own:true}:{}),...(r.of?{of:r.of}:{})}:r):sized(list);
   return [...rows,...(given?.rows||[]).map(({item,price})=>({line:lines(item+' '+price+'원').join(' '),item:item.normalize('NFKC').trim(),price}))];
+  /* 다 읽지 못한 가격표에서, 상품 이름(과 크기)에 값 하나만 또렷이 적은 칸을 모은다(rows). 나머지 칸은 뜻도, 어느 상품의 것인지도 짐작하지 않고 앞에 적힌 이름(names)만 적어 둔다.
+     요일 이야기가 있으면 어느 날의 값인지 몰라 하나도 고르지 않는다. 상품을 세는 말은 그때도 또렷하니 읽은 칸(told)을 따로 준다 */
+  function clear(){
+    const rows=[],names=[],own=[],kinds=new Set(),cells=typed.filter(v=>!RULE.test(v)).map(v=>v.split(CELL).map((s,i)=>i%2?s:s.replace(NOTED,(all,note)=>UNSURE.test(note)?all:'').replace(ROOM,'')));
+    // 「케이크」를 판다고 적은 가게의 「딸기 케이크 1호 4만원」도 파는 것이다
+    for(const s of cells.flat()){const n=flat((priced(s.trim(),goods)?.name||'').replace(SIZED,''));if(/^[가-힣a-z]{2,12}$/i.test(n)&&!goods.includes(n)&&goods.some(g=>g.length>1&&n.endsWith(g))&&!UNSURE.test(n))goods.push(n);}
+    const safe=c=>/[가-힣a-z\d]/i.test(c)?c:'\\'+c,any='(?:'+[...goods].sort((a,b)=>b.length-a.length).map(g=>[...g].map(safe).join('')).join('|')+')',tie='(?:[와과]|이?랑|하고)';
+    // 상품 이름만 적었거나 이어 적은 말(「쿠키와 머핀은」), 다른 상품에 이은 말(「쿠키와」)
+    const only=new RegExp('^(?:'+any+'(?:'+tie+'|및|또는|그리고))*'+any+'[은는이가도만]?$','i'),tied=new RegExp(any+tie+'$','i');
+    // 「여성 커트는 전화 문의」의 여성 커트처럼, 상품 이름 앞에 말을 붙여 부른 이름. 앞말이 여럿이면 하나씩 줄인 이름도 함께 본다
+    const longer=cell=>goods.flatMap(g=>{const m=new RegExp('^[^가-힣a-z\\d]*(.*?[가-힣a-z\\d][)\\]]?'+(g.length>1?' *':' +')+')('+[...g].map(safe).join(' *')+')(?=[은는이가도만을를]|[^가-힣a-z\\d]|$)','i').exec(cell),told=m?m[1].trim().split(/ +/).slice(-3):[],words=told.slice(told.findLastIndex(w=>/^(?:및|또는|그리고)$/.test(w)||tied.test(w))+1);return words.map((w,i)=>words.slice(i).join(' ')+' '+m[2]);}).sort((a,b)=>b.length-a.length);
+    // 「명함 케이스 가격 문의」의 명함 케이스처럼, 상품 이름 뒤에 말을 붙여 부른 이름. 「꽃다발 포장은 별도」의 꽃다발 포장은 그 상품에 해 드리는 일이라 이름이 아니다
+    const behind=n=>goods.some(g=>flat(n).startsWith(g)&&flat(n)!==g),serves=n=>goods.some(g=>flat(n).startsWith(g)&&SERVES.test(flat(n).slice(g.length)));
+    // 「쿠키 10개 이상 무료 배송」, 「쿠키와 머핀 10개 이상」은 그 상품에 건 조건이다. 「쿠키 10개」라는 상품으로 치지 않는다
+    const termed=cell=>{const n=flat(TERM.exec(cell)?.[1]||'');return !!n&&only.test(n);};
+    let last=null,kind='';
+    // 다음 줄에 값만 이어 적은 것(「꽃다발 3만원」 아래의 「또는 5만원」)도 앞 상품의 값이다
+    for(const list of cells)for(let i=0,base=(ALONE((list.find((s,at)=>at%2===0&&s.trim())||'').trim())||(last=null),'');i<list.length;i+=2){
+      const cell=list[i].trim(),size=LONE.exec(cell)?.[0],before=names.length;
+      // 상품 칸에 없는 종류(「전신 60분 7만원 / 90분 10만원」의 전신) 뒤에 이어 적은 크기는 그 종류의 것이다. 하나뿐인 상품의 크기로 읽지 않는다
+      if(size&&kind){if(!MORE.test(cell))names.push(kind+' '+size);continue;}
+      let n=Math.min(8,(list.length-i+1)/2),made=null;
+      while(n&&!(made=cell&&read(list.slice(i,i+2*n-1).join('').trim())))n--;
+      if(made){
+        // 「50평 이상」이나 「설기 추가비용」은 상품의 이름이 아니라 조건이다. 상품 칸에 적은 「단체 티셔츠」는 이름이다
+        for(const v of made.map(row).filter(v=>v.item)){const n=flat(v.item);if(UNSURE.test(n.slice(Math.max(0,...goods.filter(g=>n.startsWith(g)).map(g=>g.length))))){if(!termed(v.item))names.push(v.item);}else rows.push(last=v);}
+        base=last?.item||'';kind='';i+=2*(n-1);
+      }else if(base&&size){if(!MORE.test(cell))names.push(base.replace(SIZED,'')+' '+size);}
+      // 이름 없이 이어지는 값(「꽃다발 3만원 / 5만원부터」)은 바로 앞 상품의 것이라, 앞에 적은 값도 하나로 서지 않는다
+      else if(MONEY.test(cell)){if(last){rows.splice(rows.indexOf(last),1);names.push(last.item);last=null;}}
+      else if(termed(cell)){base=TERM.exec(cell)[1];last=null;}
+      else if(AMOUNT.test(cell)||UNSURE.test(cell)||CALLS.test(cell)){const head=headOf(cell),long=head.replace(TALK,''),kin=longer(cell),left=kin.length&&flat(head).startsWith(flat(kin[0]))?flat(head).slice(flat(kin[0]).length):'';names.push(base=left&&!LONE.test(left)?kin[0]:goods.some(g=>flat(long).endsWith(g))||behind(long)?long:head);if(base===kin[0])names.push(...kin.slice(1));last=null;const bare=base.replace(SIZED,'');if(bare&&bare!==base)kinds.add(kind=bare);}
+      // 「장미 꽃다발은 예산에 맞춰 제작」처럼 값을 적지 않은 긴 이름도 값 없는 이름이다
+      else names.push(...longer(cell),...(OPEN.test(cell)?[headOf(cell).replace(TALK,'')].filter(behind):[]));
+      const fresh=names.splice(before).filter(n=>!serves(n));names.push(...fresh);
+      // 그 가운데 값을 정해 두지 않았다고 적은 것(「긴팔 티셔츠는 가격 문의」)은 따로 파는 상품이다. 「티셔츠 색상 추가 무료」 같은 안내는 아니다
+      if(OPEN.test(cell))own.push(...fresh);
+    }
+    // 상품 칸에 띄어 적은 이름(「레터링 케이크」)은 적힌 그대로 돌려준다
+    const said=products.flatMap(v=>v.split(/[,、/]/)),spaced=g=>said.map(v=>{let n=0;return [...v].filter(c=>n<g.length&&(/\s/.test(c)||++n)).join('').trim();}).find(v=>flat(v)===g)||g,all=new Map();
+    for(const n of [...names.filter(n=>n&&!CHAT.test(flat(n))&&!COUNTS.test(flat(n))),...goods.filter(g=>!rows.some(v=>flat(v.item).startsWith(g)||flat(v.item).split('/').includes(g))).map(spaced)])if(!all.has(flat(n)))all.set(flat(n),n);
+    // 요일 이야기가 있는 가격표
+    return typed.some(v=>!RULE.test(v)&&(daysIn(v)||FEAST.test(v)))?{rows:[],names:[],told:rows}:{rows,names:[...all.values()],own,kinds:[...kinds],told:rows};
+  }
 }
 const priceLines=canon=>priceRows(canon).map(v=>v.line);
+// 가격표를 나누는 자리. 괄호 안과 「12,000원/장」, 「12,000원/장부터」의 빗금에서는 나누지 않는다. 「염색 7만원 / 매직 8만원」의 매직은 「1매」가 아니다
+const CELL=new RegExp('((?:'+COMMA+'|/(?! ?(?:1 ?)?'+EACH+' ?(?:$|[/|,、()~∼+]|당|부터|이상))|[|•·▪ᆞ・])(?![^()]*\\)))');
+// 값이 달라지거나 더해진다는 말
+const UNSURE=/[~∼～〜+%@↑]|부터|까지|이상|이하|이내|미만|초과|정도|내외|안팎|전후|최[저소대고]|시작|또는|혹은|아니면|추가|별도|할증|할인|무료|문의|협의|상담|상이|다르|다름|달라|변동|미정|이벤트|특가|[비성]수기|당일|급행|야간|심야|단체|대량|회원|학생/;
+// 값과 상관없는 괄호: 칸 끝의 「(클리닉 포함)」과, 이름과 값 사이에 크기를 풀어 적은 「(2-4인)」, 「(약 15cm)」
+const CALLS=/전화|연락|카톡|디엠|시가|싯가/;
+// 값을 정해 두지 않았다는 말
+const OPEN=/별도|문의|협의|상담|상이|다르|다름|달라|부터|[~∼～〜↑]|시[가세]|싯가|변동|미정|예산|견적|전화|연락|카톡|디엠/;
+// 이름 뒤에 이어지는 값 이야기(「명함 케이스 가격은 전화」의 가격은 전화)
+const TALK=/ ?(?:가격|금액|단가|요금|비용|값|전화|연락|카톡|디엠|변동|미정|시[가세]|싯가|견적|예산)(?:[은는이가도 ].*)?$/;
+// 상품 이름 뒤에 붙어도 따로 파는 것이 아닌 말(「커트 예약 문의」, 「꽃다발 배달은 별도」, 「명함 시안 별도」)
+const SERVES=/^(?:예약|주문|촬영|제작|문의|상담|견적|시술|수업|신청|구매|결제|방문|픽업|이용|관련|배[달송]|택배|퀵|출장|설치|포장|인쇄|시안|디자인|문구|색상?|로고|도안|원본|보정|시간|일정|기간|변경|취소|환불|할인|가격|금액|비용|요금|단가|추가)/;
+const NOTED=/\s*\(([^()\d]{1,40}(?:포함|제외|필수|가능|선택))\)\s*$/,ROOM=/\s*\((?:약\s*)?\d{1,3}(?:\s*(?:인|cm)?\s*[~∼-]\s*\d{1,3})?\s*(?:인분?|인용|명|cm)\s*(?:용|기준|정도|내외)?\)(?=\s*[:=]?\s*₩?\s*\d)/i;
+const AMOUNT=/\d\s*(?:[만천]|원)|\d,\d{3}|[1-9]\d+00(?!\d)/,LONE=new RegExp('^(?:\\d+ ?'+UNIT+'|[특대중소]형?|미니)(?=[\\s:(]|$)','i');
+// 이름 없이 값으로 시작하는 칸
+const MONEY=/^[^가-힣a-z\d]*(?:(?:또는|혹은|아니면|내지|or) ?)?₩? ?(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d)? ?[만천]|\d+ ?원|[1-9]\d+00(?!\d))/i;
+// 값으로 시작하는 줄(「또는 5만원」, 「5만원도 가능합니다」). 「5만원 이상 무료 배송」이나 「3,000원 할인 쿠폰」은 값이 아니다
+const ALONE=s=>MONEY.test(s)&&!/이상|초과|넘[는게으]|미만|이하|배[송달]|택배|퀵|출장|주차|예약금|계약금|보증금|선금|적립|쿠폰|상품권|상당|사은|증정/.test(s);
+// 못 읽은 칸의 앞에 적힌 이름과 크기: 「레터링 5천원 추가」의 레터링, 「딸기 케이크 3호 7만원부터」의 딸기 케이크 3호, 「기장에 따라 추가」의 기장. 어느 문의에나 있는 말(CHAT)은 이름이 아니다
+const HEAD=new RegExp('^[^가-힣a-z\\d]*((?:\\d+(?=[가-힣a-z]))?[가-힣a-z][가-힣a-z ]*?)(?= ?(?:추가|별도|할증|할인|무료|문의|협의|상담|상이|변동|미정|최[저소대고]|부터|이상|[^가-힣a-z ]|$))(\\s*\\d+\\s*'+UNIT+'(?![가-힣a-z]))?','i'),headOf=s=>(HEAD.exec(s.replace(/\s+/g,' '))||[]).slice(1).join('').replace(/(?<=[가-힣]{2})(?:에 .*|별|마다|[은는이가도만])$|(?<=[가-힣])[은는]$/,'').trim();
+const CHAT=/^(?:예약|주문|견적|상담|문의|가격|금액|비용|요금|전화|카톡|방문|기본|제작|결제|자세한?(?:건|것|내용|사항)?|기타|그외|나머지|원|만원|천원|[a-z])$/i;
+/* 값을 정하지 못했을 때 볼 가격표. 영업시간만 적은 줄을 뺀 적으신 글 전체(text)를 주고, 모르는 말이 섞여 다 읽지 못했으면 또렷이 적힌 칸(rows)과 못 읽은 칸의 이름(names)을 함께 준다.
+   못 읽은 글이 어느 상품의 것인지 나누면 조건을 빠뜨리거나 엉뚱한 상품에 붙인다. 나누지 않고 적으신 그대로 보여 드린다 */
+function sheetOf(canon){
+  const text=String((canon.priceList?canon.priceList.typed:canon.pricing)||'').split('\n').map(v=>v.split(';').filter(s=>{const n=s.normalize('NFKC').trim();return !RULE.test(n)||AMOUNT.test(n)||COSTS.test(n)||/별도|문의|싯가/.test(n);}).join(';').trim()).filter(Boolean).join('\n');
+  return text?{text,...priceRows(canon,true)}:null;
+}
 /* 여러 개면 값이 달라진다고 적은 말(「30장 이상 10,000원」, 「4인부터 10% 할인」, 「10~29장 11,000원」, 「대량 주문 할인」)이 이 상품(row)을 count만큼 시킨 주문에 걸리는가. 걸리면 하나의 값을 그대로 곱하지 않고 여쭌다.
-   수를 모르면(null) 걸린다고 보고, 글(text)에서 같은 말로 센 수(「가족 여섯 명」)도 함께 본다. 다른 상품의 이름을 적은 줄, 값 이야기가 없는 줄(「최소 10장 이상 주문」), 배송비나 예약금 이야기는 뺀다 */
-const FEWS={두:2,세:3,네:4,다섯:5,여섯:6,일곱:7,여덟:8,아홉:9,열:10,스무:20,서른:30},TALLY='(?:개|장|매|벌|권|부|병|잔|캔|통|판|대|건|곡|컷|팀|명|인분|인|회|송이|다발|조각|마리|켤레|그릇|접시|세트|박스|상자|묶음|팩|봉지|자루|ea|pcs|(?<=[가-힣] ?)분)',FROMS=/이상|부터|초과|넘|[↑~∼]/;
-const MANY='(?:(?<![\\d.,])(\\d[\\d,]*)|(?<![가-힣])('+Object.keys(FEWS).join('|')+')) ?',TOLD=new RegExp(MANY+'('+TALLY+')','gi'),STEP=new RegExp(MANY+'('+TALLY+')?(?: ?[~∼–-] ?(\\d[\\d,]*) ?('+TALLY+')(?!용)| ?(이상|부터|초과|넘[는게으]|이하|미만|까지|이내|↑|(?<=[가-힣a-z] ?)[~∼](?=[\\s)]|$)))','gi');
-const BULK=/대량|다량|수량(?:에 ?따라|별| ?할인|이? ?많)|많이 ?(?:하|주문|구매|사|시키)|단체 ?(?:할인|요금|가격|단가|문의|주문|예약|구매)|인원(?:에 ?따라|별)|묶음 ?할인|여러 ?(?:개|장|벌|명|분)/,ELSE=/배송|배달|택배|퀵|출장|최소|주차|예약금|계약금|보증금|선금|취소|환불|노쇼|위약/;
-const PAYS=/\d ?(?:원|만|천|%|퍼센트|프로)|[만천백] ?원|\d,\d{3}|[1-9]\d+00(?!\d)|할인|문의|협의|전화|연락|상담|톡|별도|추가|가격|요금|단가|금액|저렴|싸[게집]|상이|다[르른릅름]|달라|조정|특가|우대/,BITS=new RegExp(COMMA+BAR+'|[()[\\];]');
+   수를 모르면(null) 걸린다고 보고, 글(text)에서 같은 말로 센 수(「가족 여섯 명」)도 함께 본다. 다른 상품의 이름을 적은 줄, 이 상품은 제외한다고 적은 줄, 값 이야기가 없는 줄(「최소 10장 이상 주문」), 배송비나 예약금 이야기는 뺀다. 「30개 이상 10% 할인 및 취소 불가」는 할인이고, 「30장 이상이면」의 「상이」는 값이 다르다는 말이 아니다 */
+const FEWS={두:2,세:3,네:4,다섯:5,여섯:6,일곱:7,여덟:8,아홉:9,열:10,스무:20,서른:30},TALLY='(?:개|장|매|벌|권|부|병|잔|캔|통|판|대|건|곡|컷|팀|명|인분|인|회|송이|다발|조각|마리|켤레|그릇|접시|세트|박스|상자|묶음|팩|봉지|자루|ea|pcs|(?<=[가-힣] ?)분)',FROMS=/이상|부터|초과|넘|[↑~∼]/,COUNTS=new RegExp('^\\d+'+TALLY+'$','i'),MORE=new RegExp('^\\d+ ?(?!인분)'+TALLY+' ?(?:이[상하내]|미만|초과|부터|까지|넘)','i'),TERM=new RegExp('^[^가-힣a-z\\d]*(.*?[가-힣a-z)\\]]) ?'+MORE.source.slice(1),'i');
+const MANY='(?:(?<![a-z\\d.,])(\\d[\\d,]*)|(?<![가-힣])('+Object.keys(FEWS).join('|')+')) ?',TOLD=new RegExp(MANY+'('+TALLY+')','gi'),STEP=new RegExp(MANY+'('+TALLY+')?(?: ?[~∼–-] ?(\\d[\\d,]*) ?('+TALLY+')(?!용)| ?(이상|부터|초과|넘[는게으]|이하|미만|까지|이내|↑|(?<=[가-힣a-z] ?)[~∼](?=[\\s)]|$)))','gi');
+const TAIL=new RegExp(' ?\\d+ ?'+TALLY+'$','i'),PER=new RegExp('(?:^|[^가-힣])'+EACH+' ?당$','i'),DEAL=/^(?:대량|다량|단체)(?:주문|구[매입]|제작|예약|신청|할인가?|단가|가격|요금|납품)*(?:시|하시?면|이?면|[은는]|경우|때)?[은는엔]?$/;
+const BULK=/대량|다량|수량(?:에 ?따라|별| ?할인|이? ?많)|많이 ?(?:하|주문|구매|사|시키)|단체 ?(?:할인|요금|가격|단가|문의|주문|예약|구매)|인원(?:에 ?따라|별)|묶음 ?할인|여러 ?(?:개|장|벌|명|분)/,ELSE=/배송|배달|택배|퀵|출장|최소|주차|예약금|계약금|보증금|선금|취소|환불|노쇼|위약/,LESS=new RegExp('할인|'+EACH+'당 ?\\d','i');
+// 값이나 무료, 별도, 문의까지 적은 배송비와 출장비 이야기(「무료 배송」, 「배송비 1,000원 할인」, 「배송은 문의」)와 환불, 예약금 이야기(「환불 불가」, 「예약금 30%」). 이것을 걷고도 값 이야기(COSTS)가 남으면 그만큼 샀을 때의 값이다(「30장 이상 10,000원 및 무료 배송」)
+const FARE=/(?:무료|유료|착불|선불) ?(?:배송|배달|택배|퀵|출장|주차)|(?:배송|배달|택배|퀵|출장|주차)(?: ?(?:비용?|료|요금))?[은는도만]? ?(?:(?:전액|전체|전부|모두|일부|절반|반값|반액|왕복|편도|추가|기본) ?)*(?:무료|유료|별도|포함|제외|착불|선불|할인|추가|문의|협의|상담|가능|불가|면제|지원|부담|없음|(?:[\d,.]+ ?[만천백]* ?(?:원|%|퍼센트|프로)|[\d,.]+ ?[만천])(?: ?(?:할인|추가|별도))?)|(?:(?:취소|환불|교환|반품) ?(?:및|또는|[·,/])? ?)+[은는이가도]? ?(?:불가능?|가능)|(?:예약금|계약금|보증금|선입?금)[은는도]? ?(?:필수|필요|별도|[\d,.]+ ?[만천백]* ?(?:원|%|퍼센트|프로)|[\d,.]+ ?[만천])/g,NEXT=new RegExp('^(?!.*(?:이상|초과|넘|이하|미만|쿠폰|할인권|상품권|적립|증정))(?:(?:(?:1 ?|한 ?)?'+EACH+' ?당?|단가|가격은?|전체|총액?) ?)?(?:'+MONEY.source.slice(1)+'|\\d+ ?(?:%|퍼센트|프로)(?: ?(?:할인|세일|dc|인하|저렴|싸)|$)|(?:가격|단가|금액|요금)?[은는이가도]? ?(?:협의|조정|상담|문의|특가|할인가?|우대)(?: ?(?:가능|됩니다|돼요|해 ?드립니다|해 ?드려요))?$)','i'),COSTS=/\d ?(?:원|만|천|%|퍼센트|프로)|\d,\d{3}|[1-9]\d+00(?!\d)|할인|가격|단가|금액|요금|협의|특가|우대|조정|저렴|상이|다[르른름]/;
+const PAYS=/\d ?(?:원|만|천|%|퍼센트|프로)|[만천백] ?원|\d,\d{3}|[1-9]\d+00(?!\d)|할인|세일|값|깎|도매|견적(?!서)|문의|협의|전화|연락|상담|톡|별도|추가|가격|요금|단가|금액|저렴|싸[게집]|(?<!\d ?[가-힣]{0,3} ?이)상이|다[르른릅름]|달라|조정|특가|우대/,BITS=new RegExp(COMMA+BAR+'|[()[\\];]'),LISTED=/^(?:(?:[,、·•/&+]|및|[와과]|이?랑|하고)?[\uE100-\uE1FF])+/,ASIDE=/(?:부가(?:가치)?세|vat|세금|주말|평일|공휴일|[월화수목금토일]요일|(?:배송|배달|택배|퀵|출장|포장|설치|주차|재료|부품)비?)[은는도]?(?:제외|빼고)/gi,OUT=/^[은는을를도만]?(?:제외|빼고|말고|정(?:상)?가(?!의|에서)|불가|안(?:돼|되|됨|됩)|미적용|(?:할인|적용|해당|대상)(?:은|이|도)?(?:대상)?(?:은|이|도)?(?:안|불가|제외|없|미적용|되지|아니|아님|아닙))/;
 function stepped(canon,menu,row,count,text=''){
-  const steps=s=>[...s.matchAll(STEP)],named=s=>flat(eachOf(s)?.name||s),me=named(row.item),own=[flat(row.item),flat(row.raw||row.item)],names=menu.map(v=>named(v.item)).filter(n=>n.length>1&&!steps(n).length);
+  // 「대량 구매 시 장당 10,000원」과 「대량 주문은 1,500원」, 따로 줄을 바꿔 적은 「장당 10,000원」은 상품이 아니라 조건이다
+  const deal=item=>PER.test(item||'')&&!PER.exec(item).index||BULK.test(item||'')&&(PER.test(item)||DEAL.test(flat(item)));menu=menu.filter(v=>!deal(v.raw||v.item));
+  const steps=s=>[...s.matchAll(STEP)],solo=n=>n.length===1?n+'\uE000':n,named=s=>solo(flat(eachOf(s)?.name||s)),me=named(row.item),mine=[me,named(apart(row.item)?.rest||row.item)],own=[flat(row.item),flat(row.raw||row.item)],sold=[...String(canon.products||'').split(/[,、/;\n]/).map(s=>solo(flat(s))),...menu.filter(v=>v.price!==null).map(v=>named(v.item))].filter(n=>n.length>1),names=[...new Set(menu.filter(v=>!steps(v.item).length).map(v=>named(v.price===null?v.item.replace(TAIL,''):v.item)))].filter(n=>n.length>1&&sold.some(g=>n.endsWith(g))).sort((a,b)=>b.length-a.length);
   const folk=u=>/^(?:명|인|분)$/.test(u),like=(a,b)=>alike(a.toLowerCase(),b.toLowerCase())||folk(a)===folk(b)&&(folk(a)||a==='개'||b==='개'),many=(n,few)=>n?num(n):FEWS[few],told=[...text.normalize('NFKC').matchAll(TOLD)].map(([,n,few,unit])=>({k:many(n,few),unit}));
   const within=([,n,few,,to,,word],k)=>{const from=many(n,few);return to?k>=from&&k<=num(to):word==='초과'?k>from:FROMS.test(word)?k>=from:word==='미만'?k<from:k<=from;};
-  return priceRows(canon).some(v=>{
-    if(RULE.test(v.line)||v.item&&own.includes(flat(v.item)))return false;
-    const line=v.line.replace(/\s+/g,' '),here=names.filter(n=>flat(line).includes(n)),its=here.filter(n=>!here.some(o=>o!==n&&o.includes(n))),bits=line.split(BITS).map(s=>s.trim()).filter(Boolean);
-    return !(its.length&&!its.includes(me))&&bits.some((s,i)=>{
+  // 「떡 10개 이상」의 떡처럼 한 글자인 이름은 떡볶이의 떡과 헷갈리지 않게 따로 선 것에만 표시를 달아 찾는다
+  const ones=names.filter(n=>n.endsWith('\uE000')).map(n=>n[0].replace(/[^가-힣a-z\d]/i,'\\$&')),one=ones.length?new RegExp('(?<![가-힣a-z\\d])(?:'+ones.join('|')+')(?=(?:[은는이가도만을를와과]|이?랑|하고)?(?:[^가-힣a-z]|$))','gi'):null;
+  // 조건만 적은 마디(「30장 이상 주문 시」)인가. 「30장 이상 방문 수령하시면」처럼 다른 말이 끼어도, 뒷말로 이어지는 꼴이면 무엇이 달라지는지는 다음 마디에 있다
+  const bare=v=>/(?:면|(?<!\d)시(?:에?는|에)?|때(?:에?는|[에엔])?|경우(?:에?는|[에엔])?|한(?:해서?|하여|정)|기준|조건|[은는]|고객님?|분(?:들)?(?:께|에게)?)$/.test(flat(v))||!names.reduce((rest,n)=>rest.split(n).join(''),flat(v.replace(STEP,' ').replace(BULK,' '))).replace(/주문|구[매입]|신청|예약|제작|인쇄|방문|참여|하(?:시|실|신)?[면는]?|시|경우|때|이?면|[인일분]|부터|[은는의에엔:=~-]/g,'');
+  const list=priceRows(canon);
+  return list.some((v,nth)=>{
+    if(RULE.test(v.line)&&!PAYS.test(v.line)||v.item&&own.includes(flat(v.item)))return false;
+    // 조건만 적고 값은 다음 줄에 적은 것(「10개 이상이면」 아래의 「10% 할인」)은 이어서 본다
+    const under=list[nth+1],full=under&&(!under.item||PER.test(under.item))&&!v.item&&(steps(v.line).length||BULK.test(v.line))&&!steps(under.line).length&&!PAYS.test(v.line)&&bare(v.line)?v.line+', '+under.line:v.line;
+    const line=(one?full.replace(one,'$&\uE000'):full).replace(/\s+/g,' '),bits=line.split(BITS).map(s=>s.trim()).filter(Boolean);
+    // 조건이 둘 이상인 줄은 조건마다 따로 본다(「10개 이상 10% 할인 (머핀 제외), 20개 이상 20% 할인 (쿠키 제외)」). 조건 바로 앞에 이름만 이어 적은 마디(「머핀, 스콘 10개 이상」)는 그 조건의 것이다
+    const at=bits.flatMap((s,i)=>steps(s).length||BULK.test(s)?[i]:[]),from=at.map((i,k)=>{let j=i;while(j-1>(k?at[k-1]:-1)&&names.includes(flat(bits[j-1]).replace(/(?:및|[와과]|이?랑)$/,'')))j--;return j;});
+    const has=part=>{let rest=flat(part);return names.filter(n=>rest.includes(n)&&(rest=rest.split(n).join('\n'),true));};
+    // 조건에 값 이야기가 딸려 있는가. 값은 같은 마디나(「30장 이상 10% 할인」), 조건만 적은 마디의 옆에(「30장 이상이면, 10,000원」, 「10,000원 (30장 이상)」) 있다. 배송과 예약금 이야기만이면 아니다
+    const priced=(list,i)=>{
+      if(i<0)return false;
+      const s=list[i]||'',left=s.replace(FARE,' '),next=list[i+1]||'';
+      if(NEXT.test(next)&&(bare(left)||!ELSE.test(left)&&/\d ?(?:원|만|천|%|퍼센트|프로)|\d,\d{3}|할인/.test(next)))return true;
+      if(ELSE.test(left)?!LESS.test(left):left!==s&&!COSTS.test(left.replace(STEP,' ')))return false;
+      return PAYS.test(s)||bare(s)&&[list[i-1],next].some(b=>b&&PAYS.test(b.replace(FARE,' ')));
+    };
+    // 그 조건이 어느 상품의 것인지(its)와 무엇을 빼는지(off)
+    const aims=at.map((i,k)=>{
+      const end=k+1<at.length?from[k+1]:bits.length,its=[],off=[];
+      // 긴 이름부터 걷으며 찾는다. 「티셔츠 12,000원, 긴팔 티셔츠 15,000원」에는 티셔츠도 따로 적혀 있다. 이어 적은 이름들(「머핀, 마카롱 제외」) 뒤의 제외는 모두의 것이다
+      let rest=flat(at.length<2?line:bits.slice(k?from[k]:0,end).join(','));const found=[],sign=i=>String.fromCharCode(0xE100+i);
+      for(const n of names)if(rest.includes(n)){rest=rest.split(n).join(sign(found.length));found.push(n);}
+      // 한 줄에 다 적은 가격표의 「머핀 3,000원」은 머핀의 값일 뿐이라, 따로 말한 자리(「머핀 제외」)가 있으면 그것을 본다
+      found.forEach((n,i)=>{const at=rest.split(sign(i)).slice(1),said=at.filter(s=>!MONEY.test(s));((said.length?said:at).every(s=>OUT.test(s.replace(LISTED,'')))?off:its).push(n);});
+      // 「제외 품목: 머핀」이나 「머핀류는 해당 없음」처럼 무엇을 뺀다는 것인지 가리지 못하면 어느 상품에나 걸린다고 본다. 부가세나 주말을 뺀다는 말은 상품과 상관없다
+      const lost=!off.length&&/제외|빼고|말고|해당없|미적용|적용안|적용불가/.test(rest.replace(ASIDE,''));
+      // 한 줄에 다 적은 가격표의 「쿠키 10개 이상 10% 할인」은 쿠키의 것이다. 앞에 값만 적은 머핀까지 걸리지 않는다
+      const here=has(bits.slice(from[k],i+1).join(',')).filter(n=>its.includes(n)),after=here.length?has(bits.slice(i+1,end).join(',')):[];
+      return {its:lost?[]:here.length?its.filter(n=>here.includes(n)||after.includes(n)):its,off,said:here.length>0,wide:lost||/전(?:품목|상품|메뉴|제품)|모든|전체/.test(rest)};
+    });
+    // 이름을 적지 않은 조건은 앞 조건의 상품에 걸린다. 무엇을 뺀다고 적었으면(「쿠키 10개 이상 10% 할인, 20개 이상 20% 할인 (머핀 제외)」) 앞에 적은 쿠키만의 것이 아니다.
+    // 값 조건이 이어지다 맨 끝에 한 번만 적은 제외(「10개 이상 10% 할인, 20개 이상 20% 할인 (쿠키 제외)」)는, 그 상품을 콕 집어 적은 조건만 빼고 모든 조건의 것이다. 끝이 배송이나 사은품 이야기면(「20개 이상 무료 배송 (쿠키 제외)」) 그 이야기의 제외라 앞의 할인에서는 빼지 않는다
+    aims.forEach((a,k)=>{const b=aims[k-1];if(b&&!a.wide&&!a.its.length&&b.its.length&&!(a.off.length&&b.said))Object.assign(a,{its:[...b.its,...b.off],said:b.said});});
+    const last=aims.at(-1);if(last?.off.length&&aims.filter(a=>a.off.length).length===1&&priced(bits,at.at(-1)))for(const a of aims)a.off=last.off.filter(n=>a===last||!a.said||!a.its.includes(n));
+    const hits=({its,off})=>!off.some(n=>mine.includes(n))&&(!its.length||its.some(n=>mine.includes(n)));
+    // 조건과 값 사이에 끼운 괄호(「10개 이상 (머핀 제외) 10% 할인」)는 걷고도 본다
+    const plain=line.replace(/[([][^()[\]]*[)\]]/g,' ').replace(/ +/g,' ').split(BITS).map(s=>s.trim()).filter(Boolean);
+    return bits.some((s,i)=>{
+      if(!at.includes(i)||!hits(aims[at.indexOf(i)])||!priced(bits,i)&&!priced(plain,plain.findIndex(b=>b.includes(s))))return false;
       const all=steps(s),spans=[];
-      if(ELSE.test(s))return false;
-      if(!all.length)return !v.item&&BULK.test(s)&&PAYS.test(s)&&(count===null||count>=(/대량|다량|많/.test(s)?10:/단체/.test(s)?4:2));
-      // 「30장 이상 주문 시, 10,000원」과 「10,000원 (30장 이상)」은 값이 옆 마디에 있다
-      const only=!s.replace(STEP,'').replace(/주문|구매|신청|예약|제작|인쇄|방문|참여|하[시실]?[면는]?|시|경우|[은는의]|[\s:=~-]/g,'');
-      if(!PAYS.test(s)&&!(only&&[bits[i-1],bits[i+1]].some(b=>b&&PAYS.test(b))))return false;
+      if(!all.length)return (!v.item||deal(v.item))&&BULK.test(s)&&(count===null||count>=(/대량|다량|많/.test(s)?10:/단체/.test(s)?4:2));
       // 「10장 이상 29장 이하」는 한 구간이고 「10장 이상 11,000원 30장 이상 10,000원」은 두 구간이다
       for(const m of all){const p=spans.at(-1),last=p?.at(-1);if(last&&FROMS.test(last[6])&&m[6]&&!FROMS.test(m[6])&&!/\d/.test(s.slice(last.index+last[0].length,m.index)))p.push(m);else spans.push([m]);}
       return spans.some(p=>{
@@ -485,4 +598,4 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
   const review=!!(note.review||warnings.length);
   return {fields:f,date,time,count,amount:review?0:amount,limit,dayLimit,deadline,warnings,review,...(applied.length?{applied}:{})};
 }
-module.exports={RULE,shopNote,savedRule,menu,PRICED,priceRows,eachOf,alike,priceLines,stepped,feeNames,validDay,minute,oddQuantity,menuHints};
+module.exports={RULE,shopNote,savedRule,menu,PRICED,priceRows,sheetOf,eachOf,alike,priceLines,stepped,feeNames,validDay,minute,oddQuantity,menuHints};

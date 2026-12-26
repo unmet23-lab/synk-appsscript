@@ -2120,6 +2120,20 @@ test('GitHub 시험 고침(12-22): AI가 못 고친 시험만 본문에 한 줄�
     assert.ok(r.attentionIds.includes('ci-repair'), r.attentionIds.join(','));
     assert.match(r.text, /GitHub 시험에 손볼 곳이 있습니다/);
     assert.match(r.text, /가 시험/);
+    // 새벽 손님 걷기가 찾은 흠은 다른 일이 아무리 많아도 가려지지 않는다(12-24부터 사흘 내내 가려졌다)
+    assert.ok(!r.attentionIds.includes('walk-repair'));
+    const 고침 = (결과, 글) => ({ 워크플로: '손님 걷기', 이름: '[글자 잘림] https://synk.im/: 「제목」', 걷기: {}, 맡음: [{ 시작: t.now, 끝: t.now, 결과, 글 }], 못고침: null, 닫힘: null, 지금깨짐: true });
+    fs.writeFileSync(파일, JSON.stringify({ 사건: { a: 고침('공개 남음', '영어 제목을 줄였다'), b: 고침('고침', '목록이 제자리에 있다'), c: { ...고침('못 고침', ''), 못고침: { 때: t.now, 글: '원본이 없다' } } } }));
+    const 둘 = await 부르기(파일);
+    assert.ok(둘.attentionIds.includes('walk-repair') && !둘.attentionIds.includes('ci-repair'), 둘.attentionIds.join(','));
+    const 제목 = '손님 화면: 못 고친 것 1건, 내보내기만 남은 것 1건, 고친 것 1건';
+    assert.ok(둘.text.includes(제목), 둘.text);
+    // 가장 붐비는 날에는 제목이 40자에서 잘린다. 그래도 세 가지 수가 모두 보인다
+    const 긴 = (id) => ({ id, needs_attention: true, title: '제목'.repeat(60), detail: '설명'.repeat(200) });
+    const 가득 = 아침점검.본문만들기([...['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue', 'ai-consult', 'quote-follow', 'marketing-play-scoreboard', 'gpt-app-task-stalls', 'outcome-watch', 'sched-task-failures', 'ci-repair', 'nightly-qa-health'].map(긴),
+      ...Array.from({ length: 60 }, (_, i) => 긴(`g${i}`)), ...Array.from({ length: 6 }, (_, i) => ({ ...긴(`due-${i}`), kind: 'track_due' })), { id: 'walk-repair', needs_attention: true, title: 제목, detail: '' }]);
+    assert.ok(가득.length <= 4096 && !가득.includes('제목'.repeat(21)), '제목을 40자로 줄인 날이어야 한다');
+    assert.ok(가득.includes(제목), 가득);
   } finally { fs.rmSync(path.dirname(파일), { recursive: true, force: true }); t.지우기(); }
 });
 

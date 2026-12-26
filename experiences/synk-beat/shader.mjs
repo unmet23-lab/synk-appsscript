@@ -117,7 +117,7 @@ void main() {
     float mine = uTone[int(behind > .5 ? uRoll.y : uRoll.x)], v = behind > .5 ? w.y : w.y - uRoll.z;
     if (mine > .001) { float edge = mine > .999 ? 9. : mine * 1.12 - .06; if (abs(edge - v) < .07) edge += (noise(vec2(w.x * 7., mine * 4.)) - .5) * .085 + (noise(vec2(w.x * 31., mine * 11.)) - .5) * .026; dyed = paper * smoothstep(0., .010, edge - v) * smoothstep(.45, .92, uDim.x); dye = mix(vec3(.992, .782, .098), vec3(1., .826, .165), smoothstep(.20, .85, light)); dye = mix(mix(mix(dye, vec3(.932, .706, .012), clamp(-k.y * 7., 0., 1.)), vec3(.850, .628, .0), clamp(-k.y * 5. - .85, 0., 1.)), vec3(1., .925, .55), clamp(k.y * 3.2, 0., .8)); dye = mix(dye * (1. + (grain - .5) * .05) * mix(vec3(1.), vec3(.90, .84, .60), min(1., shade * 1.5)) + vec3(0., .07, .28) * lip, vec3(.050), clamp(k.x, 0., 1.) * .985); }
   }
-  float burn = 0., thick = 1., wet = 0.; vec2 c = vec2((P.x / ((P.y + uCam.y) * uCam.w + uCam.x * uCam.z) - uCount.x) / uCount.z + .5, 1. - (P.y - uCount.y) / uCount.w), cx = clamp(dFdx(c), -.1, .1), cy = clamp(dFdy(c), -.1, .1);      // 기울기는 갈래 밖에서 잰다. 안에서 재면 기기에 따라 점선이 생긴다
+  float burn = 0., thick = 1., wet = 0., num = 0.; vec2 c = vec2((P.x / ((P.y + uCam.y) * uCam.w + uCam.x * uCam.z) - uCount.x) / uCount.z + .5, 1. - (P.y - uCount.y) / uCount.w), cx = clamp(dFdx(c), -.1, .1), cy = clamp(dFdy(c), -.1, .1);      // 기울기는 갈래 밖에서 잰다. 안에서 재면 기기에 따라 점선이 생긴다
   if (paper < .998 && tf < 1e5) {
     float bare = 1. - paper, unit = tf / (uFit.z * uScreen.z), wide = unit * length(dir) / -dir.z;       // 기기 점 하나가 바닥에서 몇 단위인지
     // 젖은 바닥에 비친 글자
@@ -138,7 +138,7 @@ void main() {
     // 치는 선
     float d = abs(P.y - (abs(P.y) < .75 ? string_(P.x, half_) : 0.)), core = 1. - smoothstep(.020, .020 + wide * 1.3, d); ink += inRoad * (core * (.74 + .5 * hit) + exp(-d * 9.) * .085 + exp(-d * 2.2) * .020) * uRoad.z;
     // 이어친 수는 바닥에 눕혀 적는다
-    if (c.x > 0. && c.x < 1. && c.y > 0. && c.y < 1.) ink += textureGrad(uCombo, c, cx, cy).r * uRoad.w;
+    if (c.x > 0. && c.x < 1. && c.y > 0. && c.y < 1.) { num = textureGrad(uCombo, c, cx, cy).r * uRoad.w; ink += num; }
     col += fog * bare * mix(1., .10, inRoad * (1. - smoothstep(uCam2.y - 3.4, uCam2.y + .2, P.y))) * mix(.06, 1.20, pow(smoothstep(-1.6, uCam2.y * .98, P.y), 1.7)); float glow = ink;      // 길은 안개 위에 뜬 검은 런웨이다. 먼 끝은 안개 속으로 들어간다
     // 긴 음의 꼬리: 바닥에 누운 우윳빛 띠. 누르고 있으면 노랗게 탄다
     for (int i = 0; i < 8; i++) { vec4 q = uTail[i], b_ = uBurn[i]; if (q.y <= 0.) break; float long_ = max(q.w - q.z, .001), s = clamp((P.y - q.z) / long_, 0., 1.), lean = (b_.z - q.x) / long_ * 6. * s * (1. - s), across = (P.x - mix(q.x, b_.z, s * s * (3. - 2. * s))) * inversesqrt(1. + lean * lean) / (abs(b_.z - q.x) > .01 ? 1. - 1.9 * s * (1. - s) : 1.), r = min(q.y, long_ * .5), sd;      /* 두 젤리를 잇는 띠는 가운데가 잘록하다. 잡아당긴 젤리로 보인다 */ vec2 e = abs(vec2(across, P.y - (q.z + q.w) * .5)) - vec2(q.y, long_ * .5) + r; sd = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - r;
@@ -147,7 +147,7 @@ void main() {
       glow = mix(glow, .006, body_ * .82); glow += body_ * far_ * b_.x * (core + gloss + tip); float lit = b_.y * (body_ + exp(-max(sd, 0.) * 5.) * (1. - body_) * .20 * past); if (lit > burn) { burn = lit; thick = 1. - .80 * side * side * body_; wet = gloss * 2.4 * body_; } }
     col += glow * bare;
   }
-  col *= uDim.x * mix(1., smoothstep(0., .16, min(puv.x, 1. - puv.x)), smoothstep(0., 60., uScreen.x * .5 / uFit.z + uFrame.x));      // 그림이 화면보다 좁으면 양옆은 어둠으로 스민다
+  float lit = mix(1., smoothstep(0., .16, min(puv.x, 1. - puv.x)), smoothstep(0., 60., uScreen.x * .5 / uFit.z + uFrame.x)); col = (col * lit + num * (1. - lit)) * uDim.x;      // 그림이 화면보다 좁으면 양옆은 어둠으로 스민다. 옆에 앉은 이어친 수는 그대로 켜져 있다
   vec3 e = mix(srgb(tone(col)), dye, dyed); e += (hash(gl_FragCoord.xy + fract(uScreen.w) * 61.) - .5) / 160.;
   outColor = vec4(gold(e, burn * uDim.x, thick, wet), paper);      // 투명도 칸에는 종이의 자리를 적는다. 젤리가 그 위에 제 자리를 더하고, 날아가는 글자가 읽는다
 }`;
@@ -173,21 +173,22 @@ uniform sampler2DArray uJelly;   // R 위의 빛, G 뒤의 빛, B 가리는 자�
 uniform sampler2D uLabel, uPlateC;
 uniform vec4 uPick;              // 앞 장, 뒤 장, 섞는 정도, 종이 뒤에 있으면 1
 uniform vec4 uLight;             // 위, 뒤, 노란 빛, 보이는 정도
-uniform vec4 uWord;              // 글자판의 자리 x0 y0 x1 y1
-uniform vec4 uWordAt;            // 글자의 가운데 높이, 반 너비, 반 높이, 진하기
+uniform vec4 uWord[4];           // 낱말마다 글자판의 자리 x0 y0 x1 y1
+uniform vec3 uWordAt[4];         // 낱말마다 가운데의 x, 반 너비, 반 높이
+uniform vec2 uInk;               // 낱말의 가운데 높이와 진하기
 uniform vec4 uPeak;              // 위, 뒤, 밑빛의 가장 밝은 값, 선에 다가오며 속에서 켜지는 흰 빛
 uniform vec3 uBack;              // 긴 젤리의 뒤 끝: 위, 뒤, 노란 빛
 uniform vec4 uFace;              // 긴 젤리의 윗면에 눕혀 적는 글자: 가운데의 깊이, 반 너비, 반 깊이, 안으로 달려가는 빛의 자리
-uniform float uWaist;            // 허리의 좁기. 클수록 홈이 좁다
+uniform vec4 uWaist[3];          // 여럿 가운데 하나만 고르는 젤리의 허리마다: x, 잘록한 정도, 좁기(클수록 홈이 좁다), 가늘게 이어지는 반 길이
 uniform float uFull;             // 구운 그림에 담긴 너비(단위). 줄 하나 너비는 1.4, 줄 둘 너비는 2.4
-uniform vec4 uTwin, uWordB;      // 둘 중 하나를 고르는 젤리. uTwin: 두 낱말이 한가운데에서 떨어진 만큼, 오른쪽 낱말의 반 너비와 반 높이, 허리가 잘록한 정도 / uWordB: 오른쪽 낱말의 글자판 자리
 uniform vec3 uEdgeA, uEdgeB;     // 앞 장과 뒤 장의 테두리를 지금 꼴에 맞추는 값: 옆으로 옮길 만큼, 세로 배율, 세로로 옮길 만큼
 vec2 place(vec2 p, vec3 e) { float half_ = uBody.x * .5 + .245, l = p.x + half_, r = half_ - p.x, m = 2. * half_ - 1.03, x = m > .02 ? (l < .515 ? l + e.x : r < .515 ? uFull - r - e.x : .515 + e.x + (uFull - 1.03 - 2. * e.x) * (l - .515) / m) : l <= r ? l + e.x : uFull - r - e.x; return vec2((x - uFull * .5) / 2.4 + .5, (.70 - p.y * e.y - e.z) / 1.5); }   // 가운데 토막을 고르게 늘인다. 한 줄만 뽑아 늘이면 세로로 이음매가 보인다
 vec4 read(vec2 p, vec2 slope, float soft) { vec2 dx = vec2(max(slope.x, soft) / 2.4, 0.), dy = vec2(0., max(slope.y, soft) / 1.5); vec4 a = textureGrad(uJelly, vec3(place(p, uEdgeA), uPick.x), dx, dy), b = textureGrad(uJelly, vec3(place(p, uEdgeB), uPick.y), dx, dy); return mix(a, b, uPick.z); }
 void main() {
   // 그림의 기울기는 모두 여기서 잰다. 갈래 안에서 재면 기기에 따라 젤리 둘레와 글자에 점선이 생긴다
-  float slim = 1. + uTwin.w * exp(-vAt.x * vAt.x * uWaist), right = step(.001, uTwin.x) * step(0., vOn.x); vec2 body = vec2(vAt.x, uTwin.w > 0. ? uWordAt.x + (vAt.y - uWordAt.x) * slim : vAt.y);      // 구운 그림을 허리에서 위아래로 더 빨리 읽으면, 윤기까지 함께 조여진 한 덩이가 된다
-  vec4 seat = mix(uWord, uWordB, right); vec2 slope = vec2(abs(dFdx(vAt.x)), abs(dFdy(vAt.y)) * slim), q = uFace.y > 0. ? vec2(vTop.x, vTop.y - uFace.x) / uFace.yz : (vOn.xy - vec2(uTwin.x * (2. * right - 1.), uWordAt.x)) / mix(uWordAt.yz, uTwin.yz, right), luv = mix(seat.xy, seat.zw, vec2(q.x, -q.y) * .5 + .5), lx = dFdx(luv), ly = dFdy(luv);
+  float slim = 1.; int which = 0; for (int i = 0; i < 3; i++) { vec4 w = uWaist[i]; float d = max(abs(vAt.x - w.x) - w.w, 0.); slim += w.y * exp(-d * d * w.z); if (w.y > 0. && vOn.x > w.x) which = i + 1; }
+  vec2 body = vec2(vAt.x, uInk.x + (vAt.y - uInk.x) * slim);      // 구운 그림을 허리에서 위아래로 더 빨리 읽으면, 윤기까지 함께 조여진 한 덩이가 된다
+  vec4 seat = uWord[which]; vec3 spot = uWordAt[which]; vec2 slope = vec2(abs(dFdx(vAt.x)), abs(dFdy(vAt.y)) * slim), q = uFace.y > 0. ? vec2(vTop.x, vTop.y - uFace.x) / uFace.yz : (vOn.xy - vec2(spot.x, uInk.x)) / spot.yz, luv = mix(seat.xy, seat.zw, vec2(q.x, -q.y) * .5 + .5), lx = dFdx(luv), ly = dFdy(luv);
   vec4 t = read(body, slope, 0.); float cover = smoothstep(.04, .96, t.b);
   float down = clamp((-.16 - body.y) / .5, 0., 1.), low = (1. - down) * (1. - down) * .30;
   if (cover < .99 && down > 0.) { float s = .012 + down * .16; vec4 m = (read(body + vec2(-s * .8, 0.), slope, s) + read(body + vec2(s * .8, 0.), slope, s) + read(body + vec2(0., s * .5), slope, s)) / 3.; t.rga = mix(m.rga, t.rga, cover); }
@@ -195,7 +196,7 @@ void main() {
   vec3 on = mix(uLight.xyz, uBack, vOn.z), col = vec3(e.x * on.x * mix(low, 1., cover) + e.y * on.y * cover + e.z * uPeak.w * mix(low, 1., cover)) * vec3(.996, .998, 1.);
   // 속에 든 글자는 겉의 윤기 아래에 있다
   float word = 0., shade = 0., run = uFace.y > 0. ? exp(-pow((vTop.y - uFace.w) * 1.1, 2.)) * cover : 0.;
-  if (abs(q.x) < 1. && abs(q.y) < 1. && uWordAt.w > 0.) { word = smoothstep(.22, .78, textureGrad(uLabel, luv, lx, ly).r) * cover * uWordAt.w; shade = textureLod(uLabel, luv + vec2(0., -.0012), 3.6).r * cover * uWordAt.w; }
+  if (abs(q.x) < 1. && abs(q.y) < 1. && uInk.y > 0.) { word = smoothstep(.22, .78, textureGrad(uLabel, luv, lx, ly).r) * cover * uInk.y; shade = textureLod(uLabel, luv + vec2(0., -.0012), 3.6).r * cover * uInk.y; }
   float shine = smoothstep(.78, .97, t.r) * cover, streak = 0.; if (uBody.w < 0.) { float u = vTop.x / (uBody.x * .5 * uBody.y), ends = smoothstep(.0, .06, vOn.z) * (1. - smoothstep(.90, 1., vOn.z)); streak = (exp(-pow((u + .66) * 8., 2.)) * .46 + exp(-pow((u + .47) * 26., 2.)) * .20 + exp(-pow((u - .80) * 12., 2.)) * .24) * ends * cover; col *= 1. + .16 * (1. - u * u) * cover * step(uLight.z, .001); col = mix(col, vec3(1.02, 1.02, 1.015) * min(1., .45 + .5 * on.x), streak * .85); }      // 긴 젤리의 두 어깨를 따라 흐르는 윤기. 없으면 납작한 색종이로 보인다
   col *= 1. - shade * .20 * (1. - shine); col = mix(col, col * .028 + .004, word * (1. - shine * .30));      // 글자는 속에 잠겨 있어 둘레의 우유에 옅은 그늘을 지운다
   // 누르면 속에서 노랑이 켜진다. 빛으로 더하면 주황으로 새고 어두워지면 갈색이 되므로, 화면 값에서 세 노랑(깊은 데, 몸, 빛이 모인 데) 사이만 오간다. 노랑은 젤리 몸 안에만 있고, 젖은 바닥에는 흰 빛으로 번진다

@@ -10,6 +10,7 @@ import { hill } from '../experiences/synk-calm/room/hills.mjs';
 import { Pace } from '../experiences/synk-calm/room/pace.mjs';
 import { curtain } from '../experiences/synk-calm/rooms/curtain.mjs';
 import { noya } from '../experiences/synk-calm/rooms/noya.mjs';
+import { hang, seats } from '../experiences/synk-calm/rooms/seats.mjs';
 import { strings as zither } from '../experiences/synk-calm/rooms/strings.mjs';
 import { phrase, topOf } from '../experiences/synk-calm/sound/phrase.mjs';
 import { pluckWave } from '../experiences/synk-calm/sound/pluck.mjs';
@@ -1202,6 +1203,20 @@ test('그림이 버거운 기기에서만 결을 낮추고, 장수를 묶어 둔
 });
 
 // ---------------------------------------------------------------- 9. 앱을 연 곳
+test('방으로 들어갈 때 덮는 그림은 어느 창에서나 방이 그림을 놓는 그 자리에 걸린다', () => {
+  for (const id of ['curtain', 'strings', 'noya']) for (const [w, h] of [[390, 844], [390, 664], [820, 1180], [707, 720], [844, 390], [1024, 768], [1366, 768], [1920, 945]]) {
+    const phone = w / h < 0.8;
+    const view = { w, h, phone, sb: phone ? 34 : 0 };
+    const file = readFileSync(path.join(APP, 'assets/home', `${id}${phone ? '' : '-pc'}.webp`));
+    const [wide, high] = [file.readUInt16LE(26) & 0x3fff, file.readUInt16LE(28) & 0x3fff];
+    const s = seats[id](view)[2];
+    const box = hang(id, view);
+    assert.ok(Math.abs(box.width / s - wide) < 1.01 && Math.abs(box.height / s - high) < 1.01, `${id} ${w}×${h}: 건 크기 ${(box.width / s).toFixed(1)}×${(box.height / s).toFixed(1)}, 그림 ${wide}×${high}`);
+    assert.ok(box.left <= 0.01 || id === 'noya', `${id} ${w}×${h}: 왼쪽이 빈다`); // 노야의 그림은 바탕이 순흑이라 비어도 된다
+    assert.ok(box.left + box.width >= w - 0.01, `${id} ${w}×${h}: 오른쪽이 빈다`);
+  }
+});
+
 test('platform-bridge 감지', () => {
   assert.deepEqual(detectPlatformContext({}), { inPlatform: false, isDesktop: false, backHref: null, backLabel: null });
   assert.deepEqual(detectPlatformContext(undefined), { inPlatform: false, isDesktop: false, backHref: null, backLabel: null });

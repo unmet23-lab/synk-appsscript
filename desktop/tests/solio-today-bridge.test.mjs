@@ -62,8 +62,13 @@ test('누르는 사이에 업무 폴더가 바뀌었으면 다른 가게에 적�
   await h.ask('make');
   assert.deepEqual(h.sent.map(x => [x.cmd, x.shop === seen]), [['preview', true]], '다른 가게에 다시 보내지 않는다');
   assert.deepEqual([(await h.orders()).length, h.core.askCtl.peek().step], [0, 'fill']);
+  // 앞 가게에서 적은 값은 새 가게의 것으로 쓰지 않는다. 받은 글만 남기고, 다시 읽어 누르시면 그 가게에 적힌다
   h.sent.length = 0;
   await h.ask('make');
-  assert.equal((await h.orders()).length, 1, '새 가게를 보고 다시 누르면 그 가게에 적힌다');
+  const { step, text, note, values } = h.core.askCtl.peek();
+  assert.deepEqual([(await h.orders()).length, h.sent.length, step, text, values.price], [0, 0, 'paste', ASKING, '']);
+  assert.match(note, /새 가게의 가격표로 다시 읽습니다/);
+  await h.ask('read'); await h.ask('field:price', '48,000'); await h.ask('make');
+  assert.equal((await h.orders()).length, 1, '새 가게를 보고 다시 읽어 누르면 그 가게에 적힌다');
   assert.ok(h.sent.some(x => x.cmd === 'issue') && h.sent.every(x => x.shop && x.shop !== seen), JSON.stringify(h.sent.map(x => [x.cmd, x.shop])));
 });
