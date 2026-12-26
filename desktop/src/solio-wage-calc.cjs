@@ -159,6 +159,8 @@ function eased({cuts, shop}, help, last) {
   const h = help || NONE, l = last || NONE, mine = {...cuts, np: cuts.np - h.np, ei: cuts.ei - h.ei};
   return {cuts: mine, shop: {...shop, np: cuts.np + shop.np - l.np * 2 - mine.np, ei: cuts.ei + shop.ei - l.ei - l.shop - mine.ei}};
 }
+/* 보낸 급여의 고지서에서 빠지는 앞달 지원금을 last로 바꾼다. 직원에게 뗀 돈은 보낸 그대로고 사장님 몫만 달라진다 */
+function billed({less, ...s}, last) { const a = less || NONE, b = last || NONE; return {...s, ...(last ? {less: last} : {}), shop: {...s.shop, np: s.shop.np + (a.np - b.np) * 2, ei: s.shop.ei + a.ei + a.shop - b.ei - b.shop}}; }
 /* 지원을 받으면 온 한 달에 덜 내는 금액 {staff: 직원, shop: 사장님}. 받을 수 없는 분이면 null */
 function gainOf(p, month) { const steady = steadyOf(p), h = helpOf({...p, aided: true, aid: month + '-01'}, month, steady, insure(cover(p, month, steady), month, steady, steady)); return h && {staff: h.np + h.ei, shop: h.np + h.shop}; }
 
@@ -225,7 +227,7 @@ function slip(p, month, rec = {}, {crew, idle = false, last = null, owed = []} =
   const a = Math.max(table, byDay), b = ten(a / 10), cuts = {...ins.cuts, a, b}, cut = total(cuts), split = unsure && byDay > table;
   const back = owed.length ? {np: owed.reduce((n, x) => n + x.np, 0), ei: owed.reduce((n, x) => n + x.ei, 0), months: owed.map(x => x.m)} : null, due = back ? cut - back.np - back.ei : cut;
   const sized = crew === undefined && (time.over > 0 || rec.night > 0 || holiOf(rec.holi).in8 > 0 || p.kind === 'hour' && plan.red > planOf(p, month, false).red || plan.over > 0 && lines.some(x => x.k === 'fill'));
-  return {month, payday: paydayIn(p, month), from: plan.from, to: plan.to, lines, g, free, taxed, cuts, cut, send: Math.max(0, g - due), ...(due > g ? {lack: due - g} : {}), ...(help ? {help} : {}), ...(last ? {less: helpAll(last)} : {}), ...(back ? {back} : {}), shop: ins.shop, steady, why: c.why, asks: [...new Set([...(sized ? ['crew'] : []), ...c.asks, ...(split ? ['long'] : [])])], ...(split ? {byDay: true} : {}), ...(c.gray.length ? {gray: c.gray} : {}), ...full.more, ...(c.line ? {line: true} : {}), ...(c.turned ? {turned: true} : {}), ...(plan.evened && time.weeks && !rec.miss ? {evened: true} : {}), ...(month > R.KNOWN ? {old: true} : {}), ...time, red: plan.red};
+  return {month, payday: paydayIn(p, month), from: plan.from, to: plan.to, lines, g, free, taxed, cuts, cut, send: Math.max(0, g - due), ...(due > g ? {lack: due - g} : {}), ...(help ? {help} : {}), ...(last ? {less: last} : {}), ...(back ? {back} : {}), shop: ins.shop, steady, why: c.why, asks: [...new Set([...(sized ? ['crew'] : []), ...c.asks, ...(split ? ['long'] : [])])], ...(split ? {byDay: true} : {}), ...(c.gray.length ? {gray: c.gray} : {}), ...full.more, ...(c.line ? {line: true} : {}), ...(c.turned ? {turned: true} : {}), ...(plan.evened && time.weeks && !rec.miss ? {evened: true} : {}), ...(month > R.KNOWN ? {old: true} : {}), ...time, red: plan.red};
 }
 
 /* ── 하루 일당 ── */
@@ -291,4 +293,4 @@ const tenth = month => D.nextOpen(D.monthShift(month, 1) + '-10');
 /* 한 해가 되는 날. 한 주 15시간 이상 일한 분은 이날부터 퇴직금이 생긴다(근로자퇴직급여보장법 제4조 제1항) */
 const yearDay = start => D.shift(fullOn(start, 12), 1);
 
-module.exports = {won, dow, timeKo, minsOf, wonOf, daysOf, daysKo, personAt, weekOf, hoursOf, planOf, low, cover, helpOf, helpAll, gainOf, clashOf, steadyOf, briefly, slip, firstOf, dayTax, dayOff, daySlip, dayRun, leans, CUTS, total, paydayOf, deemed, taxedIn, paperIn, paperOf, tenth, quarter, yearDay, fullOn};
+module.exports = {won, dow, timeKo, minsOf, wonOf, daysOf, daysKo, personAt, weekOf, hoursOf, planOf, low, cover, helpOf, helpAll, billed, gainOf, clashOf, steadyOf, briefly, slip, firstOf, dayTax, dayOff, daySlip, dayRun, leans, CUTS, total, paydayOf, deemed, taxedIn, paperIn, paperOf, tenth, quarter, yearDay, fullOn};
