@@ -104,6 +104,22 @@ export function formatMinutes(n) {
   return m ? `${h}시간 ${m}분` : `${h}시간`;
 }
 
+/* 사장님이 /ai/owners/sheet/에 적어 둔 「우리 가게 한 장」. 같은 기기에 있으면 가게 이야기를 다시 묻지 않는다(docs/가게한장.md).
+ * 공개 사본은 이 폴더 밖의 파일을 싣지 못해, 저장된 글만 읽는다. 저장 이름과 꼴은 그 화면의 store.mjs가 정한다. */
+const lines = (...rows) => rows.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n');
+const FROM_SHEET = {
+  reply: { shop: (s) => [s.name, s.line || s.type].filter(Boolean).join(', '), facts: (s) => lines(['파는 것', s.goods], ['값', s.price], ['운영 조건', s.terms]) },
+  promo: { voice: (s) => s.tone },
+  adCopy: { avoid: (s) => s.avoid, voice: (s) => s.tone },
+};
+export function fromSheet(taskId, getStorage) {
+  try {
+    const raw = JSON.parse(getStorage().getItem('synk_shop_sheet_v1'));
+    if (raw?.v !== 1 || !ownTask(taskId)) return {};
+    return Object.fromEntries(Object.entries(FROM_SHEET[taskId] || {}).map(([k, pick]) => [k, clean(pick(raw.sheet))]).filter(([, v]) => v));
+  } catch { return {}; }
+}
+
 export function emptyState() {
   return { v: 1, runs: [], kept: {}, last: null };
 }

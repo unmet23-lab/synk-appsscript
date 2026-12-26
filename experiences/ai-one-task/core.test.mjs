@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { ROLES, TASKS } from './data.mjs';
 import {
   tasksFor, examplesFor, fillPrompt, parseMinutes, compare, formatMinutes, minutesSince,
-  emptyState, setDraft, addRun, lastRunOf, totals, streak, makeStore, pickFromSearch, openTaskState,
+  emptyState, setDraft, addRun, lastRunOf, totals, streak, makeStore, pickFromSearch, openTaskState, fromSheet,
 } from './core.mjs';
 
 const 아직안돌림 = new Set(['adCopy']);
@@ -328,4 +328,15 @@ test('절감 시간 카드 글자는 모두 화면 글꼴(build-font.py가 굽�
   }
   const missing = [...new Set(texts.join('').split(''))].filter((ch) => !have.has(ch));
   assert.deepEqual(missing, []);
+});
+
+test('가게 한 장이 있으면 사장님 일의 가게 칸을 채우고, 없거나 못 읽으면 빈칸 그대로 둔다', () => {
+  const sheet = { name: '연두지붕 케이크 공방', line: '설탕을 줄인 주문 케이크', goods: '작은 케이크', price: '작은 케이크 22,000원', terms: '화요일부터 토요일', tone: '다정하게', avoid: '무조건' };
+  const box = (text) => () => ({ getItem: () => text }), put = (over) => box(JSON.stringify({ v: 1, sheet, at: 1, ...over }));
+  assert.deepEqual(fromSheet('reply', put()), { shop: '연두지붕 케이크 공방, 설탕을 줄인 주문 케이크', facts: '파는 것: 작은 케이크\n값: 작은 케이크 22,000원\n운영 조건: 화요일부터 토요일' });
+  assert.deepEqual(fromSheet('promo', put()), { voice: '다정하게' });
+  assert.deepEqual(fromSheet('adCopy', put()), { avoid: '무조건', voice: '다정하게' });
+  assert.deepEqual(fillPrompt('reply', fromSheet('reply', put())).missing, ['question'], '손님 질문 한 칸만 남는다');
+  assert.deepEqual(fromSheet('report', put()), {}, '가게 칸이 없는 일은 건드리지 않는다');
+  for (const get of [put({ v: 2 }), put({ sheet: {} }), box('깨진 글'), box(null), () => { throw new Error('저장이 막힌 브라우저'); }]) assert.deepEqual(fromSheet('reply', get), {});
 });

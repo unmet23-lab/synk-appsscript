@@ -1,7 +1,7 @@
 import { ROLES, TASKS, PAIR, TRIED_ON } from './data.mjs?v=4';
 import {
   localDateKey, roleById, tasksFor, examplesFor, fillPrompt, parseMinutes, compare, formatMinutes,
-  addRun, totals, streak, lastRunOf, setDraft, minutesSince, makeStore, lectureLink, pickFromSearch, openTaskState,
+  addRun, totals, streak, lastRunOf, setDraft, minutesSince, makeStore, lectureLink, pickFromSearch, openTaskState, fromSheet,
 } from './core.mjs?v=4';
 import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=4';
 
@@ -145,9 +145,11 @@ function focusTasks() {
 /* ── 빈칸 채우기 → 복사 → 붙여 넣기 → 시간 재기 ───────────────── */
 /** 일 열기. hold(주소로 바로 연 때)면 저장된 다른 일의 초안은 손님이 이 일에서 적기 전까지 그대로 둔다 */
 function openTask(roleId, taskId, values, { hold = false } = {}) {
-  const opened = openTaskState(state, { role: roleId, task: taskId, values }, { hold });
+  const sheet = roleId === 'shop' ? fromSheet(taskId, () => window.localStorage) : {};
+  const had = { ...(state.kept[taskId] || {}), ...(values || {}) }; // 이 실습에 적어 둔 글이 한 장보다 먼저다
+  const opened = openTaskState(state, { role: roleId, task: taskId, values: { ...sheet, ...had } }, { hold });
   if (!opened.held) { state = opened.state; save(); }
-  go({ name: 'fill', role: roleId, task: taskId, draft: opened.draft });
+  go({ name: 'fill', role: roleId, task: taskId, draft: opened.draft, took: Object.keys(sheet).filter((k) => !had[k]) });
 }
 
 function renderFill() {
@@ -280,6 +282,7 @@ function renderFill() {
       h('h1', {}, task.title),
       h('p', { class: 'lead' }, '입력한 내용은 이 사이트 서버에 저장되지 않습니다. 아래 프롬프트를 ChatGPT에 직접 붙여 넣을 때만 전달되므로 주민등록번호나 비밀번호 같은 민감한 정보는 제외하고 입력하세요.'),
       store.ok ? null : storageNote(),
+      view.took?.length ? h('p', { class: 'hint' }, `우리 가게 한 장에서 ${view.took.length === 1 ? task.fields.find((f) => f.key === view.took[0]).label : '두'} 칸을 채웠습니다.`) : null,
       fields,
       exampleBtn,
       h('p', { class: 'step' }, '2  프롬프트를 복사해 ChatGPT에 붙여 넣습니다'),
