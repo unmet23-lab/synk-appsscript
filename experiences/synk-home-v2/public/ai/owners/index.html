@@ -4,18 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>사장님 AI 수업 신청 SYNK</title>
-  <meta name="description" content="매주 손이 가는 가게 일 하나를 수업 안에서 AI로 끝냅니다. 1기 무료 실습과 유료 맞춤 출강의 일정, 비용, 신청 방법을 한 화면에서 확인하세요.">
+  <meta name="description" content="매주 손이 가는 가게 일 하나를 수업 안에서 AI로 끝냅니다. 원하는 날 방문이나 온라인으로 여는 맞춤 출강과 무료 체험을 안내합니다.">
   <link rel="canonical" href="https://synk.im/ai/owners/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ko_KR">
   <meta property="og:site_name" content="SYNK">
   <meta property="og:title" content="사장님 AI 수업 신청 SYNK">
-  <meta property="og:description" content="매주 손이 가는 가게 일 하나를 수업 안에서 AI로 끝냅니다. 1기 무료 실습과 유료 맞춤 출강의 일정, 비용, 신청 방법을 한 화면에서 확인하세요.">
+  <meta property="og:description" content="매주 손이 가는 가게 일 하나를 수업 안에서 AI로 끝냅니다. 원하는 날 방문이나 온라인으로 여는 맞춤 출강과 무료 체험을 안내합니다.">
   <meta property="og:url" content="https://synk.im/ai/owners/">
   <link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml"> <meta name="synk-visit-scope" content="excluded">
   <link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=20261216a1">
-  <script src="./app.js?v=20261216a1" defer></script>
+  <link rel="stylesheet" href="./style.css?v=6a28ae3b6f49">
+  <script src="./app.js?v=7ddcc17851a2" defer></script>
 </head>
 <body>
   <section class="intro" aria-labelledby="intro-title">
@@ -30,7 +30,7 @@
     <div class="wrap intro-body">
       <p class="eyebrow" lang="en">SYNK SHIFT ACADEMY</p>
       <h1 id="intro-title"><span class="l1">매주 손이 가는 가게 일 하나,</span> <span class="l2">수업에서 AI로 끝냅니다.</span></h1>
-      <p class="intro-copy">무료 실습은 1회반과 3회반, 유료 맞춤 출강은 원하시는 날 찾아갑니다.</p>
+      <p class="intro-copy">지금 가입 없이 무료로 해 보고, 맞춤 출강은 원하시는 날 찾아갑니다.</p>
     </div>
 
     <div class="wrap intro-foot">
@@ -42,17 +42,17 @@
           <p class="path-desc">내 가게 일로 손님 답장과 견적을 지금 만들어 봅니다.</p>
           <div class="path-acts"><a class="btn-line" href="/ai/owners/desk/">무료 진단 시작 <span aria-hidden="true">→</span></a></div>
         </div>
-        <div class="path is-main">
-          <span class="path-no" aria-hidden="true">02</span>
-          <h2 class="path-title">무료 실습 1기</h2>
-          <p class="path-desc" id="path-first-note">1회반 3시간, 3회반 9시간. 지금 사전 신청을 받습니다.</p>
-          <div class="path-acts"><a class="btn-line btn-solid" id="path-first-go" data-close="" href="/ai/owners/first/">1기 사전 신청 <span aria-hidden="true">→</span></a></div>
-        </div>
         <div class="path">
+          <span class="path-no" aria-hidden="true">02</span>
+          <h2 class="path-title">30분 수업 미리 맛보기</h2>
+          <p class="path-desc">가상 지원사업 공고를 골라 보며 수업 방식을 미리 연습합니다.</p>
+          <div class="path-acts"><a class="btn-line" href="/ai/owners/first/">30분 체험 시작 <span aria-hidden="true">→</span></a></div>
+        </div>
+        <div class="path is-main">
           <span class="path-no" aria-hidden="true">03</span>
           <h2 class="path-title">맞춤 출강</h2>
           <p class="path-desc">원하시는 날 방문하거나 온라인으로 엽니다. 비용은 회신으로 안내합니다.</p>
-          <div class="path-acts"><a id="jump-apply" class="btn-line" href="#apply" hidden>신청서 쓰기 <span aria-hidden="true">→</span></a><a class="btn-line" href="#card-custom">일정과 비용 보기</a></div>
+          <div class="path-acts"><a id="jump-apply" class="btn-line btn-solid" href="#apply" hidden>신청서 쓰기 <span aria-hidden="true">→</span></a><a id="see-custom" class="btn-line btn-solid" href="#card-custom">일정과 비용 보기</a></div>
         </div>
       </nav>
       <p class="intro-more"><a href="#topics">배울 수 있는 일 열 가지 보기 <span aria-hidden="true">↓</span></a></p>
@@ -139,45 +139,32 @@
       <div class="wrap">
         <div class="sec-head">
           <p class="label">과정과 일정</p>
-          <h2 id="courses-title" class="sec-title">무료 1회반과 맞춤 출강 안내</h2>
+          <h2 id="courses-title" class="sec-title">맞춤 출강과 수업 준비 안내</h2>
         </div>
         <div class="course-grid">
-          <article class="course-item" id="card-custom" data-course="custom">
-            <div class="course-top">
-              <span class="course-tag">유료, 견적 협의</span>
-              <span class="picked-flag" id="flag-custom" hidden>선택됨</span>
-            </div>
+          <article class="course-item" id="card-custom">
+            <p class="course-tag">유료, 견적 협의</p>
             <h3 class="course-name">맞춤 출강</h3>
             <p class="course-big"><b>원하시는 날</b> 방문 또는 온라인</p>
             <dl class="spec-list">
-              <div class="spec-row"><dt>누가</dt><dd>대표가 책임지고 진행하며 강사 후보가 함께 갑니다</dd></div>
+              <div class="spec-row"><dt>누가</dt><dd>대표가 직접 책임지고 수업을 진행합니다</dd></div>
               <div class="spec-row"><dt>비용</dt><dd>신청 때는 결제하지 않습니다. 인원과 배울 일을 보고 회신으로 견적을 드립니다</dd></div>
               <div class="spec-row"><dt>신청</dt><dd id="custom-open-note">2027년 2월 1일 0시부터 언제든 신청할 수 있습니다. 그 전에는 메일로 상의하실 수 있습니다.</dd></div>
             </dl>
             <button type="button" class="btn-solid course-pick-btn" id="pick-custom" hidden>맞춤 출강으로 신청서 쓰기</button>
           </article>
 
-          <article class="course-item" id="card-free" data-course="free">
-            <div class="course-top">
-              <span class="course-tag">무료, 실시간 온라인</span>
-              <span class="picked-flag" id="flag-free" hidden>선택됨</span> <span class="closed-flag" id="closed-free" hidden>전 회차 마감</span>
-            </div>
-            <h3 class="course-name">1기 무료 1회반</h3>
-            <p class="course-big"><b>3시간 한 번</b> 화요일 오후 2시부터 5시 예정</p>
+          <article class="course-item" aria-labelledby="bring-title">
+            <p class="course-tag">수업 전 준비</p>
+            <h3 class="course-name" id="bring-title">가게 일 하나</h3>
+            <p class="course-big">매주 반복하는 업무</p>
             <dl class="spec-list">
-              <div class="spec-row"><dt>대상</dt><dd>처음 참여하는 1인 사장님</dd></div>
-              <div class="spec-row"><dt>배울 일</dt><dd>지원사업 공고 고르기</dd></div>
-              <div class="spec-row"><dt>날짜</dt><dd>정확한 날짜는 정해지면 사전 신청하신 분께 메일로 알려 드립니다.</dd></div>
-              <div class="spec-row" id="pre-free-note"><dt>신청</dt><dd>지금은 마감 없이 사전 신청을 받으며, 신청만으로 참여가 확정되지는 않습니다.</dd></div>
+              <div class="spec-row"><dt>준비물</dt><dd>노트북과 본인 AI 계정</dd></div>
+              <div class="spec-row"><dt>메모</dt><dd>자주 받는 손님 질문 하나와 마감 시각, 대신 안내할 말을 미리 적어 두시면 바로 실습합니다</dd></div>
+              <div class="spec-row"><dt>빼 둘 자료</dt><dd>손님 개인정보, 거래 원문, 첨부 파일</dd></div>
             </dl>
-            <a class="btn-solid course-pick-btn" id="pre-free" href="/ai/owners/first/?course=owner1#apply-start">1기 사전 신청 <span aria-hidden="true">→</span></a>
-            <button type="button" class="btn-solid course-pick-btn" id="pick-free" hidden>1회반으로 신청서 쓰기</button>
           </article>
         </div>
-        <dl class="prep-line">
-          <div><dt>준비물</dt><dd>노트북, 본인 AI 계정, 매주 반복하는 가게 일 하나</dd></div>
-          <div><dt>가져오지 않을 것</dt><dd>손님 개인정보, 거래 원문, 첨부 파일</dd></div>
-        </dl>
       </div>
     </section>
 
@@ -187,8 +174,8 @@
           <p class="label">신청</p>
           <p class="apply-lead">신청서 한 장이면<br>충분합니다</p>
           <ol class="apply-steps">
-            <li><b>1</b>수업 고르기</li>
-            <li><b>2</b>날짜와 배울 일</li>
+            <li><b>1</b>날짜와 인원</li>
+            <li><b>2</b>배울 일</li>
             <li><b>3</b>회신 받을 메일</li>
           </ol>
           <p class="apply-after">담당자가 메일로 일정과 비용을 확정해 드립니다.</p>
@@ -206,7 +193,7 @@
             <p class="label">신청 시작</p>
             <h2 id="form-title" class="state-title">신청서는 2월 1일에 열립니다</h2>
             <p class="state-date"><b>2027. 2. 1</b><span>월요일 0시, 한국 시간</span></p>
-            <p class="state-text">그 전에는 메일이나 문의 창구로 날짜와 비용을 먼저 상의하실 수 있습니다. 오실 때 자주 받는 손님 질문 하나와 가게 기준(마감 시각, 대신 안내할 말)을 메모해 오시면 바로 실습합니다.</p>
+            <p class="state-text">그 전에는 메일이나 문의 창구로 날짜와 비용을 먼저 상의하실 수 있습니다.</p>
             <div class="state-actions">
               <a class="btn-solid" href="/ai/#ask">출강 문의하기 <span aria-hidden="true">→</span></a>
               <a class="btn-line" href="mailto:hello@synk.im">hello@synk.im</a>
@@ -217,23 +204,12 @@
             <fieldset id="apply-gate" class="apply-gate" disabled>
               <legend class="sr-only">사장님 AI 수업 신청 양식</legend>
 
-              <div class="type-picker" role="radiogroup" aria-label="신청 종류">
-                <label class="type-tab" for="custom" id="tab-custom">
-                  <input type="radio" id="custom" value="custom" checked>
-                  <span>맞춤 출강 <small>유료 협의</small></span>
-                </label>
-                <label class="type-tab" for="free" id="tab-free">
-                  <input type="radio" id="free" value="free">
-                  <span id="tab-free-label">1기 무료 1회반 (1회)</span>
-                </label>
+              <div class="active-head">
+                <h2 id="active-title" class="active-title" tabindex="-1">맞춤 출강을 신청합니다</h2>
+                <p class="active-desc">배울 일을 고르고 희망일을 적어 주세요. 범위와 비용은 회신으로 정합니다.</p>
               </div>
 
-              <div class="active-head" aria-live="polite">
-                <h2 id="active-title" class="active-title">맞춤 출강을 신청합니다</h2>
-                <p id="active-desc" class="active-desc">배울 일을 고르고 희망일을 적어 주세요. 범위와 비용은 회신으로 정합니다.</p>
-              </div>
-
-              <div id="custom-panel" class="panel-fields">
+              <div class="panel-fields">
                 <div class="field">
                   <label for="day">희망일 <span class="req">내일 이후, 필수</span></label>
                   <input type="date" id="day">
@@ -273,25 +249,7 @@
                 </div>
               </div>
 
-              <div id="free-panel" class="panel-fields" hidden>
-                <p id="free-closed-notice" class="closed-alert" hidden>1기 무료 1회반은 모두 마감했습니다. 맞춤 출강은 위에서 직접 골라 계속 신청하실 수 있습니다.</p>
-                <p id="free-topics-note" class="topics-free-note">무료 1회반은 내 가게 조건에 맞는 지원사업 공고 고르기 한 가지만 실습합니다. 위에서 고른 일은 함께 보내지 않습니다.</p>
-
-                <div class="field">
-                  <label for="session">실습 날짜 <span class="req">화요일 14시부터 17시, 온라인</span></label>
-                  <select id="session" disabled>
-                    <option value="">날짜 미정</option>
-                  </select>
-                  <p class="hint">사전 신청하신 분은 다시 신청하지 않으셔도 됩니다. 자리가 차면 대기로 받습니다.</p>
-                </div>
-
-                <div class="check-row">
-                  <input type="checkbox" id="follow" disabled>
-                  <label for="follow">처음 참여하는 1인 사업자이며 노트북과 본인 AI 계정을 준비하고, 수업 7일과 14일 뒤 써 본 경험을 짧게 회신하겠습니다 (필수).</label>
-                </div>
-              </div>
-
-              <div class="panel-fields shared-task">
+              <div class="panel-fields">
                 <div class="field">
                   <label for="task" id="task-label">실습 과제 (배울 일을 고르지 않으면 필수)</label>
                   <select id="task">
@@ -317,7 +275,7 @@
                   <input type="email" id="email" name="emailAddress" maxlength="254" autocomplete="email" placeholder="owner@example.com" required>
                 </div>
 
-                <p class="privacy-copy">Google Forms를 통해 회신 이메일과 신청 항목(신청 종류, 희망일 또는 회차, 인원, 방식, 방문 시군구, 배우고 싶은 일, 우선순위, 실습 과제, 회신 동의 여부)을 받아 수업 문의 답변과 요청하신 후속 연락에만 씁니다. 답변과 후속 연락이 끝날 때까지 보관합니다. 동의하지 않으실 수 있지만 그러면 신청서를 보낼 수 없습니다. 삭제와 철회는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 요청해 주시고, 자세한 내용은 <a href="/privacy/#website-contact">개인정보 처리방침</a>에 있습니다.</p>
+                <p class="privacy-copy">Google Forms를 통해 회신 이메일과 신청 항목(신청 종류, 희망일, 인원, 방식, 방문 시군구, 배우고 싶은 일, 우선순위, 실습 과제)을 받아 수업 문의 답변과 요청하신 후속 연락에만 씁니다. 답변과 후속 연락이 끝날 때까지 보관합니다. 동의하지 않으실 수 있지만 그러면 신청서를 보낼 수 없습니다. 삭제와 철회는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 요청해 주시고, 자세한 내용은 <a href="/privacy/#website-contact">개인정보 처리방침</a>에 있습니다.</p>
 
                 <div class="check-row">
                   <input type="checkbox" id="consent" name="entry.1000387687" value="위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다." required>

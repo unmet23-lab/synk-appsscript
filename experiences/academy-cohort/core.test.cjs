@@ -241,9 +241,6 @@ test('날짜가 정해지면 가능일을 채워야 확정된다',()=>{
   assert.throws(()=>C.save([],{...r,state:'확정',accepted:true,verified:true,staff:'후보 A'}));
   assert.equal(C.save([],{...r,dates:['2027-02-23'],date:'2027-02-23',state:'확정',accepted:true,verified:true,staff:'후보 A'})[0].state,'확정');
 });
-test('공개 신청 쪽의 마감 시각은 접수 규칙과 같다',()=>{
-  const html=fs.readFileSync(path.join(__dirname,'../synk-home-v2/public/ai/owners/first/index.html'),'utf8');
-  const close=name=>html.match(new RegExp('data-close-'+name+'="([^"]*)"'))?.[1];
-  assert.deepEqual([close('instructor'),close('owner'),close('owner')],[T,H,S].map(kind=>now.close[kind]));
+test('마감 시각이 셋 다 있을 때만 날짜가 정해진 것으로 본다',()=>{
   assert.equal(now.dated,Boolean(now.close[T]&&now.close[H]&&now.close[S]));
 });
