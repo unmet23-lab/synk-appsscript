@@ -123,7 +123,7 @@ function createDocument() {
 
 // --- One scenario: a fresh store, server, window and app instance ------------------------------------
 let scenarios = 0;
-async function boot(t, { setup, faultsAtEntry = [], drawingHolds = 0 } = {}) {
+async function boot(t, { setup, faultsAtEntry = [], drawingHolds = 0, drawingNever = false } = {}) {
   let clock = 0, offset = 0, uuid = 0, raf = null, painting = true;
   const store = createStore({ lifeEnabled: true, now: () => BASE + offset + Math.floor(clock) });
   // Another window prepares the town (a seat, an episode), then leaves it: the app's first pulse takes the lease.
@@ -141,7 +141,7 @@ async function boot(t, { setup, faultsAtEntry = [], drawingHolds = 0 } = {}) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`, realFetch = globalThis.fetch;
   const doc = createDocument(), win = target(), media = [], intervals = [], gates = [], faults = [...faultsAtEntry], live = new Set();
-  const trace = { requests: [], frames: [] }, renderer = { requested: 1, painted: 1, ready: true, poses: 0 };
+  const trace = { requests: [], frames: [] }, renderer = { requested: 1, painted: 1, ready: true, poses: 0, waited: 0 };
   async function fetch(input, init = {}) {
     const url = new URL(input, origin), body = init.body ? JSON.parse(init.body) : null;
     const entry = { at: Math.round(clock * 1000) / 1000, path: url.pathname.replace('/api/preview/', ''), body };
@@ -199,7 +199,7 @@ async function boot(t, { setup, faultsAtEntry = [], drawingHolds = 0 } = {}) {
     sessionStorage: new Map(), localStorage: { getItem: () => null, setItem() {} },
     __dayHarness: { renderer: () => ({
       render() { if (drawingHolds) setImmediate(draw); return ++renderer.requested; },
-      drawn: () => renderer.painted >= renderer.requested || !drawingHolds ? Promise.resolve() : new Promise(resolve => drawnWaiters.push(resolve)),
+      drawn: () => { renderer.waited++; return drawingNever ? Promise.resolve(false) : renderer.painted >= renderer.requested || !drawingHolds ? Promise.resolve(true) : new Promise(resolve => drawnWaiters.push(resolve)); },
       stats: () => ({ ready: renderer.ready, renderedSerial: renderer.painted }),
       setPlayerPose() { renderer.poses++; }, setResidents() {}, setLight() {}, setAppearance() {}, dispose() {}, prepareInitialAssets() {}, resize() {} }) },
   };
@@ -417,6 +417,11 @@ test('늦은 답: 첫 그림이 창을 오래 붙잡는 느린 기기도 한 번
   assert.equal(app.metrics().connected, true);
   assert.equal(app.walk().enabled, true, 'walking starts on the first try too');
   assert.equal(byId(app, 'error').hidden, true);
+});
+test('늦은 답: 그림이 끝내 오지 않으면 한 번만 기다리고 들어온다', async t => {
+  const app = await boot(t, { drawingNever: true });
+  assert.equal(app.renderer.waited, 1);
+  assert.equal(app.metrics().connected, true);
 });
 test('늦은 답: 들어올 때 임대 답이 마감을 넘기면 말없이 다시 들어온다', async t => {
   const app = await boot(t, { faultsAtEntry: [{ match: isPulse, once: true, thrown: late() }] });

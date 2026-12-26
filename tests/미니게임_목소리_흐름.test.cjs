@@ -46,21 +46,15 @@ function mockTypecast() {
   });
   return new Promise(r => m.server.listen(0, '127.0.0.1', () => { m.origin = 'http://127.0.0.1:' + m.server.address().port; r(m); }));
 }
-// 아무 번호나 고르면 함께 도는 다른 시험의 포트와 가끔 겹친다. 비어 있는 번호를 받아 쓴다.
-const freePort = () => new Promise((ok, no) => {
-  const probe = http.createServer(); probe.once('error', no);
-  probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => ok(port)); });
-});
+// 번호는 도구가 직접 빈 것을 받는다. 시험이 먼저 골라 건네면 함께 도는 다른 시험의 번호와 가끔 겹친다.
 async function startTool(env) {
-  const port = await freePort();
-  const child = spawn(process.execPath, [TOOL, '--port', String(port)], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [TOOL, '--port', '0'], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
-  const base = 'http://127.0.0.1:' + port;
-  let page, token;
+  let base, page, token;
   try {
-    for (let i = 0; i < 100 && !out.includes('미니게임 목소리:'); i++) await new Promise(r => setTimeout(r, 100));
-    assert.ok(out.includes('미니게임 목소리:'), '도구가 뜬다: ' + out);
+    for (let i = 0; i < 100 && !(base = /미니게임 목소리: (http:\/\/127\.0\.0\.1:\d+) /.exec(out)?.[1]); i++) await new Promise(r => setTimeout(r, 100));
+    assert.ok(base, '도구가 뜬다: ' + out);
     page = await (await fetch(base + '/')).text();
     token = /const T='([0-9a-f]+)'/.exec(page)?.[1];
     assert.ok(token, '화면 토큰: ' + page.slice(0, 300));
