@@ -542,7 +542,7 @@ function main(argv) {
   console.log(`재료: ${out} · 장면 ${shots.length}칸 / 그림 ${sheets.length}장 · 지난 편 ${previous.length ? previous.map((p) => p.name).join(' · ') : '없음'}`);
   if (무음) for (const 줄 of 무음.줄) console.log(줄);
   if (자동글) console.log(자동글);
-  if (want === '자동' && who.계정 && previous.length < 2) console.log(`  지난 편을 ${previous.length}편만 찾았다(${who.계정} 판에 영상이 있는 편) — 9번은 그만큼만 본다`);
+  if (want === '자동' && who.계정 && previous.length < 2) console.log(previous.length ? `  지난 편을 ${previous.length}편만 찾았다(${who.계정} 판에 영상이 있는 편) — 9번은 그만큼만 본다` : `  지난 편을 찾지 못했다(${who.계정} 판에 영상이 있는 편). 지난 편과 견주는 9번은 묻지 않는다`);
   for (const 줄 of 다음글(args['브랜드'], 흠갈래, { 중간: args['중간'] === true, 그래픽질문 })) console.log(줄);
   if (args['중간'] === true) console.log(중간관문);
   if (무음 && 무음.질문) console.log(무음안내);

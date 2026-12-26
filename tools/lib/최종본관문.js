@@ -404,9 +404,10 @@ function 까닭관문(bundle, 확인 = require('./최종확인.js')) {
     if (bundle.prep?.브랜드 === 'LAB' || !확인.required(bundle.prep || {}, bundle.dir)) return { 켬: false, 미흡: new Set() };
     const s = 확인.stage(bundle);
     if (지난차례.has(s.차례)) return { 켬: false, 미흡: new Set() };
-    // 영상이 그대로인 「고칠 차례」에서만 지난 미흡 번호를 센다. 다시 렌더한 편까지 세면 까닭을 적어도 고칠 것이 되어 최종 확인을 다시 받지 못한다(11-27 여행 동선 편)
-    const r = s.차례 === '고칠 차례' ? 확인.read(bundle) : null;
-    return { 켬: true, 미흡: r && r.결과 === '미흡' ? 갈래번호들(r.갈래) : new Set(), 차례: s.차례, 끝화면: 편날짜(bundle.name) >= 끝화면까닭.부터 };
+    // 지난 미흡 번호는 영상이 그때 그대로인 동안만 센다. 다시 렌더한 편까지 세면 까닭을 적어도 고칠 것이 되어 최종 확인을 다시 받지 못한다(11-27 여행 동선 편).
+    // 게시글, 자료, 표지만 고친 편은 영상이 그대로라 계속 센다. 그래서 기록의 영상 지문만 견준다(보조자산은 주지 않는다)
+    const r = 확인.read(bundle), 그대로 = r?.결과 === '미흡' && !확인.changed(bundle, { 파일: r.파일 });
+    return { 켬: true, 미흡: 그대로 ? 갈래번호들(r.갈래) : new Set(), 차례: s.차례, 끝화면: 편날짜(bundle.name) >= 끝화면까닭.부터 };
   } catch { return { 켬: false, 미흡: new Set() }; }
 }
 

@@ -41,7 +41,7 @@ function 묶음읽기(갈래, 뿌리 = 본보기뿌리()) {
     const 파일들 = fs.readdirSync(path.join(자리, 묶음)).filter((f) => /\.jpg$/i.test(f)).sort();
     const 모으기 = (머리) => 파일들.filter((f) => f.normalize('NFC').startsWith(머리)).map((f) => path.join(자리, 묶음, f));
     const 고름 = 모으기('고름_'), 보냄 = 모으기('보냄_');
-    return { 묶음, 고름, 보냄, 때: 고름.length ? fs.statSync(고름[0]).mtimeMs : 0 };
+    return { 묶음, 고름, 보냄, 제품: 제품of(묶음, 갈래), 때: 고름.length ? fs.statSync(고름[0]).mtimeMs : 0 };
   }).filter((m) => m.고름.length && m.보냄.length).sort((a, b) => b.때 - a.때);
 }
 
@@ -102,7 +102,7 @@ function 본보기고르기(묶음들, 세로, 이름들 = [], 제품 = null) {
   const 모름 = 이름들.find((n) => !묶음들.some((m) => m.묶음 === n));
   if (모름) throw new Error(`본보기 묶음이 없다: ${모름}. 있는 묶음은 ${묶음들.map((m) => m.묶음).join(', ') || '없음'}`);
   const 모양 = 묶음들.filter((m) => 세로인가(m.고름[0]) === 세로);
-  const 차례 = [...모양, ...묶음들.filter((m) => !모양.includes(m))], 같은제품 = (m) => Boolean(제품) && 제품of(m.묶음) === 제품;
+  const 차례 = [...모양, ...묶음들.filter((m) => !모양.includes(m))], 같은제품 = (m) => Boolean(제품) && m.제품 === 제품;
   const 쓸 = 이름들.length ? 이름들.map((n) => 묶음들.find((m) => m.묶음 === n)) : [...차례.filter(같은제품), ...차례.filter((m) => !같은제품(m))];
   if (!쓸.length) return null;
   const 고름 = [쓸[0].고름[0], 쓸[1]?.고름[0] || 쓸[0].고름[1]].filter(Boolean);
@@ -140,12 +140,12 @@ const 제품취향 = {
   print: ['- 쪽마다 한눈에 팍 들어오는 것이 하나 있고 이름난 회사의 소개서처럼 전문적인 쪽을 고른다.',
     '- 여백만 넓어 자리를 낭비하거나 촌스러운 쪽, AI가 만든 티가 군데군데 보이는 쪽은 돌려보낸다.'],
 };
-// 담아 둔 묶음이 어느 제품의 것인지. 새 묶음을 담으면 여기에 한 줄을 더한다. 없는 묶음은 공통 기준으로 견준다
+// 담아 둔 묶음이 어느 제품의 것인지. 새 묶음을 담으면 여기에 한 줄을 더한다. 없는 묶음은 공통 기준으로 견준다. 발표물은 늘 소개서 기준으로 묻고 재니 적지 않는다
 const 묶음제품 = {
   PATH내길세겉_20261214: 'path', 'drama-entrance-1119': 'world', 'drama-today-v2-1118': 'world', 'synk-calm-말랑한숨-20261223': 'calm',
-  'synkim-두줄기홈-첫화면-20261208': 'home', 홈임팩트_20261222: 'home', PULSE소개서_20261223: 'print',
+  'synkim-두줄기홈-첫화면-20261208': 'home', 홈임팩트_20261222: 'home',
 };
-const 제품of = (묶음) => 묶음제품[묶음.normalize('NFC')] || null;
+const 제품of = (묶음, 갈래) => (갈래 === '발표물' ? 'print' : 묶음제품[묶음.normalize('NFC')] || null);
 const 제품확인 = (제품) => { if (!Object.hasOwn(제품취향, 제품)) throw new Error(`모르는 제품이다: ${제품}. 있는 제품은 ${Object.keys(제품취향).join(', ')}`); return 제품; };
 const 영상취향 = [
   '- 실제로 찍은 영화나 광고처럼 보이는 쪽을 고른다. 빛이 자연스럽고 결이 맑아야 한다. 뿌옇거나 CG 티가 나거나 억지로 꾸민 쪽은 돌려보낸다.',
@@ -237,7 +237,7 @@ async function 되돌려재기({ 갈래, 폴더, 묻기, 뿌리, 알림 = () => 
   const 대화들 = [];
   for (const m of 묶음읽기(갈래, 뿌리)) {
     const 장들 = [...m.고름, ...m.보냄].slice(0, 한대화);
-    const 제품 = 제품of(m.묶음);   // 한 대화에는 한 제품만 둔다. 기준이 제품마다 다르다
+    const { 제품 } = m;   // 한 대화에는 한 제품만 둔다. 기준이 제품마다 다르다
     const 자리 = 대화들.find((d) => d.제품 === 제품 && d.장들.length + 장들.length <= 한대화);
     const 쌍들 = 짝들(장들);
     if (자리) { 자리.장들.push(...장들); 자리.쌍들.push(...쌍들); } else 대화들.push({ 제품, 장들, 쌍들 });

@@ -813,6 +813,25 @@ test('까닭 관문 — 최종 확인 전 편의 되풀이 · 같은구도 · �
   assert.deepEqual([미흡.되풀이, 미흡.같은구도, 미흡.끝소리], [FIX, FIX, LOOK]);
 });
 
+test('까닭 관문 — 미흡을 받은 편은 게시글, 자료, 표지만 고치면 까닭이 있어도 고칠 것으로 남고, 영상을 다시 렌더하면 풀린다', (t) => {
+  const 확인 = require('../tools/lib/최종확인.js'), 묶음 = require('../tools/lib/게시묶음.js');
+  const 등급 = (고침) => {
+    const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-')), dir = path.join(뿌리, 'docs', '마케팅', 'synkbrief_시험_20261226');
+    t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+    const 쓰기 = (표) => { for (const [rel, 글] of Object.entries(표)) fs.writeFileSync(path.join(dir, rel), 글); };
+    쓰기({ '게시/최종.mp4': '첫 렌더', '게시/표지.jpg': '첫 표지', '게시/자료.json': '{"주소":"https://a.example"}', '게시글.md': '첫 게시글\n',
+      '게시/준비.json': JSON.stringify({ 브랜드: 'synkbrief', 슬롯: '2026-12-27', 상태: '완성', 최종본: '게시/최종.mp4', 검사: { 결과: '통과' }, 최종본판단: { 되풀이: '교차 편집이라 일부러 되풀이했다' },
+        판: [{ 계정: 'synkbrief-instagram', 파일: '게시/최종.mp4', 표지: '게시/표지.jpg', 시각: '2026-12-27T19:00:00+09:00' }] }) });
+    확인.write(묶음.load(dir), '미흡', '같은 구도가 되풀이된다', { 갈래: ['50'] });
+    쓰기(고침);
+    const b = 묶음.load(dir);
+    return finalCutFindings(b, [path.join(dir, '게시', '최종.mp4')], { run: () => ({ 걸림: [{ 항목: '되풀이', 초: 3, 글: '같은 그림이 3번 나온다' }] }), save: false, 관문: 관문들.까닭관문(b) }).find((f) => f.code === 'final-cut-되풀이').level;
+  };
+  assert.deepEqual([{}, { '게시글.md': '맞춤법만 고침\n' }, { '게시/자료.json': '{"주소":"https://b.example"}' }, { '게시/표지.jpg': '새 표지' }, { '게시/게시글.md': '새 게시글' },
+    { '게시/최종.mp4': '둘째 렌더' }, { '게시/최종.mp4': '둘째 렌더', '게시글.md': '새 글\n' }].map(등급), [FIX, FIX, FIX, FIX, FIX, LOOK, LOOK]);
+});
+
 test('까닭 관문 — 글자 자리(⑤ text-* · cover-safe-area)는 「<code>@<군데 수>」 까닭이 없으면 고칠 것, 군데가 늘면 다시 고칠 것, 번호 없는 확인할 것은 그대로', () => {
   const f = (code, message) => ({ level: LOOK, code, where: '최종.mp4', message });
   const 목록 = [f('text-right', '오른쪽 단추 자리 3군데 — 0.0초 「48,000,000원」'), f('cover-safe-area', '표지 아래 앱 글자 자리 2군데'), f('time-slot', '시각이 슬롯 날이 아니다'),
@@ -891,12 +910,17 @@ test('까닭 관문은 LAB 새 편이 최종 확인 관문에 들어도 켜지 �
 });
 
 test('까닭 관문을 켜는 편 — 두 브랜드에서 최종 확인을 아직 받지 않은 차례(제작 중 · 검사 고칠 것 · 다시 볼 차례 · 고칠 차례)만, 미흡 갈래는 번호로', () => {
-  const 가짜 = (차례, 기록 = null, prep = { 브랜드: 'synkbrief', 슬롯: FINAL_FROM }) => 관문들.까닭관문({ prep },
-    { required: (p) => p.브랜드 === 'synkbrief', stage: () => ({ 차례 }), read: () => 기록 });
+  const 가짜 = (차례, 기록 = null, prep = { 브랜드: 'synkbrief', 슬롯: FINAL_FROM }, 영상바뀜 = null) => 관문들.까닭관문({ prep },
+    { required: (p) => p.브랜드 === 'synkbrief', stage: () => ({ 차례 }), read: () => 기록, changed: () => 영상바뀜 });
   for (const 차례 of ['제작 중', '검사 고칠 것', '다시 볼 차례', '고칠 차례']) assert.equal(가짜(차례).켬, true, 차례);
   for (const 차례 of ['열림', '이미 걸림', '이미 나감', '등록 기다림', '판정 끝']) assert.equal(가짜(차례).켬, false, 차례);
   assert.equal(가짜('제작 중', null, { 브랜드: 'LAB' }).켬, false, 'LAB은 최종 확인 관문 밖');
   assert.deepEqual([...가짜('고칠 차례', { 결과: '미흡', 갈래: ['글자표', '끝약함', '50', '점프컷'] }).미흡].sort((a, b) => a - b), [2, 50]);
-  for (const 차례 of ['제작 중', '검사 고칠 것', '다시 볼 차례']) assert.equal(가짜(차례, { 결과: '미흡', 갈래: ['글자표', '끝약함', '50'] }).미흡.size, 0, `${차례}: 다시 렌더한 편은 지난 미흡 번호를 세지 않는다`);
+  for (const 차례 of ['제작 중', '검사 고칠 것', '다시 볼 차례']) {
+    const 기록 = { 결과: '미흡', 갈래: ['글자표', '끝약함', '50'] };
+    assert.equal(가짜(차례, 기록, undefined, '영상이 바뀌었다').미흡.size, 0, `${차례}: 다시 렌더한 편은 지난 미흡 번호를 세지 않는다`);
+    assert.equal(가짜(차례, 기록).미흡.size, 2, `${차례}: 영상이 그대로면 센다`);
+  }
+  assert.equal(가짜('다시 볼 차례', { 결과: '통과', 갈래: ['50'] }).미흡.size, 0);
   assert.equal(관문들.까닭관문({ prep: { 브랜드: 'synkbrief' } }, { required: () => true, stage: () => { throw Error('못 읽음'); } }).켬, false, '차례를 못 읽으면 켜지 않는다');
 });
