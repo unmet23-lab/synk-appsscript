@@ -219,6 +219,16 @@ test('문의로 보이지 않는 글은 본체를 나가지 않고, 가게 자�
   assert.equal((await app.copied(SEOYEON)).code, 'SIGN_IN_REQUIRED');
 });
 
+test('견적 비서 창에서 복사하거나 붙여 넣은 글은 받은 문의로 되돌아오지 않는다. 그 뒤에 복사해 오신 손님 글은 그대로 받는다', async t => {
+  const s = pc(t);
+  s.clock.at = NINE;
+  const app = s.launch(); await app.copying();
+  assert.equal((await app.estimate.open()).ok, true);
+  assert.deepEqual(await app.inWindow('ownCopy', { text: SEOYEON }), { ok: true });
+  assert.deepEqual(await app.copied(SEOYEON), { ok: true, copied: null });
+  assert.equal((await app.copied(PRICE)).copied.text, PRICE);
+});
+
 test('붙여 넣은 글도 같은 답장을 받는다. 이미 있는 주문에 온 말과 취소하는 말에는 답장을 쓰지 않는다', async t => {
   const s = pc(t);
   s.clock.at = NINE;
