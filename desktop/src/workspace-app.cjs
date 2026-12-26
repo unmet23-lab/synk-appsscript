@@ -114,9 +114,14 @@ function createWorkspaceApp({clientId,platform=process.platform,getAccount,getRe
     const at=now();if(at-lastExternal<EXTERNAL_GAP_MS)return;lastExternal=at;
     void Promise.resolve().then(()=>openExternal(destination)).catch(()=>{});
   }
+  // 회사 화면의 복사 단추(고객 안내문, 답장 초안, 링크)는 요청과 확인 두 자리에서 모두 허락해야 눌린다. 글을 쓰는 것만 열고 읽기(clipboard-read)는 닫아 둔다.
+  // 11-21에는 마이크와 스피커만 열어, 브라우저에서 되던 복사가 이 창에서만 「직접 복사해 주세요」로 떨어졌다(12-26)
+  const COPY='clipboard-sanitized-write';
   function permissionAllowed(contents,permission,details){
-    if(platform!=='win32'||!alive()||contents!==activeSurface.webContents)return false;
+    if(!alive()||contents!==activeSurface.webContents)return false;
     if(originOf(details?.requestingUrl)!==WORKSPACE_ORIGIN)return false;
+    if(permission===COPY)return true;
+    if(platform!=='win32')return false;
     if(permission==='media'){const types=details?.mediaTypes;const ok=Array.isArray(types)&&types.length>0&&types.every(type=>type==='audio');if(ok)micDocument=documentOf(contents);return ok;}
     return false;
   }
@@ -124,12 +129,13 @@ function createWorkspaceApp({clientId,platform=process.platform,getAccount,getRe
   const screenAsk=(permission,details)=>permission==='display-capture'||permission==='media'&&Array.isArray(details?.mediaTypes)&&details.mediaTypes.length===0;
   // 확인 처리기에는 웹 내용이 없을 수 있다. 이 통은 Workspace 전용이라 그때는 요청 출처와 품은 출처로 본다(검토 R15)
   function permissionChecked(contents,permission,requestingOrigin,details){
-    if(platform!=='win32'||!alive())return false;
+    if(!alive())return false;
     if(contents&&contents!==activeSurface.webContents)return false;
     // Electron은 출처를 끝에 /가 붙은 URL 꼴로 넘기기도 한다. URL로 풀어 출처 단위로 견준다(GPT 엔진 검수 GA5)
     if(originOf(requestingOrigin)!==WORKSPACE_ORIGIN&&originOf(details?.requestingUrl)!==WORKSPACE_ORIGIN)return false;
     if(details?.embeddingOrigin&&originOf(details.embeddingOrigin)!==WORKSPACE_ORIGIN)return false;
-    return permission==='media'&&details?.mediaType==='audio'||permission==='speaker-selection';
+    if(permission===COPY)return true;
+    return platform==='win32'&&(permission==='media'&&details?.mediaType==='audio'||permission==='speaker-selection');
   }
   function documentOf(contents){try{return contents.mainFrame?{contents,frame:contents.mainFrame,seq:documentSeq}:null;}catch{return null;}}
   // 트레이 메모리 줄이기가 묻는다. 소리가 나거나, 캡처되거나, 마이크를 허락한 문서가 그대로면 통화 중이다
