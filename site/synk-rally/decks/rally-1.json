@@ -1,0 +1,125 @@
+{
+ "id": "rally-1",
+ "app": "hangul",
+ "grade": 1,
+ "title": "말이 켜는 길 첫 밤",
+ "items": [
+  {
+   "id": "w8.w158",
+   "kind": "word",
+   "ko": "왼쪽",
+   "mean": {
+    "mn": "зүүн гар тал",
+    "en": "left"
+   }
+  },
+  {
+   "id": "w8.w159",
+   "kind": "word",
+   "ko": "오른쪽",
+   "mean": {
+    "mn": "баруун гар тал",
+    "en": "right"
+   }
+  },
+  {
+   "id": "w8.w209",
+   "kind": "word",
+   "ko": "천천히",
+   "mean": {
+    "mn": "аажуухан",
+    "en": "slowly"
+   }
+  },
+  {
+   "id": "w8.w210",
+   "kind": "word",
+   "ko": "빨리",
+   "mean": {
+    "mn": "хурдан",
+    "en": "quickly"
+   }
+  },
+  {
+   "id": "w3.w12",
+   "kind": "word",
+   "ko": "하나",
+   "mean": {
+    "mn": "нэг",
+    "en": "one"
+   }
+  },
+  {
+   "id": "w3.w13",
+   "kind": "word",
+   "ko": "셋",
+   "mean": {
+    "mn": "гурав",
+    "en": "three"
+   }
+  },
+  {
+   "id": "w8.w137",
+   "kind": "word",
+   "ko": "서울역",
+   "mean": {
+    "mn": "Сөүл буудал",
+    "en": "Seoul Station"
+   }
+  },
+  {
+   "id": "w8.w130",
+   "kind": "word",
+   "ko": "시청",
+   "mean": {
+    "mn": "Шичон, хотын захиргаа",
+    "en": "City Hall"
+   }
+  },
+  {
+   "id": "w8.w171",
+   "kind": "word",
+   "ko": "시장",
+   "mean": {
+    "mn": "зах",
+    "en": "market"
+   }
+  },
+  {
+   "id": "w8.w154",
+   "kind": "word",
+   "ko": "박물관",
+   "mean": {
+    "mn": "музей",
+    "en": "museum"
+   }
+  },
+  {
+   "id": "w8.w15",
+   "kind": "word",
+   "ko": "백",
+   "mean": {
+    "mn": "зуу",
+    "en": "hundred"
+   }
+  },
+  {
+   "id": "rally.w01",
+   "kind": "word",
+   "ko": "둘",
+   "mean": {
+    "mn": "хоёр",
+    "en": "two"
+   }
+  },
+  {
+   "id": "rally.w02",
+   "kind": "word",
+   "ko": "오십",
+   "mean": {
+    "mn": "тавь",
+    "en": "fifty"
+   }
+  }
+ ]
+}

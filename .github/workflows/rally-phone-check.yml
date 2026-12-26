@@ -1,0 +1,53 @@
+name: rally-phone-check
+
+# 시험용 가지에만 있는 흐름이다. 「말이 켜는 길」을 가상 아이폰의 사파리에서 열어 본다. 비밀값을 쓰지 않고 저장소에 쓰지 않는다.
+on:
+  push:
+    branches:
+      - 'claude/rally-phone-check-*'
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: startA, apis: '36 35 34', try: '흑백첫손,펠트첫손,흑백꾹,펠트밀기' }
+          - { name: restA, apis: '36 35 34', try: '펠트쉬기,흑백쉬기,펠트눕히기,흑백눕히기' }
+          - { name: feltA, apis: '36 35 34', try: '펠트완주' }
+          - { name: noirA, apis: '36 35 34', try: '흑백완주' }
+          - { name: newA, apis: 'new 36', try: '흑백첫손,펠트첫손,펠트쉬기,흑백눕히기' }
+    env:
+      MODE: android
+      APIS: ${{ matrix.apis }}
+      GPU: swangle_indirect
+      STEPS: ${{ matrix.try }}
+      LIMIT_MIN: 38
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 에뮬레이터 켜기
+        timeout-minutes: 25
+        run: cd lap && ln -s ../site site && bash android.sh
+      - name: 달려 보기
+        timeout-minutes: 42
+        run: cd lap && node phone.mjs
+      - name: 그림 줄이기
+        if: always()
+        run: cd lap && python3 shrink.py out || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rally-${{ matrix.name }}
+          path: lap/out
+          retention-days: 7
