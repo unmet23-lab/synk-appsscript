@@ -1,0 +1,43 @@
+name: rally-phone-check
+
+# 시험용 가지에만 있는 흐름이다. 「말이 켜는 길」을 가상 아이폰의 사파리에서 열어 본다. 비밀값을 쓰지 않고 저장소에 쓰지 않는다.
+on:
+  push:
+    branches:
+      - 'claude/rally-phone-check-*'
+
+permissions:
+  contents: read
+
+jobs:
+  why:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 48
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: why18, on: macos-15, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '', try: 'level felt trace light mip refl srgb aa a2c rest inst draw still dpr aniso fence mac macfelt again' }
+          - { name: why26, on: macos-15, ios: '26', device: 'iPhone 17', xcode: '/Applications/Xcode_26.3.app', try: 'level felt trace mip srgb refl inst light mac again' }
+    env:
+      IOS: ${{ matrix.ios }}
+      DEVICE: ${{ matrix.device }}
+      XCODE: ${{ matrix.xcode }}
+      TRY: ${{ matrix.try }}
+      LIMIT_MIN: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 색인 끄기
+        run: sudo mdutil -a -i off || true
+      - name: 열어 보기
+        timeout-minutes: 44
+        run: bash ios.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rally-${{ matrix.name }}
+          path: out
+          retention-days: 7
