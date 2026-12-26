@@ -44,3 +44,15 @@ test('WORLD serves only public TOPIK exclusion metadata and audio beneath its ba
  const head=await request('/world/topik-items/holdout.mjs','HEAD');assert.equal(head.status,200);assert.equal(head.body,'');
  assert.equal((await request('/world/topik-items/holdout.mjs','POST')).status,405);
 });
+
+// The pages ask for /assets/me/ on every open. A fresh checkout has no built copy (dist/ is ignored by git), so the server builds it from source.
+test('WORLD serves the shared SYNK files from source without a prior build',async t=>{
+ const {files}=await import('../../play-common/me/build.mjs'),made=files(),directory=fs.mkdtempSync(path.join(os.tmpdir(),'synk-world-shared-static-'));
+ const context={http,fs,path,URL,port:0,shared:undefined,publicConfig:{basePath:'/world/'},home:directory,root:directory,town:directory,brandOpening:directory,allowedGames:new Set(),mime:{'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2'},json:(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));}};
+ const server=vm.runInNewContext(source.slice(start,end)+'\nserver',context,{filename:fileURLToPath(new URL('../server.mjs',import.meta.url)),importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});await new Promise(r=>server.listen(0,'127.0.0.1',r));context.port=server.address().port;
+ t.after(async()=>{await new Promise(r=>server.close(r));fs.rmSync(directory,{recursive:true,force:true});});
+ function request(route,method='GET'){return new Promise((resolve,reject)=>{const req=http.request({hostname:'127.0.0.1',port:context.port,path:route,method},res=>{const chunks=[];res.on('data',b=>chunks.push(b));res.on('end',()=>resolve({status:res.statusCode,body:Buffer.concat(chunks),type:res.headers['content-type']}));});req.on('error',reject);req.end();});}
+ for(const name of ['me.js','me.css','calm.css','me-ko.woff2','me-la.woff2']){const result=await request('/assets/me/'+name);assert.equal(result.status,200,name);assert.ok(result.body.equals(made[name]),name);assert.equal(result.type,context.mime[path.extname(name)],name);}
+ for(const name of ['none.js','build.mjs','constructor','%2e%2e%2fbuild.mjs'])assert.notEqual((await request('/assets/me/'+name)).status,200,name);
+ const head=await request('/assets/me/me.js','HEAD');assert.equal(head.status,200);assert.equal(head.body.length,0);
+});
