@@ -74,7 +74,7 @@ class 멈춤 extends Error { constructor(글, 코드 = 1) { super(글); this.코
 function 돌리기(명령, 인자, { cwd, env, input, timeout, 허용 = [0] } = {}) {
   const r = spawnSync(명령, 인자, { cwd, env, input, timeout, encoding: 'utf8', windowsHide: true, maxBuffer: 256 << 20 });
   if (r.error) throw new 멈춤(`${명령}을 못 돌렸다: ${r.error.code || r.error.message}`);
-  if (허용 && !허용.includes(r.status)) throw new 멈춤(`${명령} ${인자.slice(0, 3).join(' ')} 실패(${r.status}): ${String(r.stderr || r.stdout).trim().split('\n').slice(-3).join(' / ').slice(0, 400)}`);
+  if (허용 && !허용.includes(r.status)) throw new 멈춤(`${명령} ${인자.slice(0, 3).join(' ')} 실패(${r.status}): ${String(r.stderr || r.stdout).split('\n').filter((x) => x.trim()).slice(-6).join(' / ').slice(0, 600)}`); // git은 진짜 까닭을 뒤따르는 오류 네댓 줄보다 먼저 적는다
   return r;
 }
 const git = (root, 인자, 옵션 = {}) => String(돌리기('git', ['-c', 'core.quotepath=false', '--no-pager', ...인자], { cwd: root, ...옵션 }).stdout).replace(/\r?\n$/, '');
@@ -982,14 +982,15 @@ function 합치기({ root, 바탕, 머리, 이름, 부르기 = gh, 쉼ms = 3000 
 /** 도구만 받은 사본에 나머지 파일을 편다. 받을 목록은 시험이 원래 도는 워크플로의 것을 쓴다 — 여기 또 적으면 두 곳이 어긋난다.
  *  「넓게」는 wide-tests.yml의 시험을 고른 때다. 그 시험은 그림과 소리도 읽어서, 없으면 깨지거나 켜 둔 시험 서버를 못 닫고 끝없이 기다린다.
  *  받던 연결이 멈추면 git은 스스로 끝나지 않는다(12-26, 보통 1분 안에 끝나는 걸음이 10분 한도까지 서 있다가 시험도 못 해 보고 깨졌다).
- *  1분 동안 거의 오지 않으면 git이 놓게 하고 한 번 더 받는다. */
+ *  2분 동안 거의 오지 않으면 git이 놓게 하고 한 번 더 받는다. 멀쩡할 때도 GitHub가 파일을 묶는 12초쯤은 거의 오지 않는다(12-26에 잼). */
 function 펼치기(root, 어디) {
   const 받기 = (인자, 옵션) => {
-    const 부르기 = (더) => 돌리기('git', ['sparse-checkout', ...인자], { cwd: root, env: { ...process.env, GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '60' }, ...옵션, ...더 });
-    const r = 부르기({ 허용: null });
-    if (r.status === 0) return 0;
-    console.log(`  파일을 받다 끊겨 한 번 더 받는다: ${String(r.stderr).trim().split('\n').slice(-2).join(' / ').slice(0, 300)}`);
-    부르기();
+    const 부르기 = () => 돌리기('git', ['sparse-checkout', ...인자], { cwd: root, env: { ...process.env, GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }, ...옵션 });
+    try { 부르기(); } catch (e) {
+      if (!/could not fetch \w+ from promisor remote/.test(e.message)) throw e; // 잠금처럼 받기와 상관없는 실패는 다시 하지 않는다
+      console.log(`  파일을 받다 끊겨 한 번 더 받는다: ${e.message}`);
+      부르기();
+    }
     return 0;
   };
   if (어디 === '화면') {
