@@ -286,10 +286,12 @@ const pasted = $('#pasted'), read = $('#paste-read'), take = $('[data-take]');
 const listed = ids => LINES.filter(l => ids.includes(l.id)).map(l => l.label).join(', ');
 /** 남은 글을 앞에서부터 몇 줄만, 긴 줄은 줄여서 */
 const some = (left, most, long, gap = ', ') => left.slice(0, most).map(t => ([...t].length > long ? `${[...t].slice(0, long).join('').trim()}…` : t)).join(gap) + (left.length > most ? `${gap === '\n' ? gap : ' '}외 ${left.length - most}줄` : '');
+/** 수업 활동지를 옮긴 글이다: 활동지에 인쇄된 묻는 말이 들어 있다. 사진에서 뽑은 글은 묻는 말 가운데서도 줄이 바뀐다 */
+const fromPaper = text => { const tight = s => s.replace(/[^\p{L}\p{N}]/gu, ''), all = tight(text); return LINES.some(l => all.includes(tight(l.ask))); };
 function look(left = []) {
   const got = readSheetText(pasted.value, left), ids = Object.keys(got), row = (head, text) => { const r = make('span'); r.append(`${head} `, make('span', '', text)); return r; };
   take.disabled = !ids.length;
-  read.replaceChildren(...(ids.length ? [row(`${HOW[ids.length - 1]} 줄을 읽었습니다.`, listed(ids)), ...(left.length ? [row('남은 글', some(left, 3, 30))] : [])] : pasted.value.trim() ? ['채울 내용을 찾지 못했습니다. 한 줄씩 직접 적을 수 있습니다.'] : torn ? ['도중에 글이 잘려 읽지 못했으니 적어 둔 글을 복사해 이 칸에 붙이면 됩니다.'] : []));
+  read.replaceChildren(...(ids.length ? [row(`${HOW[ids.length - 1]} 줄을 읽었습니다.`, listed(ids)), ...(left.length ? [row('남은 글', some(left, 3, 30))] : [])] : left.length > 1 && fromPaper(pasted.value) ? ['답이 뒤로 몰려 어느 번호의 답인지 알 수 없습니다. 늘 쓰던 AI에 사진을 올려 「번호대로 옮겨 줘」라고 적고 받은 글을 붙이면 됩니다.'] : pasted.value.trim() ? ['채울 내용을 찾지 못했습니다. 한 줄씩 직접 적을 수 있습니다.'] : torn ? ['도중에 글이 잘려 읽지 못했으니 적어 둔 글을 복사해 이 칸에 붙이면 됩니다.'] : []));
   return got;
 }
 pasted.addEventListener('input', () => look());
