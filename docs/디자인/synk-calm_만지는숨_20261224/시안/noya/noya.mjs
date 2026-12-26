@@ -3,8 +3,8 @@
 const PILES = 16, PILE_PX = 256;
 // 그림마다 다른 자리(그림 픽셀). center는 몸이 바닥에 닿은 곳, hand는 보이지 않는 손이 오가는 길, brow는 두 귀 사이의 이마다
 export const PLATES = {
-  ph: { size: [852, 1846], center: [700, 1560], ridge: 715, floor: 1622, left: 8, earL: [140, 1190], earR: [450, 1150], hand: [[704, 1390], [676, 1140], [640, 812]], brow: [310, 1240], finger: 23 },
-  pc: { size: [1536, 1024], center: [1200, 890], ridge: 240, floor: 931, left: 447, earL: [552, 630], earR: [775, 590], hand: [[1150, 770], [1112, 556], [1052, 322]], brow: [665, 650], finger: 22 },
+  ph: { size: [852, 1846], center: [700, 1560], ridge: 680, floor: 1672, left: 4, earL: [120, 1230], earR: [415, 1075], hand: [[688, 1420], [668, 1112], [606, 792]], brow: [285, 1215], finger: 23 },
+  pc: { size: [1586, 992], center: [1240, 860], ridge: 187, floor: 958, left: 462, earL: [610, 600], earR: [870, 485], hand: [[1236, 764], [1196, 530], [1130, 296]], brow: [752, 622], finger: 22 },
 };
 
 const VS_FULL = `#version 300 es
@@ -70,7 +70,7 @@ void main(){
   vec3 N=normalize(vec3(N0.xy/N0.z-g,1.)); vec3 L=normalize(key.xyz);
   vec3 col=texture(plateT,u).rgb; vec3 low=.25*(textureLod(plateT,(p+vec2(5.,2.))/size,2.7)+textureLod(plateT,(p+vec2(-2.,5.))/size,2.7)+textureLod(plateT,(p+vec2(-5.,-2.))/size,2.7)+textureLod(plateT,(p+vec2(2.,-5.))/size,2.7)).rgb; vec3 wh=texture(whoT,u).rgb; float cream=wh.g,face=1.-min(1.,abs(wh.r*4.25-2.)*2.),rim=smoothstep(0.,.9,wh.b); vec3 tex=clamp(col/max(low,vec3(.0008)),0.,1.8);
   // 누운 결: 사진의 잔결을 쓴 방향으로 빗어 늘이고, 결이 갈라지는 자리에만 옅은 가르마를 둔다
-  vec2 fr=normalize(vec2(.35,1.)+.8*(vec2(hash(floor(p*.05)),hash(floor(p*.05)+7.))-.5)); float id=strand(fr,p);
+  vec2 fr=normalize(vec2(.35,1.)+.4*vec2(sin(p.x*.043+p.y*.021),sin(p.y*.037-p.x*.029))); float id=strand(fr,p);
   vec4 s=texture(stateT,(p+vec2(id-1.,strand(vec2(1.,0.),p*1.3)-1.)*3.2)/size);
   // 얼굴은 털이 짧다. 자국을 넓고 부드럽게 펴고, 눈매와 콧등의 결은 그대로 둔 채 빛만 따라오게 한다. 부위가 만나는 가장자리(rim)에서는 어디든 자국이 잦아든다
   if(face>.01){ vec2 sum=vec2(0.); float n=0.; for(int i=0;i<12;i++){ float a=float(i)*2.39996+id*1.7,r=sqrt((float(i)+.5)/12.)*38.; vec2 w=p+vec2(cos(a),sin(a))*r; float k=step(abs(texelFetch(whoT,ivec2(w*.5),0).r*4.25-2.),.5)*exp(-r*r/1300.); sum+=k*texture(stateT,w/size).xy; n+=k; } s.xy=mix(s.xy,sum/max(n,1e-3),face); }
@@ -81,19 +81,19 @@ void main(){
   float seen=mix(1.,smoothstep(.0040,.0220,dot(low,vec3(.2126,.7152,.0722))),step(abs(wh.r*4.25-3.),.5));
   col*=mix(1.,.55+.45*id,grain*M*(1.-len));
   // 손이 지나간 자리는 사진의 털 대신 쓴 쪽으로 빗긴 털로 바뀐다
-  vec2 fb=fibre(nap,p); float hair=min(fb.g,2.3),st=mix(1.,mix(fb.r,hair,.85),mix(.36,.50,own)); float tuft=mix(.24,mix(.34,.20,cream),own); vec3 rr=vec3(1.-tuft+tuft*hair); col=mix(col,low*rr,len*mix(.92,.70,cream)*(1.-.82*face));
+  vec2 fb=fibre(nap,p); float hair=min(fb.g,2.3),st=mix(1.,mix(fb.r,hair,.85),mix(.36,.50,own)); float tuft=mix(.40,mix(.60,.24,cream),own); vec3 rr=vec3(1.-tuft+tuft*hair); col=mix(col,low*rr,len*mix(.80,.62,cream)*(1.-.82*face));
   vec2 e1=vec2(2.4,0.)/size; float part=(texture(stateT,p/size+e1.xy).x-texture(stateT,p/size-e1.xy).x)+(texture(stateT,p/size+e1.yx*size.x/size.y).y-texture(stateT,p/size-e1.yx*size.x/size.y).y);
   col*=1.-clamp(part*M,-.03,.13)*(.55+.45*st)*rim*(1.-face);
   float to=dot(nap,normalize(key.xy)); float lit=smoothstep(-.35,.75,dot(N0,normalize(key.xyz)));
-  float gain=to>0.?1.+len*to*mix(mix(1.12,1.75,own),.24,cream)*(.50+.85*st)*mix(.10+.90*lit,.34+.80*lit,own):exp(len*to*mix(mix(.62,.70,own),.20,cream)*(1.15-.30*st)); col*=gain;
-  { vec3 G=normalize(vec3(N0.xy/N0.z+slope*2.2,1.)); float edge=clamp(glow(G,L)/glow(N0,L),.45,2.0); col*=mix(1.,edge,1.-cream*.6); col+=vec3(.010,.0115,.023)*max(edge-1.,0.)*(1.-cream)*st*seen; }
+  float gain=to>0.?1.+len*to*mix(mix(.85,1.42,own),.22,cream)*(.50+.85*st)*mix(.10+.90*lit,.34+.80*lit,own):exp(len*to*mix(mix(.62,.70,own),.20,cream)*(1.15-.30*st)); col*=gain;
+  { vec3 G=normalize(vec3(N0.xy/N0.z+slope*2.2,1.)); float edge=clamp(glow(G,L)/glow(N0,L),.45,2.0); col*=mix(1.,edge,1.-cream*.6); col+=vec3(.0120,.0107,.0255)*max(edge-1.,0.)*(1.-cream)*st*seen; }
   // 내려 쓴 길에는 비단 같은 옅은 윤이 남는다
-  col+=vec3(.0125,.0165,.0500)*own*len*max(-to,0.)*(.25+.75*hair)*(.35+.65*lit)*(1.-cream)*seen;
-  col+=vec3(.040,.046,.110)*len*max(to,0.)*st*st*lit*lit*(1.-cream)*sheen*seen;
+  col+=vec3(.0180,.0160,.0384)*own*len*max(-to,0.)*(.25+.75*hair)*(.35+.65*lit)*(1.-cream)*seen;
+  col+=vec3(.0400,.0357,.0854)*len*max(to,0.)*st*st*lit*lit*(1.-cream)*sheen*seen;
   // 눌린 자리의 그늘과 숨 따라 차오르는 빛
   col*=glow(N,L)/glow(N0,L)*ao; float up=smoothstep(-.1,.9,dot(N0,L)); col*=1.+key.w*breath*(.35+.95*up)*mix(1.,.35,cream);
   // 손을 따라다니는 빛
-  vec3 alb=mix(low/max(dot(low,vec3(.2126,.7152,.0722)),.0015)*vec3(.016),low*.62,cream); alb=mix(alb,vec3(.0265,.0295,.050),.62*(1.-cream))*seen; vec3 add=vec3(0.);
+  vec3 alb=mix(low/max(dot(low,vec3(.2126,.7152,.0722)),.0015)*vec3(.016),low*.62,cream); alb=mix(alb,vec3(.0257,.0229,.0547),.62*(1.-cream))*seen*smoothstep(.0006,.0050,dot(low,vec3(.2126,.7152,.0722))); vec3 add=vec3(0.);
   for(int i=0;i<2;i++){ vec3 P=vec3(lamp[i].xy-q0,lamp[i].z); float p2=dot(P,P); vec3 Lp=P/sqrt(p2); float d=dot(N,Lp); float at=lamp[i].z*lamp[i].z/p2; at*=at; add+=lamp[i].w*at*(smoothstep(-.15,.95,d)*.8+1.5*pow(1.-clamp(N.z,0.,1.),2.)*smoothstep(-.1,.7,d)); }
   col+=alb*add*mix(lampTint,vec3(dot(lampTint,vec3(.3333))),.8*cream)*M*mix(tex*(.6+.4*id),vec3(.10+.95*st*st)*mix(vec3(1.),clamp(rr,0.,1.6),.6),len)*mix(1.,gain,.6);
   col*=mix(grade,vec3(dot(grade,vec3(.3333))),.62*cream)*light*smoothstep(0.,3.,p.x);                          // 크림색 털에는 빛깔을 덜 입힌다
@@ -125,7 +125,7 @@ export class Noya {
     this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao); const A = (n) => gl.getAttribLocation(this.stampP.p, n); gl.enableVertexAttribArray(A('a')); gl.vertexAttribPointer(A('a'), 2, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
     for (const [n, off] of [['seg', 0], ['prm', 16]]) { gl.enableVertexAttribArray(A(n)); gl.vertexAttribPointer(A(n), 4, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(A(n), 1); } gl.bindVertexArray(null);
     // press와 lamp의 자리는 그림 픽셀, 귀의 각은 라디안이다
-    this.look = { breath: 0, follow: 0, lean: [0, 0], earL: 0, earR: 0, tip: [0, 0], sway: [0, 0], drag: [0, 0], press: [[0, 0, 60, 0], [0, 0, 60, 0]], lamp: [[0, 0, 150, 0], [0, 0, 150, 0]], grade: [1, 1, 1], tint: [1, 1, 1], key: [-.55, -.70, .30, .42], light: 1, swell: [.016, .058], grain: .16, sheen: .60 };
+    this.look = { breath: 0, follow: 0, lean: [0, 0], earL: 0, earR: 0, tip: [0, 0], sway: [0, 0], drag: [0, 0], press: [[0, 0, 60, 0], [0, 0, 60, 0]], lamp: [[0, 0, 150, 0], [0, 0, 150, 0]], grade: [1, 1, 1], tint: [1, 1, 1], key: [-.55, -.70, .30, .42], light: 1, swell: [.016, .058], grain: .08, sheen: .60 };
   }
 
   tex(target, unit, opts) { const gl = this.gl; const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t); for (const [k, v] of Object.entries(opts)) gl.texParameteri(target, gl[k], gl[v]); return t; }
