@@ -171,9 +171,12 @@ final class Fingers: XCTestCase {
     judge("window 적으면 처음 글과 안내가 물러난다") { until(20) { text("words") == "" } }
     let bells = number("rung"); until(200) { number("clear") >= 38 }; rest(2); shot("window-3-night")
     let night = fog((0.5, 0.4), (0.5, 0.9)); judge("window 저절로 다 걷히고 풍경이 운다 \(night)") { number("clear") >= 38 && number("rung") > bells && night.count == 2 && night[0] < 0.1 && night[1] < 0.1 }; fits("window 다 걷힌 밤")
-    coord(middle).press(forDuration: 12); let misty = fog((0.62, 0.5), (0.5, 0.6)); shot("window-4-breath"); judge("window 꾹 누르면 다시 서린다 \(misty)") { misty.count == 2 && misty[0] > 0.5 && misty[1] > 0.5 }
+    tell("__keep([0.62,0.5],[0.5,0.6])"); coord(middle).press(forDuration: 12); shot("window-4-breath"); fresh()
+    let misty = (page()["most"] as? [NSNumber])?.map { $0.doubleValue } ?? []; tell("__keep()"); judge("window 꾹 누르면 다시 서린다 \(misty)") { misty.count == 2 && misty[0] > 0.5 && misty[1] > 0.5 }
     rest(2); rub(y, 2); XCUIDevice.shared.press(.home); rest(8); safari.activate(); rest(4)
-    let after = fog((0.5, y), (0.2, y)); shot("window-5-return"); judge("window 다른 앱에 다녀오면 적은 것이 없다 \(after)") { until(30) { text("hidden") == "0" && age() < 10 } && after.count == 2 && after[0] > 0.9 && after[1] > 0.9 }
+    let after = fog((0.5, y), (0.2, y)); shot("window-5-return")
+    let even = after.count == 2 && abs(after[0] - after[1]) < 0.1, night2 = number("clear") >= 38 // 다 걷힌 밤에 떠났으면 밤 그대로다. 적은 자국만 없으면 된다
+    judge("window 다른 앱에 다녀오면 적은 것이 없다 \(after)") { until(30) { text("hidden") == "0" && age() < 10 } && even && (night2 || after[0] > 0.9) }
     rub(y, 2); judge("window 다녀와서도 적으면 소리가 난다") { until(20) { text("audio") == "running" } }
     tap("help") { text("sheet") == "near" }; judge("window 도움 전화가 열린다") { text("sheet") == "near" }; rest(2); shot("window-6-help"); tap("close") { text("sheet") == "-" }
     XCUIDevice.shared.orientation = .landscapeLeft; until(30) { size.width > size.height }; rest(6); rub(0.5, 2); shot("window-7-wide"); fits("window 눕힌 창")
