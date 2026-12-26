@@ -1,5 +1,5 @@
 // 시안에 나오는 글과 문제. 문제와 풀이는 SYNK LEVEL 13과(experiences/synk-level/content/u13)에 실린 것 그대로다.
-// 주문과 길 안내는 그 과의 문형으로 새로 쓴 보기이고, 몽골어 도움말은 원어민 확인 전이다.
+// 주문과 길 안내는 그 과의 문형으로 새로 쓴 보기다.
 
 import { values } from './값.mjs';
 
