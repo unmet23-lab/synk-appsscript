@@ -25,10 +25,14 @@ var state = {
   openEvidence: {},
   selectedBoxId: null,
   confirmDisconnectBoxId: null,
+  // watch: 연결하면서 먼저 읽어 두기를 함께 켤지. 고르기 전(null)에는 지금 상태를 따르고, 첫 메일함이면 켜져 있다
+  // again: 다시 잇는 중인 메일함의 번호
   connectForm: {
     provider: 'gmail',
     address: '',
-    password: ''
+    password: '',
+    watch: null,
+    again: ''
   },
   renderedConnectKey: '',
   openBuckets: {

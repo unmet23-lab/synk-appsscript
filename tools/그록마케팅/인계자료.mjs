@@ -50,7 +50,8 @@ function grouped(rows,day,accounts){
 export const channels=(rows,day)=>grouped(rows,day,{}).platform;
 export const accountStats=(rows,day,accounts)=>grouped(rows,day,accounts).accounts;
 
-const radarJobs={'pulse-briefs-grok':'해외영상','shift-b2b-leads-grok':'해외기업','engine-news-grok':'엔진소식'};
+// 엔진 소식은 12월 26일부터 쉰다. 집계와 보충은 하지 않고, 쉬기 전에 찾은 출처만 서른 날 동안 겹침으로 막는다.
+const radarJobs={'pulse-briefs-grok':'해외영상','shift-b2b-leads-grok':'해외기업','engine-news-grok':null};
 export function radar(repo,day,dir){
   const seen=new Set(),result={};
   for(const [job,name] of Object.entries(radarJobs)){
@@ -89,7 +90,7 @@ export function radar(repo,day,dir){
         }
       }
     }
-    result[name]={최근30일보고서:received,오늘새출처:today?added:null,...(backup?{그록보충:backup}:{})};
+    if(name)result[name]={최근30일보고서:received,오늘새출처:today?added:null,...(backup?{그록보충:backup}:{})};
   }
   return {seen,result};
 }

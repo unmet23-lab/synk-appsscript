@@ -52,6 +52,18 @@ let stateRev = 0;
 // 직접 입력칸의 글 그대로(틀린 글도 다시 그릴 때 지우지 않는다). 칩이나 결과로 넘어가면 비운다.
 // 결과 화면 「내 조건」에서 지우거나 틀리게 고친 글도 여기 남겨, 다시 그려도 이전 금액이 칸에 되살아나지 않게 한다.
 let fundsDraft = null;
+// 마지막으로 누른 자리와, 결과 화면을 연 누름. 금액을 두 번 누른 손님의 둘째 누름이 같은 자리에 뜬 결과의 단추(카드 저장, 앱 열기)에 닿지 않게 한다.
+let lastTap = null;
+let openingTap = null;
+root.addEventListener('click', (e) => {
+  const o = openingTap;
+  if (o && e.detail > 0 && state.screen === 'result' && e.timeStamp - o.at < 600 && Math.hypot(e.clientX - o.x, e.clientY - o.y) < 24) {
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  lastTap = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+}, true);
 // 넓은 화면(1024px 이상)에서는 결과 오른쪽 위 「내 조건」을 늘 펼쳐 두고, 좁은 화면에서는 한 줄 요약으로 접는다.
 const WIDE = window.matchMedia('(min-width: 1024px)');
 
@@ -271,6 +283,7 @@ function chooseFunds(manwon) {
   const opening = state.screen !== 'result';
   needFirst = false;
   pendingOpen = false;
+  if (opening) openingTap = lastTap;
   setState({ fundsManwon: manwon, screen: 'result' });
   if (opening) {
     try { if (history.state?.studyCheck !== 'result') history.pushState({ studyCheck: 'result' }, ''); } catch { /* 기록을 못 남겨도 화면은 연다 */ }

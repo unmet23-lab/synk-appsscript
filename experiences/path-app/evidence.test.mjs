@@ -562,6 +562,24 @@ test('다음 면접이나 다음 발표를 물으면 아직 지나지 않은 날
   assert.deepEqual(wrongOf(rows), []);
 });
 
+test('면접, 발표, 등록금 날짜가 모두 지난 뒤에 물으면 나중 차수의 줄이 먼저고, 차수를 콕 집으면 그 차수의 줄이 첫 답이다', () => {
+  const wrong = []; let seen = 0;
+  for (const p of programs) for (const [lang, asks] of [['ko', [['면접', '면접 언제예요?', '1차 면접 언제였어요?'], ['합격 발표', '합격 발표 언제예요?', '1차 합격 발표 언제였어요?'], ['등록금', '등록금 언제 내요?', '1차 등록금 언제 내요?']]],
+    ['en', [['interview', 'When is the interview?', 'When was the round 1 interview?'], ['results', 'When do results come out?', 'When did round 1 results come out?'], ['tuition', 'When is tuition due?', 'When is round 1 tuition due?']]]]) for (const [thing, q, one] of asks) {
+    const told = rowsOf(`prog-${p.id}-apply`, lang).filter((s) => /^(\d차에 원서를 낸 뒤|After applying in round \d): /.test(s)).flatMap((s) => { const day = s.split(', ').map((x) => x.replace(/^.*: /, '')).find((x) => x.startsWith(thing))?.match(/\d{4}-\d\d-\d\d/g)?.at(-1); return day ? [[day, s]] : []; });
+    if (told.length < 2) continue;
+    const [day, last] = [...told].sort().at(-1), now = new Date(Date.parse(`${day}T12:00:00+09:00`) + 864e5);
+    for (const [ask, want] of [[q, last], [one, told[0][1]]]) {
+      const { hits } = findEvidence(ask, { lang, programs, rules, target: p.id, now });
+      if (!hits.length) continue; // 확인한 지 오래되어 근거에서 빠졌다
+      seen++;
+      if (hits[0].line !== want) wrong.push(`${p.id} ${ask} (${day} 다음 날): ${say(hits[0])}`);
+    }
+  }
+  assert.ok(seen > 10, `${seen}`);
+  assert.deepEqual(wrong, []);
+});
+
 test('서류 기한, 서류 보낼 곳, 원서 접수 비용, 계열을 물으면 그 값이 적힌 줄이 첫 답이다', () => {
   const rows = [];
   for (const p of programs) {
@@ -855,6 +873,52 @@ test('두 대학을 견주면 두 대학의 줄을 함께 보이고, 대학 이�
     for (const q of [`${nameOf(p.id)} 가고 싶은데 어떻게 해요?`, `${nameOf(p.id)} 유학 어떻게 준비해요?`]) rows.push([q, 'ko', null, (h) => h?.item === `prog-${p.id}`]);
   }
   assert.deepEqual(wrongOf(rows), []);
+});
+
+test('토픽에 apply한다고 물어도 접수 날짜를, 서류를 언제 뗀 것이어야 하는지 물으면 그 대학에 내는 서류의 기한을 답하고, 영어로 적은 다른 대학 이름을 놓치지 않는다', () => {
+  const rows = [], reg = (h) => /^post-topik/.test(h?.item || '') && /regist/i.test(h.line) && DAY.test(h.line);
+  for (const target of targets) {
+    for (const q of ['When can I apply for TOPIK?', 'Can I still apply for TOPIK?', 'Is it too late to apply for TOPIK?', 'When does the TOPIK application start?', "I want to study in Korea next year but I don't know when TOPIK registration is"]) rows.push([q, 'en', target, reg]);
+    for (const q of ['Can I apply online? (Sun Moon University)', 'When is the application deadline of Sun Moon University?', 'How much is the tuition at Dong Seoul University?']) rows.push([q, 'en', target, (h) => !h?.program]);
+  }
+  for (const p of programs) {
+    const mine = (h) => h?.program === p.id, name = nameOf(p.id);
+    for (const it of items.filter((x) => x.id.startsWith('doc-') && x.program === p.id)) {
+      const by = it.lines.ko.find((s) => /^날짜 조건: .*\d+(일|개월) 안에 발급된/.test(s)), paper = it.lines.ko[0].match(/[가-힣]*(잔고증명서|아포스티유)/)?.[0];
+      if (by && paper) for (const q of [`${name} ${paper} 언제 뗀 거여야 돼요?`, `${name} ${paper} 발급한 지 며칠 이내꺼여야 돼요?`]) rows.push([q, 'ko', null, (h) => h?.item === it.id && h.line.startsWith('날짜 조건: ')]);
+    }
+    if (rowsOf(`prog-${p.id}-apply`).some((s) => /등록금:? \d/.test(s))) for (const q of ['등록금 내는 날', '등록금 내는 시기 알려 주세요']) rows.push([`${name} ${q}`, 'ko', null, (h) => mine(h) && /등록금:? \d/.test(h.line)]);
+    rows.push([`토픽 점수가 아예 없는데 ${name} 갈 수 있어요?`, 'ko', null, (h) => mine(h) && h.key === first(`토픽 점수가 없는데 ${name} 갈 수 있어요?`)?.key]);
+    rows.push([`${name} 기숙사 신청했어요. 배정 결과 언제 나와요?`, 'ko', null, (h, hits) => !hits.some((x) => /합격 발표/.test(x.line))]);
+  }
+  assert.ok(rows.length > 60, `${rows.length}`);
+  assert.deepEqual(wrongOf(rows), []);
+});
+
+test('예약을 어떤 말로 물어도 지금 예약 없이 가도 되는지부터 보이고, 이미 한 예약을 물으면 그 예약의 줄을, 비자센터를 물으면 비자센터의 줄을 보인다', () => {
+  const VISIT = 'post-visa-hikorea-visit-2026', CENTER = ['post-visa-kvac-jan-2027', 'post-visa-kvac-only-2027'];
+  const paused = (h) => h?.item === VISIT && /예약 없이|멈춘|without a HiKorea booking|paused/.test(h.line), kept = (h) => h?.item === VISIT && /이미 해 둔|already have/.test(h.line), center = (h) => CENTER.includes(h?.item);
+  // 하이코리아가 예약을 다시 열어 그 글이 바뀌면 그 줄을 묻는 시험은 쉰다
+  const wrong = [], has = (id, lang, re) => { const it = items.find((x) => x.id === id); return Boolean(it) && rowsOf(id, lang).some((s) => re.test(s)); };
+  for (const [lang, on, ok, asks] of [
+    ['ko', has(VISIT, 'ko', /멈춘/), paused, ['하이코리아 예약 돼요?', '방문예약 해야 해요?', '출입국 예약 어떻게 해요?', '예약 없이 가도 돼요?', '예약 안 하고 가도 되나요?', '출입국관리사무소 그냥 가도 돼요?', '출입국사무소에 바로 가도 되나요?', '외국인등록증 만들러 예약 없이 가도 돼요?', '외국인등록 예약 꼭 해야 돼요?', '하이코리아 예약이 안 잡혀요']],
+    ['en', has(VISIT, 'en', /paused/), paused, ['Can I book a visit on HiKorea?', 'Can I still reserve a visit at HiKorea?', 'Can I make a HiKorea reservation?', 'How do I schedule an immigration visit?', 'Can I just walk in to the immigration office?', 'Do I need to reserve before getting my ARC?', 'HiKorea won\'t let me reserve', 'Can I go without a reservation?']],
+    ['ko', has(VISIT, 'ko', /이미 해 둔/), kept, ['예약 이미 했는데 가도 돼요?', '하이코리아 예약해 놨는데 유효해요?', '벌써 방문예약 했는데 그대로 가도 돼요?', '하이코리아 예약 취소 어떻게 해요?']],
+    ['en', has(VISIT, 'en', /already have/), kept, ['I already have a HiKorea booking, can I still go?', 'I already reserved a visit, is it valid?', 'How do I cancel my HiKorea booking?']],
+    ['ko', has(CENTER[0], 'ko', /예약/), center, ['KVAC 예약 없이 가도 돼요?', '비자센터 예약 어떻게 해요?', '비자센터 그냥 가도 돼요?', '비자 신청 예약해야 해요?', '비자 접수하러 갈 때 예약 필요해요?']],
+    ['en', has(CENTER[0], 'en', /book/), center, ['How do I reserve a KVAC visit?', 'Can I visit KVAC without a reservation?', 'Is a reservation required at the visa center?', 'How to make an appointment at the visa center?', 'Can I walk in at KVAC?']]
+  ]) if (on) for (const q of asks) { const h = first(q, lang); if (!ok(h)) wrong.push(`${q}: ${say(h)}`); }
+  assert.deepEqual(wrong, []);
+});
+
+test('「무엇 없이 돼요?」는 그것을 적은 줄로 답하고, 한국어를 몰라도 된다는 줄은 한국어를 물을 때만 답이다', () => {
+  const wrong = [];
+  for (const [lang, q, re] of [['ko', '잔고증명 없이 비자 나와요?', /잔고 ?증명/], ['ko', '아포스티유 없이 돼요?', /아포스티유/], ['ko', '졸업증명서 없이 지원 돼요?', /졸업/], ['ko', '전주대 면접 없이 갈 수 있어요?', /면접/], ['ko', '여권 없이 지원할 수 있어요?', /여권/], ['ko', '번역 없이 내도 돼요?', /번역/], ['ko', '유학원 없이 비자 신청할 수 있어요?', /직접|유학원/], ['ko', '한국어 없이 지원 돼요?', /한국어/], ['ko', '토픽 없이 돼요?', /한국어|TOPIK/],
+    ['en', 'Can I apply without an apostille?', /apostille/i], ['en', 'Can I apply without a passport?', /passport/i], ['en', 'Can I apply without an interview?', /interview/i], ['en', 'Can I get a visa without a bank statement?', /₩|bank/i], ['en', 'Can I apply without Korean?', /Korean|TOPIK/]]) {
+    const h = first(q, lang);
+    if (!re.test(h?.line || '') || (!/한국어|토픽|Korean/.test(q) && /몰라도|TOPIK은 필수가 아니|TOPIK is not required/.test(h.line))) wrong.push(`${q}: ${say(h)}`);
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('아주 긴 글이나 기호뿐인 글을 넣어도 멈추지 않고 답한다', () => {

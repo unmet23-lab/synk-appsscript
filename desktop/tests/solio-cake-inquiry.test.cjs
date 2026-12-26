@@ -187,7 +187,7 @@ test('엑셀 없이 같은 고객의 원본 메일만으로 보완 답변을 반
   assert.match(folder(first,['수신','케이크는 1호로, 오후 3시 픽업할게요.'])[0].detail,/여섯 항목/);
   assert.equal(caseNote([input,'케이크 수령일은 12월 24일로 해 주세요.']).review,true);
 });
-function fixture(readPlan){
+function fixture(readPlan,device={}){
   const ignore=()=>{},handlers={},actions=[];
   let binding={owner:'test-member',generation:1},instance,rows=[];
   class BrowserWindow extends EventEmitter{
@@ -195,11 +195,11 @@ function fixture(readPlan){
     async loadURL(url){instance=this;this.webContents.mainFrame={url};}
     show(){} isDestroyed(){return false;} destroy(){this.emit('closed');}
   }
-  const boxes=[{id:'box',label:'shop@example.org',phase:'complete'}];
+  const boxes=[{id:'box',label:'shop@example.org',provider:'naver',phase:'complete'}];
   const snapshot=()=>({ok:true,data:{threads:rows,selectedThreads:rows,boxes}});
   const windows=createEstimateWindow({BrowserWindow,ipcMain:{handle:(id,f)=>{handlers[id]=f;}},
     session:{fromPartition:()=>({setPermissionRequestHandler:ignore,setPermissionCheckHandler:ignore,webRequest:{onBeforeRequest:ignore}})},
-    userData:'synthetic-vault',getBinding:()=>binding,getParent:ignore,readPlan,
+    userData:'synthetic-vault',getBinding:()=>binding,getParent:ignore,readPlan,...device,
     serviceFactory:()=>({opened:ignore,close:ignore,snapshot,action:name=>{actions.push(name);rows=[thread(gmail())];return snapshot();}})});
   return {windows,actions,boxes,hide:()=>instance.destroy(),expire(){binding=null;windows.sync();},read:()=>handlers['synk:estimate-read']({sender:instance.webContents,senderFrame:instance.webContents.mainFrame})};
 }
@@ -234,16 +234,21 @@ test('다른 업종, 계획 읽기 실패, 로그인 전환 중에는 추가로 
   assert.deepEqual(app.actions,[]);
 });
 
-test('창 닫기 동의는 현재 로그인과 연결한 메일함에서만 유지하며 늦은 응답을 무시한다',async t=>{
+test('켜 둔 확인은 창을 닫아도 현재 로그인과 연결한 메일함에서만 이어지며 늦은 응답을 무시한다',async t=>{
+  const userData=fs.mkdtempSync(path.join(os.tmpdir(),'estimate-watch-')),local=process.env.LOCALAPPDATA;
+  process.env.LOCALAPPDATA=userData;
+  t.after(()=>{if(local===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=local;fs.rmSync(userData,{recursive:true,force:true});});
+  const safeStorage={isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v).reverse(),decryptString:v=>Buffer.from(v).reverse().toString()};
+  // 기기 설정을 파일에서 읽는 동안은 실제 시간으로 기다린다
+  const later=setTimeout,settle=()=>new Promise(resolve=>later(resolve,60));
   t.mock.timers.enable({apis:['setTimeout']});
   for(const mode of ['off','expire','stop','late','fail','changed','enabled']){
     let read=async()=>plan;
-    const f=fixture(()=>read());
+    const f=fixture(()=>read(),{userData:path.join(userData,mode),safeStorage,deviceEnabled:true,notify(){}});
     await f.windows.open();
     const watch=(await f.windows.opsSnapshot()).data.watch;
     assert.equal(watch.enabled,false);
-    assert.equal(await f.windows.setWatch(true,'wrong'),false);
-    if(mode!=='off')assert.equal(await f.windows.setWatch(true,watch.key),true);
+    if(mode!=='off')assert.equal(await f.windows.setWatch('on'),require('../src/solio-customer-copy.json').on);
     f.hide();
     if(mode==='expire')f.expire();
     if(mode==='stop')await f.windows.setWatch(false);
@@ -266,7 +271,9 @@ test('창 닫기 동의는 현재 로그인과 연결한 메일함에서만 유�
       assert.ok(closed.data.closedAt&&closed.data.watchStopped);
       assert.ok(!closed.data.threads.some(c=>c.replyDraft||c.request||c.evidence));
     }
-    if(mode==='fail'||mode==='changed')assert.ok((await f.windows.opsSnapshot()).data.watchStopped);
+    if(mode==='changed')assert.ok((await f.windows.opsSnapshot()).data.watchStopped);
+    // 가게 정보를 잠깐 읽지 못한 것으로는 끄지 않고 다시 본다
+    if(mode==='fail')assert.ok((await f.windows.opsSnapshot()).data.watch.retrying);
     f.windows.close();
   }
 });

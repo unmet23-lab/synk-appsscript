@@ -88,6 +88,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     core.syncWorkflowBoardDoor(scene);
     // synk-solio 낱말로 연 방은 그리기가 끝난 뒤에 잇는다(그리기 안에서 다시 그리지 않게)
     if (core.pendingFill && !core.fillDrain) core.fillDrain = setTimer(() => { core.fillDrain = null; if (core.drainStoreFill()) render(); }, 0);
+    if (!core.copyDrain && core.copyTurn.due) core.copyDrain = setTimer(() => { core.copyDrain = null; core.copyTurn.catchUp(); }, 0);
     if (core.pendingBackupTopic && !core.backupDrain) core.backupDrain = setTimer(() => { core.backupDrain = null; if (core.drainBackupTopic()) render(); }, 0);
     core.syncClock(scene);
     core.syncMoon();
@@ -267,6 +268,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'today-fix': return core.todayFixAct(payload);
       // 오늘 한 목록(solio-today-list-view.mjs)과 그 위의 한 장씩 보기가 보내는 단추 열쇠, 칸, 키, 폭
       case 'today-list': return core.todayHandle(payload);
+      // 이 창에서 복사하거나 붙여 넣은 글. 복사한 글 알아서 넣기가 다시 열지 않게 알아 둔다
+      case 'own-copy': core.copyTurn.own(typeof payload === 'string' ? payload : ''); return true;
       case 'office': return core.officeHandle(payload);
       // AI 도구 연결 상태 줄의 「다시 확인」(구독과 정산, 협업 흐름)
       case 'runtime-check': return core.inspectApi ? (void core.inspectRun('ai-runtime'), render(), true) : false;
@@ -302,6 +305,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         }
         return true;
       // 창이 가려지면 설정 백업 폴링을 즉시 거둔다(설계 검토 A-1 · A-3)
+      // 창이 닫힌다. 적으시던 답장은 0.9초를 기다리지 않고 바로 본체에 남긴다
+      case 'pagehide': core.replyCtl.flush(); return true;
       case 'hidden': core.syncOffice(null); core.settingsBackupFeedWait = null; core.syncBackupPoll(false, false); return true;
       case 'escape': return escape();
       default: return false;
@@ -448,6 +453,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       core.listCtl.dispose();
       core.deckCtl.dispose();
       core.askCtl.dispose();
+      core.replyCtl.dispose();
+      core.copyTurn.dispose();
       core.planCtl.dispose();
       core.taxCtl.dispose();
       core.handCtl.dispose();

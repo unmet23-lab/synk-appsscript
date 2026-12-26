@@ -226,11 +226,14 @@ test('실제 견적 IPC에서 다른 창을 거부하고 승인한 기준은 같
     async loadURL(url){this.webContents.mainFrame.url=url;}
     show(){} destroy(){this.emit('closed');}
   }
-  const w=createEstimateWindow({BrowserWindow:Window,userData:root,getParent:()=>null,
+  const local=process.env.LOCALAPPDATA;process.env.LOCALAPPDATA=root;
+  t.after(()=>{if(local===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=local;});
+  const safeStorage={isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v).reverse(),decryptString:v=>Buffer.from(v).reverse().toString()};
+  const w=createEstimateWindow({BrowserWindow:Window,userData:root,getParent:()=>null,deviceEnabled:true,safeStorage,notify(){},
     getBinding:()=>({owner,generation}),readPlan:async()=>({ok:true,canon:{identity:{industry:'케이크 공방'}}}),
     ipcMain:{handle:(k,v)=>handlers.set(k,v)}, session:{fromPartition:()=>({setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}}})},
     serviceFactory:()=>({opened(){},close(){},snapshot:async()=>({ok:true,data:{
-      boxes:[{id:'box',label:'연습',provider:'fixture',phase:'complete'}],threads:[thread]}})})});
+      boxes:[{id:'box',label:'연습',provider:'naver',phase:'complete'}],threads:[thread]}})})});
   t.after(()=>w.close());
   const action=handlers.get('synk:estimate-action');
   const evt=()=>({sender:panel.webContents,senderFrame:panel.webContents.mainFrame});
@@ -243,7 +246,7 @@ test('실제 견적 IPC에서 다른 창을 거부하고 승인한 기준은 같
   const initial=(await w.opsSnapshot()).data;
   assert.equal(initial.threads[0].orderRules.freeLetters,2);
   assert.equal(initial.watch.enabled,false);
-  assert.equal(await w.setWatch(true,initial.watch.key),true);
+  assert.equal(await w.setWatch('on'),require('../src/solio-customer-copy.json').on);
   panel.destroy();
   const background=(await w.opsSnapshot()).data;
   assert.equal(background.watch.enabled,true);

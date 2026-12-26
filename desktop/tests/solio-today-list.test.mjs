@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import {
   TODAY_SOURCES, LIST_BANDS, ITEM_ID, TITLE_MAX, ACTS_MAX, LEDGER_DAYS, LEDGER_MAX, COPY_GUARD_MS, CANON_FIELDS, canonFillOf,
   placeWords, hashText, safeKey, cutTitle, dayWords, validateItem, degradeItem, rememberCheck, keptVerdicts, KEPT_ROWS, UNSET_WORDS, fromCheck, CHECK_SAY, queueFp, fromQueue, doneForQueue,
-  opsFp, fromOps, fromCollect, fromSetup, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, listHead, busyKey, textKey, buildTodayModel, buildTodayList, nextAfter,
+  opsFp, fromOps, fromCollect, fromSetup, mailOff, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, listHead, busyKey, textKey, buildTodayModel, buildTodayList, nextAfter,
 } from '../renderer/solio-today-list.mjs';
 import { TODAY_CTA, TODAY_PICK_ORDER } from '../renderer/solio-today-oneclick.mjs';
 import { solioQueue, solioTodoItems } from '../renderer/solio-queue.mjs';
@@ -400,7 +400,7 @@ test('가게 업무: 이미 끝낸 이번 주 카드와 그날의 묶음 카드�
   const pick = (id, label) => [{ id, label }];
   const { items } = fromOps({ cards: [
     { id: 'order-day', kind: 'work', title: '오늘 먼저 확인할 주문과 연락', detail: '오늘 받은 미처리 메일 2건', blocked: true },
-    { id: 'order-watch', kind: 'work', title: '5분마다 새 메일 확인  켜짐', choices: pick('stop', '5분마다 새 메일 확인 중지') },
+    { id: 'order-watch', kind: 'work', title: '메일 문의 먼저 읽어 두기  켜짐', choices: pick('stop', '끄기') },
     { id: 'order-notice-1', kind: 'work', title: '서류 준비 표시 완료 지원사업', choices: pick('ready', '준비 표시 취소') },
     { id: 'order-link-1', kind: 'work', title: '케이크 주문 메일 접수처 확인', draft: '주문 링크', choices: pick('clear', '접수처 선택 해제') },
     { id: 'receipt-1', kind: 'tax', title: '확인한 결제 메일', choices: pick('receipt', '확인 취소') },
@@ -504,6 +504,36 @@ test('처음 할 일: 줄에는 짧은 글이 서고, 사업계획서 심사는 
   assert.deepEqual(ids(fromSetup({ setups: plan, firstrunDue: true })), ['setup:firstrun'], '처음 안내가 곧 묻는다');
   // 목록의 좁은 칸에 들어가는 길이다
   for (const i of fromSetup({ canon: { ok: true, canon: {} }, setups: [SETUPS[0]], opsNoFolder: true, firstrunDue: true })) assert.ok(i.line.length <= 24, i.line);
+});
+
+test('메일 문의 먼저 읽어 두기: 꺼져 있고 켤 수 있을 때만 처음 할 일로 서고, 업무 줄로는 켜져 있든 꺼져 있든 서지 않는다', () => {
+  const data = (on, ...choices) => ({ mail: { reading: false, on }, cards: [{ id: 'order-watch', kind: 'work', title: '메일 문의 먼저 읽어 두기', choices: choices.map(id => ({ id, label: id === 'on' ? '켜 두기' : '끄기' })) }] });
+  assert.deepEqual([data(false, 'on'), data(false, 'on', 'stop'), data(true, 'stop'), data(false, 'stop'), { mail: { on: false }, cards: [] }, { mail: { on: false } }, {}, null].map(mailOff), [true, true, false, false, false, false, false, false]);
+  for (const d of [data(false, 'on'), data(true, 'stop')]) assert.deepEqual(fromOps(d).items, []);
+  const [it, ...rest] = fromSetup({ mailOff: true, opsNoFolder: true });
+  assert.deepEqual([it.id, it.title, it.line, acts(it), ids(rest)], ['setup:mail', '메일 문의 먼저 읽어 두기', '답장과 견적을 써 둡니다.', ['on:do:go', 'later:skip'], ['setup:ops-folder']]);
+  assert.deepEqual([it.detail.acts[0].label, it.detail.acts[0].run], ['켜 두기', { ops: { id: 'order-watch', choose: 'on', mail: true } }]);
+  assert.match(it.detail.lead, /보내는 것은 사장님이 누르실 때만/);
+  assert.deepEqual(validateItem(it), []);
+  assert.deepEqual(ids(fromSetup({})), [], '켜져 있거나 이 PC에서 켤 수 없으면 서지 않는다');
+});
+
+test('복사한 글 알아서 넣기: 손으로 넣어 보신 뒤에 한 번 권하고, 메일을 권하는 동안에는 기다린다', () => {
+  const [it, ...rest] = fromSetup({ copyOff: true, opsNoFolder: true });
+  assert.deepEqual([it.id, it.title, it.line, acts(it), ids(rest)], ['setup:copy', '복사한 글 알아서 넣기', '복사만 해 오시면 답장을 써 둡니다.', ['on:do:go', 'later:skip'], ['setup:ops-folder']]);
+  assert.deepEqual([it.detail.acts[0].label, it.detail.acts[0].run], ['켜 두기', { ops: { catch: true } }]);
+  assert.match(it.detail.lead, /앞으로 나온 그때 한 번만 보고, 문의가 아닌 글은 버립니다/);
+  assert.ok(it.line.length <= 24, it.line);
+  assert.deepEqual(validateItem(it), []);
+  assert.deepEqual(ids(fromSetup({ copyOff: true, mailOff: true })), ['setup:mail']);
+});
+
+test('끊긴 메일함은 지금 하실 일로 서고, 단추 하나가 다시 잇는 자리를 연다', () => {
+  const lost = { id: 'order-mail-lost', kind: 'work', title: '메일함 다시 잇기', detail: 'shop@example.com의 비밀번호가 맞지 않습니다.', blocked: true };
+  const { items } = fromOps({ cards: [lost] }), [it] = items;
+  assert.deepEqual([items.length, it.band, it.title, it.detail.acts.map(a => a.label)], [1, 'now', '메일함 다시 잇기', ['다시 잇기']]);
+  assert.deepEqual(it.detail.acts[0].run, { ops: { id: 'order-mail-lost', estimate: true } });
+  assert.deepEqual(validateItem(it), []);
 });
 
 /* 웹에서 넣은 견적 한 건(synk.im 솔리오 쪽의 「PC 앱에서 이어 쓰기」, 2026-12-23) */
@@ -1032,4 +1062,54 @@ test('한 일을 마친 줄은 노란 단추를 다음 단추로 옮기고(next)
   // 없는 단추 이름이거나, 그 뒤 줄의 지문이나 단추가 하는 일이 바뀌었으면(과세 유형을 바꿔 글이 달라짐) 그대로다
   for (const m of [{ ...mark, id: '없음' }, { ...mark, fp: '["다른 지문"]' }, { ...mark, run: '{"copy":"앞의 글"}' }, 'done'])
     assert.deepEqual(yellow(buildTodayList(world({ ui: { sel, next: { [owner]: m } } }))), yellow(plain), JSON.stringify(m));
+});
+
+/* ── 일정에서 오는 줄(2026-12-26) ── */
+const HOUR = 36e5, GO = { id: 'e1', kind: 'go', title: '한빛 유치원 배달', start: NOW + 5 * HOUR, at: NOW + 5 * HOUR, detail: '오늘 오후 3시입니다. 오후 2시 30분에 나서면 됩니다.', urgent: false, then: [] };
+const agendaDay = (agenda, more) => buildTodayModel({ queue: { queue: [], later: [], agenda }, sched: SCHED, now: NOW, ...more });
+test('일정: 오늘 약속은 약속 시각을 말하고 「확인했어요」로 그날은 걷힌다. 뒤의 약속이 늘어도 다시 서지 않고, 시작이 가까워지면 한 번 다시 선다', () => {
+  const id = 'queue:agenda-e1', then = [{ title: '다온상점 미팅', start: NOW + 7 * HOUR }, { title: '월세 입금', start: NOW + 8 * HOUR }];
+  const it = fromQueue({ agenda: [{ ...GO, then }] }, NOW)[0];
+  assert.deepEqual([it.id, it.title, it.line, it.meta, it.detail.lead], [id, '한빛 유치원 배달', '오늘 오후 3시입니다.', '', GO.detail]);
+  assert.match(it.detail.table[0].join(' '), /^그다음 오[전후] \d{1,2}시 다온상점 미팅 외 1건$/);
+  assert.deepEqual(it.detail.acts.map(a => [a.label, a.kind, a.go]), [['확인했어요', 'skip', true], ['일정 보기', 'open', false]]);
+  assert.deepEqual(it.detail.acts[1].run, { open: { kind: 'room', key: 'chief', agenda: true, agendaId: 'e1' } });
+  assert.deepEqual(validateItem(it), []);
+  const press = agendaDay([GO], { ui: { sel: id } }).resolve(`act:${id}:seen`);
+  assert.deepEqual([press.act.run, press.act.undo], [{ ledger: 'known' }, true]);
+  // 확인한 것은 넘긴 일이 아니다. 끝 화면이 「넘긴 한 가지는 내일 다시 올려 둡니다」라고 하지 않는다
+  assert.deepEqual(['known', 'today'].map(how => { const m = agendaDay([GO], { ledger: ledgerMark(null, press.owner, press.fp, how, NOW) }); return [m.scene.bands.now.rows.length, m.tally.off]; }), [[0, 0], [0, 1]]);
+  const seen = ledgerMark(null, press.owner, press.fp, 'known', NOW), shown = (row, now = NOW) => agendaDay([row], { ledger: seen, now }).scene.bands.now.rows.map(r => r.id);
+  assert.deepEqual([shown(GO), shown({ ...GO, then, detail: '오늘 오후 3시입니다.' })], [[], []]);
+  assert.deepEqual(shown({ ...GO, urgent: true }, NOW + 4.6 * HOUR), [id]);
+  assert.deepEqual(shown({ ...GO, start: GO.start + HOUR }), [id], '시각을 옮긴 약속은 새로 알린다');
+});
+test('일정: 준비와 결과, 보낼 글은 따로 서고 카드에서 바로 답한다. 종류를 모르는 줄에도 여는 길은 있다', () => {
+  const more = [{ id: 'e2', kind: 'prep', title: '다온상점 미팅', step: 'brief', start: NOW + 3 * 24 * HOUR, detail: '12월 18일 금요일 오전 10시 약속입니다. 오늘 상담 내용을 정리해 두면 됩니다.' }, { id: 'e3', kind: 'result', title: '가온 상담', start: NOW - 2 * HOUR, detail: '오늘 오전 8시 약속이었습니다. 어떻게 끝났나요?' },
+    { id: 'e4', kind: 'reply', title: '가람 회의', draft: '안녕하세요.\n자료를 보냅니다.', start: NOW - 26 * HOUR, detail: '보내기로 한 자료가 있습니다. 함께 보낼 글은 써 두었습니다.' }];
+  // 늦게 온 자료에서도 오늘 약속이 맨 앞이다
+  const all = [...more, GO], rows = agendaDay(all).scene.bands.now.rows.map(r => r.id);
+  assert.deepEqual(rows, ['queue:agenda-e1', 'queue:agenda-e2-prep', 'queue:agenda-e3-result'], '본체가 정한 차례 그대로 셋까지다');
+  assert.deepEqual(agendaDay([...all].reverse()).scene.bands.now.rows.map(r => r.id), ['queue:agenda-e1', 'queue:agenda-e4-reply', 'queue:agenda-e3-result']);
+  // 오늘은 넘긴 줄은 자리를 차지하지 않는다. 하나를 넘기면 뒤에 있던 일이 선다
+  const passed = fromQueue({ agenda: all }, NOW).find(i => i.id === 'queue:agenda-e3-result');
+  assert.deepEqual(agendaDay(all, { ledger: ledgerMark(null, passed.id, passed.fp, 'today', NOW) }).scene.bands.now.rows.map(r => r.id), ['queue:agenda-e1', 'queue:agenda-e2-prep', 'queue:agenda-e4-reply']);
+  // 급한 보낼 글이 셋 쌓여도 오늘 약속은 밀려나지 않는다
+  assert.deepEqual(agendaDay([GO, ...[1, 2, 3].map(n => ({ ...more[2], id: 'r' + n, urgent: true }))]).scene.bands.now.rows.map(r => r.id), ['queue:agenda-r1-reply', 'queue:agenda-r2-reply', 'queue:agenda-e1']);
+  const see = sel => { const { head, acts, draft } = agendaDay(all.filter(x => sel.includes(x.id)), { ui: { sel } }).scene.detail; return [head, acts.filter(a => a.go).map(a => a.label), acts.filter(a => !a.go).map(a => a.label), draft?.text ?? '']; };
+  assert.deepEqual([...rows, 'queue:agenda-e4-reply'].map(see), [
+    ['한빛 유치원 배달', ['확인했어요'], ['일정 보기'], ''],
+    ['다온상점 미팅 준비하기', ['챙겼어요'], ['준비할 것 보기', '오늘은 넘기기'], ''],
+    ['가온 상담 결과 적기', ['잘 마쳤어요'], ['자료를 보내기로 했어요', '거절하셨어요', '일정 보기', '오늘은 넘기기'], ''],
+    ['가람 회의 자료 보내기', ['보낼 글 복사'], ['보냈어요', '일정 보기', '오늘은 넘기기'], '안녕하세요.\n자료를 보냅니다.']]);
+  for (const it of fromQueue({ agenda: all }, NOW)) assert.deepEqual(validateItem(it), [], it.id);
+  // 준비는 셋까지 잇달아 선다. 이름이 저마다 달라야 방금 끝낸 카드가 되돌아온 것으로 보이지 않는다
+  assert.deepEqual(['brief', 'quote', 'review'].map(step => fromQueue({ agenda: { ...more[0], step } }, NOW)[0].title), ['다온상점 미팅 준비하기', '다온상점 미팅 견적 준비하기', '다온상점 미팅 자료 확인하기']);
+  // 이동 시간을 적은 약속은 시작이 아니라 나설 때가 가까운 것이다
+  const leave = NOW + 20 * 6e4, meta = row => fromQueue({ agenda: { ...GO, ...row } }, NOW)[0].meta;
+  assert.deepEqual([meta({ start: NOW + 2 * HOUR, leave, urgent: true }), meta({ start: NOW + 2 * HOUR, leave: NOW - 6e4, urgent: true }), meta({ start: NOW + 20 * 6e4, urgent: true }), meta({ start: NOW - 6e4, urgent: true }), meta({ start: NOW + 2 * HOUR, urgent: false })], ['곧 출발', '', '곧 시작', '', '']);
+  // 이름이 길어도 할 일은 잘리지 않는다
+  assert.match(fromQueue({ agenda: { ...more[1], title: '아주 긴 이름의 '.repeat(12) + '미팅' } }, NOW)[0].title, /^.{1,50}… 결과 적기$/);
+  assert.deepEqual(fromQueue({ agenda: { id: 'm1', title: '거래처 미팅', detail: '오후에 만납니다.' } }, NOW)[0].detail.acts.map(a => a.label), ['일정 보기']);
+  assert.deepEqual(fromQueue({ agenda: [null, {}, 'x'] }, NOW), []);
 });

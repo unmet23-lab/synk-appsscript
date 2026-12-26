@@ -344,6 +344,14 @@ test('과정 목록 도움말: 근거 묶음의 실제 과정 이름이 모두 �
   for (const pr of progs) assert.ok(it.lines.ko[0].includes(pr.title.ko.split(' · ')[0]), pr.id);
 });
 
+test('답에 그대로 보이는 한국어 줄은 앞말의 받침에 맞춰 「이에요」와 「예요」를 쓴다', () => {
+  const wrong = [];
+  for (const it of byId.values()) for (const line of it.lines.ko) for (const [word, last, end] of line.matchAll(/([가-힣])(이에요|예요)/g)) {
+    if (((last.charCodeAt(0) - 0xac00) % 28 !== 0) !== (end === '이에요')) wrong.push(`${it.id}: ${word}`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
 test('상담 자료: 실제 과정마다 교육국제화역량 인증 항목이 제 출처와 확인일로 따로 있다', () => {
   for (const p of programsFor(PROGRAMS, true)) {
     const it = byId.get('prog-' + p.id + '-accreditation');

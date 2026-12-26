@@ -4,13 +4,11 @@
  * 공개 — synk.im에 내 파일만 얹어 올린다. synk.im = 공개 저장소 unmet23-lab/synk-policy의 main(GitHub Pages, Jekyll 기본 빌드).
  *
  *   node tools/공개.js 올리기 <항목…> [옵션]                                    미리 보기(커밋·push 안 함)
- *   node tools/공개.js 올리기 <항목…> -m "<메시지>" --실행 --계획 <해시> --검수 <이름>  계획 대조 → 커밋 → push → 공개 주소 바이트 대조 → 배포 점검
+ *   node tools/공개.js 올리기 <항목…> -m "<메시지>" --실행 --계획 <해시> --검수 <이름>  계획 대조 → 커밋 → push → 공개 주소 바이트 대조 → 바뀐 쪽 걷기
  *                                                                              이름은 이 변경을 깨 본 기록이다(tools/검수.mjs). 깨 보지 않았으면 --검수없이 "<까닭>"
- *   node tools/공개.js 확인 <커밋> [--재실행]                                    올라간 커밋을 다시 대조하고 배포 점검을 기다린다(남의 공개도 된다)
+ *   node tools/공개.js 확인 <커밋>                                               올라간 커밋을 다시 대조하고 바뀐 쪽을 걸어 본다(남의 공개도 된다)
  *                                                                              Pages 배포 유실(빈칸 · 멈춤 꼴)이면 빈 커밋 하나로 새 배포를 건다(아래 「Pages 유실」)
  *   node tools/공개.js 채우기 [<공개경로 glob>…]                                 공개 뒤 비워진 CDN에 큰 영상을 한 번씩 받아 채운다(기본 PATH 면접 영상)
- *   node tools/공개.js 기준 [--점검 <실행 id>] [<쪽 경로…> | --전부] [-m … --실행 --계획 <해시>]
- *                                                                              배포 점검 한 회차의 캡처를 기준 이미지로 올린다(의도한 변경일 때만)
  *
  *   항목: <공개경로>=<로컬 파일·폴더> · 또는 --원본 <폴더> 아래의 <경로>(그 경로가 공개 경로다. --공개폴더 <앞>으로 앞을 붙인다)
  *   상대 경로는 부른 자리 기준이다 — 공용 작업본에서 상대 경로로 git에 없는 파일을 주면 옛 빌드일 수 있어 멈춘다(2026-11-09). D: 세션 사본은 공용 작업본으로 cd해서 부르고 사본의 절대 경로를 준다.
@@ -18,8 +16,8 @@
  *   --허용 <공개경로>(AI 이름·제작 자료 검사와 그 경로가 부르는 import ③만 사람이 보고 넘긴다) · --후보폴더 <폴더> · --위에 <커밋>(미리 보기 전용, 지난 공개 재현)
  *   --만 <공개경로>(항목 가운데 그 경로만 올리고 지운다 — import 엇갈림을 두 번에 나눠 올릴 때 1단계)
  *   --공개전점검건너뜀 "<까닭>"(아래 4-1을 재지 않고 넘긴다 — 까닭은 --실행 커밋 메시지 끝에 남는다)
- *   공통: --json · --사본 <bare 폴더> · --새사본 · --원격주소 <url> · --주소 <사이트> · --기다림 <분> · --점검기다림 <분> · --간격 <초>
- *   올린 뒤 · 확인: --점검안함(배포 점검을 기다리지 않는다) · --다시걸기안함(Pages 실행을 보지도, 빈 커밋을 걸지도 않는다)
+ *   공통: --json · --사본 <bare 폴더> · --새사본 · --원격주소 <url> · --주소 <사이트> · --기다림 <분> · --간격 <초>
+ *   올린 뒤 · 확인: --걷기안함(바뀐 쪽을 걸어 보지 않는다) · --다시걸기안함(Pages 실행을 보지도, 빈 커밋을 걸지도 않는다)
  *                  --색인알림안함(올린 뒤 바뀐 HTML 쪽을 네이버 · 빙에 IndexNow로 알리지 않는다 — 기본은 바이트 대조가 통과하면 알린다, 2026-12-16)
  *                  --유실간격 <분>(다시 건 배포까지 사라졌을 때 그 유실이 끝난 뒤 이만큼 지나야 또 건다 — 기본 15, 0이면 바로)
  *
@@ -51,22 +49,22 @@
  *   4-1. 공개 전 점검(2026-11-08, tools/lib/공개전점검.js): 후보 가운데 바뀌거나 새로 생긴 HTML 쪽(+ 바뀐 스크립트 · 스타일 · 데이터의 가장
  *      가까운 위 폴더 index.html)을 후보 바이트 그대로 로컬 정적 서버로 띄워, 크롬으로 앱 틀 없이 직접 연다(처음 3초 + 창 390→1440).
  *      같은 쪽의 앞 공개본(위 커밋 판)도 같게 재서, 앞 공개본에 없던 axe 치명 위반(같은 규칙 · 같은 선택자)과 잡히지 않은 오류는 걸림,
- *      심각 이하 axe · console.error · 공개본에도 있던 것은 알림이다. 공개 뒤 배포 점검에서야 잡히던 종류를 push 전에 막는다.
+ *      심각 이하 axe · console.error · 공개본에도 있던 것은 알림이다.
  *      --실행도 push 전에 다시 잰다. 크롬을 못 띄우면 「못 잼」 알림으로 넘어간다(막지 않는다). 사람이 보고 넘기려면 --공개전점검건너뜀.
  *   5. --실행 --계획 <해시>: 계획 해시가 미리 보기와 같아야 별도 인덱스 → commit-tree → fetch 재확인 → push(강제 없음).
  *      그사이 origin/main이 움직였으면 새 판 위에 다시 만들고, 계획이 바뀌면(남이 내 경로를 고침) 멈춘다(세 번까지).
  *      검수는 막는 관문이 아니다. 나가는 파일을 깨 본 기록을 찾아 커밋 글 끝에 한 줄로 남긴다. 멈추는 때는 둘이다: 깨지는 시험으로 확인한 흠을
  *      고치지도 넘기지도 않은 채 그 파일이 그대로 나갈 때, --검수에 적은 이름의 기록이 없을 때.
  *      검수 · 점검 모듈(관문모듈)이 origin/master와 다르면 처음부터 멈춘다 — 판정기 상시 허락 꼴(미리 보기가 끝에 보이는 명령)의 앞머리 git diff는 이 파일만 본다(2026-11-09).
- *   6. push 뒤 확인을 한다(바이트 대조 → 대조가 시간을 넘기면 Pages 유실 살피기 → 배포 점검).
+ *   6. push 뒤 확인을 한다(바이트 대조 → 대조가 시간을 넘기면 Pages 유실 살피기 → 바뀐 쪽 걷기).
  *
  * 확인 — curl로 공개 주소(…?probe=임의값, no-cache)를 받아 받은 바이트의 git blob id를 커밋 blob과 대조한다(지운 파일은 404, Jekyll 머리말 파일과
  *   밑줄·점 경로는 뺀다. 머리말 없는 .md는 그대로 나가 대조한다). 그 커밋 뒤 공개가 같은 경로를 다시 바꿨으면 지금 main 판으로 대조한다.
- *   다 같아지거나 --기다림(기본 12분)이 지날 때까지 --간격(20초)마다 다시 받는다. 그다음 gh로 배포 점검(site-check.yml)
- *   실행을 찾아 끝날 때까지(--점검기다림, 기본 100분) 기다린다. 대기 중 교체되면 내 커밋을 품은 다음 실행으로 본다.
- *   실패하면 실패 단계를 보이고, --재실행이면 바이트가 다 같을 때 한 번만 실패 작업을 다시 돌린다.
- *   끝난 회차의 결과 JSON(아티팩트 site-check-result)에서 기준 이미지와 달라진 쪽·새 접근성 위반을 받아 보인다(판정에는 안 쓴다 —
- *   공개 전에 막는 것은 올리기 4-1이다).
+ *   다 같아지거나 --기다림(기본 12분)이 지날 때까지 --간격(20초)마다 다시 받는다.
+ * 바뀐 쪽 걷기(2026-12-26) — 다 같아지면 이번에 바뀐 쪽을 그 자리에서 손님처럼 걸어 본다(tools/손님걷기.mjs, 휴대폰과 넓은 화면). 많아야 열두 쪽이고
+ *   쪽과 언어 수에 따라 2분에서 10분이 든다. 처음 보는 흠이 있으면 「화면에 흠」으로 끝나고 줄마다 캡처 자리를 적는다. 브라우저가 없는 곳이면 못 걸었다고 알리기만 한다.
+ *   나머지 쪽은 자동화 서버가 새벽마다 걷는다. 전에는 공개마다 GitHub에서 모든 쪽을 열고 기준 그림 358장과 견주느라 첫 판정까지 보통 44분이 걸렸다.
+ *   그 300회차에서 확인된 손님 화면 흠이 하나도 없어 바꿨다. 공개 저장소의 점검에서는 도구 이름 목록만 읽는다.
  * Pages 유실(2026-11-10, 결정 표 · 현장 노트 「syncing_files」 절): 11-04부터 커밋별 첫 배포의 약 7%를 GitHub 쪽에서 잃는다. 배포 ID가 커밋
  *   해시라 같은 커밋을 다시 돌리면(rerun · POST pages/builds) 사라진 배포를 다시 부를 뿐이고 새 커밋이 나가야 한다. 그래서 바이트 대조가
  *   시간을 넘기면 지금 main 머리(내 커밋을 품은 커밋 — Pages는 main 머리를 내준다)의 「pages build and deployment」 실행을 gh로 찾아
@@ -74,7 +72,7 @@
  *   `Current status: ` 뒤가 빈 줄이면 빈칸(유실) · 빈칸 없는 `Timeout reached`는 멈춤 · `in progress deployment`는 겹침.
  *   빈칸 · 멈춤이면 main 머리가 아직 그 커밋인지 다시 받아 보고 그 트리 그대로 빈 커밋 「Pages 다시 걸기 — <커밋> 배포 유실」(멈춤은
  *   「… 배포 멈춤」)을 강제 없이 push한다(뒤 커밋이 이미 있으면 걸지 않고 그 커밋의 배포를 본다 — 그 배포가 빈칸 · 멈춤이면 같은 규칙).
- *   그 뒤 바이트 대조 · 배포 점검을 잇는다. 멈춤도 건다(2026-11-11): 첫 시도의 빈칸과 멈춤은 같은 일이고(시간 초과 직전 빈 줄이 찍혔는지만
+ *   그 뒤 바이트 대조 · 바뀐 쪽 걷기를 잇는다. 멈춤도 건다(2026-11-11): 첫 시도의 빈칸과 멈춤은 같은 일이고(시간 초과 직전 빈 줄이 찍혔는지만
  *   다르다), 멈춤으로 끝난 배포는 deploy가 스스로 취소하며(로그 `Canceled deployment with ID`), 같은 실행 다시 돌리기(gh run rerun)는
  *   「main 머리가 그대로인가」를 push처럼 한 묶음으로 지킬 수 없어 도구가 하지 않는다.
  *   한 번 부를 때 한 번만 건다 — 다시 건 배포도 사라지면 알리고, 이어서 부르면 그때 한 번 더 건다. 연달아 유실(사라진 것이 이미 다시 건
@@ -84,8 +82,6 @@
  *   겹침 · 러너 줄 · 취소에는 빈 커밋을 걸지 않고 알리기만 한다(겹침은 앞 배포가 끝난 뒤 같은 커밋 다시 돌리기가 통한다).
  *   확인은 대조 전에 이미 끝난 유실을 한 번 먼저 본다(늦게 불렀을 때 12분을 기다리지 않게). --다시걸기안함이면 이 모두를 하지 않는다.
  * 채우기 — 쿼리 없는 공개 주소를 한 번씩 받아(동시 4개) CDN 캐시를 채우고, 다시 물어 x-cache를 적는다.
- * 기준 — 배포 점검 6단계(10-21)가 쪽마다 찍은 그림(아티팩트 site-check-shots)에서 고른 쪽을 .github/site-check/baseline/에 올린다.
- *   쪽을 안 고르면 그 회차에 달라진 쪽만 보이고 멈춘다. 올리기와 같은 미리 보기·계획 해시·push를 타고, 3방향 기준은 그 회차의 커밋이다.
  *
  * 함정과 고친 기록: docs/현장노트/배포_공개.md 「synk.im(synk-policy)」. 시험: node --test tests/공개.test.js
  */
@@ -100,8 +96,6 @@ const 공개전점검 = require('./lib/공개전점검.js');
 const 기본원격 = 'git@github.com:unmet23-lab/synk-policy.git';
 const 기본저장소이름 = 'unmet23-lab/synk-policy';
 const 기본주소 = 'https://synk.im';
-// site-check.yml은 한 번에 한 회차를 끝까지 실행한다. 앞 회차와 내 회차 각 45분에 준비 여유를 둔다.
-const 기본점검기다림분 = 2 * 45 + 10;
 const 기본사본 = path.join(os.homedir(), 'Documents', 'synk-vendor', 'synk-policy-publish.git');
 /** 10-18 이후 공개 커밋의 작성자(GitHub noreply 메일). */
 const 기본작성자 = { 이름: 'yuho', 메일: '301381929+unmet23-lab@users.noreply.github.com' };
@@ -178,7 +172,7 @@ const 점검규칙사본 = {
   글: /\.(html|js|mjs|css|json|txt|xml|md|svg|webmanifest)$/i,
 };
 const 위치환경 = /^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
-const 좋은결과 = new Set(['미리 보기', '올릴 것 없음', '올림', '확인함', '채움', '고를 것']);
+const 좋은결과 = new Set(['미리 보기', '올릴 것 없음', '올림', '확인함', '채움']);
 
 class 멈춤 extends Error {
   constructor(이유, 덧 = {}) { super(이유); this.이유 = 이유; this.덧 = 덧; }
@@ -838,14 +832,11 @@ function 검사하기(항목들, 규칙, 옵션 = {}) {
   }
   if (요약.새바이트 > 한.합계경고) 알림.push({ 검사: '저장 용량', 이유: `새로 올릴 바이트가 ${바이트글(요약.새바이트)}다 — 큰 업로드 전 확인(현장 노트 백업_업로드)` });
   // 5) 공개 경로
-  const 기준그림 = 항목들.filter((x) => x.경로.startsWith('.github/site-check/baseline/'));
-  if (기준그림.length) 알림.push({ 검사: '공개 경로', 이유: `배포 점검의 기준 이미지 ${기준그림.length}개를 바꾼다(.github/site-check/baseline/ — 의도한 변경일 때만)` });
+  const 점검파일 = 항목들.filter((x) => /^\.github\/(workflows|site-check)\//.test(x.경로));
+  if (점검파일.length) 알림.push({ 검사: '공개 경로', 이유: `공개 저장소의 도구 이름 점검과 워크플로 파일을 ${점검파일.length}개 바꾼다(.github/)` });
   for (const x of 항목들) {
     const p = x.경로;
-    if (p.startsWith('.github/')) {
-      if ((p.startsWith('.github/workflows/') || p.startsWith('.github/site-check/')) && !p.startsWith('.github/site-check/baseline/')) 알림.push({ 경로: p, 검사: '공개 경로', 이유: '배포 점검·워크플로 자체를 바꾼다' });
-      continue;
-    }
+    if (p.startsWith('.github/')) continue;
     if (!x.버퍼) continue; // 지우는 것은 막지 않는다(잘못 올라간 밑줄 경로·제작 자료를 치울 수 있게)
     const 칸 = p.split('/');
     if (칸.some((s) => s.startsWith('_'))) 걸림.push({ 경로: p, 검사: '공개 경로', 이유: '밑줄로 시작하는 폴더·파일은 Jekyll이 내보내지 않는다(.nojekyll 없음)' });
@@ -1669,7 +1660,7 @@ async function 바이트대조(대상, { 주소 = 기본주소, 기다림ms = 12
   }
 }
 
-// ── 배포 점검(GitHub Actions) ──────────────────────────────────────────────
+// ── GitHub Actions ─────────────────────────────────────────────────────────
 
 function gh실행(args) {
   const r = spawnSync('gh', args, { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
@@ -1678,105 +1669,74 @@ function gh실행(args) {
   return r.stdout;
 }
 
-/**
- * 내 커밋(또는 그 뒤 커밋)의 배포 점검 결과를 기다린다. 대기 중 교체된 경우에는 내 커밋을 품은 다음 실행을 본다.
- * 내 커밋을 품은 실행 하나라도 성공으로 끝나면 통과. 아직 도는 실행이 없고 가장 늦은 실행이 실패로 끝났으면 실패
- * (--재실행이고 바이트 대조가 통과했으면 실패 작업만 한 번 다시 돌리고 그 시도를 기다린다).
- * 반환 {결과: '통과'|'실패'|'기다림 끝'|'못 찾음', 실행, 커밋, 실패단계, 재실행}
- */
-async function 점검기다리기(git, 커밋, { 저장소이름 = 기본저장소이름, 기다림ms = 기본점검기다림분 * 60 * 1000, 간격ms = 30000, 재실행 = false, 바이트통과 = false, gh = gh실행, 알리기 = () => {} } = {}) {
-  const 시작 = Date.now();
-  let 다시돌림 = null; // {실행, 시도}
-  let 받은때 = 0;
-  const 있나 = (sha) => git.돌리기(['cat-file', '-e', `${sha}^{commit}`], { 허용: null }).status === 0;
-  for (;;) {
-    let 실행들;
-    try {
-      실행들 = JSON.parse(gh(['run', 'list', '-R', 저장소이름, '--workflow', 'site-check.yml', '-L', '30', '--json', 'databaseId,headSha,status,conclusion,createdAt,url,attempt']));
-    } catch (e) {
-      return { 결과: '못 찾음', 이유: e.이유 || e.message };
-    }
-    // 내 커밋을 품은 실행만: 그 커밋이거나 그 뒤 커밋(사본에 아직 없으면 한 번 받아 본다)
-    if (실행들.some((r) => r.headSha !== 커밋 && !있나(r.headSha)) && Date.now() - 받은때 > 60000) {
-      try { await 받아오기(git); } catch (_) { /* 다음 바퀴에 */ }
-      받은때 = Date.now();
-    }
-    const 품은 = 실행들.filter((r) => r.headSha === 커밋 || (있나(r.headSha) && 조상인가(git, 커밋, r.headSha)))
-      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
-    // 다시 돌린 실행은 새 시도가 끝나야 끝난 것으로 본다
-    const 끝남 = (r) => r.status === 'completed' && !(다시돌림 && r.databaseId === 다시돌림.실행 && Number(r.attempt || 0) <= 다시돌림.시도);
-    const 성공 = 품은.filter((r) => 끝남(r) && r.conclusion === 'success').pop();
-    if (성공) {
-      return { 결과: '통과', 실행: 성공.databaseId, 주소: 성공.url, 커밋: 성공.headSha, ...(성공.headSha !== 커밋 ? { 뒤커밋: true } : {}), ...(다시돌림 ? { 재실행: 다시돌림.실행 } : {}) };
-    }
-    const 산 = 품은.filter((r) => !(끝남(r) && ['cancelled', 'skipped'].includes(r.conclusion)));
-    const 대상 = 산[산.length - 1] || null;
-    const 도는중 = 산.some((r) => !끝남(r));
-    if (대상 && 끝남(대상) && !도는중) {
-      const 실패단계 = 실패단계읽기(gh, 저장소이름, 대상.databaseId);
-      if (재실행 && !다시돌림 && 바이트통과) {
-        try {
-          gh(['run', 'rerun', String(대상.databaseId), '-R', 저장소이름, '--failed']);
-        } catch (e) {
-          return { 결과: '실패', 실행: 대상.databaseId, 주소: 대상.url, 커밋: 대상.headSha, 결론: 대상.conclusion, 실패단계, 재실행오류: e.이유 || e.message };
-        }
-        다시돌림 = { 실행: 대상.databaseId, 시도: Number(대상.attempt || 1) };
-        알리기(`배포 점검 ${대상.databaseId} 실패(${실패단계.join(', ') || '단계 모름'}) — 실패 작업을 한 번 다시 돌린다`);
-        await 잠깐(간격ms);
-        continue;
-      }
-      return { 결과: '실패', 실행: 대상.databaseId, 주소: 대상.url, 커밋: 대상.headSha, 결론: 대상.conclusion, 실패단계, ...(다시돌림 ? { 재실행: 다시돌림.실행 } : {}) };
-    }
-    if (Date.now() - 시작 + 간격ms > 기다림ms) {
-      return {
-        결과: 품은.length ? '기다림 끝' : '못 찾음',
-        이유: 품은.length ? '아직 끝나지 않았다' : '내 커밋을 품은 배포 점검 실행이 없다',
-        실행: 대상 ? 대상.databaseId : null, 상태: 대상 ? `${대상.status}/${대상.conclusion || '-'}` : null,
-      };
-    }
-    알리기(`배포 점검 ${대상 ? `${대상.databaseId} ${대상.status}` : '실행 기다림'}`);
-    await 잠깐(간격ms);
-  }
+// ── 바뀐 쪽 걷기(2026-12-26) ────────────────────────────────────────────────
+
+/** 올린 뒤에 걷는 쪽 수. 넘치는 쪽은 사이트맵에 있으면 자동화 서버의 새벽 걷기가 본다. */
+const 걸을쪽한도 = 12;
+
+/** 이번 커밋이 바꾼 쪽을 볼 차례로 준다: 새로 생기거나 글이 바뀐 쪽, 바뀐 스크립트나 스타일이나 데이터의 가까운 쪽, ?v=만 바뀐 쪽. 그 뒤 공개가 내린 쪽은 뺀다. */
+function 걸을쪽(git, 커밋, 부터) {
+  const 지금 = 트리읽기(git, 추적), 바뀜 = 커밋바뀜(git, 커밋, 부터).filter((e) => e.새 && 지금.has(e.경로)), 쪽인가 = (e) => /\.html?$/i.test(e.경로), 저장 = new Map();
+  블롭읽기(git, 저장, 바뀜.filter(쪽인가).flatMap((e) => [e.옛, e.새]));
+  const 토큰뺀 = (oid) => 저장.get(oid).toString('utf8').replace(/\?v=[\w.-]+/g, ''), 번호만 = (e) => Boolean(쪽인가(e) && e.옛 && 토큰뺀(e.옛) === 토큰뺀(e.새));
+  const 차례 = ['새', '바꿈', '가까운 쪽'];
+  const 고르기 = (들) => 공개전점검.쪽고르기(들.map((e) => ({ 경로: e.경로, 버퍼: 저장.get(e.새) || Buffer.alloc(0), 종류: e.옛 ? '바꿈' : '새' })), { 후보있나: (p) => 지금.has(p), 한도: Infinity }).쪽들
+    .sort((a, b) => 차례.indexOf(a.까닭) - 차례.indexOf(b.까닭)).map((x) => x.주소);
+  return [...new Set([...고르기(바뀜.filter((e) => !번호만(e))), ...고르기(바뀜.filter(번호만))])]; // 번호만 바뀐 쪽도 곁의 스크립트가 바뀌었으면 앞에서 뽑힌다
 }
 
-function 실패단계읽기(gh, 저장소이름, 실행) {
-  try {
-    const j = JSON.parse(gh(['run', 'view', String(실행), '-R', 저장소이름, '--json', 'jobs']));
-    return (j.jobs || []).flatMap((job) => (job.steps || []).filter((s) => s.conclusion === 'failure').map((s) => s.name));
-  } catch (_) {
-    return [];
-  }
+/** tools/손님걷기.mjs를 따로 띄운다 → { 코드, 글, 오류 }. 꾸러미가 없는 세션 사본에서는 공용 작업본의 것을 쓴다. 걷기는 길어도 10분에 스스로 끝나고, 브라우저가 멎어 안 끝나면 15분에 끊는다. */
+function 걷기띄우기(인자) {
+  const 꾸러미 = path.join(공용자리() || path.resolve(__dirname, '..'), 'node_modules');
+  return new Promise((끝) => {
+    const 답 = { 글: '', 오류: '' }, c = spawn(process.execPath, [path.join(__dirname, '손님걷기.mjs'), ...인자],
+      { env: { ...process.env, NODE_PATH: [process.env.NODE_PATH, 꾸러미].filter(Boolean).join(path.delimiter) }, windowsHide: true, timeout: 15 * 60_000, stdio: ['ignore', 'pipe', 'pipe'] });
+    c.stdout.setEncoding('utf8').on('data', (d) => { 답.글 += d; });
+    c.stderr.setEncoding('utf8').on('data', (d) => { 답.오류 += d; });
+    c.on('error', (e) => 끝({ ...답, 오류: e.message })).on('close', (코드) => 끝({ ...답, 코드 }));
+  });
 }
 
-/** gh run download로 아티팩트 하나를 폴더에 받는다. 못 받으면 false — 까닭(gh 오류)은 실패.이유에 남긴다. */
-function 아티팩트받기(gh, 저장소이름, 실행, 이름, 폴더, 실패 = {}) {
-  try {
-    gh(['run', 'download', String(실행), '-R', 저장소이름, '-n', 이름, '-D', 폴더]);
-    return true;
-  } catch (e) {
-    실패.이유 = e.이유 || e.message;
-    return false;
-  }
+/** 이 쪽들 가운데 새벽 걷기도 걷지 않는 것. 새벽은 길 목록과 사이트맵에 있는 쪽만 걸으니, 초대받은 사람만 여는 쪽 같은 것은 지금 걷지 않으면 아무도 보지 않는다. */
+async function 새벽에도안봄(git, 쪽들) {
+  if (!쪽들.length) return [];
+  const { 길목록, 새벽칸들, 지도읽기 } = await import('./손님걷기.mjs');
+  const 지도 = 트리읽기(git, 추적).get('sitemap.xml'), 글 = 지도 ? 블롭읽기(git, new Map(), [지도.oid]).get(지도.oid) : '';
+  const 걷는 = new Set(새벽칸들(길목록().길, (await 지도읽기('', async () => new Response(글))).주소들).map((k) => new URL(k.주소).pathname));
+  return 쪽들.filter((p) => !걷는.has(new URL(p, 기본주소).pathname));
 }
 
-/**
- * 배포 점검이 남긴 결과 JSON(아티팩트 site-check-result, 10-21 6단계)에서 기준 이미지·접근성 부분을 읽는다.
- * 못 받으면 null — 점검 통과·실패 판정과는 상관없다(6단계 전의 점검·아티팩트 만료·gh 오류).
- */
-function 점검결과받기(gh, 저장소이름, 실행) {
-  if (!실행) return null;
-  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-site-result-'));
+/** 걷기가 남긴 오류 글에서 까닭 한 줄. 칸마다 찍은 진행 줄과 파일 자리는 까닭이 아니다. */
+function 걷기까닭({ 오류, 코드 }) {
+  const 줄들 = 오류.split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !/^(?:[ox?] \S+\||- |Require stack|\(node:)/.test(x));
+  return 줄들.find((x) => /^\[화면시험\]|Error\b/.test(x)) || 줄들[0] || (코드 == null ? '15분이 지나도 끝나지 않아 멈췄다' : `도중에 끊겼다(끝 코드 ${코드})`);
+}
+
+/** 방금 바뀐 쪽을 걷는다 → { 쪽, 넘친쪽, 안봄, 흠, 줄들 } 또는 { 못걸음, 넘친쪽, 안봄, 줄들? }. 넘친쪽은 지금 걷지 않은 쪽 수, 안봄은 그 가운데 새벽에도 걷지 않는 주소다. push가 끝난 뒤라 무슨 일이 나도 던지지 않는다. */
+async function 바뀐쪽걷기(git, 커밋, 부터, 옵션) {
+  let 쪽들 = [];
+  const 온주소 = (p) => (옵션.주소 || 기본주소).replace(/\/$/, '') + p, 남김 = async (들) => ({ 넘친쪽: 들.length, 안봄: (await 새벽에도안봄(git, 들)).map(온주소) });
   try {
-    if (!아티팩트받기(gh, 저장소이름, 실행, 'site-check-result', 방)) return null;
-    const 파일 = path.join(방, 'result.json');
-    if (!fs.existsSync(파일)) return null;
-    const j = JSON.parse(fs.readFileSync(파일, 'utf8'));
-    return { 실행, 기준이미지: j.visual || null, 접근성: j.a11y || null };
-  } catch (_) {
-    return null;
-  } finally {
-    fs.rmSync(방, { recursive: true, force: true, maxRetries: 3 });
-  }
+    쪽들 = 걸을쪽(git, 커밋, 부터);
+    const 볼쪽 = 쪽들.slice(0, 걸을쪽한도);
+    if (!볼쪽.length) return { 쪽: [], 넘친쪽: 0, 안봄: [], 흠: 0, 줄들: [] };
+    (옵션.알리기 || (() => {}))(`바뀐 쪽 ${볼쪽.length}개를 손님처럼 걸어 본다(2분에서 10분): ${볼쪽.join(' ')}`);
+    const r = await (옵션._걷기 || 걷기띄우기)(['--바뀐쪽', ...볼쪽.map(온주소)]);
+    const 줄들 = r.글.split(/\r?\n/).filter(Boolean), 끝줄 = 줄들.find((x) => x.startsWith('걸은 칸 '));
+    if (!끝줄) return { 못걸음: 걷기까닭(r), ...await 남김(쪽들) };
+    const 흠 = 줄들.filter((x) => /^(?:새로 깨짐|처음 걸어 찾음) \[/.test(x)).length, 멈춘칸 = r.오류.split(/\r?\n/).filter((x) => x.startsWith('? ')); // 브라우저가 꺼지거나 쪽이 죽어 도중에 멈춘 칸
+    if (!흠 && Number(/\d+/.exec(끝줄)[0]) <= 멈춘칸.length) return { 못걸음: `한 칸도 제대로 보지 못했다${멈춘칸.length ? `: ${멈춘칸[0].replace(/^.*? 누름 \d+ /, '')}` : ''}`, ...await 남김(쪽들), 줄들 };
+    return { 쪽: 볼쪽, ...await 남김(쪽들.slice(걸을쪽한도)), 흠, 줄들 };
+  } catch (e) { return { 못걸음: e.이유 || e.message, ...await 남김(쪽들).catch(() => ({ 넘친쪽: 0, 안봄: [] })) }; }
+}
+
+function 걷기글(w) {
+  const 새벽몫 = w.넘친쪽 - w.안봄.length;
+  const 남은것 = `${새벽몫 ? `. ${w.못걸음 ? '이 쪽' : '나머지'} ${새벽몫}개는 새벽 걷기가 본다` : ''}${w.안봄.length ? `. 사이트맵에 없어 새벽에도 걷지 않는 쪽은 지금 걸어 본다: node tools/손님걷기.mjs --바뀐쪽 ${w.안봄.join(' ')}` : ''}`;
+  if (w.못걸음) return [`바뀐 쪽 걷기: 못 걸었다(${w.못걸음})${남은것}`, ...(w.줄들 || []).map((x) => `  ${x}`)];
+  if (!w.쪽.length) return ['바뀐 쪽 걷기: 볼 쪽이 없다'];
+  return [`바뀐 쪽 걷기 ${w.쪽.length}개: ${w.흠 ? `처음 보는 흠 ${w.흠}개. 캡처를 열어 보고, 이번에 깨졌으면 고쳐 다시 올리거나 node tools/되돌리기.js로 앞 판부터 되돌린다` : '처음 보는 흠이 없다'}${남은것}`,
+    ...w.줄들.map((x) => `  ${x}`)];
 }
 
 // ── Pages 배포 유실(2026-11-10) ─────────────────────────────────────────────
@@ -2051,7 +2011,7 @@ async function 올리기(옵션 = {}) {
         r.원격머리 = git.글(['ls-remote', 'origin', 'refs/heads/main']).split(/\s/)[0];
         await 받아오기(git);
       } catch (e) { r.주의 = `push는 됐지만 ls-remote로 다시 보지 못했다 — ${e.message}`; }
-      // push 뒤: 바이트 대조 → 배포 점검
+      // push 뒤: 바이트 대조 → 바뀐 쪽 걷기
       r.대조뺌 = 후보.항목.map((x) => ({ 경로: x.경로, 이유: 대조할경로(x.경로, x.버퍼) })).filter((x) => x.이유);
       const 대조대상 = 후보.항목.filter((x) => !대조할경로(x.경로, x.버퍼)).map((x) => ({ 경로: x.경로, oid: x.후, 크기: x.버퍼 ? x.버퍼.length : null }));
       // 여기부터는 push가 끝난 뒤다 — 확인에서 무슨 일이 나도 결과는 「올림」 쪽으로 커밋을 남겨 돌려준다
@@ -2060,7 +2020,7 @@ async function 올리기(옵션 = {}) {
       } catch (e) {
         r.확인 = { 통과: false, 오류: e.이유 || e.message };
       }
-      if (!r.확인.통과) r.결과 = '올림·확인 덜 됨';
+      if (!r.확인.통과) r.결과 = r.확인.대조?.통과 ? '올림·화면에 흠' : '올림·확인 덜 됨';
       // 바이트 대조가 통과했으면 쪽이 이미 나가 있다 — 바뀐 HTML 쪽을 네이버와 빙에 알린다(2026-12-16). 무슨 일이 나도 결과는 그대로다
       // 그사이 남의 커밋이 다시 바꾼 경로(뒤바뀜)는 내 판이 아니므로 넘기지 않는다 — 그 공개가 알린다
       if (r.확인.대조 && r.확인.대조.통과) {
@@ -2149,7 +2109,7 @@ function 뒤판으로(git, 커밋, 대상) {
 }
 
 /**
- * push 뒤(또는 확인) 바이트 대조 → Pages 유실 살피기 → 배포 점검. 앞살핌이면(확인) 대조 전에 이미 끝난 실행을 한 번 본다.
+ * push 뒤(또는 확인) 바이트 대조 → Pages 유실 살피기 → 바뀐 쪽 걷기. 앞살핌이면(확인) 대조 전에 이미 끝난 실행을 한 번 본다.
  * Pages 유실(11-10): 대조가 시간을 넘기면 main 머리 커밋의 Pages 실행이 끝나기를(옵션.살핌기다림, 기본 12분) 기다려 deploy 로그로 꼴을 가르고,
  * 빈칸 · 멈춤 꼴이면 빈 커밋 하나로 새 배포를 건 뒤 대조를 다시 한다 — 한 번 부를 때 한 번만(다시 건 배포도 사라지면 알리기만). 성공으로
  * 끝난 것을 처음 보면(대조가 배포보다 먼저 끝났을 수 있다) 대조만 짧게(3분) 한 번 다시 한다. 겹침 · 러너 줄 · 취소는 알리기만 한다.
@@ -2157,7 +2117,7 @@ function 뒤판으로(git, 커밋, 대상) {
  * (기본 15분)이 찰 때까지 기다리고, Pages를 한 번 더 봐서 그대로일 때만 건다. 첫 유실은 기다리지 않는다.
  * 옵션.다시걸기안함이면 보지도 걸지도 않는다.
  */
-async function 올린뒤확인(git, 커밋, 대조대상, 옵션, { 앞살핌 = false } = {}) {
+async function 올린뒤확인(git, 커밋, 대조대상, 옵션, { 앞살핌 = false, 부터 = null } = {}) {
   const 알리기 = 옵션.알리기 || (() => {});
   const 분 = (v, 기본) => (v == null ? 기본 : Number(v)) * 60 * 1000;
   const 간격ms = (옵션.간격 == null ? 20 : Number(옵션.간격)) * 1000;
@@ -2237,21 +2197,11 @@ async function 올린뒤확인(git, 커밋, 대조대상, 옵션, { 앞살핌 = 
     남은--;
     대조 = await 대조하기(다음기다림);
   }
-  let 점검 = null;
-  if (!옵션.점검안함) {
-    점검 = await 점검기다리기(git, 커밋, {
-      저장소이름, 기다림ms: 분(옵션.점검기다림, 기본점검기다림분), 간격ms: gh간격ms, 재실행: Boolean(옵션.재실행), 바이트통과: 대조.통과, gh, 알리기,
-    });
-    // 끝난 회차면 기준 이미지·접근성 결과를 받아 보인다(판정에는 쓰지 않는다)
-    if (점검.실행 && ['통과', '실패'].includes(점검.결과)) {
-      const 세부 = 점검결과받기(gh, 저장소이름, 점검.실행);
-      if (세부) 점검.세부 = 세부;
-    }
-  }
-  return { 통과: 대조.통과 && (!점검 || 점검.결과 === '통과'), 대조, 점검, ...(배포 && 배포.기록.length ? { 배포 } : {}) };
+  const 걷기 = 대조.통과 && !옵션.걷기안함 ? await 바뀐쪽걷기(git, 커밋, 부터, 옵션) : null; // 새 판이 다 나가기 전에 걸으면 옛 화면을 본다
+  return { 통과: 대조.통과 && !걷기?.흠, 대조, 걷기, ...(배포 && 배포.기록.length ? { 배포 } : {}) };
 }
 
-/** 확인: 이미 올라간 커밋(남의 공개도 된다)의 바뀐 파일을 공개 주소와 대조하고 배포 점검을 기다린다. */
+/** 확인: 이미 올라간 커밋(남의 공개도 된다)의 바뀐 파일을 공개 주소와 대조하고 바뀐 쪽을 걸어 본다. */
 async function 확인(옵션 = {}) {
   if (!옵션.커밋) throw new 사용법오류('확인할 커밋을 준다');
   let 사본 = null;
@@ -2263,7 +2213,8 @@ async function 확인(옵션 = {}) {
     if (r.status !== 0) throw new 멈춤(`커밋을 사본에서 못 찾았다: ${옵션.커밋}`);
     const 커밋 = r.stdout.toString('utf8').trim();
     const 들어감 = 조상인가(git, 커밋, 원격머리);
-    const 바뀜 = 커밋바뀜(git, 커밋, 옵션.부터 ? git.글(['rev-parse', '--verify', `${옵션.부터}^{commit}`]) : null);
+    const 부터 = 옵션.부터 ? git.글(['rev-parse', '--verify', `${옵션.부터}^{commit}`]) : null;
+    const 바뀜 = 커밋바뀜(git, 커밋, 부터);
     // 대조는 git blob id로 하므로 큰 그림·영상 blob은 받지 않는다. Jekyll 머리말을 보려고 글 파일만 받는다.
     const 저장 = new Map();
     const 글파일 = (p) => /\.(html?|css|m?js|json|txt|xml|svg|webmanifest)$/i.test(p);
@@ -2276,8 +2227,8 @@ async function 확인(옵션 = {}) {
       if (이유) { 빠짐.push({ 경로: e.경로, 이유 }); continue; }
       대상.push({ 경로: e.경로, oid: e.새, 크기: b ? b.length : null });
     }
-    const 결과 = await 올린뒤확인(git, 커밋, 대상, 옵션, { 앞살핌: 들어감 });
-    return { 결과: 결과.통과 ? '확인함' : '확인 덜 됨', 커밋, 요약: 커밋요약(git, 커밋), main에있음: 들어감, 빠짐, ...결과 };
+    const 결과 = await 올린뒤확인(git, 커밋, 대상, 옵션, { 앞살핌: 들어감, 부터 });
+    return { 결과: 결과.통과 ? '확인함' : 결과.대조.통과 ? '화면에 흠' : '확인 덜 됨', 커밋, 요약: 커밋요약(git, 커밋), main에있음: 들어감, 빠짐, ...결과 };
   } catch (e) {
     if (e instanceof 멈춤) return { 결과: '멈춤', 이유: e.이유, ...e.덧 };
     throw e;
@@ -2327,133 +2278,22 @@ async function 채우기(옵션 = {}) {
   }
 }
 
-// ── 기준 이미지 ──────────────────────────────────────────────────────────────
-
-const 기준폴더 = '.github/site-check/baseline';
-const 쪽다듬기 = (p) => { const s = `/${String(p).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')}/`; return s === '//' ? '/' : s; };
-/** Git 설치 폴더(MSYS 뿌리, 예: C:/Program Files/Git) — Windows가 아니거나 못 찾으면 null */
-function git설치뿌리() {
-  if (process.platform !== 'win32') return null;
-  const r = spawnSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true });
-  const m = /^(.*?)\/(?:mingw32|mingw64|clangarm64|usr)\//i.exec(`${String(r.stdout || '').trim().replace(/\\/g, '/')}/`);
-  return m ? m[1] : null;
-}
-/**
- * 쪽 경로 인자: Git Bash(MSYS)는 /로 시작하는 인자를 Git 설치 폴더 경로로 바꿔 넘긴다(/lab/ → C:/Program Files/Git/lab/, / → C:/Program Files/Git/,
- * 10-22) — 그 앞을 떼어 되살린다. 앞 / 없이 준 쪽(lab/topik4)과 첫 쪽 이름 home도 받는다.
- */
-function 쪽되살리기(값, 뿌리 = git설치뿌리()) {
-  let s = String(값).replace(/\\/g, '/');
-  if (뿌리 && (s.toLowerCase() === 뿌리.toLowerCase() || s.toLowerCase().startsWith(`${뿌리.toLowerCase()}/`))) s = s.slice(뿌리.length) || '/';
-  if (/^[A-Za-z]:\//.test(s)) throw new 사용법오류(`쪽 경로가 Windows 경로로 바뀌어 왔다: ${값} — Git Bash에서는 앞 /를 빼고(lab/topik4, 첫 쪽은 home) 준다`);
-  return s === 'home' || s === '홈' ? '/' : 쪽다듬기(s);
-}
-const 정렬객체 = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
-
-/**
- * 기준(10-21): 배포 점검 한 회차의 캡처(아티팩트 site-check-shots)에서 고른 쪽을 기준 그림(.github/site-check/baseline/)으로 올린다.
- * 의도한 변경일 때만 쓴다 — 쪽을 안 고르면 그 회차에 기준과 달랐던 쪽만 보이고 멈춘다(「고를 것」). 올리기는 같은 올리기(미리 보기 →
- * --실행 --계획)를 타고, 3방향 기준은 그 회차의 커밋이라 그사이 남이 같은 기준을 바꿨으면 멈춘다.
- * 회차는 --점검 <실행 id>, 없으면 가장 늦게 끝난 회차(취소 뺌). 고르기: 쪽 경로(<항목…>·--쪽) 또는 --전부(흔들린 쪽은 옛 기준을 둔다).
- */
-async function 기준(옵션 = {}) {
-  const gh = 옵션.gh || gh실행;
-  const 저장소이름 = 옵션.저장소이름 || 기본저장소이름;
-  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-baseline-'));
-  try {
-    let 회차;
-    try {
-      const 목록 = JSON.parse(gh(['run', 'list', '-R', 저장소이름, '--workflow', 'site-check.yml', '-L', '30', '--json', 'databaseId,headSha,status,conclusion,createdAt']));
-      회차 = 옵션.점검 ? 목록.find((r) => String(r.databaseId) === String(옵션.점검)) || { databaseId: Number(옵션.점검), headSha: null }
-        : 목록.find((r) => r.status === 'completed' && !['cancelled', 'skipped'].includes(r.conclusion));
-    } catch (e) { return { 결과: '멈춤', 이유: `배포 점검 회차를 못 읽었다 — ${e.이유 || e.message}` }; }
-    if (!회차) return { 결과: '멈춤', 이유: '끝난 배포 점검 회차가 없다' };
-    const 실행 = 회차.databaseId;
-    const 사진 = path.join(방, 'shots');
-    // 받기 실패의 까닭(gh 오류)을 그대로 보인다 — 10-31 있는 아티팩트를 한 번 못 받았는데 「없다 — 6단계 전이거나 30일 지남」으로만 나와 까닭을 몰랐다
-    const 못받음 = {};
-    if (!아티팩트받기(gh, 저장소이름, 실행, 'site-check-shots', 사진, 못받음) || !fs.existsSync(path.join(사진, 'manifest.json'))) {
-      return { 결과: '멈춤', 이유: `점검 ${실행}의 캡처 아티팩트(site-check-shots)를 못 받았다 — ${못받음.이유 || '받은 폴더에 manifest.json이 없다'}. 아티팩트가 없으면(6단계 전의 점검이거나 30일이 지남) 새 회차를 기다리거나 --점검으로 고르고, 있는데 못 받았으면 다시 한다`, 실행 };
-    }
-    const 읽기 = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return null; } };
-    const 런 = 읽기(path.join(사진, 'manifest.json'));
-    if (!런 || !런.shots || typeof 런.shots !== 'object') return { 결과: '멈춤', 이유: `점검 ${실행}의 캡처 목록(manifest.json)을 못 읽었다`, 실행 };
-    const 런axe = 읽기(path.join(사진, 'axe.json')) || {};
-    const 옛 = 읽기(path.join(사진, 'baseline-before.json'));
-    const 옛axe = 읽기(path.join(사진, 'baseline-axe-before.json')) || {};
-    const 결과방 = path.join(방, 'result');
-    const 견줌 = 아티팩트받기(gh, 저장소이름, 실행, 'site-check-result', 결과방) ? (읽기(path.join(결과방, 'result.json')) || {}).visual || null : null;
-    const 커밋 = 회차.headSha || 런.commit;
-    const 요약 = { 실행, 커밋, 회차때: 회차.createdAt || 런.createdAt, 견줌 };
-    // --전부는 그 회차의 견줌 결과로 없어진 쪽·흔들린 쪽을 가른다 — 못 받았으면 지울 것이 달라지니 멈춘다(미리 보기와 실행의 계획도 엇갈린다)
-    if (옵션.전부 && 옛 && !견줌) return { 결과: '멈춤', 이유: `점검 ${실행}의 견줌 결과(site-check-result)를 못 받아 없어진 쪽·흔들린 쪽을 가를 수 없다 — 다시 해 보거나 쪽을 골라 올린다`, 실행 };
-    const 뿌리 = git설치뿌리();
-    const 고른 = [...new Set([...(옵션.쪽 || []), ...(옵션.항목 || [])].map((p) => 쪽되살리기(p, 뿌리)))];
-    if (!고른.length && !옵션.전부) return { 결과: '고를 것', ...요약, 쪽: Object.keys(런.shots || {}).sort() };
-    const 없는쪽 = 고른.filter((r) => !(런.shots || {})[r]);
-    if (없는쪽.length) throw new 사용법오류(`점검 ${실행}의 캡처에 없는 쪽: ${없는쪽.join(', ')} (흔들려 빠졌거나 없는 쪽 — 있는 쪽: ${Object.keys(런.shots || {}).sort().join(' ')})`);
-    // 새 목록: 옛 기준 위에 고른 쪽(--전부면 이 회차 그림 전부)을 얹는다. 흔들려 빠진 쪽·고르지 않은 쪽은 옛 기준을 두고,
-    // --전부일 때 그 회차가 「기준에만 있음」(없어진 쪽)으로 본 것만 지운다.
-    const 흔들림 = new Set(((견줌 && 견줌.unstable) || []).map((x) => `${x.route}|${x.device}`));
-    const 없어짐 = new Set(((견줌 && 견줌.removed) || []).map((x) => `${x.route}|${x.device}`));
-    const 대상 = 옵션.전부 ? Object.keys(런.shots) : 고른;
-    const 새 = { createdAt: 런.createdAt, commit: 런.commit, run: 런.run, env: 옵션.전부 || !옛 ? 런.env : 옛.env, shots: {} };
-    const 지움 = [];
-    for (const [쪽, 기기들] of Object.entries((옛 && 옛.shots) || {})) for (const [기기, x] of Object.entries(기기들)) {
-      if (대상.includes(쪽) && 런.shots[쪽] && 런.shots[쪽][기기]) continue;
-      if (옵션.전부 && 없어짐.has(`${쪽}|${기기}`) && !흔들림.has(`${쪽}|${기기}`)) { 지움.push(`${기준폴더}/${x.file}`); continue; }
-      (새.shots[쪽] = 새.shots[쪽] || {})[기기] = x;
-    }
-    // 거의 같음(visual.near, 11-21)으로 안정한 그림은 잇단 두 장만 같았다. 조금씩 계속 그려지는 쪽이면 그리다 만 그림일 수 있어
-    // 미리 보기에서 열어 볼 그림으로 알린다(막지 않는다, 11-29). 견줌 결과를 못 받았으면 거의 같음인지 모른다고 알린다.
-    const 거의 = new Set(목록칸(견줌 && 견줌.near).filter((x) => x && typeof x === 'object').map((x) => `${x.route}|${x.device}`));
-    const 거의같음 = [];
-    const 항목 = [];
-    for (const 쪽 of 대상) for (const [기기, x] of Object.entries(런.shots[쪽])) {
-      (새.shots[쪽] = 새.shots[쪽] || {})[기기] = { ...x, run: 런.run };
-      항목.push(`${기준폴더}/${x.file}=${path.join(사진, ...x.file.split('/'))}`);
-      if (거의.has(`${쪽}|${기기}`)) 거의같음.push({ route: 쪽, device: 기기, file: x.file });
-    }
-    새.shots = 정렬객체(Object.fromEntries(Object.entries(새.shots).map(([k, v]) => [k, 정렬객체(v)])));
-    const 새axe = { ...옛axe };
-    if (옵션.전부) for (const k of Object.keys(새axe)) if (없어짐.has(k) && !흔들림.has(k)) delete 새axe[k];
-    // 그 회차에 axe가 안 돈 쪽(axe.json에 열쇠 없음 — 위반 0은 {})은 옛 기준을 둔다: 지우면 다음 점검이 옛 치명 위반까지 새것으로 센다
-    // axe는 그림이 흔들려 빠진 쪽에서도 돈다 — 고른 쪽(--전부면 모든 쪽)의 axe 결과는 그림 유무와 상관없이 그 회차 것으로
-    const axe못돎 = [];
-    const axe대상 = new Set([...대상.flatMap((쪽) => Object.keys(런.shots[쪽] || {}).map((기기) => `${쪽}|${기기}`)),
-      ...Object.keys(런axe).filter((k) => 옵션.전부 || 대상.includes(k.split('|')[0]))]);
-    for (const k of axe대상) {
-      if (Object.prototype.hasOwnProperty.call(런axe, k)) 새axe[k] = 런axe[k];
-      else axe못돎.push(k);
-    }
-    const 새방 = path.join(방, 'new');
-    fs.mkdirSync(새방, { recursive: true });
-    fs.writeFileSync(path.join(새방, 'manifest.json'), `${JSON.stringify(새, null, 1)}\n`);
-    fs.writeFileSync(path.join(새방, 'axe.json'), `${JSON.stringify(정렬객체(새axe), null, 1)}\n`);
-    항목.push(`${기준폴더}/manifest.json=${path.join(새방, 'manifest.json')}`, `${기준폴더}/axe.json=${path.join(새방, 'axe.json')}`);
-    const r = await 올리기({ ...옵션, 항목, 지움, 기준: 커밋 || undefined, 전부: false, 원본: undefined, 공개폴더: undefined });
-    return { ...r, 기준갱신: { ...요약, 쪽: 대상, 지운쪽: 지움.length, axe못돎, 거의같음, 거의같음모름: !견줌 } };
-  } finally {
-    fs.rmSync(방, { recursive: true, force: true, maxRetries: 3 });
-  }
-}
-
 // ── 명령줄 ──────────────────────────────────────────────────────────────────
 
 const 사용법 = `사용법
   node tools/공개.js 올리기 <항목…> [--원본 <폴더>] [--공개폴더 <앞>] [--지움 <공개경로>] [--기준 <커밋> | --기준폴더 <폴더>]
                           [--전부] [--줄끝도] [--토큰 <값> | --토큰안함] [--허용 <공개경로>] [--만 <공개경로>] [--후보폴더 <폴더>] [--위에 <커밋>] [--json]
                           [--공개전점검건너뜀 "<까닭>"]
-  node tools/공개.js 올리기 <항목…> -m "<메시지>" --실행 --계획 <해시> (--검수 <이름> | --검수없이 "<미리 보기가 적어 준 검수 한 줄>") [--재실행] [--기다림 <분>] [--점검기다림 <분>]
+  node tools/공개.js 올리기 <항목…> -m "<메시지>" --실행 --계획 <해시> (--검수 <이름> | --검수없이 "<미리 보기가 적어 준 검수 한 줄>") [--기다림 <분>] [--걷기안함]
                           [--다시걸기안함] [--유실간격 <분>]
-  node tools/공개.js 확인 <커밋> [--부터 <커밋>] [--재실행] [--기다림 <분>] [--점검기다림 <분>] [--점검안함] [--다시걸기안함] [--유실간격 <분>] [--json]
+  node tools/공개.js 확인 <커밋> [--부터 <커밋>] [--기다림 <분>] [--걷기안함] [--다시걸기안함] [--유실간격 <분>] [--json]
   node tools/공개.js 채우기 [<공개경로 glob>…] [--json]
-  node tools/공개.js 기준 [--점검 <실행 id>] [<쪽 경로…> | --전부] [-m "<메시지>" --실행 --계획 <해시> --검수없이 "<한 줄>"] [--json]
   항목: <공개경로>=<로컬 파일·폴더>, 또는 --원본 아래 <경로>.
   검수: 이 변경을 깨 본 기록(node tools/검수.mjs 깨보기)을 도구가 찾아 커밋 글에 한 줄로 적는다. 기록이 없어도 나간다. 깨지는 시험으로 확인한 흠을 고치지도 넘기지도 않은 채
   그 파일이 그대로 나갈 때만 멈춘다. --검수 <이름>을 적으면 그 이름의 기록이 있는지도 보고, 깨 보지 않았으면 --검수없이 "<까닭>"을 적는다.
   공개 전 점검: 바뀐 HTML 쪽을 후보 · 앞 공개본으로 로컬에서 직접 열어(처음 3초 + 창 390→1440) 새 axe 치명 위반 · 잡히지 않은 오류를 막는다.
   의도한 것이거나 점검이 틀렸으면 --공개전점검건너뜀 "<까닭>"(까닭은 커밋 메시지에 남는다). 크롬이 없으면 「못 잼」으로 알리고 막지 않는다.
+  바뀐 쪽 걷기: 새 판이 다 나가면 이번에 바뀐 쪽을 손님처럼 걸어 보고(많아야 열두 쪽, 2분에서 10분) 처음 보는 흠을 캡처와 함께 적는다. --걷기안함이면 걷지 않는다.
   되돌린 것: 두 주 안에 되돌려 둔 변경(「되돌림: …」 공개)이 원고에 남아 있거나 그 자리를 다시 고쳤으면 멈춘다. 그 변경을 빼거나, 고친 판이면 --되돌림풀기 <알려 준 되돌림 커밋,…>을 붙인다.
   Pages 유실: 올린 뒤 · 확인에서 바이트 대조가 시간을 넘기면 main 머리의 Pages 실행을 deploy 로그로 가른다. 빈칸 · 멈춤 꼴(GitHub 쪽에서 배포가
   나가지 못함)이면 main 머리가 아직 그 커밋일 때만 내용이 같은 빈 커밋 「Pages 다시 걸기 — <커밋> 배포 유실」(멈춤은 「… 배포 멈춤」)을 강제 없이
@@ -2466,8 +2306,8 @@ const 사용법 = `사용법
 function 인자읽기(argv) {
   const [명령, ...나머지] = argv;
   if (!명령 || ['--help', '-h', '도움말'].includes(명령)) return { 도움말: true };
-  if (!['올리기', '확인', '채우기', '기준'].includes(명령)) throw new 사용법오류(`모르는 명령: ${명령} (올리기 · 확인 · 채우기 · 기준)`);
-  const 옵션 = { 명령, 항목: [], 지움: [], 허용: [], 만: [], 쪽: [], 메시지: '', 실행: false, json: false };
+  if (!['올리기', '확인', '채우기'].includes(명령)) throw new 사용법오류(`모르는 명령: ${명령} (올리기 · 확인 · 채우기)`);
+  const 옵션 = { 명령, 항목: [], 지움: [], 허용: [], 만: [], 메시지: '', 실행: false, json: false };
   const 메시지 = [];
   for (let i = 0; i < 나머지.length; i++) {
     const a = 나머지[i];
@@ -2496,8 +2336,6 @@ function 인자읽기(argv) {
       옵션.검수없이 = 까닭;
     }
     else if (a === '--부터') 옵션.부터 = 값();
-    else if (a === '--점검') 옵션.점검 = 값();
-    else if (a === '--쪽') 옵션.쪽.push(값());
     else if (a === '--공개전점검건너뜀') {
       const 까닭 = 값();
       if (!까닭.trim() || 까닭.startsWith('--')) throw new 사용법오류('--공개전점검건너뜀 뒤에 까닭을 적는다(커밋 메시지에 남는다)');
@@ -2508,7 +2346,6 @@ function 인자읽기(argv) {
     else if (a === '--주소') 옵션.주소 = 값();
     else if (a === '--저장소이름') 옵션.저장소이름 = 값();
     else if (a === '--기다림') 옵션.기다림 = Number(값());
-    else if (a === '--점검기다림') 옵션.점검기다림 = Number(값());
     else if (a === '--간격') 옵션.간격 = Number(값());
     else if (a === '--유실간격') 옵션.유실간격 = Number(값());
     else if (a === '--작성자') {
@@ -2526,14 +2363,13 @@ function 인자읽기(argv) {
     else if (a === '--줄끝도') 옵션.줄끝도 = true;
     else if (a === '--토큰안함') 옵션.토큰안함 = true;
     else if (a === '--새사본') 옵션.새사본 = true;
-    else if (a === '--재실행') 옵션.재실행 = true;
-    else if (a === '--점검안함') 옵션.점검안함 = true;
+    else if (a === '--걷기안함') 옵션.걷기안함 = true;
     else if (a === '--다시걸기안함') 옵션.다시걸기안함 = true;
     else if (a === '--색인알림안함') 옵션.색인알림안함 = true;
     else if (a.startsWith('-')) throw new 사용법오류(`모르는 인자: ${a}`);
     else 옵션.항목.push(a);
   }
-  for (const k of ['기다림', '점검기다림', '간격', '유실간격']) if (옵션[k] != null && !(옵션[k] >= 0)) throw new 사용법오류(`--${k}는 0 이상 숫자다`);
+  for (const k of ['기다림', '간격', '유실간격']) if (옵션[k] != null && !(옵션[k] >= 0)) throw new 사용법오류(`--${k}는 0 이상 숫자다`);
   if (옵션.메시지파일) 메시지.push(fs.readFileSync(옵션.메시지파일, 'utf8'));
   옵션.메시지 = 메시지.join('\n\n');
   if (명령 === '확인') {
@@ -2557,6 +2393,7 @@ function 올리기글(r, argv) {
     '멈춤': `[멈춤] ${r.이유}`,
     '올림': `[올림] origin/main ← ${짧게(r.커밋)}`,
     '올림·확인 덜 됨': `[올림·확인 덜 됨] origin/main ← ${짧게(r.커밋)} — push는 됐다. 아래 확인을 다시: node tools/공개.js 확인 ${짧게(r.커밋)}`,
+    '올림·화면에 흠': `[올림·화면에 흠] origin/main ← ${짧게(r.커밋)} — 공개는 됐고, 바뀐 쪽을 걸어 보니 처음 보는 흠이 있다. 아래를 본다`,
     '실패': `[실패] ${r.이유}`,
   }[r.결과] || `[${r.결과}] ${r.이유 || ''}`;
   const 줄 = [머리];
@@ -2612,8 +2449,8 @@ function 올리기글(r, argv) {
 function 단계명령(argv, 경로들) {
   const 덧 = 경로들.flatMap((p) => ['--만', p]);
   if (!argv || !argv.length) return `(같은 명령에) ${덧.map(인용).join(' ')}`;
-  const 값뺄 = new Set(['--만', '--후보폴더', '--계획', '--검수', '--검수없이', '-m', '--메시지', '-F', '--메시지파일', '--기다림', '--점검기다림', '--간격', '--유실간격']);
-  const 그냥뺄 = new Set(['--json', '--실행', '--재실행', '--점검안함', '--다시걸기안함']);
+  const 값뺄 = new Set(['--만', '--후보폴더', '--계획', '--검수', '--검수없이', '-m', '--메시지', '-F', '--메시지파일', '--기다림', '--간격', '--유실간격']);
+  const 그냥뺄 = new Set(['--json', '--실행', '--걷기안함', '--다시걸기안함']);
   const 남길 = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--') { 남길.push(...argv.slice(i)); break; }
@@ -2661,7 +2498,7 @@ function 엇갈림글(e, argv, 결과) {
 }
 
 function 확인글(c) {
-  // Pages 유실을 살폈으면 그 줄이 먼저다 — 아래 바이트 대조 · 배포 점검은 다시 건 배포까지 본 마지막 결과다
+  // Pages 유실을 살폈으면 그 줄이 먼저다 — 아래 바이트 대조 · 바뀐 쪽 걷기는 다시 건 배포까지 본 마지막 결과다
   const 줄 = c.배포 ? 배포살핌글(c.배포) : [];
   const d = c.대조;
   if (d) {
@@ -2669,86 +2506,9 @@ function 확인글(c) {
     if (d.뒤바뀜) 줄.push(`  그 뒤 커밋이 다시 바꾼 ${d.뒤바뀜.length}개는 지금 main(${짧게(d.뒤머리)}) 판으로 대조: ${d.뒤바뀜.slice(0, 5).join(', ')}${d.뒤바뀜.length > 5 ? ' …' : ''}`);
     for (const x of (d.다름 || []).slice(0, 20)) 줄.push(`  다름 ${x.경로} — 기대 ${x.기대}, 받음 ${x.상태 || '연결 실패'}${x.크기 != null ? ` · ${x.크기}바이트` : ''}${x.오류 ? ` · ${x.오류}` : ''}`);
   }
-  const p = c.점검;
-  if (p) {
-    if (p.결과 === '통과') 줄.push(`배포 점검 통과 — 실행 ${p.실행}${p.뒤커밋 ? `(뒤 커밋 ${짧게(p.커밋)}의 점검이 내 커밋을 품는다)` : ''}${p.재실행 ? ' · 한 번 다시 돌려 통과' : ''}`);
-    else if (p.결과 === '실패') {
-      줄.push(`배포 점검 실패 — 실행 ${p.실행} ${p.결론 || ''} · 실패 단계: ${(p.실패단계 || []).join(', ') || '모름'} · ${p.주소 || ''}${p.재실행 ? ' (다시 돌려도 실패)' : ''}`);
-      if (p.재실행오류) 줄.push(`  다시 돌리지 못했다: ${p.재실행오류}`);
-    } else 줄.push(`배포 점검 ${p.결과} — ${p.이유 || ''}${p.실행 ? ` (실행 ${p.실행} ${p.상태 || ''})` : ''}`);
-    if (p.세부) 줄.push(...점검세부글(p.세부));
-  }
+  if (c.걷기) 줄.push(...걷기글(c.걷기));
   if (c.오류) 줄.push(`확인 중 오류(push는 됐다): ${c.오류}`);
   return 줄;
-}
-
-const 기기말 = { desktop: '컴퓨터', mobile: '휴대폰' };
-const 쪽이름 = (x) => `${(x && x.route) || '?'} ${기기말[x && x.device] || (x && x.device) || ''}`.trim();
-/** 결과 JSON의 목록 칸 — 옛·부분 결과에 칸이 없어도 출력이 터지지 않게(push 뒤 출력이라 종료 코드가 깨진다) */
-const 목록칸 = (v) => (Array.isArray(v) ? v : []);
-/** 배포 점검 6단계(기준 이미지·접근성) 결과 줄 */
-function 점검세부글(s) {
-  const 줄 = [];
-  const v = s.기준이미지, a = s.접근성;
-  if (v) {
-    const 달라짐 = 목록칸(v.changed), 없음 = 목록칸(v.missing), 흔들림 = 목록칸(v.unstable);
-    if (!v.baseline) 줄.push(`  기준 이미지 — 아직 없다. 이 회차 캡처를 처음 기준으로: node tools/공개.js 기준 --점검 ${s.실행} --전부`);
-    else {
-      줄.push(`  기준 이미지 — 쪽 ${v.checked ?? '?'}장 · 같음 ${v.same ?? '?'} · 달라짐 ${달라짐.length} · 기준 없음 ${없음.length} · 흔들림 ${흔들림.length}${v.envChanged ? ` · 점검 환경 바뀜(${v.envChanged})` : ''}`);
-      for (const x of 달라짐.slice(0, 8)) 줄.push(`    달라짐 ${쪽이름(x)} ${Number(x.percent).toFixed(2)}%${x.rows ? ` (위에서 ${x.rows[0]}~${x.rows[1]}px)` : ''}`);
-      if (달라짐.length > 8) 줄.push(`    … 외 ${달라짐.length - 8}개`);
-      if (없음.length) 줄.push(`    기준 없음: ${없음.slice(0, 6).map(쪽이름).join(', ')}`);
-      if (달라짐.length || 없음.length) 줄.push(`    의도한 변경이면: node tools/공개.js 기준 --점검 ${s.실행} <쪽 경로…>   (차이 그림: 실행 ${s.실행}의 아티팩트 site-check-screens/visual/)`);
-    }
-    if (흔들림.length) 줄.push(`    흔들림(견주지 않음): ${흔들림.slice(0, 6).map(쪽이름).join(', ')}`);
-  }
-  if (a) {
-    const 새것 = 목록칸(a.fresh);
-    const 셈 = (k) => 새것.filter((x) => x && x.impact === k).length;
-    줄.push(`  접근성(axe) — ${a.baseline ? '기준에 없던 위반' : '기준 없음, 지금 위반'} 치명 ${셈('critical')} · 심각 ${셈('serious')} · 보통 ${셈('moderate')} · 가벼움 ${셈('minor')}`);
-    if (a.baseline) for (const x of 새것.slice(0, 6)) 줄.push(`    ${x.impact} ${x.id} ${String(x.key || '').replace('|', ' ')} ${x.was}→${x.count}곳`);
-  }
-  return 줄;
-}
-
-/** 기준 미리 보기의 거의 같음 알림(11-29) — 올릴 그림 가운데 거의 같음으로 안정한 것과 열어 볼 자리. 막지 않는다. */
-function 거의같음글(r, g) {
-  const 갱신 = r.기준갱신;
-  if (!갱신) return [];
-  if (갱신.거의같음모름) return ['  그 회차의 견줌 결과(site-check-result)를 못 받아 거의 같음으로 안정한 그림인지 모른다 — 올리기 전에 그림을 열어 끝까지 그려졌는지 본다'];
-  const 거의 = 목록칸(갱신.거의같음);
-  if (!거의.length) return [];
-  const 줄 = [`  거의 같음으로 안정한 그림 ${거의.length}장 — 그리다 만 그림일 수 있다. 올리기 전에 열어 끝까지 그려졌는지 본다`];
-  // 열어 볼 그림이라 줄이지 않고 다 적는다(GPT GA1, 11-29)
-  for (const x of 거의) 줄.push(`    ${쪽이름(x)}: ${r.후보폴더 ? path.join(r.후보폴더, ...기준폴더.split('/'), ...String(x.file).split('/')) : x.file}`);
-  if (!r.후보폴더) 줄.push(`    그림 받기: gh run download ${g.실행} -R ${기본저장소이름} -n site-check-shots -D <폴더>`);
-  return 줄;
-}
-
-function 기준글(r, argv) {
-  const g = r.기준갱신 || r;
-  const 머리 = g.실행 ? `기준 이미지 — 배포 점검 ${g.실행}${g.커밋 ? ` (공개 커밋 ${짧게(g.커밋)})` : ''}의 캡처` : null;
-  if (r.결과 !== '고를 것') {
-    // 올리는 명령이 같은 회차를 잡게 --점검을 붙여 보인다(그사이 새 회차가 끝나면 계획이 달라진다)
-    const 새argv = argv && g.실행 && !argv.includes('--점검') ? [...argv, '--점검', String(g.실행)] : argv;
-    const 못돎 = 목록칸(r.기준갱신 && r.기준갱신.axe못돎);
-    return [머리, `${r.기준갱신 ? `올릴 쪽 ${r.기준갱신.쪽.length}개${r.기준갱신.지운쪽 ? ` · 지울 그림 ${r.기준갱신.지운쪽}개` : ''}` : ''}`,
-      못돎.length ? `  axe가 안 돈 쪽 ${못돎.length}개는 접근성 기준을 옛것으로 둔다: ${못돎.slice(0, 6).join(', ')}` : '',
-      ...거의같음글(r, g), 올리기글(r, 새argv)].filter(Boolean).join('\n');
-  }
-  const 줄 = [머리, '[고를 것] 기준으로 올릴 쪽을 고른다 — 의도한 변경이 있는 쪽만(그 밖의 차이는 회귀일 수 있다)'];
-  const v = r.견줌;
-  if (!v) 줄.push('  그 회차의 견줌 결과(site-check-result)를 못 받았다 — 쪽 목록만 보인다');
-  else {
-    if (!v.baseline) 줄.push('  아직 기준이 없다 — 처음 한 번은 --전부');
-    for (const x of 목록칸(v.changed)) 줄.push(`  달라짐 ${쪽이름(x)} ${Number(x.percent).toFixed(2)}%${x.rows ? ` (위에서 ${x.rows[0]}~${x.rows[1]}px)` : ''}`);
-    if (목록칸(v.missing).length) 줄.push(`  기준 없음: ${목록칸(v.missing).map(쪽이름).join(', ')}`);
-    if (목록칸(v.unstable).length) 줄.push(`  흔들림(기준으로 못 올림): ${목록칸(v.unstable).map(쪽이름).join(', ')}`);
-    if (목록칸(v.near).length) 줄.push(`  거의 같음으로 안정(고르면 올리기 전에 그림을 열어 끝까지 그려졌는지 본다): ${목록칸(v.near).map(쪽이름).join(', ')}`);
-  }
-  줄.push(`  찍힌 쪽 ${목록칸(r.쪽).length}개: ${목록칸(r.쪽).join(' ')}`);
-  줄.push(`  예: node tools/공개.js 기준 --점검 ${r.실행} lab/ home   (앞 /는 없어도 된다 · 첫 쪽은 home · 처음 한 번: node tools/공개.js 기준 --점검 ${r.실행} --전부)`);
-  return 줄.filter(Boolean).join('\n');
 }
 
 function 확인결과글(r) {
@@ -2779,13 +2539,13 @@ async function main(argv = process.argv.slice(2)) {
   if (!옵션.json) 옵션.알리기 = (글) => console.error(`… ${글}`);
   let r;
   try {
-    r = 옵션.명령 === '올리기' ? await 올리기(옵션) : 옵션.명령 === '확인' ? await 확인(옵션) : 옵션.명령 === '기준' ? await 기준(옵션) : await 채우기(옵션);
+    r = 옵션.명령 === '올리기' ? await 올리기(옵션) : 옵션.명령 === '확인' ? await 확인(옵션) : await 채우기(옵션);
   } catch (e) {
     if (e instanceof 사용법오류) { console.error(`${e.message}\n${사용법}`); return 2; }
     r = { 결과: '실패', 이유: e.message };
   }
   if (옵션.json) console.log(JSON.stringify(r, null, 2));
-  else console.log(옵션.명령 === '올리기' ? 올리기글(r, argv) : 옵션.명령 === '확인' ? 확인결과글(r) : 옵션.명령 === '기준' ? 기준글(r, argv) : 채우기글(r));
+  else console.log(옵션.명령 === '올리기' ? 올리기글(r, argv) : 옵션.명령 === '확인' ? 확인결과글(r) : 채우기글(r));
   if (!옵션.json && 좋은결과.has(r.결과)) {
     try { require('./현장주입.js').도구안내({ 단계: ['공개'], 도구: ['공개.js'], 최대: 3, 머리말: 'synk.im 공개 주의' }); } catch {}
   }
@@ -2795,7 +2555,7 @@ async function main(argv = process.argv.slice(2)) {
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
 module.exports = {
-  올리기, 확인, 채우기, 기준, 인자읽기, main,
-  _시험: { PC피드읽기, 판번호맞춤, 토큰맞춤, 토큰고치기, 토큰값, 참조풀기, 점검규칙읽기, 검사하기, 더한줄, 계획해시, 바이트대조, 점검기다리기, 줄끝만다름, 공개경로, 올리기글, 확인결과글, 기준글, 점검결과받기, 쪽되살리기, glob식, git도구, 차례읽개, 관문모듈, 관문모듈다름, 항목모으기, 배포로그꼴, 배포살핌글 },
+  올리기, 확인, 채우기, 인자읽기, main,
+  _시험: { PC피드읽기, 판번호맞춤, 토큰맞춤, 토큰고치기, 토큰값, 참조풀기, 점검규칙읽기, 검사하기, 더한줄, 계획해시, 바이트대조, 걸을쪽, 걷기띄우기, 줄끝만다름, 공개경로, 올리기글, 확인결과글, glob식, git도구, 차례읽개, 관문모듈, 관문모듈다름, 항목모으기, 배포로그꼴, 배포살핌글 },
 };
 Object.assign(module.exports._시험, { 색인알리기, 색인건너뜀, 색인결과, 색인알림글, 단계명령 });
