@@ -140,10 +140,43 @@ test('릴스 CLI — --강제를 받고, 일시정지 중이면 건너뜀으로 
   const 로그 = [];
   console.log = (s) => 로그.push(String(s));
   try {
-    assert.equal(릴스.main(['읽기', 'lab-mn', '--출력', 출력]), 3);
+    assert.equal(릴스.main(['읽기', 'lab-mn', '--출력', 출력], { 멈춤: null }), 3);
     assert.match(로그.join('\n'), /건너뜀 — 로그아웃 일시정지/);
     assert.ok(fs.existsSync(파일));
     assert.deepEqual(fs.readdirSync(출력).filter((f) => !f.endsWith('.lock.sqlite')).sort(), ['릴스.json', '릴스.md'], 'ego는 띄우지 않고(원자료 없음) 일시정지 상태만 산출물로 남긴다(GA7)');
+  } finally {
+    console.log = 앞log;
+    fs.rmSync(방, { recursive: true, force: true });
+  }
+});
+
+test('릴스 멈춤 — 유호님이 멈추신 동안에는 --강제로도 읽기와 받기가 인스타를 열지 않고, 결과 글에 쉬는 까닭을 남긴다(12-26)', () => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), '릴스-멈춤-'));
+  const 출력 = path.join(방, '2026-12-26');
+  const 파일 = path.join(방, '릴스_멈춤.json');
+  const 앞log = console.log;
+  try {
+    assert.equal(릴스.멈춤읽기(파일), null, '표시가 없으면 멈춘 것이 아니다');
+    fs.writeFileSync(파일, '{깨짐');
+    assert.match(릴스.멈춤읽기(파일), /읽지 못해 쉰다/, '표시를 못 읽으면 여는 쪽이 아니라 쉬는 쪽이다');
+    fs.writeFileSync(파일, JSON.stringify({ 날짜: '2026-12-26', 말씀: '멈춰 둬', 까닭: '계정이 잠겨 쉰다' }));
+    const 멈춤 = 릴스.멈춤읽기(파일);
+    assert.equal(멈춤, '유호님이 멈추심(2026-12-26 「멈춰 둬」) — 계정이 잠겨 쉰다');
+
+    let 불림 = 0;
+    const 돌리기 = () => { 불림 += 1; return { 결과: [] }; };
+    const r = 릴스.읽기(['synkbrief', 'yuhobuilds'], { 날짜: '2026-12-26', 출력, 돌리기, 멈춤, 강제: true });
+    assert.equal(불림, 0, '--강제를 주어도 ego를 띄우지 않는다');
+    assert.equal(r.일시정지건너뜀, true);
+    const md = fs.readFileSync(path.join(출력, '릴스.md'), 'utf8');
+    for (const b of ['synkbrief', 'yuhobuilds']) assert.ok(md.includes(`## ${b}\n\n**쉼 — ${멈춤}.**`), b);
+    assert.doesNotMatch(md, /유호님 손/, '유호님께 로그인을 부탁하는 글로 읽히지 않는다');
+
+    // 주소가 아닌 값을 준다 — 멈춤이 새면 ego를 띄우기 전에 「릴스 주소나 code가 아니다」로 깨진다
+    const 로그 = [];
+    console.log = (s) => 로그.push(String(s));
+    assert.equal(릴스.main(['받기', '주소 아님'], { 멈춤 }), 3);
+    assert.deepEqual(로그, [`건너뜀 — ${멈춤}`]);
   } finally {
     console.log = 앞log;
     fs.rmSync(방, { recursive: true, force: true });
