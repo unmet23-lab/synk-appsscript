@@ -37,20 +37,25 @@ export function createStage(art, { sound = () => {}, calm = () => false } = {}) 
 
   // ── 물건 하나 ──
   function createThing(x = STAGE, y = 0) {
-    const T = { set: null, i: 0, seq: null, x: spring(x, 3.2, 0.62), y: spring(y, 3.2, 0.8), lift: 0, turn: 0, mid: [STAGE, 0.42], sq: spring(0, 6, 0.26), hopping: null, alpha: 1, glow: 1, grow: spring(1, 1.3, 0.6), size: spring(1, 3, 0.6), fat: spring(0, 3, 0.34), tint: null, paint: null, hidden: false, lean: spring(0, 4, 0.4), face: 1, on: null, path: null, deco: [], jaw: null, mouth: null, home: [x, y, 1], shake: 0, sway: 0, z: null, word: null, held: false, fx: 1, big: 1, look: null, dip: null, string: false, bites: null, flesh: null, pic: null, load: null, tale: null };
+    const T = { set: null, i: 0, seq: null, x: spring(x, 3.2, 0.62), y: spring(y, 3.2, 0.8), lift: 0, turn: 0, mid: [STAGE, 0.42], sq: spring(0, 6, 0.26), hopping: null, alpha: 1, glow: 1, grow: spring(1, 1.3, 0.6), size: spring(1, 3, 0.6), fat: spring(0, 3, 0.34), tint: null, paint: null, hidden: false, lean: spring(0, 4, 0.4), face: 1, on: null, path: null, deco: [], jaw: null, mouth: null, home: [x, y, 1], shake: 0, sway: 0, z: null, word: null, held: false, fx: 1, big: 1, look: null, dip: null, string: false, bites: null, flesh: null, pic: null, load: null, tale: null, over: null, slip: null, slim: null };
     /** 한 벌을 끝까지 넘긴다. from이 to보다 크면 되감는다. rate 2면 두 배 빠르게 */
     T.play = (set, { from = 0, to = null, loop = false, rate = 1, onFrame = null } = {}) => new Promise((done) => {
-      T.seq?.done?.(false); T.due = null; if (!has(set)) { T.seq = null; const pack = art.where(set); if (!pack) { done(false); return; } T.due = set; art.sheet(pack).then(() => done(T.due === set ? T.play(set, { from, to, loop, rate, onFrame }) : false), () => done(false)); return; }      // 아직 받는 중인 그림은 받은 다음에 넘긴다
+      T.seq?.done?.(false); T.due = T.over = null; if (!has(set)) { T.seq = null; const pack = art.where(set); if (!pack) { done(false); return; } T.due = set; art.sheet(pack).then(() => done(T.due === set ? T.play(set, { from, to, loop, rate, onFrame }) : false), () => done(false)); return; }      // 아직 받는 중인 그림은 받은 다음에 넘긴다
       const end = to ?? art.sets[set].n - 1; T.set = set; T.i = from; T.hidden = false; T.seq = { from, to: end, loop, dir: end >= from ? 1 : -1, rate, owed: 0, done, onFrame, fresh: true }; onFrame?.(from); if (loop) done(true);
     });
-    T.show = (set, i = 0) => { T.seq?.done?.(false); T.seq = null; T.set = has(set) ? set : null; T.i = i; T.hidden = !has(set); T.due = null; const pack = T.hidden && art.where(set); if (pack) { T.due = set; art.sheet(pack).then(() => { if (T.due === set) T.show(set, i); }, () => {}); } };
+    T.show = (set, i = 0) => { T.seq?.done?.(false); T.seq = T.over = null; T.set = has(set) ? set : null; T.i = i; T.hidden = !has(set); T.due = null; const pack = T.hidden && art.where(set); if (pack) { T.due = set; art.sheet(pack).then(() => { if (T.due === set) T.show(set, i); }, () => {}); } };
     T.clear = () => { T.seq?.done?.(false); T.seq = null; T.set = T.due = T.pic = null; T.bare(); };
     /** 묻은 것과 걸친 것을 모두 턴다 */
-    T.bare = () => { T.tint = T.paint = T.mouth = T.on = T.z = T.bites = T.load = null; T.deco = []; T.face = T.fx = 1; T.dip = null; T.string = false; T.sway = T.shake = T.turn = 0; T.alpha = T.glow = 1; T.lean.to = T.fat.to = 0; T.hot = T.wet = 0; T.mid = [STAGE, 0.42]; };
+    T.bare = () => { T.tint = T.paint = T.mouth = T.on = T.z = T.bites = T.load = T.over = T.slip = T.slim = null; T.deco = []; T.face = T.fx = 1; T.dip = null; T.string = false; T.sway = T.shake = T.turn = 0; T.alpha = T.glow = 1; T.lean.to = T.fat.to = 0; T.hot = T.wet = 0; T.mid = [STAGE, 0.42]; };
     /** 폴짝폴짝 옮겨 간다. n번 뛴다 */
     T.move = (to, down = T.y.to, { h = 0.07, s = 0.24, n = null, spin = 0, quiet = false } = {}) => new Promise((done) => { T.path?.done?.(false); T.unseat(); const far = Math.hypot(to - T.x.x, down - T.y.x); T.path = { a: [T.x.x, T.y.x], b: [to, down], h, s, n: n ?? Math.max(1, Math.round(far / 0.20)), t: 0, spin, quiet, done }; });
     /** 한 번에 포물선으로 날아간다. size까지 작아지거나 커진다 */
     T.toss = (to, down, { h = 0.35, s = 0.5, size = null, spin = 0, z = null, rest = 0 } = {}) => new Promise((done) => { T.path?.done?.(false); T.unseat(); const from = T.y.x + T.lift; T.path = { a: [T.x.x, from], b: [to, down], h, s, n: 1, t: 0, spin, size: size === null ? null : [T.size.x, size], air: true, z: z ?? Math.min(T.y.x, down), rest, done }; T.y.jump(from); T.lift = 0; });
+    /** 제 크기 그대로 뒤쪽으로 폴짝 뛰어 가방 입에 닿으면, 가늘고 길어지며 쏙 빨려 들어간다. late만큼 뒤에 뛴다 */
+    T.tuck = ([x, y], { late = 0, spin = 0 } = {}) => new Promise((done) => {
+      T.path?.done?.(false); T.path = null; T.hopping?.done?.(false); T.hopping = null; T.unseat(); const f = T.frame(), z = T.size.to, up = T.y.x + T.lift, far = Math.hypot(x - T.x.x, y - up); T.y.jump(up); T.lift = 0;
+      T.slip = { t: -late, a: [T.x.x, up], b: [x, y], fly: 0.28 + 0.18 * far, sink: 0.20, h: 0.24 + 0.24 * far, thin: f ? Math.min(1, 0.23 / ((f[5] - f[4]) * z)) : 1, tall: f ? f[7] * z * 1.16 : 0.5, spin, done };
+    });
     /** 다른 물건 위(안)에 자리를 잡는다. at은 그 물건 그림의 좌표, front면 앞에 그린다 */
     T.sit = (b, at, { size = null, front = true } = {}) => { T.path?.done?.(false); T.path = null; T.lift = 0; T.on = { b, at, front }; if (size !== null) T.size.to = size; };
     T.unseat = () => { if (!T.on) return; T.on = null; T.y.jump(T.y.x + T.lift); T.lift = 0; };
@@ -68,6 +73,9 @@ export function createStage(art, { sound = () => {}, calm = () => false } = {}) 
       if (T.path) {
         const p = T.path; p.t += dt; const k = Math.min(1, p.t / (p.s * p.n)), hop = p.t / p.s, f = k >= 1 ? 0 : hop % 1; T.x.jump(mix(p.a[0], p.b[0], k)); T.y.jump(mix(p.a[1], p.b[1], k)); T.lift = p.h * 4 * f * (1 - f); if (p.size) T.size.jump(mix(p.size[0], p.size[1], k * k)); if (p.spin) T.turn = p.spin * TAU * k;
         if (f < (p.last ?? 0) && !p.air) { T.sq.kick(-4.5); if (!p.quiet) sound('step'); } p.last = f; if (k >= 1) { T.path = null; T.lift = 0; T.turn = p.rest ?? 0; if (!p.air) T.sq.kick(-4.5); p.done(true); }
+      }
+      if (T.slip && (T.slip.t += dt) > 0) {
+        const q = T.slip, f = clamp(q.t / q.fly), d = clamp((q.t - q.fly) / q.sink), k = smooth(0.60, 1, f); T.z = 0.12; T.x.jump(mix(q.a[0], q.b[0], f)); T.y.jump(mix(q.a[1], q.b[1], f) - q.tall * d * d); T.lift = q.h * 4 * f * (1 - f); T.turn = f < 0.72 ? q.spin * TAU * f / 0.72 : 0; T.slim = [mix(1, q.thin, k), mix(1, 1.16, k)]; if (f >= 1) T.dip = q.b[1]; if (d >= 1) { T.slip = null; q.done(true); }
       }
       if (T.on) { const { b, at } = T.on, k = b.size.x * b.grow.x * (1 + clamp(b.sq.x * 0.032, -0.2, 0.2)); T.x.jump(b.x.x + (at[0] - STAGE) * b.size.x * b.face + b.lean.x * at[1]); T.y.jump(b.y.x + b.lift + at[1] * k); }
       if (T.hopping) { const h = T.hopping; h.t += dt; const k = h.t / h.s; if (k >= 1) { T.hopping = null; T.lift = 0; if (h.spin) T.turn = 0; T.sq.kick(-7 * Math.sqrt(h.h / 0.12)); h.done(true); } else { T.lift = h.h * 4 * k * (1 - k); if (h.spin) T.turn = h.spin * TAU * k; } }
@@ -107,12 +115,12 @@ export function createStage(art, { sound = () => {}, calm = () => false } = {}) 
   }
 
   const thing = createThing(), M = createActor('mongle', ...HOME.mongle), guest = createActor('noya', 1.6, 0.0); guest.hidden = true; M.mood = 'none'; M.feel('cold');
-  const bag = { on: true, burnt: 0, roll: 0, q: spring(0, 7, 0.28), x: HOME.bag[0], y: HOME.bag[1] }, stitch = spring(0, 2, 1);
+  const bag = { on: true, burnt: 0, roll: 0, q: spring(0, 7, 0.28), full: spring(0, 4.5, 0.30), x: HOME.bag[0], y: HOME.bag[1] }, stitch = spring(0, 2, 1);
   const S = { I, signs, thing, things: [thing], M, guest, bag, stitch, bits, flash: spring(0, 9, 1), has, need: (set) => art.want(set), rnd, near, createThing, beats: () => beats, calm, snow: 0, stars: spring(0, 0.7, 1), fireX: STAGE, dark: spring(0, 0.8, 1), wish: { set: null, word: null, next: null, k: spring(0, 2.6, 0.5) }, createActor, people: [M, guest], dizzy: [], flurry: null };
 
   // ── 김, 불티, 물방울, 솜: 김도 물방울도 양모 뭉치다. 부풀었다가 작아지며 사라진다 ──
   const puff = (o) => bits.push({ kind: 'puff', set: 'puff', turn: near(0, TAU), spin: near(-0.7, 0.7), age: 0, ...o });
-  S.steam = (x, y, n = 8, { size = 0.34, spread = 0.16, rise = 0.55, tint = WHITE, life = 1.6 } = {}) => { for (let i = 0; i < n; i += 1) puff({ x: x + near(-spread, spread), y: y + near(-0.03, 0.10), vx: near(-0.14, 0.14), vy: rise * near(0.5, 1.2), s: size * near(0.40, 1), life: life * near(0.6, 1.15), age: -near(0, 0.22), tint, cloud: true }); };
+  S.steam = (x, y, n = 8, { size = 0.34, spread = 0.16, rise = 0.55, tint = WHITE, life = 1.6, deep = null } = {}) => { for (let i = 0; i < n; i += 1) puff({ x: x + near(-spread, spread), y: y + near(-0.03, 0.10), vx: near(-0.14, 0.14), vy: rise * near(0.5, 1.2), s: size * near(0.40, 1), life: life * near(0.6, 1.15), age: -near(0, 0.22), tint, cloud: true, deep }); };
   S.sparks = (x, y, n = 12, { up = 1.2, wide = 0.5, life = 1.0, col = [6, 2.2, 0.5], r = 0.011 } = {}) => { for (let i = 0; i < n; i += 1) bits.push({ kind: 'spark', x: x + near(-0.09, 0.09), y: y + near(0, 0.22), vx: near(-wide, wide), vy: up * near(0.45, 1.15), r: r * near(0.6, 1.4), life: life * near(0.5, 1.2), age: -near(0, 0.12), col, sway: near(0, TAU) }); };
   S.drops = (x, y, n = 10, { up = 1.5, wide = 0.7, tint = AQUA, size = 1 } = {}) => { for (let i = 0; i < n; i += 1) puff({ ball: true, floor: y - 0.25, x: x + near(-0.12, 0.12), y: y + near(0, 0.2), vx: near(-wide, wide), vy: up * near(0.5, 1), g: -4.2, s: near(0.034, 0.070) * size, spin: near(-4, 4), life: near(0.5, 0.9), tint }); };
   /** 물줄기: 파란 털실 세 가닥이 꼬이며 s초 동안 from에서 솟아 to로 떨어진다. 꼬리까지 다 지나가면 사라진다 */
@@ -137,7 +145,7 @@ export function createStage(art, { sound = () => {}, calm = () => false } = {}) 
     if (S.snow > 0) for (let i = 0; i < 2; i += 1) if (rnd() < S.snow) flake(near(-1.1, 1.2), 2.15, near(-0.25, 0.05));
   }
   S.step = (dt) => {
-    for (const s of [...Object.values(I), ...Object.values(signs)]) s.step(dt); stitch.step(dt); S.flash.step(dt); S.stars.step(dt); S.dark.step(dt); S.wish.k.step(dt); bag.q.step(dt); for (const o of S.people) o.step(dt); for (const T of S.things) { if (!T.on) T.step(dt); for (const d of T.deco) d.born.step(dt); } for (const T of S.things) if (T.on) T.step(dt);      // 받치는 것부터 움직인다
+    for (const s of [...Object.values(I), ...Object.values(signs)]) s.step(dt); stitch.step(dt); S.flash.step(dt); S.stars.step(dt); S.dark.step(dt); S.wish.k.step(dt); bag.q.step(dt); bag.full.step(dt); for (const o of S.people) o.step(dt); for (const T of S.things) { if (!T.on) T.step(dt); for (const d of T.deco) d.born.step(dt); } for (const T of S.things) if (T.on) T.step(dt);      // 받치는 것부터 움직인다
     for (let i = S.dizzy.length - 1; i >= 0; i -= 1) if ((S.dizzy[i].t += dt) > S.dizzy[i].s) S.dizzy.splice(i, 1);
     beatT += dt; let guard = 0; while (beatT >= BEAT && guard < 6) { beatT -= BEAT; guard += 1; beat(); } if (guard === 6) beatT = 0;
     for (let i = bits.length - 1; i >= 0; i -= 1) {
@@ -167,22 +175,28 @@ export function createStage(art, { sound = () => {}, calm = () => false } = {}) 
   const drawFace = (gl, view, T, X, p, light) => { const q = T.look, { eyes, lips } = art.sets; if (!q || !eyes || !lips) { if (q) art.want('eyes'); return; } stick(gl, view, T, X, p, lips, q.lips, STAGE + q.gx * 1.15, 0.165 + q.gy * 1.1 + (q.lips === 1 ? 0.012 : 0), 1.25, light); stick(gl, view, T, X, p, eyes, q.eyes, STAGE + q.gx, 0.318 + q.gy, 1.55, light); };
   /** 걸친 것 하나: 붙은 자리(at)에 제 밑동(pivot)을 맞춰 얹는다 */
   const drawDeco = (gl, view, d, X, light) => {
-    const set = art.sets[d.set]; if (!set) { art.want(d.set); d.born.x = 0; return; } const f = set.f[(d.loop ? Math.floor(beats * (d.rate ?? 1)) + (d.i ?? 0) : d.i ?? 0) % set.n], k = Math.max(0.001, d.born.x) * d.s, fire = d.set === 'fire' || d.set === 'i_fire', at = about([X.x + (d.at[0] - X.base) * X.sx, X.y + d.at[1] * X.sy], X.c, X.turn);
-    gl.sprite(view, set, f, { x: at[0], y: at[1], sx: k * X.z * (d.slim?.[0] ?? 1) * (d.face ?? 1) * Math.sign(X.sx || 1), sy: k * X.z * (d.slim?.[1] ?? 1), turn: d.turn + (X.turn ?? 0), pivot: d.pivot ?? [0, 0] }, fire ? S.alleyLight(at[0], 0, SELF.fire, true) : light, { tint: d.tint ?? WHITE, wash: fire ? [...FLAME, 0.62] : d.wash ?? null, alpha: X.alpha ?? 1, half: d.half ? [(f[4] + f[5]) / 2, d.half] : null, flesh: COTTON });
+    const set = art.sets[d.set]; if (!set) { art.want(d.set); d.born.x = 0; return; } const f = set.f[(d.loop ? Math.floor(beats * (d.rate ?? 1)) + (d.i ?? 0) : d.i ?? 0) % set.n], k = Math.max(0.001, d.born.x) * d.s, fire = d.set === 'fire' || d.set === 'i_fire', at = about([X.x + (d.at[0] - X.base) * X.sx, X.y + d.at[1] * X.sy], X.c, X.turn), sy = k * X.z * (d.slim?.[1] ?? 1) * (X.slim?.[1] ?? 1);
+    gl.sprite(view, set, f, { x: at[0], y: at[1], sx: k * X.z * (d.slim?.[0] ?? 1) * (X.slim?.[0] ?? 1) * (d.face ?? 1) * Math.sign(X.sx || 1), sy, turn: d.turn + (X.turn ?? 0), pivot: d.pivot ?? [0, 0] }, fire ? S.alleyLight(at[0], 0, SELF.fire, true) : light, { tint: d.tint ?? WHITE, wash: fire ? [...FLAME, 0.62] : d.wash ?? null, alpha: X.alpha ?? 1, half: d.half ? [(f[4] + f[5]) / 2, d.half] : null, flesh: COTTON, dip: (X.dip ?? null) === null ? -9 : ((X.dip - at[1]) / sy + (d.pivot?.[1] ?? 0) - f[6]) / (f[7] - f[6]) + 100 });
     if (fire) gl.dot(view, at[0], at[1] + 0.12 * k, 0.30 * k + 0.1, 0.30 * k + 0.1, COL.fire, 0.10 * k, 2.2, 1);
   };
   /** 물건 하나를 그린다 */
   S.drawThing = (gl, view, T) => {
     const fr = T.frame(); if (!fr) return; const s = art.sets[T.set], sq = poke(T.sq), g = T.grow.x, z = T.size.x, fire = /^fire/.test(T.set), k = T.glow * (fire ? 0.80 + 0.30 * flick[0] : 1), c = SELF[T.set] ?? WHITE, p = T.turn ? T.mid : [STAGE, 0], jig = T.shake > 0 ? Math.sin(T.shake * 70) * 0.012 : 0;
-    const X = { x: T.x.x + jig, y: T.y.x + T.lift, sx: sq.sx * mix(1, g, 0.8) * z * T.fx * (1 + (BELLY[T.set] ? 0.05 : 0.17) * T.fat.x), sy: sq.sy * g * z * (1 + 0.03 * T.fat.x), z, base: STAGE, alpha: T.alpha, turn: T.turn, c: [T.x.x + jig + (p[0] - STAGE) * z * T.fx, T.y.x + T.lift + p[1] * z] }, light = S.alleyLight(T.x.x, T.turn * T.face, s.self ? c.map((v) => v * k) : null, fire);
+    const X = { x: T.x.x + jig, y: T.y.x + T.lift, sx: sq.sx * mix(1, g, 0.8) * z * T.fx * (1 + (BELLY[T.set] ? 0.05 : 0.17) * T.fat.x) * (T.slim?.[0] ?? 1), sy: sq.sy * g * z * (1 + 0.03 * T.fat.x) * (T.slim?.[1] ?? 1), z, base: STAGE, alpha: T.alpha, turn: T.turn, slim: T.slim, dip: T.slip ? T.dip : null, c: [T.x.x + jig + (p[0] - STAGE) * z * T.fx, T.y.x + T.lift + p[1] * z] }, light = S.alleyLight(T.x.x, T.turn * T.face, s.self ? c.map((v) => v * k) : null, fire);
     if (T.string) gl.rope(view, [0, 1, 2, 3].map((i) => [X.x, mix(X.y + (p[1] || 0.35) * z, 2.4, i / 3)]), 0.0032, [0.8, 0.76, 0.68], S.tableLight(0), 0, 0.8);      // 공중에 뜬 것은 실에 매달려 있다
     if (T.set === 'dal' && g > 0.9 && !T.turn) for (const lx of [0.283, 0.449]) { const h = 1.675, x = X.x + (lx - STAGE + T.lean.x * h * h) * X.sx, y = X.y + h * X.sy; if (y < 2.3) gl.rope(view, [0, 1, 2, 3].map((i) => [mix(x, x + T.lean.x * 2 * h * (2.4 - y) * 0.5, i / 3), mix(y, 2.4, i / 3)]), 0.0042 * z, [0.93, 0.91, 0.82], S.tableLight(0), 0, 0.9); }      // 달을 매단 실은 지붕 위까지 이어진다
     for (const d of T.deco) if (d.back) drawDeco(gl, view, d, X, light);
-    gl.sprite(view, s, fr, { x: X.c[0], y: X.c[1], sx: X.sx, sy: X.sy, turn: T.turn, pivot: p, bend: [T.lean.x, 0, 0, 0], fat: BELLY[T.set] && T.fat.x > 0.02 ? [0.30 * T.fat.x, ...BELLY[T.set]] : null }, light, { alpha: T.alpha, dip: T.dip === null ? -9 : ((T.dip - X.y) / X.sy - fr[6]) / (fr[7] - fr[6]), tint: T.tint ?? WHITE, wash: fire ? [...FLAME, T.set === 'fire_water' ? 0.62 * clamp(1 - T.i / 4) : 0.62] : T.paint, flash: [S.flash.x, S.flash.x * 0.9, S.flash.x * 0.7], bites: T.bites, flesh: T.flesh ?? WHITE });
+    gl.sprite(view, s, fr, { x: X.c[0], y: X.c[1], sx: X.sx, sy: X.sy, turn: T.turn, pivot: p, bend: [T.lean.x, 0, 0, 0], fat: BELLY[T.set] && T.fat.x > 0.02 ? [0.30 * T.fat.x, ...BELLY[T.set]] : null }, light, { alpha: T.alpha, dip: T.dip === null ? -9 : ((T.dip - X.y) / X.sy - fr[6]) / (fr[7] - fr[6]) + (T.slip ? 100 : 0), tint: T.tint ?? WHITE, wash: fire ? [...FLAME, T.set === 'fire_water' ? 0.62 * clamp(1 - T.i / 4) : 0.62] : T.paint, flash: [S.flash.x, S.flash.x * 0.9, S.flash.x * 0.7], bites: T.bites, flesh: T.flesh ?? WHITE });
     if (T.set === 'dung') drawFace(gl, view, T, X, p, light);
     if (T.mouth !== null && T.jaw && has('mouth')) { const [lx, ly, ms, side] = T.jaw, m = art.sets[side ? 'jaw' : 'mouth']; stick(gl, view, T, X, p, m, Math.round(side ? T.mouth * 0.8 : T.mouth), lx, ly, ms, light); }      // 옆을 보는 짐승은 턱이 벌어진다
     for (const d of T.deco) if (!d.back) drawDeco(gl, view, d, X, light);
   };
+  /** 물건의 한 부분만 앞에 선 것보다 앞에 그린다. 뒤에서 안아 주는 두 팔이 이렇게 친구 앞으로 감긴다 */
+  const drawOver = (gl, view, T) => { const was = [T.set, T.i, T.deco]; [T.set, T.i, T.deco] = [T.over.set, T.over.i, []]; S.drawThing(gl, view, T); [T.set, T.i, T.deco] = was; };
+  /** 가방은 무언가를 삼키면 볼록해졌다가 꺼진다 */
+  const plump = () => { const { sx, sy } = poke(bag.q), k = clamp(bag.full.x, -0.3, 1); return { sx: sx * (1 + 0.24 * k), sy: sy * (1 + 0.12 * k) }; };
+  /** 물건 하나를 가방에 넣는다. 여럿이면 하나씩 차례로 뛰어든다 */
+  S.pack = async (T, spin = 0) => { await T.tuck([bag.x + 0.005, bag.y + 0.222], { late: 0.13 * S.things.filter((o) => o !== T && o.slip).length, spin }); T.hidden = true; bag.full.kick(17); bag.q.kick(-6); sound('plop', { gain: 0.6, rate: 1.1 }); S.steam(bag.x, bag.y + 0.28, 2, { size: 0.12, spread: 0.04, rise: 0.2, life: 0.7 }); };
   const drawActor = (gl, view, A) => {
     const s = art.sets[A.set]; if (A.hidden) return; if (!s) { art.want(A.set); return; } const i = Math.max(0, s.poses.indexOf(A.pose)), sq = poke(A.q), flat = Math.max(0.10, A.flat.x), jig = A.shake > 0 ? Math.sin(A.shake * 70) * 0.014 : 0, y = A.y + (A.float ? A.float + Math.sin(beats * 0.30) * 0.012 : 0), X = { x: A.x + jig, y, sx: sq.sx * A.face * A.size * (A.fat.x > 1 ? 1 + (A.fat.x - 1) * 0.22 : A.fat.x) / Math.sqrt(clamp(flat, 0.30, 2)), sy: sq.sy * A.size * flat, z: A.size, base: 0, turn: A.roll }, mid = A.roll ? 0.30 : 0, big = A.fat.x > 1 ? 1 + (A.fat.x - 1) * 0.22 : A.fat.x, light = S.alleyLight(A.x, A.roll, s.self ? WHITE : null); X.c = [X.x, y + mid * X.sy];
     gl.sprite(view, s, s.f[i], { x: X.c[0], y: X.c[1], sx: X.sx, sy: X.sy, bend: [A.bend.x, 0, 0, 0], turn: A.lean + A.roll, pivot: [0, mid], fat: A.fat.x > 1.01 ? [A.fat.x / big - 1, ...(BELLY[A.set] ?? [0.2, 0.3])] : null }, light, { tint: A.tint ?? WHITE, wash: A.paint ?? null }); for (const d of A.deco) drawDeco(gl, view, d, X, light);
@@ -210,7 +224,7 @@ export function createStage(art, { sound = () => {}, calm = () => false } = {}) 
     gl.shadeBegin();
     const shade = (name, x0, x, lift, w = 1, dark = 1, mask = [1, 1, 1, 1], y = 0) => sh[name] && gl.shade(view, sh[name], { x: x - x0 + (w === 1 ? 0 : x0), y, sx: w, sy: 1, pivot: w === 1 ? [0, 0] : [x0, 0] }, mask, dark * clamp(1 - lift * 2, 0.3, 1));
     shade('shade-mongle', HOME.mongle[0], M.x, M.y - M.y0); if (bag.on) shade('shade-bag', HOME.bag[0], bag.x, 0); for (const A of S.people) if (A !== M && !A.hidden) shade('shade-mongle', HOME.mongle[0], A.x, A.y - A.y0 + A.float * 0.8, 0.999 * (A.wide ?? 1));
-    for (const T of S.things) { if (!T.frame() || T.on) continue; const [w, dark] = SHADOW[T.set] ?? SHADOW[T.set.split('_')[0]] ?? [1, 1]; if (dark) shade('shade-thing', STAGE, T.x.x, T.lift + (T.path?.air ? T.y.x + 0.1 : 0), w * T.size.x * 0.999, dark * T.alpha, [1, 1, 0, 1], T.path?.air ? 0 : T.y.x); }
+    for (const T of S.things) { if (!T.frame() || T.on) continue; const [w, dark] = SHADOW[T.set] ?? SHADOW[T.set.split('_')[0]] ?? [1, 1], air = T.path?.air || T.slip; if (dark) shade('shade-thing', STAGE, T.x.x, T.lift + (air ? T.y.x + 0.1 : 0), w * T.size.x * (T.slim?.[0] ?? 1) * 0.999, dark * T.alpha, [1, 1, 0, 1], air ? 0 : T.y.x); }
     const lamps = Object.keys(SIGNS), to = ([a, b, c, d, l, r]) => [(a - v.left - l * BLUR / 2) / v.w, (b - v.left + r * BLUR / 2) / v.w, (c - v.top + v.h) / v.h, (d - v.top + v.h) / v.h];
     gl.plate(plate, crop(v), S.light(), lamps.some((n) => signs[n].x > 0.01) ? { box: lamps.flatMap((n) => to(SIGNS[n])), soft: lamps.flatMap((n) => SIGNS[n].slice(4).map((on) => (on ? BLUR / v.w : 0.012))), k: lamps.map((n) => Math.max(0, signs[n].x) * (0.96 + 0.04 * flick[0])) } : null, S.pane && { box: [(S.pane.box[0] - v.left) / v.w, (S.pane.box[1] - v.left) / v.w, (S.pane.box[2] - v.top + v.h) / v.h, (S.pane.box[3] - v.top + v.h) / v.h], soft: [0.16 / v.w, 0.16 / v.h], col: COL.win.map((c) => c * S.pane.k * (0.80 + 0.24 * flick[1])) });
     for (const n of lamps) if (signs[n].x > 0.01) { const [a, b, c, d] = SIGNS[n]; gl.dot(view, (a + b) / 2, (c + d) / 2, (b - a) * 1.3, (d - c) * 1.5, COL.lamp, 0.040 * signs[n].x, 2.2, 1); }
@@ -218,7 +232,8 @@ export function createStage(art, { sound = () => {}, calm = () => false } = {}) 
     if (stitch.x > 0.01 && has('stitch')) { const s = art.sets.stitch, k = stitch.x * (0.72 + 0.28 * Math.sin(beats * 0.55)); gl.sprite(view, s, s.f[0], {}, lit(0, [], [k * 1.5, k * 1.25, k * 0.85]), { alpha: clamp(stitch.x) }); }
     S.under?.(gl, view);
     // 뒤에 선 것부터 그린다
-    const line = [...S.things.map((T) => [T.depth(), () => S.drawThing(gl, view, T)]), ...S.people.map((A) => [A.z ?? A.y0 - 0.013, () => drawActor(gl, view, A)]), [bag.y, () => { const s = art.sets.bag; if (s && bag.on) gl.sprite(view, s, s.f[bag.burnt ? 1 : 0], { x: bag.x, y: bag.y + (bag.roll ? 0.13 : 0), ...poke(bag.q), turn: bag.roll, pivot: [0, bag.roll ? 0.13 : 0] }, S.alleyLight(bag.x, bag.roll)); }]];
+    const line = [...S.things.map((T) => [T.depth(), () => S.drawThing(gl, view, T)]), ...S.things.filter((T) => T.over && !T.hidden).map((T) => [T.over.z, () => drawOver(gl, view, T)]), ...S.people.map((A) => [A.z ?? A.y0 - 0.013, () => drawActor(gl, view, A)]), [bag.y, () => { const s = art.sets.bag; if (s && bag.on) gl.sprite(view, s, s.f[bag.burnt ? 1 : 0], { x: bag.x, y: bag.y + (bag.roll ? 0.13 : 0), ...plump(), turn: bag.roll, pivot: [0, bag.roll ? 0.13 : 0] }, S.alleyLight(bag.x, bag.roll)); }]];
+    for (const z of new Set(bits.map((b) => b.deep).filter(Boolean))) line.push([z, () => S.drawBits(gl, view, false, f, false, z)]);      // 깊이를 정해 준 김은 그 자리에 선 것들 사이에서 그린다
     S.drawBits(gl, view, false, f, true); for (const [, go] of line.sort((a, b) => b[0] - a[0])) go();
     if (S.wish.k.x > 0.02) drawWish(gl, view, v);
     for (const q of S.dizzy) drawDizzy(gl, view, q);
@@ -231,10 +246,10 @@ export function createStage(art, { sound = () => {}, calm = () => false } = {}) 
   /** 공중에 뜬 것이 받는 빛: 불은 아래에서, 등은 왼쪽 위에서 온다 */
   const glowing = (b) => (b.cloud ? on('door') * 1.5 * Math.exp(-(((b.x - STAGE) / 0.34) ** 2)) * smooth(0.10, 0.35, b.y) * (1 - smooth(1.0, 1.35, b.y)) : 0);
   const air = (b, f) => { const dx = STAGE - b.x, k = 1.1 / (0.6 + Math.hypot(dx, b.y - 0.2) * 1.3); return lit(b.cloud ? 0 : b.turn, [...night(0.92), [-0.6, 0.8, 0.4, COL.lamp, on('lamp') * 0.8], [dx || 0.1, 0.15 - b.y, 0.35, COL.fire, f * k], [0.3, 0.3, 0.5, COL.door, on('door') * 0.6], [0, 0.4, 1, COL.door, glowing(b)], [0, 1, 0.8, COL.plain, b.cloud ? 0.24 : 0.10]]); };
-  S.drawBits = (gl, view, front, f = 0, back = false) => {
+  S.drawBits = (gl, view, front, f = 0, back = false, deep = null) => {
     const s = art.sets.puff;
     for (const b of bits) {
-      if (b.age < 0 || Boolean(b.front) !== front || Boolean(b.back) !== back) continue; const k = b.age / b.life;
+      if (b.age < 0 || Boolean(b.front) !== front || Boolean(b.back) !== back || (b.deep ?? null) !== deep) continue; const k = b.age / b.life;
       if (b.kind === 'spark' || b.kind === 'fly') { const a = b.kind === 'fly' ? 1 : 1 - k * k; gl.dot(view, b.x, b.y, b.r * 3.2, b.r * 3.2, b.col, 0.16 * a, 2, 1); gl.dot(view, b.x, b.y, b.r, b.r, b.col, a, 0, 1); continue; }
       if (b.kind === 'jet') {
         const a = clamp((b.age - b.s) / b.fly), z = clamp(b.age / b.fly); if (z - a < 0.03) continue; const vx = (b.to[0] - b.from[0]) / b.fly, vy = (b.to[1] - b.from[1]) / b.fly + 2.1 * b.fly, light = S.alleyLight(b.x);

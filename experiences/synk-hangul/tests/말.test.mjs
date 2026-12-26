@@ -10,6 +10,7 @@ import { createActs, GONE } from '../app/acts.mjs';
 import { createGags, PRANK } from '../app/gags.mjs';
 import { LIPS, mouths, TUNES } from '../app/lump.mjs';
 import { heatOf, LEAD, steps } from '../app/play.mjs';
+import { tapSeat } from '../app/letters.mjs';
 import { race } from './robots.mjs';
 
 test('낱자를 모으고 푼다: 아는 말은 모두 열한 낱자로 만들어진다', () => {
@@ -38,7 +39,7 @@ test('손이 갈 차례: 받침을 떼어야 하면 null, 이미 맞은 글자�
 });
 
 test('들썩이는 글자: 지금 놓으면 말이 되는 글자만 밝아지고, 처음 만들 말이 더 들썩이며, 어디서 시작해도 길이 있다', () => {
-  const all = new Set(JAMO), h = heatOf({ a: 'ㅂ', v: 'ㅏ' }, all); assert.deepEqual(h, { ㅂ: 2, ㅁ: 2, ㄹ: 2, ㅇ: 2, ㄴ: 1, ㄱ: 1 });      // 밥, 밤, 발, 방은 밝게, 그림 없이 몸짓만 있는 반과 박은 옅게
+  const all = new Set(JAMO), h = heatOf({ a: 'ㅂ', v: 'ㅏ' }, all); assert.deepEqual(h, { ㅂ: 2, ㅁ: 2, ㄹ: 2, ㅇ: 2, ㄴ: 1, ㄱ: 1, ㅅ: 1 });      // 밥, 밤, 발, 방은 밝게, 몸짓만 있는 반과 박과, 첫소리를 바꿔 되는 사는 옅게
   assert.deepEqual(heatOf({ a: 'ㅂ', v: 'ㅏ', b: 'ㄹ' }, all, new Set(['발'])).ㅁ, 2); assert.equal(heatOf({ a: 'ㅂ', v: 'ㅏ' }, all, new Set(['발'])).ㄹ, 1);
   for (const ch of JAMO) assert.ok(Object.keys(heatOf({ [isVowel(ch) ? 'v' : TAILS_ONLY.has(ch) ? 'b' : 'a']: ch }, all)).length, `${ch} 하나만 놓으면 갈 데가 없다`); assert.deepEqual([...TAILS_ONLY], ['ㄹ']);
 });
@@ -84,4 +85,8 @@ test('부탁 다섯: 답은 모두 아는 말이고 저마다 둘이 넘으며, 
 test('말을 모르면 부탁이 풀리지 않는다: 아무렇게나 놓는 로봇도, 만들 줄만 아는 로봇도 아는 로봇의 절반을 넘지 못한다', () => {
   for (const o of [{ slack: 1 }, { slack: 2 }, { slack: 5 }]) { const r = race({ trials: 1500, ...o }); assert.ok(r.모름 < r.앎 / 2, `모르는 로봇 ${r.모름}`); assert.ok(r.말만 < r.앎 / 2, `말만 아는 로봇 ${r.말만}`); assert.ok(r.모름 < r.말만, '한국어를 만들 줄 알면 조금은 낫다'); }
   assert.ok(race({ trials: 1500, hands: 12 }).모름 < 2.5);
+});
+
+test('받침이 빈 틀에서 톡 누른 닿소리는, 받침으로는 말이 안 되고 첫소리를 바꾸면 진짜 있는 말이 될 때 첫소리로 간다', () => {
+  for (const [word, ch, want] of [['바', 'ㅅ', '사'], ['보', 'ㅇ', '오'], ['마', 'ㄱ', '가'], ['무', 'ㅅ', '수'], ['누', 'ㄱ', '구'], ['소', 'ㅇ', '오'], ['두', 'ㅅ', '수'], ['부', 'ㅁ', '무'], ['바', 'ㄹ', '발'], ['무', 'ㄴ', '문']]) { const [a, v, b] = split(word), p = { a, v, b: b || undefined }; p[tapSeat(p, ch, known)] = ch; assert.equal(join(p.a, p.v, p.b ?? ''), want, `${word}에 ${ch}`); }
 });

@@ -30,7 +30,7 @@ async function open() {
   const draw = createGl(canvas); if (!draw) { root.dataset.state = 'no-gl'; return; }
   const small = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory ?? 8) <= 4, art = await createArt(draw, './art/', { room: small ? 170 : 320 }), clock = createClock(), sound = createSound('./sound/', { get: () => keep.get('sound'), put: (v) => keep.put('sound', v) });
   let W = 0, H = 0, v = null, view = null, plate = null, street = null, rows = 1, quality = 1, edge = 0; const shown = spring(0, 0.42, 1);
-  const stage = createStage(art, { sound: (n) => sound.play(n === 'mongle-step' ? 'step' : n), calm: () => calm.matches });
+  const stage = createStage(art, { sound: (n, o) => sound.play(n === 'mongle-step' ? 'step' : n, o), calm: () => calm.matches });
 
   const size = () => {
     const box = canvas.parentElement.getBoundingClientRect(), [w, h] = fit(box.width, box.height); W = Math.round(w); H = Math.round(h); edge = W < box.width - 2 ? 0.09 : 0; canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
