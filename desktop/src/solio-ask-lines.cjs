@@ -1159,6 +1159,8 @@ const BOX_NAME = /^(?:박스|상자|세트|묶음|방문|상담|제작)$/, JOBS 
 const namesOf = t => { const words = nameWords(t); return words.length ? words : wordsOf(plainly(unlabel(t))).filter(w => BOX_NAME.test(w)); };
 /* 「투매트」와 「투 매트」는 띄어쓰기만 다른 같은 이름이다. 「비정품 액정수리」에 「정품액정수리」는 없다 */
 const rejoined = (t, w) => !t.includes(w) && new RegExp(`(?<![가-힣A-Za-z])${[...w].map(esc).join('\\s?')}(?![가-힣A-Za-z])`, 'i').test(t);
+/* 「한 장짜리예요」, 「2단이에요」처럼 매트리스를 몇 겹 쓰는지 부른 말. 「두 장 쓰는 거 아니고 한 장짜리」의 두 장은 물린 말이다 */
+const layersIn = t => [...t.matchAll(/(?<!\d)([12])\s?(?:단(?![가-힣]{0,2}\s?(?:케이크|서랍|선반))|겹|장(?=\s?(?:짜리|쓰|씁|써|깔|겹)))/g)].filter(m => !/^[^.!?\n,]{0,10}(?:아니|말고|안\s?[써쓰])/.test(t.slice(m.index + m[0].length))).map(m => (m[1] === '1' ? '원' : '투'));
 const matsIn = t => [...t.matchAll(/((?:(?:슈퍼\s?(?:싱글|킹)|싱글|더블|퀸|킹)\s?(?:사이즈)?\s?[/·,]?\s?)+)(원|투)\s?매트/g)].flatMap(m => bedsIn(m[1]).map(b => `${b}${m[2]}`));
 const bedsIn = t => [...t.matchAll(/슈퍼\s?(?:싱글|킹)|슈싱|싱글|더블|퀸|킹(?!받)/g)].map(m => (m[0] === '슈싱' ? '슈퍼싱글' : flat(m[0])));
 const soloOf = t => (nameWords(t).every(w => JOBS.test(w)) ? [...unmoney(digits(bare(t)).toLowerCase()).matchAll(/(?<![가-힣]|\d\s?)([가-힣])(?=\s|\(|$)/g)].map(([, w]) => w).filter(w => !/[개장원당더매벌명권병판박일시분소중대특남녀여상하좌우앞뒤월주총연각첫약단반전후회번인]/.test(w)) : []);
@@ -1457,15 +1459,17 @@ function unsure(line, count, all) {
   // 「퀸 투매트」라고 했으면 「킹 투매트」도 「퀸 원 매트」도 아니다
   const bed = bedsIn(line.text), slept = bedsIn(said.text), mats = matsIn(said.text), mat = matsIn(line.text);
   if ((bed.length && slept.length && !bed.some(w => slept.includes(w)) && others.some(x => bedsIn(x.text).some(w => slept.includes(w)))) || (mat.length && mats.length && !mat.some(w => mats.includes(w)))) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
-  // 「글씨는 빼 주세요」라고 했는데 「(레터링)」이 붙은 줄을 골랐다. 그 말만 없는 같은 상품이 따로 있다
-  // 「퀸 매트리스 청소요」라고만 한 손님에게 「퀸 원매트」와 「퀸 투매트」 가운데 하나를 짐작했다
-  if (mat.length && !/(?:원|투)\s?매트|매트(?!리스)[가-힣]{0,2}\s?[12]\s?(?:개|장|겹)|(?<!\d)[12]\s?(?:단|겹)/.test(said.text) && others.some(x => x.won !== line.won && !lines.has(x.n) && matsIn(x.text).some(w => !mat.includes(w) && mat.some(m => m.slice(0, -1) === w.slice(0, -1))))) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
+  // 「퀸 매트리스 청소요」라고만 한 손님에게 「퀸 원매트」와 「퀸 투매트」 가운데 하나를 짐작했다. 「한 장짜리예요」라고 했으면 투매트가 아니다
+  const layers = mat.length ? layersIn(said.text) : [];
+  if (layers.length && !mat.some(w => layers.includes(w.slice(-1)))) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
+  if (mat.length && !layers.length && !/(?:원|투)\s?매트|매트(?!리스)[가-힣]{0,2}\s?[12]\s?(?:개|장|겹)/.test(said.text) && others.some(x => x.won !== line.won && !lines.has(x.n) && matsIn(x.text).some(w => !mat.includes(w) && mat.some(m => m.slice(0, -1) === w.slice(0, -1))))) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
   // 「비데 설치 없이요」, 「설치는 제가 할게요」라는 손님에게 「비데 설치 포함」을 골랐다
   const handed = /(설치|시공|교체|조립|배송|철거)\s?(?:비\s?)?포함/.exec(line.text)?.[1];
   if (handed && (heard.refused(handed) || new RegExp(`(?:제가|저희가|직접|셀프로?|알아서)\\s?(?:[가-힣]{1,5}\\s?)?${handed}(?!\\s?해\\s?주)|${handed}[은는을를]?\\s?(?:제가|저희가|직접|셀프로?|알아서)(?!\\s?해\\s?주)`).test(said.text))) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
   // 「붙박이장 하나 달아주세요」라는 손님에게 「붙박이장 자재만」을 골랐다
   const partOnly = /(자재|부품|제품|물건|재료)\s?만|(설치|시공|교체|공임)\s?(?:비\s?)?(?:제외|미포함|불포함|없음)/.exec(line.text), whole1 = flat(bare(line.text).replace(partOnly?.[0] || ' ', ' ')).slice(0, 12);
   if (partOnly && whole1 && !/자재|부품|제품만|물건만|재료만|만\s?(?:살|사|구매|구입|주문|필요|주[세시실]|보내)|직접|셀프|(?:설치|시공|교체|공임)[은는이가을를도]?\s?(?:비\s?)?(?:없|안|빼|빠|제외|말고|필요\s?없|제가|저희가|알아서)|제가\s?(?:[가-힣]{1,5}\s?)?(?:설치|시공|교체|달|할)/.test(said.text) && others.some(x => x.won !== line.won && !lines.has(x.n) && flat(x.text).startsWith(whole1.slice(0, Math.max(2, whole1.length))) && !/(자재|부품|제품|물건|재료)\s?만/.test(x.text))) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
+  // 「글씨는 빼 주세요」라고 했는데 「(레터링)」이 붙은 줄을 골랐다. 그 말만 없는 같은 상품이 따로 있다
   const cut0 = nameWords(line.text).filter(heard.refused);
   if (cut0.length && others.some(x => { const its = nameWords(x.text); return x.won !== line.won && !cut0.some(w => its.includes(w)) && its.length > 0 && its.every(w => nameWords(line.text).includes(w)) && nameWords(line.text).every(w => its.includes(w) || cut0.includes(w)); })) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
   if (OPPOSED.some(([a, b]) => a.test(line.text) && !b.test(line.text) && !uttered(a, said.text) && uttered(b, said.text) && ![...rows.filter(r => r.text !== line.text).map(r => r.text), ...rules.map(r => r.words)].some(t => b.test(t)))) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
@@ -1707,9 +1711,11 @@ function unasked(r, { table, rows, said, heard, text, date }) {
 }
 /* 물건 하나하나를 바꾸는 말. 뒤는 물건이 아니라 물건에 더하는 줄을 가르는 말이다 */
 const ALTERS = /맛|모양|시트|크림|필링|설기|토핑|샷|사이즈|크기|원단|재질|용지|종이|코팅|상자|박스/, ADDON = /맛|모양|시트|필링|토핑|추가|옵션|변경/;
+/* 「2가구 이상 의뢰 시 10%」의 의뢰는 「1개 의뢰시 기본」이라는 줄이 있어도 상품의 이름이 아니다 */
+const BUYING = /^(?:의뢰|주문|구매|구입|결제|예약|신청|방문|등록|이용|동시|추가)(?:시|하면|하시면|할때|고객|건)?$/;
 /* 규칙에 이름이 적힌 상품의 번호들. 「초코 쿠키 10개 이상」은 초코 쿠키만, 「쿠키, 마카롱 10개 이상」은 둘 다다. 이름이 없으면 null이다 */
 function namedIn(r, table) {
-  const has = (x, w) => nameWords(x.text).includes(w), words = nameWords(r.words).filter(w => table.lines.some(x => has(x, w))), all = table.lines.filter(x => words.every(w => has(x, w)));
+  const has = (x, w) => nameWords(x.text).includes(w), words = nameWords(r.words).filter(w => !BUYING.test(w) && table.lines.some(x => has(x, w))), all = table.lines.filter(x => words.every(w => has(x, w)));
   return words.length ? new Set((all.length ? all : table.lines.filter(x => words.some(w => has(x, w)))).map(x => x.n)) : null;
 }
 /* 「쿠키 10개 이상 개당 500원 할인」은 쿠키의 수로만 본다. 규칙에 상품의 이름이 없으면 null이다 */
@@ -2160,8 +2166,9 @@ function total(table, answer, raw, { today = '', date: known0 = '' } = {}) {
 
   const least = table.rules.find(r => {
     if (!r.least) return false;
-    const own = namedIn(r, table), whole = !own || [...lines.keys()].every(n => own.has(n));
-    if (!whole && ![...lines.keys()].some(n => own.has(n))) return false;
+    // 「흑백 출력(전체금액이 9,000원 이하는 받지 않습니다)」은 함께 맡긴 제본까지 더한 값으로 본다
+    const own = namedIn(r, table), any = !own || [...lines.keys()].some(n => own.has(n)), whole = !own || /전체\s?(?:금액|가격)|총\s?(?:금액|액|합)|합계/.test(r.words) || [...lines.keys()].every(n => own.has(n));
+    if (!any) return false;
     return (whole ? rows.concat(adds.filter(r => !SHIP.test(r.words)).map(r => ({ sum: r.amount * r.times }))).reduce((a, r) => a + r.sum, 0) : [...lines].reduce((a, [n, count]) => a + (own.has(n) ? line(n).won * count : 0), 0)) < r.least;
   });
   if (least) return pass(`「${short(least.words)}」보다 적은 값이라 확인이 필요합니다.`);
