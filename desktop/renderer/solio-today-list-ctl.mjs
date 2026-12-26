@@ -4,7 +4,7 @@
    이 모듈은 화면과 저장소를 모른다. 모든 비동기 답은 누를 때 본 계정을 들고 가서 답이 올 때 다시 견주고, 다르면 버린다(3-5).
    새 기능은 이 조정기에 단추나 글을 더하지 않고 목록 모듈(solio-today-list.mjs)의 원천에서 줄을 낸다(6-1) */
 import { BOT_FIELD_MAX } from './solio-bots-model.mjs';
-import { buildTodayModel, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, rememberCheck, keptVerdicts, nextAfter, busyKey, cutTitle, CANON_FIELDS, canonValueAt, COPY_GUARD_MS } from './solio-today-list.mjs';
+import { buildTodayModel, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, rememberCheck, keptVerdicts, nextAfter, busyKey, textKey, cutTitle, CANON_FIELDS, canonValueAt, COPY_GUARD_MS } from './solio-today-list.mjs';
 
 export const LIST_LEDGER_KEY = 'synk.solio.today.list.';
 export const LIST_SEEN_KEY = 'synk.solio.today.seen.';   // 앱을 다시 켜도 남길 점검 판정(KEPT_ROWS의 줄만)
@@ -34,19 +34,23 @@ const str = v => (typeof v === 'string' ? v : '');
 const idsOf = sc => { const b = sc?.bands || {}; return [...(b.setup?.rows || []), ...(b.now?.rows || []), ...(b.week?.rows || [])].map(r => r.id); };
 /* 누른 단추가 실제로 한 일. 한 장씩 보기의 친구는 이것으로만 「보냈다」, 「건넸다」라고 말한다(solio-today-deck.mjs의 how).
    모르는 단추는 비워 두고, 그때는 두루 쓰는 말로 기뻐한다. 고르기(choose)는 본체가 준 이름으로만 안다: 「직접 연락했어요」는 보낸 것이고 「이 연락은 처리했어요」는 무엇을 했는지 모른다 */
-const DID_OP = Object.freeze({ sent: 'sent', deliver: 'hand', deposit: 'paid', payment: 'paid' });
+const DID_OP = Object.freeze({ sent: 'sent', deliver: 'hand', deposit: 'paid', payment: 'paid', eve: 'eve' });
 export function howOf(a) {
   const r = isObj(a?.run) ? a.run : {}, o = isObj(r.ops) ? r.ops : {}, w = isObj(o.work?.input) ? o.work.input : null, label = str(a?.label);
   if (isObj(r.queue)) return r.queue.kind !== 'mark' ? '' : str(r.queue.key).startsWith('quote:') ? 'sent' : /봤|확인했/.test(label) ? 'seen' : '';
   if (w) return w.op === 'follow' ? (w.result === 'done' ? 'again' : 'left') : DID_OP[w.op] || '';
   if (o.mark) return o.mark === 'sent' || o.mark === 'seen' ? o.mark : '';
+  if (isObj(r.agenda)) return a.id === 'sent' ? 'sent' : '';
+  // 「보내기」는 이제 보내기 시작한 것이고(send), 「갔어요」는 보낸 것이다
+  if (isObj(o.reply)) return o.reply.op === 'send' ? 'send' : o.reply.op === 'sent' ? 'sent' : '';
   if (o.choose) return /보냈|연락했|답했/.test(label) ? 'sent' : '';
   return isObj(o.money) && /받았/.test(label) ? 'paid' : '';
 }
 const freshForm = () => ({ typing: false, web: null, from: '', values: {}, orig: {}, other: {}, base: null, stamp: '', busy: false, msg: '', fail: false });
-const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow === true, menu: null, ask: null, toast: null, busy: {}, notes: {}, copied: {}, next: {}, storeNote: '' });
+const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow === true, menu: null, ask: null, toast: null, busy: {}, notes: {}, copied: {}, wrote: {}, next: {}, storeNote: '' });
 
 /* toastMs(): 되돌리기 알림을 더 오래 두어야 할 때의 ms(한 장씩 보기는 끝낸 순간이 지나는 동안에도 되돌릴 틈을 남긴다).
+   원천이 되돌릴 수 있는 동안(hold)을 알려 주면 어느 보기에서나 그만큼 세운다(보낸 답장은 그 뒤에 나간다).
    run(본체가 주는 처리기). 모두 고를 수 있고, 없으면 그 동작은 받지 않는다.
    queue(key, actId, still) → { ok, note, copied, gone, pass } 또는 그 약속: 일감 카드의 메일 열기, 복사, 방 열기, 본체 일(끝냄은 빼고).
      pass는 하지 않기로 골라 줄이 빠진 것이다(「계획서가 없어요」). 끝낸 일로 치지 않는다
@@ -60,6 +64,7 @@ const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow
      undo는 되돌릴 때 ops에 다시 건넬 부탁이다
    collect({ readId, contestId }, still) → { ok, note }: 모은 공고의 원문 열기(본체가 출처 목록의 도메인일 때만 기본 브라우저로 연다)
    bot({ type, … }, still) → { ok, note, say }: 정해진 때에 스스로 하는 일의 켜기, 원문 열기, 넘기기와 그 되돌리기
+   reply({ key, do, … }) → 불리언: 문의 카드 안에서 끝나는 일(글 칸으로 가기, 값 칸 펼치기, 첫 발송의 주소 확인을 펼치고 닫기). replyField(이름, 값): 그 카드의 글 칸과 값 칸(solio-today-reply.mjs)
    std({ do, id, what, seen, ask, step }, still) → { ok, note, say, gone, pass, undo }: 솔리오 표준의 기능에 시키신 일(solio-std-view.mjs의 stdReply). 넘기신 것은 본체가 기억하고, 되돌리기도 std로 다시 부탁한다
    tax(부탁, still) → { ok, note, say, gone, undo, copied, row }: 가게 장부의 줄(solio-tax-ctl.mjs). row는 이어서 펼칠 줄이고, 되돌리기도 tax로 다시 부탁한다
    field(key, value) → 불리언: 앞글자가 「tax:」인 칸. 값은 그 조정기가 쥔다
@@ -69,7 +74,7 @@ const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow
    sweep(), reread(), time() → 불리언: 점검 단추, 다시 읽기, 시각 바꾸기
    ask(choice) → { ok }: 9시에서 옮길지 묻는 답 */
 export function createTodayListCtl({ now = Date.now, store = null, setTimer = null, clearTimer = null, render = () => {}, account = () => null, toastMs = null, run = {} } = {}) {
-  const fresh = (acct, narrow = false) => ({ account: acct, ui: freshUi(narrow), ledger: null, warned: false, form: freshForm(), fill: null, bot: {}, canon: null, memory: null, seen: '', undo: null, toastTimer: null, timers: new Set(), last: null });
+  const fresh = (acct, narrow = false) => ({ account: acct, ui: freshUi(narrow), ledger: null, warned: false, form: freshForm(), fill: null, bot: {}, canon: null, memory: null, seen: '', undo: null, held: [], up: null, back: 0, later: '', toastTimer: null, timers: new Set(), last: null });
   let st = fresh(null), disposed = false;
   const h = (name, ...args) => (typeof run[name] === 'function' ? run[name](...args) : undefined);
 
@@ -141,24 +146,24 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     const f = st.form;
     return { typing: f.typing, web: f.web ? f.from || true : false, values: { ...f.values }, other: { ...f.other }, busy: f.busy, msg: f.msg, fail: f.fail };
   }
-  function scene({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, calls = null, std = null, plan = null, sched = null, note = '', now: t = now() } = {}) {
+  function scene({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, calls = null, std = null, plan = null, reply = null, sched = null, note = '', now: t = now() } = {}) {
     sync();
     if (disposed || !st.account) { st.last = null; return null; }
     if (isObj(check)) remember(check);
     st.canon = isObj(setup?.canon) ? setup.canon : null;
     if (st.fill) fillForm();
     const build = () => buildTodayModel({ check: isObj(check) ? { ...check, memory: st.memory } : null, queue, ops, collect,
-      setup: { ...(isObj(setup) ? setup : {}), form: formScene() }, bots: isObj(bots) ? { ...bots, values: { ...st.bot } } : null, calls: isObj(calls) ? calls : null, std: isObj(std) ? std : null, plan: Array.isArray(plan) ? plan : null, ledger: ledger(), sched, ui: st.ui, now: t, note });
+      setup: { ...(isObj(setup) ? setup : {}), form: formScene() }, bots: isObj(bots) ? { ...bots, values: { ...st.bot } } : null, calls: isObj(calls) ? calls : null, std: isObj(std) ? std : null, plan: Array.isArray(plan) ? plan : null, reply, ledger: ledger(), sched, ui: st.ui, now: t, note });
     let model = build();
     // 고른 줄이 저절로 빠졌으면(그 자리 단추가 끝났다, 다른 방에서 끝냈다) 맨 위로 뛰지 않고 끝낸 줄처럼 옆 줄을 고른다(3-4)
     // 고른 줄이 묶음에 들었거나 묶음이 풀렸으면 그 일을 따라간다(장면은 이미 그 줄을 고른 채로 왔다)
     if (model.moved) { st.ui.sel = model.moved.sel; st.ui.ask = model.moved.ask; }
     const slip = slipOf(st.last?.scene, model.scene);
     if (slip) { st.ui.sel = slip.to; if (!slip.to) st.ui.open = false; model = build(); }
-    st.last = { scene: model.scene, resolve: model.resolve, tally: model.tally, inside: model.inside, rowOf: model.rowOf, fine: model.fine };
+    st.last = { scene: model.scene, resolve: model.resolve, tally: model.tally, inside: model.inside, rowOf: model.rowOf, fine: model.fine, mail: model.mail };
     // 다 읽은 뒤 처음 고른 줄은 붙잡는다. 보는 동안 더 급한 일이 들어와도 자세히와 노란 단추가 다른 일로 바뀌지 않는다.
     // 괜찮은 것 판은 붙잡지 않는다. 새 일이 생기면 그 일을 고른다(사람이 누른 괜찮은 것은 그대로 있다)
-    // 되돌린 공고 줄은 본체가 판에 다시 넣을 때까지 장면에 없다. 그동안에는 붙잡지 않고, 그 줄이 돌아오거나 사람이 다른 줄을 고르거나 15초가 지나면 기다림을 푼다(1단계 화면 검수 F1)
+    // 되돌린 공고 줄과 일정 줄은 본체가 판에 다시 넣을 때까지 장면에 없다. 그동안에는 붙잡지 않고, 그 줄이 돌아오거나 사람이 다른 줄을 고르거나 15초가 지나면 기다림을 푼다(1단계 화면 검수 F1)
     const want = st.want && st.want.until > t && st.ui.sel === st.want.id ? st.want.id : null;
     if (!want || idsOf(model.scene).includes(want)) st.want = null;
     if (!st.want && st.ui.sel !== 'fine' && model.scene.sel && model.scene.sel !== 'fine' && ![check, queue, ops, collect, setup, std].some(x => x?.state === 'loading')) st.ui.sel = model.scene.sel;
@@ -166,13 +171,29 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
   }
 
   /* ── 알림과 되돌리기 ── */
-  function toast(text, undo = false) {
+  /* undo는 되돌리기의 할 일이다. 원천이 붙잡아 둔 것(hold ms, 곧 나갈 답장)은 뒤의 알림이 덮어도 버리지 않는다. 쌓아 두었다가 뒤의 알림이 끝나거나 되돌려지면 남은 시간만큼 다시 세운다. 덮인 채로 버리면 잘못 보낸 답장을 되돌릴 길이 없다.
+     되돌릴 것이 없는 말은 그 뒤에 한다. 방금 누르신 되돌리기의 답(answer)만 바로 말한다 */
+  function toast(text, undo = null, hold = 0, answer = false) {
+    if (!text) { settle(); return; }
+    if (st.up && !undo && !answer) { st.later = text; return; }
+    if (st.up) st.held.push(st.up);
+    show(text, undo, Math.max(LIST_TOAST_MS, Number(toastMs?.()) || 0, hold), hold > 0);
+  }
+  function show(text, undo, ms, keep) {
     stopToast();
-    const ui = st.ui;
-    if (!text) { ui.toast = null; st.undo = null; return; }
-    ui.toast = { text, undo: undo === true };
-    if (!undo) st.undo = null;
-    st.toastTimer = after(Math.max(LIST_TOAST_MS, Number(toastMs?.()) || 0), s => { s.toastTimer = null; s.ui.toast = null; s.undo = null; });
+    st.ui.toast = { text, undo: !!undo }; st.undo = undo || null; st.up = undo && keep ? { text, undo, until: now() + ms } : null;
+    st.toastTimer = after(ms, () => settle());
+  }
+  /* 알림이 끝난 자리: 아직 되돌릴 수 있는 앞의 것이 먼저이고, 그다음이 밀려 있던 말이다 */
+  function settle() {
+    stopToast();
+    st.ui.toast = null; st.undo = st.up = null;
+    const left = st.held.filter(x => x.until - now() >= COPY_GUARD_MS), back = left.pop();
+    st.held = left;
+    if (back) { st.back = now(); show(back.text, back.undo, back.until - now(), true); return; }
+    const next = st.later;
+    st.later = '';
+    if (next) toast(next);
   }
   /* 문의 묶음의 지금 문의 목록(장면의 자세히가 그 묶음일 때) */
   const asksOf = item => { const d = st.last?.scene?.detail; return d && d.id === item && Array.isArray(d.asks) ? d.asks : null; };
@@ -180,19 +201,23 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
   function endRow(rec, say, undoRec = null, pass = rec.act?.kind === 'skip') {
     const ui = st.ui, sc = st.last?.scene;
     const { item, owner } = rec;
-    const asks = asksOf(item);
+    const asks = asksOf(item), cur = ui.sel || sc?.sel;
     const keys = asks ? asks.map(a => a.key) : [];
     if (asks && keys.length > 1 && keys.includes(owner)) {
       const i = keys.indexOf(owner);
-      ui.sel = item; ui.ask = keys[i + 1] || keys[i - 1] || null;
-    } else {
+      // 답이 오기를 기다리는 사이 다른 문의를 고르셨으면 그 문의에 둔다
+      const seen = st.last.scene.detail.cur;
+      ui.sel = item; ui.ask = seen !== owner && keys.includes(seen) ? seen : keys[i + 1] || keys[i - 1] || null;
+      // 같은 자리에 다음 손님의 「보내기」가 선다. 두 번 누른 손이 보지 않은 답장까지 보내지 않게 한다
+      if (item === 'queue:replies') st.turned = { owner: ui.ask, at: now() };
+    } else if (!cur || cur === item || cur !== 'fine' && !idsOf(sc).includes(cur)) {
+      // 답이 오기를 기다리는 사이 다른 줄을 고르셨거나, 다른 줄을 보면서 메뉴로 넘기셨으면 그 줄에 둔다
       ui.sel = nextAfter(sc, item);
       if (ui.narrow && !ui.sel) ui.open = false;
     }
     ui.menu = null;
     if (pass) h('passed'); else h('finished', { item, owner, how: howOf(rec.act) });
-    toast(say, !!undoRec);
-    st.undo = undoRec ? { ...undoRec, item, owner, ask: asks ? owner : null } : null;
+    toast(say, undoRec ? { ask: asks ? owner : null, ...undoRec, item, owner } : null, undoRec?.hold);
     render();
   }
   /* 원천이 준 되돌리기(받았다고 적은 돈, 가른 영수증): 장부 표시가 아니라 원천에 다시 부탁한다. 되돌리지 못하면 까닭을 알림으로 말한다 */
@@ -202,7 +227,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     toast('');
     void Promise.resolve().then(() => h(u.via || 'ops', u.call, still)).catch(() => null).then(r => {
       if (!still() || r?.stale === true) return;
-      if (r?.ok === true) { if (u.mark) unmark(u.mark); st.ui.sel = u.item; if (u.ask) st.ui.ask = u.ask; h('undone', { item: u.item, owner: u.owner || u.item }); } else toast(str(r?.note) || LIST_TEXT.cant);
+      if (r?.ok === true) { if (u.mark) unmark(u.mark); st.ui.sel = u.item; st.want = { id: u.item, until: now() + 15e3 }; if (u.ask) st.ui.ask = u.ask; h('undone', { item: u.item, owner: u.owner || u.item }); } else toast(str(r?.note) || LIST_TEXT.cant, null, 0, true);
       render();
     });
     render();
@@ -212,7 +237,8 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
   function undo() {
     const u = st.undo;
     if (!u || !st.ui.toast?.undo || account() !== st.account) return false;
-    st.undo = null;
+    // 되돌린 자리에 앞 답장의 되돌리기가 바로 다시 선다. 잇달아 누른 손이 그것까지 되돌리지 않게 한다
+    if (now() - st.back >= 0 && now() - st.back < COPY_GUARD_MS) return true;
     if (u.call) return undoCall(u);
     unmark(u);
     if (u.queue) { const r = h('queueDone', u.queue, false); if (r?.saved === false) warnStore(); }
@@ -239,7 +265,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     // 본체의 기록에도 넘긴 것을 적는다. 목록 장부는 한 달이 지나면 잊는다
     const bot = how === 'skip' && isObj(a.run?.bot) ? { ...a.run.bot } : null;
     if (bot) botTell(bot);
-    delete ui.notes[owner]; delete ui.copied[owner]; delete ui.next[owner];
+    delete ui.notes[owner]; delete ui.copied[owner]; delete ui.wrote[owner]; delete ui.next[owner];
     endRow(rec, say, a.undo === true ? { owner, prevRow, queue: queueKey, bot } : null);
     return true;
   }
@@ -264,8 +290,8 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     const { owner, act: a } = rec;
     const mine = st, acct = st.account, bk = busyKey(owner, a.id);
     const still = () => !disposed && st === mine && account() === acct;
-    // 누를 때의 단추 표. 그때는 이 줄의 자세히가 서 있으니 답이 온 뒤 다음 단추를 여기서 찾는다
-    const pressed = mine.last?.resolve || null;
+    // 누를 때의 단추 표. 그때는 이 줄의 자세히가 서 있으니 답이 온 뒤 다음 단추를 여기서 찾는다. ask는 그때 펼쳐 있던 문의이고, 그사이 다른 것을 고르셨어도 되돌리면 이 문의로 돌아온다
+    const pressed = mine.last?.resolve || null, ask = asksOf(rec.item)?.some(x => x.key === owner) ? owner : null;
     if (!quiet) mine.ui.busy[bk] = true;
     delete mine.ui.notes[owner];
     if (!quiet) render();
@@ -275,17 +301,19 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       if (!still()) return;
       delete mine.ui.busy[bk];
       const r = isObj(res) ? res : { ok: res === true };
+      if (isObj(a.run?.ops?.reply)) mine.turned = { owner, at: now() };
       if (r.stale === true) { render(); return; }
       // 복사한 지 0.6초 동안은 보냈어요가 흐리다. 그 사이가 지나면 저절로 풀린다
-      if (r.copied === true) { mine.ui.copied[owner] = now(); after(COPY_GUARD_MS + 30, () => {}); }
+      // 복사한 글도 적어 둔다. 뒤에 글이 달라지면(돈을 적어 남은 금액이 바뀌면) 목록이 이 표시를 쓰지 않는다
+      if (r.copied === true) { mine.ui.copied[owner] = now(); mine.ui.wrote[owner] = { id: a.id, text: textKey(a) }; after(COPY_GUARD_MS + 30, () => {}); }
       // 다음 단추는 그때의 지문과 그 단추가 하는 일(글 복사의 글)을 함께 적어 둔다. 과세 유형이나 영수증이 바뀌어 글이 달라지면 목록이 이 표시를 쓰지 않는다
       if (r.ok !== false && typeof r.next === 'string' && r.next) {
         const to = pressed?.(`act:${owner}:${r.next}`);
         mine.ui.next[owner] = { id: r.next, fp: JSON.stringify(rec.fp ?? null), run: JSON.stringify(to?.act?.run ?? null) };
       }
       if (r.ok === false) mine.ui.notes[owner] = { text: str(r.note) || LIST_TEXT.cant, fail: true };
-      else if (str(r.note)) mine.ui.notes[owner] = { text: r.note, fail: false };
-      const back = r.ok !== false && isObj(r.undo) ? { call: r.undo, via } : null;
+      else if (str(r.note)) mine.ui.notes[owner] = { text: r.note, fail: false, copied: r.copied === true };
+      const back = r.ok !== false && isObj(r.undo) ? { call: r.undo, via, ask, hold: Number(r.hold) || 0 } : null;
       // 이 줄의 원천이 끝냄을 모르는 일(가게 업무 카드의 받았어요)은 목록 장부에도 적는다. 되돌리면 그 표시도 함께 지운다
       if (r.ok !== false && ends && str(a.run?.done)) {
         const prevRow = ledger().rows[owner] || null;
@@ -294,11 +322,11 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       }
       // 이어서 할 줄을 알려 주면(파일을 읽은 뒤의 모르는 거래) 옆 줄이 아니라 그 줄을 펼친다
       // 그 줄을 나중으로 넘겨 두셨어도 지금 찾으시는 것이니 넘김을 지우고 세운다
-      if (r.ok !== false && str(r.row)) { if (ledger().rows[r.row]) { ledgerWrite(ledgerDrop(ledger(), r.row)); toast(''); } mine.ui.sel = r.row; mine.ui.menu = null; if (mine.ui.narrow) mine.ui.open = true; if (str(r.say)) toast(r.say, !!back); if (back) mine.undo = { ...back, item: rec.item }; h('shown', r.row); render(); return; }
+      if (r.ok !== false && str(r.row)) { if (ledger().rows[r.row]) { ledgerWrite(ledgerDrop(ledger(), r.row)); toast(''); } mine.ui.sel = r.row; mine.ui.menu = null; if (mine.ui.narrow) mine.ui.open = true; if (str(r.say)) toast(r.say, back ? { ...back, item: rec.item } : null); h('shown', r.row); render(); return; }
       if (r.ok !== false && (ends || r.gone === true)) { endRow(rec, str(r.say), back, r.pass === true); return; }
       // 줄은 남고 다음 것이 나오는 일(영수증 가르기)도 방금 한 것을 되돌릴 수 있다
       // 같은 자리의 단추가 다음 것의 단추로 바뀌므로, 잇달아 누른 것이 아직 보지 못한 것을 가르지 않게 0.6초 동안 받지 않는다
-      if (back && str(r.say)) { toast(r.say, true); st.undo = { ...back, item: rec.item }; if (!quiet) mine.turned = { owner, at: now() }; }
+      if (back && str(r.say)) { toast(r.say, { ...back, item: rec.item }); if (!quiet) mine.turned = { owner, at: now() }; }
       else if ((via === 'tax' || via === 'std') && r.ok !== false && str(r.say)) toast(r.say);
       render();
     });
@@ -321,6 +349,8 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     if (!isObj(a) || !owner) return false;
     const ui = st.ui;
     if (ui.busy[busyKey(owner, a.id)] === true) return true;
+    // 답장을 보내거나 견적을 새로 쓰는 동안에는 같은 문의의 다른 일(넘기기, 끝내기)도 받지 않는다
+    if ((isObj(a.run?.ops?.reply) || st.last?.scene?.detail?.write?.key === owner) && Object.keys(ui.busy).some(k => ui.busy[k] === true && k.startsWith(busyKey(owner, '')))) return true;
     const passed = st.turned?.owner === owner && a.kind === 'do' ? now() - st.turned.at : -1;
     if (passed >= 0 && passed < COPY_GUARD_MS) return true;
     const r = isObj(a.run) ? a.run : {};
@@ -331,7 +361,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     if (isObj(r.fix)) return h('fix', { key: r.fix.key, id: r.fix.id, step: step === 'press' ? '' : step }, fixEnd(rec)) === true;
     // 솔리오 표준의 기능. 그 자리에서 여쭙는 것(새로 시작)의 대답도 step으로 함께 간다
     if (isObj(r.std)) return call(rec, still => h('std', { ...r.std, step: step === 'press' ? '' : step }, still), { ends: a.ends === true, via: 'std' });
-    if (r.ledger === 'skip' || r.ledger === 'today') return endWith(rec, r.ledger, str(a.said) || LIST_TEXT.skipped);
+    if (['skip', 'today', 'known'].includes(r.ledger)) return endWith(rec, r.ledger, str(a.said) || LIST_TEXT.skipped);
     if (isObj(r.open)) { delete ui.notes[owner]; const ok = h('open', r.open) === true; render(); return ok; }
     if (r.firstrun === true) return h('firstrun') === true;
     if (isObj(r.bot)) {
@@ -342,6 +372,12 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
         if (res?.ok === true && r.bot.type === 'on' && st === mine) mine.bot = {};
         return res;
       }, { ends: a.ends === true });
+    }
+    // 문의 카드 안에서 끝나는 일과 첫 발송 확인의 닫기. 같은 자리의 단추가 곧바로 다른 일로 바뀌므로 잇달아 누른 것은 잠깐 받지 않는다
+    if (isObj(r.reply) || (isObj(r.ops?.reply) && step === 'cancel')) {
+      delete ui.notes[owner];
+      st.turned = { owner, at: now() };
+      return h('reply', { ...(step === 'cancel' ? { do: 'close' } : r.reply), key: owner }) === true;
     }
     if (r.canon === true) return canonSave(rec);
     if (isObj(r.queue)) {
@@ -354,6 +390,8 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     }
     // 가게 장부의 줄(solio-tax-ctl.mjs). 파일 고르기, 모르는 거래 정하기, 보냈어요가 모두 이 길이다
     if (isObj(r.tax)) return call(rec, still => h('tax', { ...r.tax }, still), { ends: a.ends === true, quiet: a.quiet === true, via: 'tax' });
+    // 일정에 바로 적는 답(챙겼어요, 잘 마쳤어요, 보냈어요). 되돌리기도 일정에 다시 적는다
+    if (isObj(r.agenda)) return call(rec, still => h('agenda', { ...r.agenda }, still), { ends: a.ends === true, via: 'agenda' });
     // 모은 공고의 원문: 줄은 남고 결과 한 줄(열었음, 열지 않은 까닭)이 그 줄에 선다
     if (isObj(r.collect)) return call(rec, still => h('collect', { ...r.collect }, still));
     return false;
@@ -401,6 +439,12 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       st.bot[k] = value.slice(0, BOT_FIELD_MAX[k]);
       render();
       return true;
+    }
+    // 고쳐 적는 답장. 적는 동안 더 급한 문의가 들어와도 보던 문의가 바뀌지 않게 붙잡고, 앞에 누른 결과 한 줄은 거둔다
+    if (k.startsWith('reply:')) {
+      const key = k.split(':').slice(2).join(':'), d = st.last?.scene?.detail;
+      if (d?.cur === key && !k.startsWith('reply:rest:')) { st.ui.sel = d.id; st.ui.ask = key; delete st.ui.notes[key]; }
+      return h('replyField', k, value) === true;
     }
     if (k.startsWith('tax:')) return typeof value === 'string' && h('field', k, value) === true;
     const f = fieldOf(k), c = st.canon;
@@ -498,8 +542,8 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     ui.menu = null;
     if (rec.menu === 'menu-open') { ui.sel = rec.item; if (ui.narrow) ui.open = true; render(); return true; }
     if (!isObj(rec.act)) { render(); return false; }
-    // 메뉴의 원래 화면, 초안 복사, 넘기기는 그 줄의 같은 동작이다. 결과 한 줄이 보이게 그 줄을 고른다
-    ui.sel = rec.item;
+    // 메뉴의 원래 화면, 초안 복사는 그 줄의 같은 동작이다. 결과 한 줄이 보이게 그 줄을 고른다. 넘기면 줄이 빠지므로 보던 줄에 그대로 있는다
+    if (rec.act.kind !== 'skip') ui.sel = rec.item;
     return act({ item: rec.item, owner: rec.owner, fp: rec.fp, act: rec.act, step: 'press' });
   }
   function press(id) {
@@ -599,9 +643,12 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     did({ item = '', owner = '', ask = '', say = '', call = null } = {}) {
       sync();
       if (disposed || !st.account || !item) return;
-      toast(str(say), !!call);
-      st.undo = call ? { call, item, owner, ask: ask || null } : null;
+      toast(str(say), call ? { call, item, owner, ask: ask || null } : null);
     },
+    /* 누르지 않은 일의 알림 한 줄(보내기로 한 답장이 나가지 않았다). 되돌리기가 서 있으면 그 틈을 빼앗지 않고 뒤에 말한다. 그리는 일은 부르는 쪽이 한다 */
+    say(text) { sync(); if (disposed || !st.account || !str(text)) return; if (st.ui.toast?.undo) st.later = text; else toast(text); },
+    /* 첫인사가 읽는 문의의 셈(replyTally). 다른 계정이거나 아직 짓지 않았으면 null */
+    mail(acct) { sync(); return acct && acct === st.account ? st.last?.mail || null : null; },
     /* 처음 안내를 마치고 돌아온다(3-7). 안내 줄이 빠진 옆자리가 아니라 새로 선 목록의 맨 위 일부터 본다. 그리는 일은 부르는 쪽이 한다 */
     first() {
       sync();

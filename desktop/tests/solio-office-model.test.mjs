@@ -115,6 +115,8 @@ test('가게 업무 카드: 종류로 가르고, 업무 카드는 번호의 앞�
 test('처음 할 일과 정해진 때의 줄: 점검 줄이 넘긴 설정은 그 줄의 봇, 업무 폴더와 처음 안내는 봇이 없다. 끝내지 못함과 다음 때 줄에는 표시가 붙는다', () => {
   assert.equal(setupBot('collect'), 'grant');
   assert.equal(setupBot('canon'), 'grant');
+  assert.equal(setupBot('mail'), 'guest');
+  assert.equal(setupBot('copy'), 'guest');
   assert.equal(setupBot('x', 'site'), 'guard');
   assert.equal(setupBot('ops-folder'), null);
   assert.equal(setupBot('firstrun'), null);

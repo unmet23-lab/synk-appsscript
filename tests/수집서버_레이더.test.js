@@ -759,6 +759,8 @@ test('GA1 · GA15: 알림 대기는 알림완료표시 전까지 남고, 마감�
     assert.equal(r1.pendingBriefs.length, 2);
     const r2 = 레이더.실행({ 뿌리: t.뿌리, 지금 });
     assert.deepEqual([r2.newBriefs.length, r2.pendingBriefs.length, r2.pendingEngineNews.length], [0, 2, 1], '보내기 전에는 다음 실행에도 대기로 돌려준다');
+    const 뒤 = (날) => 레이더.실행({ 뿌리: t.뿌리, 지금: new Date(new Date(지금).getTime() + 날 * 86400e3), dryRun: true }).pendingEngineNews.length;
+    assert.deepEqual([뒤(3), 뒤(3.1)], [1, 0], '사흘 동안 못 실린 속보는 새 소식이 아니다');
 
     const m = 레이더.알림완료표시({ 뿌리: t.뿌리, briefKeys: [r1.newBriefs[0].key], engineKeys: [r1.newEngineNews[0].key], 지금 });
     assert.deepEqual(m, { briefKeys: 1, engineKeys: 1 });

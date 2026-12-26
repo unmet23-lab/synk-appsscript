@@ -47,8 +47,7 @@ async function agree(root){
   const f=launch(root);
   if((await f.app.available()).setup)assert.equal(await f.app.install(),copy.setupOk);
   assert.equal((await f.app.open()).ok,true);
-  const {watch}= (await f.app.opsSnapshot()).data;
-  assert.equal(await f.app.setWatch(true,watch.key,true),true);
+  assert.equal(await f.app.setWatch('on'),ui.on);
   f.hide();f.app.close();
   assert.ok(root.store.consent());
 }
@@ -57,7 +56,8 @@ function mail(text,id,at,from='client@example.org'){
     {name:'Subject',value:'케이크 예약 문의'},{name:'Message-ID',value:'<'+id+'@example.org>'},{name:'From',value:from},{name:'To',value:box.label}
   ],body:{data:Buffer.from(text).toString('base64url')}}};
 }
-const first='피스타치오 케이크 한 개, 12월 27일에 레터링 없이 주문 가능할까요?';
+// 받으실 날은 늘 아흐레 뒤다. 날짜를 적어 두면 그날이 지난 뒤로 이 시험이 저절로 깨진다
+const due=new Date(Date.now()+9*86400000),first=`피스타치오 케이크 한 개, ${due.getFullYear()}년 ${due.getMonth()+1}월 ${due.getDate()}일에 레터링 없이 주문 가능할까요?`;
 function row(text,from){
   const now=Date.now();
   return {...fromThread(box,{id:'t1',messages:text?[mail(first,'m1',now-1000),mail(text,'m2',now,from)]:[mail(first,'m1',now)]}),id:'t1',boxId:box.id};
@@ -114,10 +114,12 @@ test('재시작 시 한 번만 확인하고 새 주문과 변경은 한 번씩�
   f.app.close();const after=launch(root);
   after.app.sync();await after.app.opsSnapshot();assert.deepEqual(after.actions,[]);after.app.close();
 });
-test('로그인, 가게, 메일함, 연결 상태가 달라졌을 때 저장한 동의로 조회하지 않는다',async t=>{
+test('로그인이나 메일함이 달라졌을 때 저장한 동의로 조회하지 않는다. 가게 정보를 고치거나 첫 확인이 덜 끝났으면 이어서 읽는다',async t=>{
   const root=setup(t);
-  for(const kind of ['member','shop','box','partial','generation']){
+  for(const kind of ['member','shop','box','partial','generation','old']){
     await agree(root);
+    // 12-24 전에 받은 동의는 가게 설정까지 묶인 그 조건 그대로 쓴다
+    if(kind==='old')root.store.remember({id:signature(owner,[box],{...shop,pricing:''},await root.store.config()),seen:[],since:1});
     const hold=Promise.withResolvers();
     const f=launch(root,kind==='generation'?{readPlan:()=>hold.promise}:{});
     if(kind==='member')f.state.binding={owner:'other-user',generation:1};
@@ -126,7 +128,8 @@ test('로그인, 가게, 메일함, 연결 상태가 달라졌을 때 저장한 
     if(kind==='partial')f.boxes[0].phase='ready';
     f.app.sync();
     if(kind==='generation'){await tick();f.state.binding=null;f.app.sync();hold.resolve({ok:true,canon:{identity:shop}});}
-    await f.app.opsSnapshot();assert.deepEqual(f.actions,[],kind);
+    await f.app.opsSnapshot();assert.deepEqual(f.actions,['shop','partial'].includes(kind)?['scan']:[],kind);
+    if(kind==='old')assert.equal(root.store.consent(),null);
     f.app.close();root.store.revoke();
   }
 });
@@ -308,7 +311,7 @@ test('가게 업무에서 영업시간을 저장하면 열어 둔 견적 비서�
   f.app.close();
   assert.equal((await from(null)({open:'13:00'})).open,'13:00','견적 비서를 한 번도 열지 않았어도 저장된다');
 });
-test('갱신 중 조회를 보류하고 같은 회원이 돌아오면 닫힌 서비스를 다시 시작한다',async t=>{
+test('갱신 중 조회를 보류하고 같은 회원이 돌아오면 그 자리에서 이어서 확인한다',async t=>{
   const root=setup(t);await agree(root);
   t.mock.timers.enable({apis:['setTimeout']});
   const b={owner,generation:1},f=launch(root,{getRenewingBinding:()=>b});
@@ -414,6 +417,24 @@ test('operating office app settings require a separate click and fresh Gmail con
   assert.equal(await root.store.officeKey(),'');
   f.app.close();
 });
+test('Gmail을 바로 잇는 동안 먼저 읽어 두기를 끄시면, 이어진 뒤에도 켜 두지 않는다',async t=>{
+  for(const off of [false,true]){
+    const root=setup(t),boxes=[],hold=Promise.withResolvers(),started=Promise.withResolvers();
+    assert.equal(await root.store.install(root.file,()=>true),true);
+    const f=launch(root,{serviceFactory:()=>({opened(){},close(){},snapshot:()=>({ok:true,data:{boxes,threads:[]}}),action:async name=>{
+      if(name==='connect'){started.resolve();await hold.promise;boxes.push({...box});}
+      return {ok:true,data:{boxes,threads:[]}};
+    }})});
+    const linking=f.app.setWatch('gmail',(await f.app.available()).gmailKey);
+    await started.promise;
+    if(off)assert.equal(await f.app.setWatch(false),true);
+    hold.resolve();
+    assert.equal(await linking,ui.opened);
+    assert.equal(!!root.store.consent(),!off);
+    assert.equal((await f.app.opsSnapshot()).data.watch.enabled,!off);
+    f.app.close();
+  }
+});
 test('poll monitor never reports a cached success after a failed attempt',()=>{
   const h=require('../src/estimate-poll-health.cjs').monitor();
   const boxes=[{...box,completedAt:51}];
@@ -468,14 +489,17 @@ test('a real scan boundary is required to clear a repeated partial read; stop re
   f.boxes[0].completedAt=20;
   f.app.sync();await f.app.opsSnapshot();
   const wait=async()=>{f.changed();t.mock.timers.tick(400);for(let i=0;i<24;i++)await realDelay(4);};
-  f.boxes[0].phase='partial';await wait();await wait();
+  Object.assign(f.boxes[0],{phase:'partial',settled:true,problem:'MAIL_NETWORK'});await wait();await wait();
   const current=async()=>(await f.app.opsSnapshot()).data.watch;
   const once=await current();
   assert.equal(once.health.failures,1);
   assert.equal(await f.app.setWatch('retry',once.key),ui.retryStart);
   await wait();
   assert.equal((await current()).health.failures,2);
-  f.boxes[0].phase='complete';await wait();
+  assert.equal(f.notes.length,0,'두 번까지는 조용히 다시 본다');
+  assert.equal(await f.app.setWatch('retry',once.key),ui.retryStart);
+  await wait();assert.deepEqual(f.notes.map(n=>n.body),[copy.retryLater]);
+  delete f.boxes[0].problem;f.boxes[0].phase='complete';await wait();
   assert.equal((await current()).retrying,true);
   f.boxes[0].completedAt=25;await wait();await wait();
   assert.equal((await current()).retrying,false);

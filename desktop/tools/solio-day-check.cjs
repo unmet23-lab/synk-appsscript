@@ -36,13 +36,15 @@ const read = () => {
   return {
     here: vis(host), deck: tl?.dataset.deck || '', look: tl?.dataset.look || '', head: one('.td-head'), title: one('.tl-detail .d-h') || one('.tl-detail .d-s b'), at: one('.dk-at'), big: one('.dk-bar .btn.big') || one('.d-consent .btn.go'),
     more: q('.dk-more')?.getAttribute('aria-expanded') || '', extra: [...document.querySelectorAll('.dk-bar .btn:not(.big)')].filter(vis).map(b => b.innerText.trim()), slip: one('.td-slip.on .td-did'), won: one('.td-slip.on .tl-nm'), add: one('.td-slip.on .td-add'),
-    toast: one('.tl-toast'), foot: one('.tl-foot'), badge: one('.places .place b'), office: one('.of-head'), week: one('.td-link[data-dk="week"]'), ask: tl?.querySelector('[data-ask]') ? [...document.querySelectorAll('[data-ask]')].filter(vis).map(b => b.dataset.ask) : [],
+    wait: [...document.querySelectorAll('.tl-detail:not(.ghost) [aria-busy="true"],.dk-bar [aria-busy="true"]')].some(vis), toast: one('.tl-toast'), foot: one('.tl-foot'), ran: window.__ran || '', badge: one('.places .place b'), office: one('.of-head'), room: one('dialog[open] .ag-detail-title'), week: one('.td-link[data-dk="week"]'), ask: tl?.querySelector('[data-ask]') ? [...document.querySelectorAll('[data-ask]')].filter(vis).map(b => b.dataset.ask) : [],
   };
 };
 /* 아침 인사의 큰 단추는 늘 방 아래쪽 제자리에 있고, 점검이 도는 동안 서는 상태줄에 덮이지 않는다. 장면 사이의 순간까지 그림마다 본다 */
 const guard = () => {
   const off = (window.__off = new Set());
   const see = () => {
+    // 느린 PC에서는 첫 눈길이 닿기 전에 점검이 끝나기도 한다. 섰던 상태줄의 글을 남겨 둔다
+    if (!window.__ran) { const n = document.querySelector('.tl-foot'); if (n?.getClientRects().length) window.__ran = n.innerText.replace(/\s+/g, ' ').trim(); }
     const go = document.querySelector('.td-go'), td = go?.closest('.td'), a = go?.getBoundingClientRect();
     if (a?.height && getComputedStyle(go).visibility !== 'hidden') {
       const b = td.getBoundingClientRect(), f = document.querySelector('.tl-foot')?.getBoundingClientRect();
@@ -55,7 +57,8 @@ const guard = () => {
 };
 /* 넘침, 잘림, 가려진 단추, 나오면 안 되는 글, 노란 단추의 수 */
 const measure = () => {
-  const seen = [...(window.__off || [])], root = document.querySelector('#portal-entry .orb-stage'), W = document.documentElement.clientWidth, H = window.innerHeight;
+  // 일정 방처럼 위에 뜬 창이 있으면 그 창을 잰다
+  const seen = [...(window.__off || [])], root = document.querySelector('dialog[open]') || document.querySelector('#portal-entry .orb-stage'), W = document.documentElement.clientWidth, H = window.innerHeight;
   const vis = el => el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) && !el.closest('[hidden],[inert],[aria-hidden="true"],.vh,.sr');
   // 글의 폭만 잰다. 단추 위로 빛이 스치는 장식(::after)도 scrollWidth에 들어가서다
   const words = el => { const g = document.createRange(); g.selectNodeContents(el); return g.getBoundingClientRect().width; };
@@ -130,13 +133,26 @@ async function walk(browser, port, width, theme) {
     return st();
   };
 
+  /* 약속의 준비와 결과는 카드에서 바로 답한다. 그 전에 일정 방에 한 번 다녀온다: 그 약속이 골라져 있고 그 단추가 눈에 보이며, 닫으면 보던 카드 그대로다 */
+  const visit = async (s, n) => {
+    if (s.more === 'false') await p.click('.dk-more');
+    await p.locator('.dk-bar .btn:not(.big)', { hasText: /준비할 것 보기|일정 보기/ }).first().click();
+    const r = await until(x => x.room, '일정 방');
+    assert.ok(s.title.startsWith(r.room), `「${s.title}」 카드인데 방에는 「${r.room}」이 골라져 있습니다`);
+    await look(`일정방${n}`, 400);
+    const own = /(?:준비하기|자료 확인하기)$/.test(s.title) ? '.ag-step-btn' : '[data-ag-act="set-result"]';
+    assert.ok(await p.evaluate(q => { const a = document.querySelector(`dialog[open] ${q}`)?.getBoundingClientRect(); return !!a && a.top >= 0 && a.bottom <= innerHeight; }, own), `「${s.title}」의 일정 방에서 누를 것이 보이지 않습니다`);
+    await p.click('dialog[open] [data-fx-act="close"]');
+    const back = await until(x => !x.room && x.deck === 'card', '방을 닫은 뒤');
+    assert.equal(back.title, s.title, '일정 방에 다녀오니 카드가 바뀌었습니다');
+  };
   const parts = {
     async usual() {
       await start('usual');
       // 아침 점검이 도는 동안에는 아래에 상태줄이 서고, 끝나면 걷힌다
-      const run = await until(x => x.deck === 'hello' && x.foot, '점검이 도는 인사', 240000);
-      assert.match(run.foot, /^점검 중/);
-      await look('점검중', 300, false);
+      const run = await until(x => x.deck === 'hello' && x.ran, '점검이 도는 인사', 240000);
+      assert.match(run.ran, /^점검 중/);
+      if (run.foot) await look('점검중', 300, false);
       await until(x => !x.foot, '점검이 끝난 뒤', 60000);
       await hello();
       // 켜자마자 Enter만 눌러도 첫 카드가 나오고, 초점은 그 카드의 큰 단추에 있다
@@ -144,7 +160,7 @@ async function walk(browser, port, width, theme) {
       let s = await until(x => x.deck === 'card', '첫 카드'), cards = 0, got = 0;
       assert.ok(await p.evaluate(sel => !!document.activeElement?.matches(sel), big), '첫 카드가 나왔는데 초점이 큰 단추에 없습니다');
       // 사무실과 머리의 숫자는 카드의 수와 같다. 다녀와도 보던 카드 그대로다
-      const total = digits(s.at.split('/')[1]), first = s.title;
+      const total = digits(s.at.split('/')[1]) || 1, first = s.title;   // 한 장뿐이면 번호가 서지 않는다
       await goTo('사무실');
       const o0 = await until(x => !x.here && x.office, '사무실');
       assert.deepEqual([digits(o0.office), digits(o0.badge)], [total, total], `카드는 ${total}장인데 사무실은 「${o0.office}」, 머리의 숫자는 ${o0.badge || '없음'}입니다`);
@@ -165,6 +181,7 @@ async function walk(browser, port, width, theme) {
           await look('더하기');
           await p.click('.dk-more');
         }
+        if (/(?:준비하기|자료 확인하기|결과 적기)$/.test(s.title)) await visit(s, cards);
         await press();
         const r = await until(x => x.deck !== 'card' || x.big !== s.big || x.title !== s.title || x.at !== s.at, `「${s.big}」를 누른 뒤`);
         if (r.deck !== 'cheer') continue;
@@ -175,6 +192,9 @@ async function walk(browser, port, width, theme) {
         await until(x => x.deck !== 'cheer', '끝낸 순간 뒤');
       }
       assert.equal(s.deck, 'night', '다 끝냈는데 저녁이 오지 않습니다');
+      // 큰 단추만 눌러 왔으니 넘긴 것이 없다. 「확인했어요」가 넘긴 일로 세어지면 여기서 걸린다
+      const said = await p.evaluate(() => document.querySelector('.tl .td')?.innerText || '');
+      assert.ok(said && !/넘긴|넘겼/.test(said), `넘긴 일이 없는데 저녁이 「${said.replace(/\s+/g, ' ').slice(0, 80)}」라고 합니다`);
       assert.ok(got > 0, '받은 돈을 적은 카드가 있는데 금액이 올라가지 않았습니다');
       await look('저녁', 2600);
       await goTo('사무실');
@@ -269,7 +289,10 @@ async function walk(browser, port, width, theme) {
         if (!again) { seen.add(key); await look(`카드${++n}`); }
         if (!again) {
           await press();
-          const r = await until(x => !x.here || x.deck !== 'card' || x.big !== s.big || x.title !== s.title || x.at !== s.at, '누른 뒤', 6000).catch(() => null);
+          // 본체가 답을 짓는 동안은 기다린다(바쁜 PC에서는 20초를 넘기도 한다). 일이 없는데 6초 동안 그대로면 그 자리에 머무는 단추다
+          const moved = x => !x.here || x.deck !== 'card' || x.big !== s.big || x.title !== s.title || x.at !== s.at;
+          let rest = Date.now();
+          const now = await until(x => { if (x.wait) rest = Date.now(); return moved(x) || Date.now() - rest > 6000; }, '누른 뒤', 120000), r = moved(now) ? now : null;
           if (r && !r.here) {
             // 다른 방을 여는 단추다. 다녀오면 그 카드가 그대로 있다
             await p.waitForTimeout(600);

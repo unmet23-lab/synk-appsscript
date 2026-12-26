@@ -10,6 +10,21 @@ const root = new URL('./public/', import.meta.url);
 const source = name => fs.readFileSync(new URL(name, root), 'utf8');
 const origin = 'https://synk.test';
 
+test('「SYNK LEVEL」 단추는 한국어 앱(/level/)을 열고, 드라마로 말하는 체험(/world/)은 앱 이름으로 부르지 않는다', () => {
+  const 말 = html => html.replace(/<i\b[^>]*>.*?<\/i>/gs, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const 어긋남 = [];
+  let 본것 = 0;
+  for (const 쪽 of fs.readdirSync(root, { recursive: true }).map(f => f.replaceAll('\\', '/')).filter(f => f.endsWith('index.html'))) {
+    for (const [, 곳, 안] of source(쪽).matchAll(/<a\b[^>]*href="(?:https:\/\/synk\.im)?(\/(?:level|world)\/[^"]*)"[^>]*>(.*?)<\/a>/gs)) {
+      const 이름 = 말(안);
+      본것++;
+      if (이름 === 'SYNK LEVEL' ? !곳.startsWith('/level/') : /^(?:Try )?SYNK LEVEL (?:말하기|회화 체험|speaking)$/.test(이름)) 어긋남.push(`${쪽}: ${이름} → ${곳}`);
+    }
+  }
+  assert.ok(본것 > 10, `단추를 ${본것}개만 찾았다`);
+  assert.deepEqual(어긋남, []);
+});
+
 test('홈페이지 이동 준비', async t => {
   let browser;
   try { browser = await chromium.launch({ channel: 'chrome' }); }
@@ -196,6 +211,84 @@ test('홈페이지 이동 준비', async t => {
       await put(0, false);
       await put(400, true);
     }
+  });
+
+  await t.test('휴대폰 글자를 1.3배로 키운 손님에게도 큰 문장이 화면 안에 서고, 크기를 되돌리면 처음 모습으로 돌아온다', async t => {
+    const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', woff2: 'font/woff2' };
+    const starts = ['/', '/shift/', '/entertainment/', '/entertainment/artist/', '/entertainment/contents/', '/founder/', '/study-abroad/', '/404.html'].flatMap(s => s === '/404.html' ? [s] : [s, '/en' + s]);
+    const look = async start => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+      page.setDefaultTimeout(20000);
+      t.after(() => page.close());
+      // 안드로이드의 글자 크기 설정과 같은 일을 하는 규칙을 문서가 열리자마자 넣는다
+      await page.addInitScript(() => new MutationObserver((_, seen) => {
+        if (!document.documentElement) return;
+        seen.disconnect();
+        const style = document.createElement('style');
+        style.id = 'big-text';
+        style.textContent = 'html{-webkit-text-size-adjust:130%!important;text-size-adjust:130%!important}';
+        document.documentElement.append(style);
+      }).observe(document, { childList: true }));
+      await page.route('**/*', route => {
+        const url = new URL(route.request().url()), name = url.pathname.slice(1) + (url.pathname.endsWith('/') ? 'index.html' : '');
+        const kind = type[name.split('.').pop()], file = new URL(name, root);
+        if (url.origin !== origin || !kind || (name.endsWith('.js') && !name.endsWith('/textscale.js')) || !fs.existsSync(file)) return route.abort();
+        return route.fulfill({ contentType: kind, body: fs.readFileSync(file) });
+      });
+      await page.goto(origin + start);
+      const seen = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const box = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
+        const cut = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode, el = node.parentElement;
+          if (!node.data.trim() || el.closest('.vh,.sr,script,style,noscript,dialog,[hidden]') || !el.checkVisibility({ visibilityProperty: true })) continue;
+          const { left, right, width } = box(node);
+          if (width <= 1 || left >= innerWidth || right <= innerWidth + 2) continue;
+          // 옆으로 미는 칸의 다음 카드는 잘린 글이 아니다
+          let up = el;
+          while (up && !/auto|scroll/.test(getComputedStyle(up).overflowX)) up = up.parentElement;
+          if (!up) cut.push(node.data.trim().slice(0, 20));
+        }
+        const what = document.querySelector('.duo .top .what'), lang = document.querySelector('.duo .top .lang');
+        const a = what && box(what), b = lang && box(lang);
+        return { cut, over: !!a && a.right > b.left && a.bottom > b.top && b.bottom > a.top, scale: document.documentElement.style.getPropertyValue('--tz') };
+      });
+      assert.ok(seen.scale > 1.25, start + ' 글자를 키운 화면이 흉내 나지 않았다: ' + seen.scale);
+      assert.deepEqual(seen.cut, [], start + ' 화면 밖으로 나간 글');
+      assert.equal(seen.over, false, start + ' 소개 한 줄이 말 고르기와 겹친다');
+      await page.evaluate(() => document.getElementById('big-text').remove());
+      await page.waitForFunction(() => !document.documentElement.style.getPropertyValue('--tz'));
+      await page.close();
+    };
+    while (starts.length) await Promise.all(starts.splice(0, 4).map(look));
+  });
+
+  await t.test('글자를 1.5배로 키운 짧은 휴대폰에서 SHIFT 모티프 칸은 글만큼 길어져 두 문장과 이름표, 단추가 겹치지 않는다', async t => {
+    const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', woff2: 'font/woff2' };
+    await Promise.all(['/shift/', '/en/shift/'].map(async start => {
+      const page = await browser.newPage({ viewport: { width: 360, height: 600 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+      page.setDefaultTimeout(20000);
+      t.after(() => page.close());
+      await page.route('**/*', route => {
+        const url = new URL(route.request().url()), name = url.pathname.slice(1) + (url.pathname.endsWith('/') ? 'index.html' : '');
+        const kind = type[name.split('.').pop()], file = new URL(name, root);
+        if (url.origin !== origin || !kind || (name.endsWith('.js') && !name.endsWith('/textscale.js')) || !fs.existsSync(file)) return route.abort();
+        return route.fulfill({ contentType: kind, body: fs.readFileSync(file) });
+      });
+      await page.goto(origin + start);
+      const gaps = () => page.evaluate(async () => {
+        await document.fonts.ready;
+        const box = document.querySelector('.motif'), at = q => box.querySelector(q).getBoundingClientRect(), end = box.getBoundingClientRect().bottom;
+        return [at('.two').top - at('.hd p').bottom, at('.pick .fact').top - at('.two').bottom, end - at('.pick button:last-child').bottom].map(Math.round);
+      });
+      const before = await gaps();
+      assert.ok(Math.min(...before) >= 0, start + ' 키우지 않은 화면 ' + before);
+      await page.evaluate(() => document.documentElement.append(Object.assign(document.createElement('style'), { textContent: 'html{-webkit-text-size-adjust:150%!important;text-size-adjust:150%!important}' })));
+      await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--tz') > 1.4);
+      const big = await gaps();
+      assert.ok(big[0] >= 20 && big[1] >= 20 && big[2] >= 0, start + ' 문장과 설명, 문장과 이름표, 단추와 칸 바닥 사이 ' + big);
+    }));
   });
 
   await t.test('강의 쪽 「회사의 하루」는 재생을 불러야 영상을 받는 아이폰에서도 시작해 하루를 한 바퀴 돈다', async t => {

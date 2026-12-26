@@ -98,6 +98,16 @@ jobs:
             /desktop/src/native/solio-install-blake2b.wasm
             /desktop/assets/**
             /docs/마케팅/맞춤도구/voice/samples/**
+        id: files
+        continue-on-error: true
+        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
+      # When the connection stalls, git never lets go of it and the job sat there until its time limit (wide-tests three times and
+      # records-check once in the two days from 2026-12-25). Let git give up after two minutes of almost nothing, then fetch once more.
+      - name: fetch the files again after a stalled download
+        if: steps.files.outcome == 'failure'
+        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
+        shell: bash
+        run: git checkout --force -B "$GITHUB_REF_NAME" "refs/remotes/origin/$GITHUB_REF_NAME"
       - uses: actions/setup-node@v5
         with:
           node-version: 24

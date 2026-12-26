@@ -62,9 +62,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
       // 바쁜 맥에서는 글이 순서를 바꿔 닿는다. 늦게 온 옛 모습이 새 모습을 덮지 않게 한다
       const late = o.wall < newest;
       if (!late) { newest = o.wall; fs.writeFileSync(`${SHARE}/state.새`, JSON.stringify(o)); fs.renameSync(`${SHARE}/state.새`, `${SHARE}/state.json`); }
-      const { at, wall, clock, sec, left, frames, db, amount, clips, lag, ev, did, born, ...rest } = o;
+      const { at, wall, clock, sec, left, frames, db, amount, clips, clear, lag, ev, did, born, ...rest } = o;
       const key = JSON.stringify(rest);
-      if (ev?.length || key !== last.key || wall - last.wall > 2000) { last = { key, wall }; fs.appendFileSync(`${SHARE}/page.log`, `${wall} ${JSON.stringify({ ...rest, clips, sec, clock, db, amount, frames, lag, ev })}\n`); }
+      if (ev?.length || key !== last.key || wall - last.wall > 2000) { last = { key, wall }; fs.appendFileSync(`${SHARE}/page.log`, `${wall} ${JSON.stringify({ ...rest, clips, sec, clock, db, amount, clear, frames, lag, ev })}\n`); }
       return late || o.hitX !== undefined ? null : errand(o);
     },
   });

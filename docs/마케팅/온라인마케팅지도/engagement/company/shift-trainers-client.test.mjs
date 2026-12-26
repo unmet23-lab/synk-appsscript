@@ -1448,7 +1448,7 @@ test('12-19 과목이 뚜렷하지 않은 공고: 추천 이유에서 짐작하�
 test('12-19 공고 목록의 빈 자리 글은 보기마다 다르고, 공고가 하나도 없으면 무엇이 언제 들어오는지 알리며, 어디에도 「판」이라는 내부 말을 쓰지 않는다',()=>{
   const f=fixture();
   f.run("trainers.tab='postings';trainers.roster.loaded=true;trainers.board.loaded=true;trainers.board.data={section:'lecturer',ready:true,canDecide:true,rows:[]}");
-  assert.match(f.run('trPostListHtml()'),/하루 네 번 전국의 강사 모집 공고를 찾아/);assert.match(f.run('trPostingDetailHtml()'),/공고가 들어오면 마감, 강사료, 지원 자격/);
+  assert.match(f.run('trPostListHtml()'),/날마다 전국의 강사 모집 공고를 찾아/);assert.match(f.run('trPostingDetailHtml()'),/공고가 들어오면 마감, 강사료, 지원 자격/);
   f.run(`trainers.board.data.rows=${JSON.stringify([posting({id:'a'})])}`);
   const seen=new Set();
   for(const view of ['decided','filtered','expired']){const text=f.run(`trainers.pview='${view}';trPostListHtml()`);assert.match(text,/없어요/);seen.add(text);}

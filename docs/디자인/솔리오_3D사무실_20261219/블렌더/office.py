@@ -289,7 +289,9 @@ def tree(base, size=1.0):
 
 
 def evening():
-    """해가 진 뒤: 창밖은 푸르고, 선반과 벽감, 유주 책상의 등이 켜진다"""
+    """해가 진 뒤: 창밖은 푸르고, 선반과 벽감, 유주 책상의 등이 켜진다.
+    작은 모형(--mini)은 천장과 앞이 트여 있어, 달빛과 창빛과 앞빛이 낮(lights_mini)과 같은 자리에서 온다. 창밖은 비워 두어 앱의 어두운 바탕이 비친다"""
+    far = '--mini' in A
     w = bpy.data.worlds.new('W')
     L.scene().world = w
     w.use_nodes = True
@@ -297,9 +299,9 @@ def evening():
     bg.inputs[0].default_value = L.lin(opt('--sky', '#3A4A6E'))
     bg.inputs[1].default_value = float(opt('--fill', '0.19'))
     warm = (1.0, 0.70, 0.40)
-    L.lamp('moon', 'SUN', float(opt('--sun', '0.55')), (0.46, 0.60, 1.0), aim=(0.72, 0.17, -0.60), angle=math.radians(2.6))
-    L.lamp('win', 'AREA', float(opt('--win', '88')), (0.42, 0.58, 1.0), loc=(-7.2, -1.4, 3.2), aim=(0.3, 0.2, 0.4), size=6.5, size_y=4.5)
-    L.lamp('soft', 'AREA', float(opt('--soft', '118')), (1.0, 0.76, 0.52), loc=(3.0, -7.6, 5.6), aim=(0.2, 0, 0.4), size=4.2).visible_glossy = False
+    L.lamp('moon', 'SUN', float(opt('--sun', '0.55')), (0.46, 0.60, 1.0), aim=(0.72, 0.30, -0.66) if far else (0.72, 0.17, -0.60), angle=math.radians(float(opt('--sunsoft', '2.6'))))
+    L.lamp('win', 'AREA', float(opt('--win', '88')), (0.42, 0.58, 1.0), loc=(-8.2, -3.4, 4.6) if far else (-7.2, -1.4, 3.2), aim=(0.3, 0.2, 0.4), size=6.5, size_y=4.5).visible_glossy = not far
+    L.lamp('soft', 'AREA', float(opt('--soft', '118')), (1.0, 0.76, 0.52), loc=(5.4, -9.6, 7.4) if far else (3.0, -7.6, 5.6), aim=(0.2, 0, 0.4), size=6.0 if far else 4.2).visible_glossy = False
     wash = float(opt('--wash', '46'))
     for k in range(3):                       # 선반 위로 떨어지는 등 셋. 벽에 둥근 빛 자락이 남는다
         x = SH.X0 + SH.W * (k + 0.5) / 3
@@ -379,13 +381,14 @@ def build_mini():
     bo.object, bo.operation, bo.solver = cut, 'DIFFERENCE', 'EXACT'
     bv = back.modifiers.new('b', 'BEVEL')
     bv.width, bv.segments, bv.limit_method = 0.026, 5, 'ANGLE'
-    for nme, size, loc in (('nb', (nw + 0.2, 0.05, nh + 0.2), (nx, WALL + 0.42, nz)), ('nt', (nw + 0.2, 0.44, 0.05), (nx, WALL + 0.22, nz + nh / 2 + 0.028)),
-                           ('nu', (nw + 0.2, 0.44, 0.05), (nx, WALL + 0.22, nz - nh / 2 - 0.028)), ('nl', (0.05, 0.44, nh + 0.1), (nx - nw / 2 - 0.028, WALL + 0.22, nz)),
-                           ('nr', (0.05, 0.44, nh + 0.1), (nx + nw / 2 + 0.028, WALL + 0.22, nz))):
+    in_ = WALL + 0.25                                    # 앞면이 벽과 한 면에 놓이면 겹친 자리가 귀퉁이마다 금처럼 어둡게 보인다
+    for nme, size, loc in (('nb', (nw + 0.2, 0.05, nh + 0.2), (nx, WALL + 0.42, nz)), ('nt', (nw + 0.2, 0.44, 0.05), (nx, in_, nz + nh / 2 + 0.028)),
+                           ('nu', (nw + 0.2, 0.44, 0.05), (nx, in_, nz - nh / 2 - 0.028)), ('nl', (0.05, 0.44, nh + 0.1), (nx - nw / 2 - 0.028, in_, nz)),
+                           ('nr', (0.05, 0.44, nh + 0.1), (nx + nw / 2 + 0.028, in_, nz))):
         L.rbox(nme, size, 0.004, wall, None, loc)
     # 벽 윗면의 잘린 자리: 밝은 테 한 줄
     L.rbox('cap_b', (X1 - X0, MT + 0.004, 0.035), 0.012, cutm, None, (cx, WALL + MT / 2, MH + 0.012))
-    L.rbox('cap_l', (MT + 0.004, Y1 - Y0 + 0.004, 0.035), 0.012, cutm, None, (MX0 - MT / 2, cy, MH + 0.012))
+    L.rbox('cap_l', (MT + 0.004, WALL - Y0 + 0.032, 0.033), 0.012, cutm, None, (MX0 - MT / 2, (WALL + Y0) / 2 + 0.014, MH + 0.012))      # 모서리에서는 뒷벽의 테 속으로 들어간다. 두 윗면이 한 면에 겹치면 그 자리만 어둡다
     # 왼쪽 창 벽: 낮은 턱과 창살. 앞쪽 끝까지 이어지고 끝에는 기둥이 선다
     wy0, wy1 = Y0, WALL
     X = MX0 - MT / 2
@@ -437,6 +440,8 @@ def build_mini():
 
 
 def lights_mini():
+    if EVE:
+        return evening()
     w = bpy.data.worlds.new('W')
     L.scene().world = w
     w.use_nodes = True
@@ -553,12 +558,12 @@ def props(which):
             for k in range(n):
                 a = k * 2.4 + i
                 L.cyl(f'coin{i}_{k}', 0.047, 0.0135, brass, None, (c[0] + x + 0.002 * math.cos(a), c[1] + y + 0.002 * math.sin(a), z + 0.007 + 0.0142 * k), bevel=0.003, seg=48)
-        # 작은 등: 낮에는 크림색 갓이고 저녁에는 켜진다
+        # 작은 등: 낮에는 크림색 갓이고 저녁에는 켜진다. 서재의 갓은 초록 유리라 초록으로 비친다
         g = L.empty('dlamp', (c[0] - 0.56, c[1] + 0.16, z))
         L.cyl('dlamp_b', 0.050, 0.013, brass, g, (0, 0, 0.0065), bevel=0.004, seg=56)
         L.cyl('dlamp_p', 0.0068, 0.17, brass, g, (0, 0, 0.09), seg=28)
         L.lathe('dlamp_s', FR.smooth_prof([(0.012, 0.252), (0.046, 0.246), (0.078, 0.226), (0.096, 0.196), (0.100, 0.172), (0.095, 0.170)], 26),
-                L.mat('opal', '#F5ECDC', rough=0.38, spec=0.45, coat=0.15, emit='#FFC27C', estr=2.6 if EVE else 0.0), g, seg=80, cap=False).modifiers.new('s', 'SOLIDIFY').thickness = 0.004
+                L.mat('opal', '#F5ECDC', rough=0.38, spec=0.45, coat=0.15, emit='#3FA86C' if ROOM == 'walnut' else '#FFC27C', estr=(1.4 if ROOM == 'walnut' else 2.6) if EVE else 0.0), g, seg=80, cap=False).modifiers.new('s', 'SOLIDIFY').thickness = 0.004
         # 연필꽂이
         L.lathe('cup', [(0.050, 0.125), (0.045, 0.122), (0.047, 0.06), (0.044, 0.004), (0.036, 0.0)], L.mat('clay', '#B98468', rough=0.75, spec=0.3), None, (c[0] - 0.40, c[1] - 0.05, z), seg=48)
         for i, (dx, dy, col) in enumerate(((0.16, 0.08, '#3F5A70'), (-0.14, 0.10, '#D9B04C'), (0.02, -0.16, '#E9E0D0'))):
@@ -1399,6 +1404,7 @@ def render(path):
 
 
 ALL = ['mongle', 'yuzu', 'moru', 'noya', 'bito', 'solio']
+LATE = dict(mongle=0, yuzu=0.38, moru=0.71, noya=0.19, bito=0.55, solio=0.86)      # 여섯이 함께 자는 저녁에 숨은 저마다 다른 때에 쉰다
 HEAD = dict(mongle=1.03, yuzu=1.30, moru=1.52, noya=1.46, bito=1.17, solio=1.38)
 
 if '--low' in A:                                    # 오래 구울 때는 다른 일에 자리를 내준다
@@ -1408,6 +1414,8 @@ L.reset()
 L.setup_render(RES, SAMPLES, look='AgX - ' + opt('--look', 'Medium High Contrast'), exposure=float(opt('--ev', '0.28')))
 if opt('--view'):
     L.scene().view_settings.view_transform = opt('--view')
+if '--linear' in A:                                 # 화면 색으로 바꾸기 전의 밝기를 EXR로. 그림자가 화면에서 얼마나 어두워야 하는지 셈하는 데 쓴다(굽기.sh의 shade)
+    L.scene().render.image_settings.file_format, L.scene().render.image_settings.color_depth = 'OPEN_EXR', '16'
 if DO == 'cards':
     L.setup_render((480, 480), SAMPLES, transparent=True, exposure=0.10)
     lights()
@@ -1619,10 +1627,9 @@ elif DO == 'layer':
     render(OUT + '/rgba.png')
 elif DO == 'night':
     rest_props(P)
-    late = dict(mongle=0, yuzu=0.38, moru=0.71, noya=0.19, bito=0.55, solio=0.86)      # 숨은 저마다 다른 때에 쉰다
     who = []
     for c in ALL:
-        who.append((make(c, P), late[c]))
+        who.append((make(c, P), LATE[c]))
         own_props(c, P)
     if opt('--cutpx'):
         set_border(tuple(int(v) for v in opt('--cutpx').split(',')))
@@ -1678,13 +1685,13 @@ elif DO == 'loop':
     for item in opt('--list').split(','):
         nme, N = item.split(':')
         N = int(N)
-        d = os.path.join(base, nme)
+        d = os.path.join(base, 'night' if EVE and nme == 'sleep' else nme)          # 낮에 자는 몸짓과 섞이지 않게 저녁의 잠은 제 이름을 갖는다
         os.makedirs(d, exist_ok=True)
         for i in (range(0, N, int(opt('--step', '1'))) if not opt('--at') else [int(float(x) * N) for x in opt('--at').split('+')]):
             p = os.path.join(d, f'{i:03d}.png')
             if os.path.exists(p):
                 continue
-            posed(f, P, nme, i / N)
+            posed(f, P, nme, (i / N + (LATE[c] if EVE and nme == 'sleep' else 0)) % 1)
             render(p)
         print('POSE', c, nme, round(time.time() - T0, 1), flush=True)
 elif DO == 'clip':

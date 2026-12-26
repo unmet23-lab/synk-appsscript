@@ -400,7 +400,8 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
   // desktop/tools/update-signing.cjs는 PC 앱 공개 도구가 피드에 서명할 때만 쓰는 모듈이다(12-16). 공개.js는 그 도구의 판 번호 줄 맞춤만 쓰고 서명 · 판정은 이 모듈을 거치지 않는다.
   // desktop/src/platform-update.cjs는 PC 앱 공개 도구가 판을 낼 때 피드 모양 검사(validateRelease)에만 쓴다(12-16). 공개.js의 판 번호 줄 맞춤과 피드 읽기(PC피드읽기)는 이 모듈을 거치지 않는다.
   //   그 도구는 이 모듈을 「있으면 저장소 자리, 없으면 공개 사본 자리」의 조건부 require로 부르므로 아래 따라가기가 그 꼴도 읽는다(교차 검수 GA5).
-  const 통로 = new Set(['tools/현장주입.js', 'desktop/tools/update-signing.cjs', 'desktop/src/platform-update.cjs']);
+  // tools/손님걷기.mjs는 다 올린 뒤 바뀐 쪽 가운데 새벽에도 걷지 않는 쪽을 가려 알릴 때만 부른다(12-26). 올릴지는 이 모듈을 거치지 않는다.
+  const 통로 = new Set(['tools/현장주입.js', 'tools/손님걷기.mjs', 'desktop/tools/update-signing.cjs', 'desktop/src/platform-update.cjs']);
   const 조건부 = [];
   const 본 = new Set(), 줄 = ['tools/공개.js'];
   while (줄.length) {

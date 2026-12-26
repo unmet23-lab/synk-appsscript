@@ -1,7 +1,7 @@
 import { ROLES, TASKS, PAIR, TRIED_ON } from './data.mjs?v=4';
 import {
   localDateKey, roleById, tasksFor, examplesFor, fillPrompt, parseMinutes, compare, formatMinutes,
-  addRun, totals, streak, lastRunOf, setDraft, minutesSince, makeStore, lectureLink, pickFromSearch, openTaskState,
+  addRun, totals, streak, lastRunOf, setDraft, minutesSince, makeStore, lectureLink, pickFromSearch, openTaskState, fromSheet, ownValues,
 } from './core.mjs?v=4';
 import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=4';
 
@@ -145,9 +145,11 @@ function focusTasks() {
 /* ── 빈칸 채우기 → 복사 → 붙여 넣기 → 시간 재기 ───────────────── */
 /** 일 열기. hold(주소로 바로 연 때)면 저장된 다른 일의 초안은 손님이 이 일에서 적기 전까지 그대로 둔다 */
 function openTask(roleId, taskId, values, { hold = false } = {}) {
-  const opened = openTaskState(state, { role: roleId, task: taskId, values }, { hold });
+  const sheet = roleId === 'shop' ? fromSheet(taskId, () => window.localStorage) : {};
+  const had = { ...(state.kept[taskId] || {}), ...(values || {}) }; // 이 실습에 적어 둔 글이 한 장보다 먼저다
+  const opened = openTaskState(state, { role: roleId, task: taskId, values: had }, { hold });
   if (!opened.held) { state = opened.state; save(); }
-  go({ name: 'fill', role: roleId, task: taskId, draft: opened.draft });
+  go({ name: 'fill', role: roleId, task: taskId, draft: opened.draft, took: Object.fromEntries(Object.entries(sheet).filter(([k]) => !had[k])) });
 }
 
 function renderFill() {
@@ -157,11 +159,14 @@ function renderFill() {
   // 이번 일의 칸. 저장된 초안이 다른 일이면(주소로 바로 연 때) 그 초안은 손님이 적기 전까지 건드리지 않는다
   const sameDraft = state.draft && state.draft.task === taskId && state.draft.role === roleId ? state.draft : null;
   const working = view.draft || sameDraft || { values: {} };
-  const values = { ...(working.values || {}) };
+  const took = view.took || {}; // 우리 가게 한 장에서 옮겨 온 칸. 고치기 전까지는 저장하지 않아, 다시 열 때마다 지금의 한 장을 따른다
+  const values = { ...took, ...(working.values || {}) };
+  const own = () => ownValues(values, took);
   let copiedAt = working.copiedAt;
 
   const preview = h('div', { class: 'prompt', id: 'prompt', role: 'region', tabindex: '0', 'aria-label': '완성된 프롬프트' });
   const copyNote = h('p', { id: 'copy-note', class: 'copy-note', 'aria-live': 'polite' });
+  const sheetNote = h('p', { class: 'hint' });
   const after = h('div', { class: 'after', id: 'after' });
   let invalidField = null;
 
@@ -171,6 +176,9 @@ function renderFill() {
       ? h('span', { class: part.empty ? 'hole' : 'filled' }, part.empty ? `「${part.text}」` : part.text)
       : part.text)));
     exampleBtn.textContent = hasInput() ? '입력 초기화' : '예시로 채우기';
+    const from = task.fields.filter((f) => took[f.key] && values[f.key] === took[f.key]);
+    sheetNote.hidden = !from.length;
+    if (from.length) sheetNote.textContent = `우리 가게 한 장에서 ${from.length === 1 ? `「${from[0].label.replace(/ \(.*\)$/, '')}」` : '두'} 칸을 채웠습니다.`;
     return p;
   };
 
@@ -181,7 +189,7 @@ function renderFill() {
     copyNote.textContent = '';
     copyNote.className = 'copy-note';
     copyBtn.textContent = '프롬프트 복사하기';
-    state = setDraft(state, { role: roleId, task: taskId, values, copiedAt });
+    state = setDraft(state, { role: roleId, task: taskId, values: own(), copiedAt });
     save();
   };
 
@@ -230,7 +238,7 @@ function renderFill() {
       copyNote.className = 'copy-note ok';
       copyBtn.textContent = '다시 복사하기';
       copiedAt = Date.now();
-      state = setDraft(state, { role: roleId, task: taskId, values, copiedAt });
+      state = setDraft(state, { role: roleId, task: taskId, values: own(), copiedAt });
       save();
     } else {
       if (!copyBtn.isConnected) return;
@@ -243,7 +251,7 @@ function renderFill() {
   }
 
   function openTimes() {
-    after.replaceChildren(...afterBlock(task, roleId, taskId, values, copiedAt));
+    after.replaceChildren(...afterBlock(task, roleId, taskId, own, copiedAt));
     document.getElementById('m-before').focus();
   }
 
@@ -255,7 +263,7 @@ function renderFill() {
       return;
     }
     // 이미 열린 시간 칸은 다시 만들지 않아 적던 숫자를 지킨다.
-    if (!document.getElementById('m-before')) after.replaceChildren(...afterBlock(task, roleId, taskId, values, copiedAt));
+    if (!document.getElementById('m-before')) after.replaceChildren(...afterBlock(task, roleId, taskId, own, copiedAt));
     else if (scroll) {
       // 다시 복사했으니 이전 복사 때부터 잰 시간은 지운다.
       document.getElementById('m-hint').textContent = TIME_HINT;
@@ -280,6 +288,7 @@ function renderFill() {
       h('h1', {}, task.title),
       h('p', { class: 'lead' }, '입력한 내용은 이 사이트 서버에 저장되지 않습니다. 아래 프롬프트를 ChatGPT에 직접 붙여 넣을 때만 전달되므로 주민등록번호나 비밀번호 같은 민감한 정보는 제외하고 입력하세요.'),
       store.ok ? null : storageNote(),
+      sheetNote,
       fields,
       exampleBtn,
       h('p', { class: 'step' }, '2  프롬프트를 복사해 ChatGPT에 붙여 넣습니다'),
@@ -308,7 +317,7 @@ function renderFill() {
 const TIME_HINT = '확인하고 수정한 시간까지 포함해 입력하세요.';
 const AFTER_PLACEHOLDER = '예: 15';
 
-function afterBlock(task, roleId, taskId, values, copiedAt) {
+function afterBlock(task, roleId, taskId, own, copiedAt) {
   const since = minutesSince(copiedAt, Date.now());
   const before = h('input', { id: 'm-before', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', placeholder: '예: 40' });
   const aiTime = h('input', { id: 'm-after', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', placeholder: since ? `예: ${since}` : AFTER_PLACEHOLDER });
@@ -333,7 +342,7 @@ function afterBlock(task, roleId, taskId, values, copiedAt) {
       return;
     }
     const today = localDateKey();
-    state = addRun(state, { date: today, role: roleId, task: taskId, before: b, after: a, values });
+    state = addRun(state, { date: today, role: roleId, task: taskId, before: b, after: a, values: own() });
     save();
     go({ name: 'done', role: roleId, task: taskId, before: b, after: a });
   };

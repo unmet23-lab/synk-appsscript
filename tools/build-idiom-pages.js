@@ -24,6 +24,7 @@ const LIST_ROUTE = '/en/korean/idioms/w/';
 const OUT_DIR = path.join(PUBLIC, 'en', 'korean', 'idioms', 'w');
 const SITE = 'https://synk.im';
 const GAME = '/korean/idioms/';
+const LEVEL = '/level/?lang=en';
 const LICENSE_URL = 'https://creativecommons.org/licenses/by-sa/2.0/kr/';
 const ATTRIBUTION = '표준국어대사전(국립국어원), CC BY-SA 2.0 KR';
 const FIELDS = ['slug', 'roman', 'meaning', 'literal', 'example'];
@@ -197,8 +198,8 @@ const TERM_SET = { '@type': 'DefinedTermSet', '@id': `${SITE}${LIST_ROUTE}#idiom
 
 function goBlock() {
   return `<div class="idiom-go">
-      <div><h2 id="go-t">Test yourself on Korean idioms</h2><p class="guide-direct">Three short questions a day with Korean audio, free and without signing up.</p></div>
-      <div class="btns l"><a class="btn" href="${GAME}" hreflang="ko">Try today's 3 idiom questions <i aria-hidden="true">→</i></a></div>
+      <div><h2 id="go-t">Test yourself on Korean idioms</h2><p class="guide-direct">Three short questions a day with Korean audio, free and without signing up. The answers to choose from are in Korean.</p></div>
+      <div class="btns l"><a class="btn" href="${GAME}" hreflang="ko">Try today's 3 idiom questions <i aria-hidden="true">→</i></a><a class="btn ghost" href="${LEVEL}">How many minutes a day to Level 4? <i aria-hidden="true">→</i></a></div>
     </div>`;
 }
 // 소리 단추의 재생 표시(누르면 소리가 난다는 것을 글 앞에서 알린다)

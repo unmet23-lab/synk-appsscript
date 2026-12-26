@@ -13,7 +13,9 @@ const 생성 = require('../tools/sns댓글소통/lib/생성.js');
 const 워크 = require('../tools/sns댓글소통/lib/워크스페이스.js');
 const 실행 = require('../tools/sns댓글소통/실행.js');
 
-const doc = 페르소나.loadPersonas();
+const 정본 = 페르소나.loadPersonas();
+// 플랫폼마다 따로 묶는 운영 한도는 그때그때 바뀐다. 나머지 시험은 기본 한도로 돌고, 지금 한도는 그것을 보는 시험 하나에서만 읽는다(12-26).
+const doc = { ...정본, defaults: { ...정본.defaults, platformLimits: {} } };
 const P = (id) => doc.personas.find((p) => p.id === id);
 const NOW = Date.parse('2026-12-07T03:00:00Z');
 const 시간전 = (h) => new Date(NOW - h * 3600_000).toISOString();
@@ -1609,7 +1611,7 @@ const 몽골채널 = { id: 'ch-mn', name: 'SYNK LAB Mongolia | Хөгжилтэ�
 const 일본채널 = { id: 'ch-jp', name: 'SYNK LAB Japan', platform: 'instagram', handle: '@synk.jp', url: 'https://www.instagram.com/synk.jp/' };
 const 몽골댓글행 = (i, text, o = {}) => 댓글행(i, { channelId: 'ch-mn', sourceAccountId: 'ig-mn', author: `mn_user_${i}`, text, ...o });
 
-test('새 이름 댓글을 모의 서버에서 처리하면 페이스북에는 체험 주소, 인스타그램에는 프로필 안내가 한 번 나간다', async t => {
+test('새 이름 댓글을 모의 서버에서 처리하면 페이스북에는 주소 없이 한글 이름만, 인스타그램에는 프로필 안내가 한 번 나간다', async t => {
   for (const channel of [몽골채널, { id: 'ch-mn', name: 'SYNK', platform: 'facebook', url: 'https://www.facebook.com/synkworld' }]) {
     const fb = channel.platform === 'facebook';
     const row = 몽골댓글행(1, 'Анужин', {
@@ -1625,35 +1627,32 @@ test('새 이름 댓글을 모의 서버에서 처리하면 페이스북에는 �
     assert.equal(서버.보낸수(), 1);
     const text = [...서버.attempts.values()][0].text;
     assert.match(text, /Анужин → 아누진/);
-    assert.deepEqual(검증.findUrls(text), fb ? ['https://synk.im/korean/name/'] : []);
+    assert.deepEqual(검증.findUrls(text), []);
     assert.equal(text.includes('Профайл дахь линкээс Хангыль нэрийн карт'), !fb);
   }
 });
 
-test('몽골 이름 카드 안내는 해당하는 두 계정의 새 이름 답글에만 붙고 원래의 검사를 지킨다', () => {
+test('몽골 이름 카드 안내는 인스타그램 @synk.mn의 새 이름 답글에만 붙고 페이스북에는 붙지 않는다', () => {
   const fb = { id: 'ch-mn', name: 'SYNK', platform: 'facebook', url: 'https://www.facebook.com/synkworld' };
   const reply = (channel, more = {}) => 실행.이름답글시도({
     persona: P('lab-mn'), channel, row: 몽골댓글행(1, 'Анужин', { platform: channel.platform }),
     이름게시물: true, recentReplies: [], dmKeywords: [], config: { ...doc.defaults, autoAllowedLanguages: ['mn'] },
     keyHash: 실행.keyHashOf('card-example'), ...more,
   });
-  const url = 'https://synk.im/korean/name/';
   const basic = reply({ ...fb, handle: '@unrelated' });
   assert.ok(basic?.replyText.includes('Анужин → 아누진'));
   assert.doesNotMatch(basic.replyText, /https?:|карт/);
-  const facebook = reply(fb);
-  assert.deepEqual(검증.findUrls(facebook.replyText), [url]);
-  assert.ok(facebook.replyText.endsWith(url));
-  assert.equal(reply({ ...fb, url: '', handle: '@synkworld' }).replyText, facebook.replyText);
-  assert.equal(reply({ ...fb, url: 'https://www.facebook.com/synkworld.bad' }).replyText, basic.replyText);
-  assert.equal(reply({ ...fb, id: 'wrong' }).replyText, basic.replyText);
+  assert.equal(reply(fb).replyText, basic.replyText);
+  assert.equal(reply({ ...fb, url: '', handle: '@synkworld' }).replyText, basic.replyText);
   const instagram = reply(몽골채널);
   assert.match(instagram.replyText, /Профайл дахь линкээс Хангыль нэрийн карт/);
   assert.deepEqual(검증.findUrls(instagram.replyText), []);
   assert.doesNotMatch(reply({ ...몽골채널, platform: 'tiktok' }).replyText, /карт|https?:/);
-  assert.equal(reply(fb, { config: { ...doc.defaults, autoAllowedLanguages: ['mn'], maxReplyChars: [...basic.replyText].length + 2 } }).replyText, basic.replyText);
-  assert.notEqual(reply(fb, { recentReplies: [facebook.replyText] })?.replyText, facebook.replyText);
-  assert.doesNotMatch(reply(fb, { dmKeywords: ['карт'] })?.replyText || '', /https?:/);
+  assert.equal(reply({ ...몽골채널, url: 'https://www.instagram.com/synk.mn.bad', handle: '' }).replyText, basic.replyText);
+  assert.equal(reply({ ...몽골채널, id: 'wrong' }).replyText, basic.replyText);
+  assert.equal(reply(몽골채널, { config: { ...doc.defaults, autoAllowedLanguages: ['mn'], maxReplyChars: [...basic.replyText].length + 2 } }).replyText, basic.replyText);
+  assert.notEqual(reply(몽골채널, { recentReplies: [instagram.replyText] })?.replyText, instagram.replyText);
+  assert.doesNotMatch(reply(몽골채널, { dmKeywords: ['карт'] })?.replyText || '', /карт/);
   assert.equal(reply(fb, { row: 몽골댓글행(2, '👍', { platform: 'facebook' }) }), null);
 });
 
@@ -4088,14 +4087,19 @@ test('core2 GB3 · CB6: Threads 채널은 기본값이 20 · 150이어도 10건/
   assert.equal(r2.items.filter((x) => x.action === 'defer' && x.reason === 'per_hour_limit').length, 2);
 });
 
-test('12-25 페이스북 답글만 회차 4건 · 시간당 40건으로 묶고, 인스타그램은 20 · 150 그대로 둔다', async (t) => {
-  assert.deepEqual(doc.defaults.platformLimits, { facebook: { perRunPerChannel: 4, perChannelPerHour: 40 } }, '페이스북은 여섯 시간에 748건쯤에서 막혔다. 올리려면 막히지 않은 근거부터 적는다');
+test('12-26 메타 세 곳의 지금 답글 한도: 계정이 잠긴 뒤로 같은 값으로 묶는다', () => {
+  const 값 = { perRunPerChannel: 0, perChannelPerHour: 0 };
+  assert.deepEqual(정본.defaults.platformLimits, { facebook: 값, instagram: 값, threads: 값 }, '올리려면 막히지 않은 근거와 유호님 말씀부터 적는다');
+});
+
+test('12-25 플랫폼마다 따로 적은 한도는 그 플랫폼만 묶고, 나머지는 기본 한도로 둔다', async (t) => {
+  const 페북만 = { ...doc.defaults, platformLimits: { facebook: { perRunPerChannel: 4, perChannelPerHour: 40 } } };
   const 채널 = (platform) => ({ id: `ch-${platform}`, name: 'yuhobuilds', platform, handle: '@yuhobuilds', url: `https://www.${platform}.com/yuhobuilds/` });
   const 행 = (platform, i) => 댓글행(i, { id: `${platform}:${i}`, channelId: `ch-${platform}`, sourceAccountId: `acct-${platform}`, source: `api:${platform}`, remoteCreatedAt: 시간전(2 - i / 100), url: `https://www.${platform}.com/yuhobuilds/posts/1` });
   const 많은답 = [...서로다른답, '오늘 올린 편이 도움이 됐다니 다행이에요.', '천천히 따라 하시면 금방 익숙해질 거예요.', '질문 남겨 주셔서 다음 편 주제를 정했어요.', '저도 그 장면 만들 때 꽤 오래 걸렸어요.', '이 방법은 휴대폰에서도 똑같이 돼요.', '끝까지 봐 주셔서 힘이 나네요.', '저는 메모장에 먼저 적어 두고 시작해요.'];
   const 답하기 = () => 모의클로드(({ n }) => 답글(많은답[(n - 1) % 많은답.length]));
   const 앞서보낸 = (platform, 수, 분전) => ({ schema: 실행.STATE_SCHEMA, items: {}, channels: { [`ch-${platform}`]: { sentAt: Array(수).fill(new Date(NOW - 분전 * 60_000).toISOString()), deletedAt: [], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} });
-  const 돌림 = async (platform, { 행수 = 12, 원장값 = null, now = NOW, channel = {}, config = doc.defaults } = {}) => {
+  const 돌림 = async (platform, { 행수 = 12, 원장값 = null, now = NOW, channel = {}, config = 페북만 } = {}) => {
     const d = 임시(t);
     if (원장값) 실행.원장쓰기(d, 원장값);
     const 서버 = 목서버({ rows: Array.from({ length: 행수 }, (_, i) => 행(platform, i + 1)), channels: [{ ...채널(platform), ...channel }] });
@@ -4125,7 +4129,7 @@ const 묵은글 = 'https://www.facebook.com/reel/2543720579469796/';
 const 묵은페북 = { id: 'ch-mn', name: 'SYNK', platform: 'facebook', url: 'https://www.facebook.com/synkworld' };
 const 묵은행 = (i, o = {}) => 몽골댓글행(i, ['Анужин', 'Тэмүүлэн', 'Хулан', 'Мишээл', 'Номин', 'Энхжин'][i % 6], { source: 'api:facebook', sourceAccountId: 'lab-facebook', remoteCreatedAt: 시간전(240 - i / 100), url: 묵은글, ...o });
 const 묵은기록 = (i, o = {}) => ({ key: `facebook:lab-facebook:c${i}`, inboxId: `meta:${i}`, channelId: 'ch-mn', status: 'failed', failures: 3, errorCode: 'HTTP_409', decidedAt: 시간전(216), ...o });
-const 묵은설정 = (o = {}) => ({ ...doc.defaults, lateNameReplies: { facebook: { approvedAt: 시간전(48), startAt: 시간전(1), before: 시간전(72), perRun: 2, posts: [묵은글], ...o } } });
+const 묵은설정 = (o = {}) => ({ ...doc.defaults, platformLimits: { facebook: { perRunPerChannel: 4, perChannelPerHour: 40 } }, lateNameReplies: { facebook: { approvedAt: 시간전(48), startAt: 시간전(1), before: 시간전(72), perRun: 2, posts: [묵은글], ...o } } });
 async function 묵은돌림(t, 행들, 기록들, { config = 묵은설정(), 원장더 = {}, d = 임시(t), now = NOW, 서버 = null, 서버옵션 = {}, mode = 'run', notices = [] } = {}) {
   if (기록들) 실행.원장쓰기(d, { schema: 실행.STATE_SCHEMA, items: Object.fromEntries(기록들.map((x) => [x.key, x])), channels: {}, authors: {}, escalations: { day: null, count: 0 }, alerts: {}, ...원장더 });
   const s = 서버 || 목서버({ quick: true, rows: 행들, channels: [묵은페북], ...서버옵션 });
@@ -4137,12 +4141,12 @@ async function 묵은돌림(t, 행들, 기록들, { config = 묵은설정(), 원
 }
 const 여럿 = (n, 처음 = 1) => Array.from({ length: n }, (_, i) => i + 처음);
 
-test('12-25 묵은 이름 댓글: 정한 게시물의 실패한 댓글에만 시작 때부터 회차당 2건씩, 한글 이름과 카드 주소로 한 번 더 답한다', async (t) => {
+test('12-25 묵은 이름 댓글: 정한 게시물의 실패한 댓글에만 시작 때부터 회차당 2건씩, 한글 이름으로 한 번 더 답한다', async (t) => {
   const 번호 = 여럿(5), d = 임시(t);
   const 첫 = await 묵은돌림(t, 번호.map((i) => 묵은행(i)), 번호.map((i) => 묵은기록(i, i === 5 ? { status: 'unknown_unresolved', failures: 0 } : {})), { d });
   assert.equal(첫.보낸.length, 2, JSON.stringify(첫.report.counts));
   assert.equal(첫.report.counts.late_name_replied, 2);
-  for (const a of 첫.서버.attempts.values()) assert.deepEqual(검증.findUrls(a.text), ['https://synk.im/korean/name/']);
+  for (const a of 첫.서버.attempts.values()) assert.deepEqual(검증.findUrls(a.text), []);
   const 항목 = 원장(d).items[`facebook:lab-facebook:c${첫.보낸[0]}`];
   assert.deepEqual([항목.status, 항목.source, Boolean(항목.lateNameReplyAt)], ['sent', 'mongolian_name_auto', true]);
   const 이어 = [];

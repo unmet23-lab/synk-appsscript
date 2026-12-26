@@ -214,6 +214,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
   let nap = null;
   let before = ''; // 소리 장치의 앞 상태
   let halting = false; // 장치를 앱이 스스로 재우는 중
+  let asleep = false; // 재운 뒤로 다시 켜졌다는 소식을 아직 듣지 못했다
   let cut = false; // 소리가 앱 밖에서 멎어 숨도 함께 멈춘 채
   let blocked = false; // 다시 켜 봐도 나지 않아 돌아오기를 기다리는 중
   let watch = null;
@@ -418,7 +419,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
     nap = later(() => {
       nap = null;
       if (needed() || ctx?.state !== 'running') return;
-      halting = true;
+      halting = asleep = true;
       Promise.resolve(ctx.suspend()).catch(() => { halting = false; });
     }, ms);
   }
@@ -431,7 +432,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
     const was = before;
     before = ctx.state;
     if (before === 'running') {
-      halting = blocked = false;
+      halting = asleep = blocked = false;
       rang ||= engaged;
       if (cut || needed()) { cut = false; onCut?.(false); }
       if (!needed()) doze(TAIL_MS); // 전화를 받는 사이에 끝냈거나 멈춘 숨. 장치만 다시 켜졌으니 도로 재운다
@@ -441,16 +442,23 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
     }
   }
 
-  /** 장치를 다시 켠다. 들리던 숨인데 끝내 켜지지 않으면 숨만 소리 없이 흐르지 않게 도로 멈춰 두고, 소리가 돌아오면 함께 잇는다 */
+  /**
+   * 장치를 다시 켠다. 들리던 숨인데 끝내 켜지지 않으면 숨만 소리 없이 흐르지 않게 도로 멈춰 두고, 소리가 돌아오면 함께 잇는다.
+   * 아이폰은 드물게, 재운 장치가 멎었는데도 상태는 running으로 남는다. 한 번 더 재웠다 켜야 소리가 돌아온다
+   */
   function resumeContext() {
-    if (!ctx || !HALTED.includes(ctx.state)) return Promise.resolve();
+    const stale = asleep && ctx?.state === 'running';
+    if (!stale && !HALTED.includes(ctx?.state)) return Promise.resolve();
     clearTimeout(watch);
     watch = later(() => {
       if (!running || !rang || !needed() || !loud() || ctx?.state === 'running') return;
       cut = blocked = true;
       onCut?.(true);
     }, STUCK_MS);
-    try { return Promise.resolve(ctx.resume()).catch(() => undefined); } catch (_) { return Promise.resolve(); }
+    try {
+      if (stale) { halting = true; Promise.resolve(ctx.suspend()).catch(() => undefined); }
+      return Promise.resolve(ctx.resume()).catch(() => undefined);
+    } catch (_) { return Promise.resolve(); }
   }
 
   const api = {
