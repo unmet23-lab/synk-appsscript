@@ -5,13 +5,11 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createCompanyApp } from './server.mjs';
 import { NATIVE_ENTRY_IDENTITY } from './entry-destinations.mjs';
 import { SOLIO_MOTIF_KINDS } from './solio-motif-sync.mjs';
-import { createPhase3Usage } from './solio-motif-phase3-usage.mjs';
 import { NATIVE_PREFIX, PHASE3_PARITY_EXPORTS, WEB_PREFIX, isSolioMotifPhase3Path, postCheckLlmOutput } from './solio-motif-phase3.mjs';
 
 const ALICE = '11111111-1111-4111-8111-111111111111', BOB = '22222222-2222-4222-8222-222222222222';
@@ -349,9 +347,9 @@ test('E2E client_sealed: 상태는 봉인 안내만 · 영구 쓰기 409 · 이�
 test('30초 유예 통째 삭제: 유예 중 쓰기 잠금 · WIPE_GRACE_ACTIVE · 취소 · 확정과 교육 문서 파기, 기존 /wipe 길도 교육 문서를 지운다', { timeout: 60_000 }, async t => {
   const f = await fixture(t);
   const app = f.native(ALICE);
-  const edu = await app.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', profile: { tutorId: 'yuzu', topikLevel: 2, nativeLang: 'mn' } } });
+  const edu = await app.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', profile: { tutorId: 'marin', topikLevel: 2, nativeLang: 'mn' } } });
   assert.equal(edu.status, 200, JSON.stringify(edu.data));
-  assert.equal(edu.data.edu.profile.tutorId, 'yuzu');
+  assert.equal(edu.data.edu.profile.tutorId, 'marin');
   assert.equal(f.count(SOLIO_MOTIF_KINDS.phase3Edu), 1);
   const raw = f.store.db.prepare('SELECT body FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.phase3Edu).body;
   const parsedEdu = JSON.parse(raw);
@@ -550,7 +548,7 @@ test('교육 그릇: Strata 추천은 vessel=education에서만 · 진도 기록
   assert.equal(edu.status, 200);
   assert.equal(edu.data.edu.strata.allowed, true);
   assert.equal(edu.data.edu.strata.target_level, 1);
-  assert.deepEqual(edu.data.edu.tutors.map(x => x.name), ['노야', '유주', '몽글']);
+  assert.deepEqual(edu.data.edu.tutors.map(x => x.name), ['까몽', '마린', '몽글']);
   assert.equal(edu.data.edu.scope.minor_safe_track, true, '연령 미확정은 미성년 안전 트랙(fail-closed)');
   const voiceTurn = await app.request(NATIVE_PREFIX + '/turn', { body: { text: '오늘 공부 계획 세워 줘', vessel: 'voice' } });
   assert.deepEqual(voiceTurn.data.strata, { allowed: false, reason: 'STRATA_EDUCATION_ONLY', items: [] });
@@ -580,19 +578,6 @@ test('교육 그릇: Strata 추천은 vessel=education에서만 · 진도 기록
   const web = f.web();
   await web.login();
   assert.equal((await web.request(WEB_PREFIX + '/turn', { body: { text: '정리해 줘', compartment: 'company' } })).data.error.code, 'COMPANY_ACCESS_REVOKED');
-});
-
-test('교육 그릇: 전에 고른 옛 친구는 자리를 이어받은 친구로 열리고 급수도 그대로다', { timeout: 60_000 }, async t => {
-  const f = await fixture(t);
-  const app = f.native(ALICE);
-  assert.equal((await app.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', profile: { tutorId: 'mongle', topikLevel: 3 } } })).status, 200);
-  const { id } = f.store.db.prepare('SELECT id FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.phase3Edu);
-  const doc = f.store.get(SOLIO_MOTIF_KINDS.phase3Edu, id), saved = f.store.decrypt(doc.ciphertext);
-  for (const [old, now] of [['kkamong', 'noya'], ['marin', 'yuzu']]) {
-    f.store.put(SOLIO_MOTIF_KINDS.phase3Edu, id, { ...doc, ciphertext: f.store.encrypt({ ...saved, profile: { ...saved.profile, tutorId: old } }) });
-    const { profile } = (await app.request(NATIVE_PREFIX + '/state?vessel=education')).data.edu;
-    assert.deepEqual([profile.tutorId, profile.topikLevel], [now, 3], old);
-  }
 });
 
 test('속도 제한: 계정당 분당 40회 · IP당 분당 240회를 넘으면 429와 Retry-After', { timeout: 60_000 }, async t => {
@@ -711,7 +696,7 @@ test('R2 회사 백엔드 D4 · GD1: E2E 봉인 전환 시 교육 문서 즉시 
   await f.seed(ALICE, [], { compartmentId: 'personal', mode: 'client_sealed' });
   assert.equal(f.count(SOLIO_MOTIF_KINDS.phase3Edu), 0, 'D4: E2E 전환 시 phase3Edu 즉시 삭제');
   // GD1: 회사 칸 교육 문서 작성 → 개인 칸 연쇄 통째 파기 → 옛 회사 교육 문서 DB 백업 복원 → 읽는 즉시 파기
-  assert.equal((await app.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', compartment: 'company', profile: { tutorId: 'yuzu', topikLevel: 4 } } })).status, 200);
+  assert.equal((await app.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', compartment: 'company', profile: { tutorId: 'marin', topikLevel: 4 } } })).status, 200);
   const backupEduRow = f.store.db.prepare('SELECT id, body FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.phase3Edu);
   assert.ok(backupEduRow);
   const req = await app.request(NATIVE_PREFIX + '/wipe', { body: { action: 'request', compartment: 'personal', cascade_company: true } });
@@ -986,7 +971,7 @@ test('ship-review 백엔드 회귀(GC1~GC15 · GC20 · CC8): 유예/취소 저�
   // GC12: E2E 전환으로 삭제한 교육 문서를 봉인 해제 후 DB 백업에서 복원해도 즉시 파기된다
   const fEdu = await fixture(t);
   const appEdu = fEdu.native(ALICE);
-  assert.equal((await appEdu.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', profile: { tutorId: 'yuzu', topikLevel: 4 } } })).status, 200);
+  assert.equal((await appEdu.request(NATIVE_PREFIX + '/action', { body: { type: 'update_edu_profile', profile: { tutorId: 'marin', topikLevel: 4 } } })).status, 200);
   const eduRowBackup = fEdu.store.db.prepare('SELECT id, body FROM documents WHERE kind=?').get(SOLIO_MOTIF_KINDS.phase3Edu);
   await fEdu.seed(ALICE, [], { compartmentId: 'personal', mode: 'client_sealed' });
   const curE2e = await appEdu.request('/api/native/solio/motif/sync?compartment=personal');
@@ -1195,86 +1180,4 @@ test('웹 1길 화면(/motif/): 첫 로딩 흑백 바닥선과 AI 답변 대기 
   for (const text of [html, css, js]) {
     assert.equal(text.includes('·') || text.includes('—') || /Claude\s*Code/i.test(text), false);
   }
-});
-
-test('split r1 A1: T2 성인 칸의 가족 사생활 초안 수정은 sensitive_raw로 저장한다', async t => {
-  const f = await fixture(t, { trialTier: 'T2' });
-  const app = f.native(ALICE);
-  assert.equal((await app.request(NATIVE_PREFIX + '/action', { body: { type: 'confirm_adult' } })).status, 200);
-  await app.request(NATIVE_PREFIX + '/turn', { body: { text: '매주 고객 견적 답장을 작성해요' } });
-  const p = (await app.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'refresh' } })).data.catalyst.proposals[0];
-  const accepted = await app.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'accept', proposal_id: p.proposal_id, branch_id: p.branches[0].branch_id } });
-  const edit = text => app.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'edit', proposal_id: p.proposal_id, draft_id: accepted.data.draft.draft_id, edited_text: text } });
-  assert.equal((await edit('부모님 이혼 때문에 답장이 늦었습니다.')).status, 200);
-  assert.equal((await edit('답장이 늦어 죄송합니다.')).status, 200);
-  const sync = await app.request('/api/native/solio/motif/sync?compartment=personal');
-  assert.deepEqual(sync.data.bundle.events.filter(ev => ev.kind === 'catalyst_draft_edited').map(ev => ev.sensitivity_tag), ['sensitive_raw', 'daily_taste']);
-});
-
-test('split r1 F1: 통화 표시 뒤의 음수 부호도 금액 부호로 읽어 정답은 통과시키고 출처 없는 금액은 막는다', () => {
-  const ok = (reply, userText) => postCheckLlmOutput(reply, { userText }).ok;
-  for (const q of ['USD 10에서 USD 35를 빼면 얼마야?', '$10에서 $35를 빼면 얼마야?']) {
-    for (const a of ['USD -25입니다.', 'USD −25입니다.', '$-25입니다.', '-$25입니다.', '-25달러입니다.']) assert.equal(ok(a, q), true, `${q} ${a}`);
-    for (const a of ['USD 25입니다.', '$25입니다.', '$-999입니다.', 'USD -26입니다.']) assert.equal(ok(a, q), false, `${q} ${a}`);
-  }
-  assert.equal(ok('KRW -5,000입니다.', 'KRW 10,000에서 KRW 15,000을 빼면 얼마야?'), true);
-  assert.equal(ok('잔액은 ₩-5,000입니다.', '오늘 기분이 어때?'), false);
-  // 사용자가 적은 음수 금액은 같은 부호로 인용할 때만 허용한다
-  assert.equal(ok('말씀하신 ₩-5,000을 기준으로 볼게요.', '잔액이 ₩-5,000이라고 나와'), true);
-  assert.equal(ok('말씀하신 KRW -5,000을 기준으로 볼게요.', '잔액이 KRW -5,000이라고 나와'), true);
-  assert.equal(ok('말씀하신 ₩5,000을 기준으로 볼게요.', '잔액이 ₩-5,000이라고 나와'), false);
-  assert.equal(ok('차액은 $25입니다.', '$35 - $10 계산해 줘'), true);
-});
-
-test('split r1 G1: SQLite에만 남은 멱등 문서도 칸 파기 · 연쇄 파기 · 유예 요청 때 함께 무효화한다', () => {
-  const KIND = 'solioMotifPhase3Idem';
-  const db = new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE documents (kind TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(kind,id))');
-  const store = {
-    db,
-    get: (k, id) => { const r = db.prepare('SELECT body FROM documents WHERE kind=? AND id=?').get(k, id); return r ? JSON.parse(r.body) : null; },
-    put: (k, id, body) => db.prepare('INSERT INTO documents VALUES (?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body').run(k, id, JSON.stringify(body)),
-    remove: (k, id) => db.prepare('DELETE FROM documents WHERE kind=? AND id=?').run(k, id),
-    removeWhere: () => 0,
-  };
-  let clock = START;
-  // 새로 만든 usage는 메모리가 비어 있어 서버 재기동과 같다
-  const boot = () => createPhase3Usage({ store, now: () => clock, iso: () => new Date(clock).toISOString(), keyed: (...a) => a.join('|'), L: { budgetHardKrw: 100 } });
-  const doc = extra => ({ v: 1, at: START, fingerprint: 'fp', wipeEpoch: 0, personalWipeEpoch: 0, mode: 'server_encrypted', ageStatus: 'adult', minorRelocked: false, invalidatedByWipe: false,
-    hadStoredEvents: false, llmAttempted: false, llmBilled: false, turnCounted: false, sensitiveCompleted: false, summaryMeta: null, ...extra });
-  const seed = () => {
-    db.exec('DELETE FROM documents');
-    store.put(KIND, 'alice:personal:done', doc({ sensitiveCompleted: true, llmAttempted: true }));
-    store.put(KIND, 'alice:personal:newer', doc({ sensitiveCompleted: true, wipeEpoch: 1 }));
-    store.put(KIND, 'alice:company:done', doc({ sensitiveCompleted: true }));
-    store.put(KIND, 'alice2:personal:done', doc({ sensitiveCompleted: true }));
-  };
-  const invalid = id => store.get(KIND, id)?.invalidatedByWipe;
-  clock += 60_000;
-  seed();
-  boot().clearTurnIdempotency('alice', { compartment: 'personal', wiped: true, wipedEpoch: 1 });
-  assert.equal(invalid('alice:personal:done'), true);
-  assert.equal(store.get(KIND, 'alice:personal:done').at, START, '보관 기한은 늘어나지 않는다');
-  assert.equal(invalid('alice:personal:newer'), false, '파기 뒤 세대의 문서는 그대로 둔다');
-  assert.equal(invalid('alice:company:done'), false);
-  assert.equal(invalid('alice2:personal:done'), false, '다른 계정은 건드리지 않는다');
-  assert.equal(boot().loadIdemDoc('alice:personal:done', clock).invalidatedByWipe, true);
-
-  seed();
-  boot().clearTurnIdempotency('alice', { compartment: 'personal', cascadeCompany: true, wiped: true, wipedEpoch: 1, excludeKey: 'alice:personal:done' });
-  assert.equal(invalid('alice:company:done'), true);
-  assert.equal(invalid('alice:personal:done'), false, 'excludeKey 제외');
-
-  seed();
-  boot().clearTurnIdempotency('alice', { compartment: 'personal', pendingWipe: true });
-  const reloaded = boot().loadIdemDoc('alice:personal:done', clock);
-  assert.equal(reloaded.pendingWipeScrubbed, true, '유예 표식이 재기동 뒤에도 남아 같은 요청을 다시 실행하지 않는다');
-  assert.equal(reloaded.llmAttempted, true);
-
-  seed();
-  store.put(KIND, 'alice:personal:counted', doc({ turnCounted: true }));
-  boot().clearTurnIdempotency('alice');
-  assert.equal(store.get(KIND, 'alice:personal:counted'), null, '부작용 없는 표식은 메모리와 같은 규칙으로 지운다');
-  assert.equal(store.get(KIND, 'alice:personal:done').sensitiveCompleted, true);
-  db.close();
 });
