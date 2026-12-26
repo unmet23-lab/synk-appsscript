@@ -1,10 +1,10 @@
 'use strict';
 const path=require('node:path');
-const {randomUUID}=require('node:crypto');
+const {randomUUID,createHash}=require('node:crypto');
 const {DatabaseSync}=require('node:sqlite');
 const guard=require('./write-guard.cjs');
 const {fs}=guard;
-const {header,day,normalize,parse,exportText,summarize,requireValue,Problem,identifier}=require('./revenue-domain.cjs');
+const {header,day,decimal,normalize,parse,exportText,summarize,requireValue,Problem,identifier}=require('./revenue-domain.cjs');
 const {prepareManagement,attachManagement}=require('./revenue-management.cjs');
 const quotes=require('./revenue-quotes.cjs');
 const actions=new Set(['separatePlan','quotes',...quotes.mutations,'recurring','stopRecurring','classify','plan','unplan','resolve','snapshot','scan','add','void','folder','export','settings','taxKind','tick']);
@@ -218,11 +218,13 @@ function runLedger(root,action,input={},now=new Date(),departments,base,expenseR
     const active=db.prepare('SELECT body FROM events WHERE voided IS NULL').all().map(x=>JSON.parse(x.body));
     const receivables=[],settled=input.whole===true?[]:null;
     const {matching,...summary}=summarize(active,month,today,prefs.leadDays,receivables,settled);
-    const result={ok:true,month,today,...prefs,...summary,totalEntries:matching.length,offset,entries:departments||input.whole===true?matching:matching.slice(offset,offset+50),...(settled?{settled}:{})};
+    const result={ok:true,month,today,...prefs,...summary,totalEntries:matching.length,offset,entries:departments||input.whole===true?matching:matching.slice(offset,offset+50),...(settled?{settled,waiting:receivables.map(r=>({...r,amount:decimal(r.amount,r.currency),sale:decimal(r.sale,r.currency)}))}:{})};
     if(action!=='tick')result.business=quotes.quoteSummary(db,links,action,quoteSnapshot,result);
     if(expenseReader && action!=='tick'){
       prepareManagement(db);
       attachManagement(db,result,matching,active,expenseReader,receivables,action,input);
+      // 달마다 나갈 돈과 예정 지출이 그대로인지 알아보는 표
+      if(settled)result.costs=createHash('sha256').update(JSON.stringify(['monthly_cost','planned_cost'].map(t=>db.prepare('SELECT * FROM '+t+' ORDER BY rowid').all()))).digest('hex').slice(0,16);
     }
     flagUnbilledContracts(active,result,links);
     db.exec('COMMIT');

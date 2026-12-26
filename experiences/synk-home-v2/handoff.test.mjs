@@ -712,7 +712,11 @@ test('한국어 스튜디오에서만 가격 다섯 줄 바로 아래에 견적 
   const rates = sectionOf(page('/studio/'), 'rates');
   const url = 'https://kmong.com/gig/898976';
   const more = rates.split('</ul>')[1] || '';
-  assert.equal((rates.match(/<li><a href="https:\/\/workspace\.synk\.im\/pulse-app\/\?start=request">/g) || []).length, 5, '가격 다섯 줄이 의뢰서로 이어진다');
+  // 누른 상품이 의뢰서의 초안에 그대로 서야 한다. 상품을 붙이지 않으면 129만 원을 눌러도 15초 한 편으로 시작한다(2026-12-26)
+  for (const [url, lang] of [['/studio/', ''], ['/en/studio/', '&amp;lang=en']]) {
+    const rows = [...sectionOf(page(url), 'rates').matchAll(/<li><a href="https:\/\/workspace\.synk\.im\/pulse-app\/\?start=request([^"]*)">/g)].map((m) => m[1]);
+    assert.deepEqual(rows, ['photo', 's15', 's30', 's60', 'corp'].map((id) => lang + '&amp;fit_pkg=' + id), url + ' 가격 다섯 줄이 누른 상품으로 의뢰서를 연다');
+  }
   assert.deepEqual([...more.matchAll(/<a class="go" href="([^"]+)"/g)].map((m) => m[1]), ['/studio/fit/', url]);
   assert.ok(more.includes(`<a class="go" href="${url}" target="_blank" rel="noopener">크몽 안전결제로 의뢰하기</a>`));
   assert.ok(!page('/en/studio/').includes(url));

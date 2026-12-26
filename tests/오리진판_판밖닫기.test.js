@@ -245,6 +245,14 @@ test('검수를 묻는 장은 이름으로 이 장의 검수인지를 보고, �
   판.적기({ 폴더, id, 누가: '개발 세션', 글: '검수 답은 .tmp/검수/Counted-1210에 있다', 현재ms: 지금 });
   닫기(폴더, id, 옛('counted-1210'));
   assert.match(끝줄(폴더, id), new RegExp(`검수묶음 「counted-1210」 .*올린날 「2026-12-10」 글: .*\\(올린 커밋 ${커밋.결과.slice(0, 10)}, 그 뒤 같은 파일을 고친 다른 커밋 ${커밋.뒤.slice(0, 10)}\\) \\(맞춰 볼 기록이 없는 옛 검수: counted-1210\\. 이 장의 검수로 본 까닭: ${까닭}\\)$`));
+  // 판 밖 세션이 제 방식으로 이름 지은 새 검수도 이 장의 기록에 적혀 있으면 받고, 확인은 그대로 지나야 한다
+  const 제이름 = '261208-ACADEMY-own-name';
+  장쓰기(폴더, 제이름, { 검수행: '백엔드' });
+  for (const 이름 of ['reserve-first-1210', 'reserve-open-1210']) 검수(이름);
+  assert.match(거절(폴더, 제이름, 3, { ...값, 검수묶음: 'reserve-first-1210' }), /적기 261208-ACADEMY-own-name --글 "검수 묶음 reserve-first-1210"/);
+  판.적기({ 폴더, id: 제이름, 누가: '개발 세션', 글: '검수 reserve-open-1210 뒤에 .tmp/깨보기/reserve-first-1210으로 닫았다', 현재ms: 지금 });
+  assert.match(거절(폴더, 제이름, 3, { ...값, 검수묶음: 'reserve-open-1210' }), /「reserve-open-1210」의 확인을 지나지 못했다/);
+  닫기(폴더, 제이름, { ...값, 검수묶음: 'reserve-first-1210' });
   // 뒤에 고친 커밋이 이 장의 기록에 적혀 있으면 이 장의 고침이라, 새 검수든 옛 검수든 앞 커밋으로 닫지 못한다
   const 또고친 = '261208-ACADEMY-ledger-again', 새이름 = 'origin-261208-academy-ledger-again-a';
   검수(새이름);

@@ -417,6 +417,27 @@ test('올려닫기: 사본의 카드 점검에 오류가 있으면 올리지 않
   assert.deepEqual(await 도구.올려닫기({ ...옵션, 카드점검함수: () => { throw new Error('불리면 안 된다'); } }), { 멈춤: '다른 회차가 돌고 있다' });
 });
 
+test('올려닫기: 부르는 쪽의 마감을 넘기면 새 시도를 시작하지 않고, 멈춤이 아니라 미룸으로 돌려준다', async (t) => {
+  const s = 저장소만들기(t, 'deadline');
+  let 번 = 0;
+  const 그새움직임 = async ({ 시험고리 }) => {
+    번 += 1;
+    쓰기(s.공용, `딴일${번}.txt`, '다른 창이 올린 글\n');
+    g(s.공용, ['add', '-A']); g(s.공용, ['commit', '-q', '-m', '다른 창']); g(s.공용, ['push', '-q', 'origin', 'HEAD:master']);
+    시험고리.push직전();
+  };
+  const 옵션 = { 저장소: s.공용, 오늘, 실행: true, 최소: 1, 사본자리: s.사본자리, 올리기함수: 그새움직임, 카드점검함수: () => ({ 오류: [] }) };
+  assert.deepEqual(await 도구.올려닫기({ ...옵션, 마감: Date.now() - 1 }), { 미룸: true });
+  assert.equal(번, 0);
+
+  const r = await 도구.올려닫기(Object.defineProperty({ ...옵션 }, '마감', { get: () => (번 ? 1 : Date.now() + 60_000) }));
+  assert.equal(번, 1);
+  assert.equal(r.미룸, true);
+  assert.equal(r.멈춤, undefined);
+  assert.equal(r.올림, null);
+  assert.equal(사본수(s.공용), 1);
+});
+
 test('실행: 공용 작업본에서 --실행은 거절하고, 모르는 선택지 · 잘못된 --최소는 쓰는 법과 함께 던진다', async (t) => {
   const s = 저장소만들기(t, 'cli');
   const r = await 도구.실행(['--실행', '--저장소', s.공용, '--오늘', 오늘]);

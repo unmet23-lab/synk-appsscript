@@ -7,7 +7,7 @@ const KEYS = ['stage', 'topik', 'kiip', 'degree', 'degreePlace', 'trackId'];
 const TEXT_KEYS = RECORD_FIELDS.filter((f) => f.max).map((f) => f.key);
 const fresh = () => ({ input: normalizeLadder({}), text: {}, target: null, keys: [...DEFAULT_RECORD_KEYS], note: null, dirty: false });
 
-/** @param d { root, session, signedOut(), render, go, say, lang, today(), copy(text): Promise, print(), from?() } from(): 사다리를 연 탭('today' · 'explore' · 'prepare'). */
+/** @param d { known?(): 다른 앱에서 알려 주신 급수({ value, why }) 또는 null, touched?(): 급수를 손수 누르셨다. 그 뒤로는 비우셔도 다시 골라 두지 않는다, root, session, signedOut(), render, go, say, lang, today(), copy(text): Promise, print(), from?() } from(): 사다리를 연 탭('today' · 'explore' · 'prepare'). */
 export function createLadderController(d) {
   let st = fresh(), owner = d.session.status().accountId || null;
   const now = () => d.session.status().accountId || null;
@@ -27,13 +27,18 @@ export function createLadderController(d) {
     const raw = { ...st.input, [key]: value };
     if (key === 'degree' && (value === null || value === 'high')) raw.degreePlace = null;
     st.input = normalizeLadder(raw); st.note = null; st.dirty = true;
+    if (key === 'topik') d.touched?.();
     redraw(id);
     const s = diagnoseCareerLadder(st.input).selected;
     if (isLadderEmpty(st.input)) { d.say(trackName(s.id, d.lang())); return; }
     d.say(L(`${trackName(s.id, 'ko')}: 남은 칸 ${s.gaps.length}개`, `${trackName(s.id, 'en')}: ${s.gaps.length} left`));
   }
   const L = (ko, en) => (d.lang() === 'en' ? en : ko);
-  const view = () => ({ lang: d.lang(), from: d.from?.() ?? 'today', input: st.input, keys: st.keys, note: st.note, record: { ...st.input, ...st.text, targetTrack: st.target, date: d.today() } });
+  // 급수를 아직 안 고르셨으면 알려 주신 것을 화면에만 골라 둔다. 누르시면 그때 이 메모리에 든다.
+  const view = () => {
+    const known = st.input.topik === null ? d.known?.() ?? null : null, input = known ? { ...st.input, topik: known.value } : st.input;
+    return { lang: d.lang(), from: d.from?.() ?? 'today', input, why: known?.why ?? '', keys: st.keys, note: st.note, record: { ...input, ...st.text, targetTrack: st.target, date: d.today() } };
+  };
   const plain = () => { const v = view(); return buildCareerOnePager(v.record, v.keys, v.lang).plainText; };
   const onPage = () => !!d.root.querySelector('#cl-paper');
   const redraw = (id) => { if (!onPage()) return; d.render(false); d.root.querySelector('#' + id)?.focus(); };

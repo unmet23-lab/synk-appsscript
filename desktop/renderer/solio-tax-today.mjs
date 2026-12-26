@@ -10,12 +10,22 @@ export const about = n => (n >= 10000 ? `약 ${num(Math.round(n / 1e4))}만 원`
 export const monthOf = d => Number(String(d).slice(5, 7));
 export const dayKo = d => `${monthOf(d)}월 ${Number(String(d).slice(8, 10))}일`;
 export const gap = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+/* 지난해의 날은 석 달이 넘으면, 올해의 날은 열 달이 넘으면 연도까지 말한다. 5월에 「11월 10일 기한이 지났습니다」라고만 하면 올 11월로 읽힌다 */
+const yearKo = (d, today) => (gap(d, today) > (d.slice(0, 4) === today.slice(0, 4) ? 300 : 90) ? `${d.slice(0, 4)}년 ` : '');
+export const dayIn = (d, today) => yearKo(d, today) + dayKo(d), monthIn = (m, today) => `${yearKo(m + '-28', today)}${monthOf(m)}월`;
+/* 달들의 이름: 「1월과 2월」, 「1월부터 5월까지」, 「1월, 3월, 6월」 */
+export function monthsKo(list) {
+  const n = list.map(monthOf), run = n.length > 2 && n.every((v, i) => !i || v === n[i - 1] + 1);
+  return run ? `${n[0]}월부터 ${n.at(-1)}월까지` : n.length === 2 ? `${n[0]}월과 ${n[1]}월` : n.map(v => v + '월').join(', ');
+}
 /* 적으신 금액. 쉼표와 빈칸, 「원」만 떼고 본다. 다른 글자나 소수점, 빼기가 섞였으면 짐작하지 않고 0을 준다 */
 export const amountOf = v => { const t = String(v ?? '').replace(/[\s,원₩]/g, ''); return /^\d{1,11}$/.test(t) && Number(t) <= 1e10 ? Number(t) : 0; };
 /* 받침이 있으면 앞 글, 없으면 뒤 글 */
 export const toward = w => { const c = String(w).charCodeAt(String(w).length - 1) - 0xac00, t = c >= 0 && c <= 11171 ? c % 28 : 0; return t && t !== 8 ? '으로' : '로'; };
 export const tail = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1) - 0xac00; return c >= 0 && c <= 11171 && c % 28 ? a : b; };
 export const halfWord = key => (key.endsWith('Y') ? `${key.slice(0, 4)}년` : key.endsWith('H2') ? '하반기' : '상반기');
+/* 그 기간의 부가세를 부르는 말. 기한이 지났으면(late) 낼 달로 부르지 않는다 */
+export const dueWord = h => (h.late ? `${halfWord(h.key)} 부가세` : `${monthOf(h.deadline)}월에 낼 부가세`);
 
 export const FILE_KO = Object.freeze({ io: '매출 세금계산서', ii: '매입 세금계산서', card: '카드 매출', cash: '현금영수증 매출', biz: '사업용 카드로 쓴 돈', bank: '통장 거래내역', mail: '메일로 온 영수증' });
 const DROP = Object.freeze([
@@ -58,6 +68,8 @@ function dropBlock(s) {
 const COLS = Object.freeze({ bank: [['date', '날짜'], ['desc', '내용이나 이름'], ['inn', '들어온 돈'], ['out', '나간 돈'], ['total', '금액 (한 칸일 때)']], biz: [['date', '날짜'], ['shop', '가게 이름'], ['total', '쓴 금액']], card: [['date', '날짜'], ['total', '매출 금액']], cash: [['date', '날짜'], ['total', '매출 금액']], io: [['date', '작성일자'], ['total', '합계 금액'], ['vat', '세액 (없으면 비워 두세요)']], ii: [['date', '작성일자'], ['total', '합계 금액'], ['vat', '세액 (없으면 비워 두세요)']] });
 export const MAP_KINDS = Object.freeze(Object.keys(COLS));
 export const mapCols = kind => (COLS[kind] || COLS.bank).map(([k]) => k);
+/* 자료의 이름들: 「카드 매출」, 「카드 매출과 통장 거래내역」, 「카드 매출, 현금영수증 매출과 통장 거래내역」 */
+const kindsKo = kinds => { const n = kinds.map(k => FILE_KO[k]); return n.length < 2 ? n[0] : `${n.slice(0, -1).join(', ')}${tail(n.at(-2), '과', '와')} ${n.at(-1)}`; };
 /* 지금 고른 칸. 판 것인지 산 것인지만 모르는 표는 솔리오가 아는 칸을 먼저 골라 두고, 종류는 세금이 더 나오는 매출로 세워 둔다 */
 export const mapNow = (u, ui) => { const m = { ...Object.fromEntries(Object.entries(u?.at || {}).map(([k, v]) => [k, String(v)])), ...ui.map[u?.id] }; return { ...m, kind: MAP_KINDS.includes(m.kind) ? m.kind : u?.either ? 'card' : 'bank' }; };
 function mapRow(s, ui) {
@@ -111,9 +123,10 @@ function filesRow(s, ui) {
   if (s.unknown.length) return mapRow(s, ui);
   if (s.doubts?.length) return sureRow(s);
   if (!s.need) return null;
-  const first = s.need === 'first', before = monthOf(s.today) === 1 ? 12 : monthOf(s.today) - 1;
-  return item('tax-files', { rank: 186, title: first ? '홈택스와 통장 파일 넣기' : `${before}월 홈택스와 통장 파일 넣기`, line: first ? `한 번만 넣으면 ${halfWord(s.now.key)} 매출과 지출이 장부에 채워집니다.` : `${before}월 거래가 아직 장부에 없습니다.`, fp: [s.need, s.today.slice(0, 7)],
-    lead: '홈택스와 은행에서 받은 엑셀을 이 창 아무 데나 놓으세요. 솔리오가 읽어서 장부에 적습니다.', blocks: [dropBlock(s), { t: 'say', text: '다 없어도 됩니다. 있는 것부터 넣으시면 됩니다.' }, first ? null : watchBlock(s.watch)], note: SAFE,
+  // need가 rest면 지난달의 자료가 있지만 달이 다 가기 전에 받으신 것이다. 무엇을 언제 받으셨는지는 since에 있다
+  const first = s.need === 'first', before = monthOf(s.today) === 1 ? 12 : monthOf(s.today) - 1, rest = s.need === 'rest' ? s.since : null;
+  return item('tax-files', { rank: 186, title: first ? '홈택스와 통장 파일 넣기' : `${before}월 홈택스와 통장 파일 넣기`, line: first ? `한 번만 넣으면 ${halfWord(s.now.key)} 매출과 지출이 장부에 채워집니다.` : rest ? `${dayKo(rest.day)} 뒤의 ${rest.all ? '거래가' : `${kindsKo(rest.kinds)}${tail(FILE_KO[rest.kinds.at(-1)], '이', '가')}`} 아직 장부에 없습니다.` : `${before}월 거래가 아직 장부에 없습니다.`, fp: [s.need, s.today.slice(0, 7)],
+    lead: rest ? `${before}월을 1일부터 말일까지로 다시 받아 이 창 아무 데나 놓으세요. 이미 넣은 거래와 겹쳐도 한 번만 셉니다.` : '홈택스와 은행에서 받은 엑셀을 이 창 아무 데나 놓으세요. 솔리오가 읽어서 장부에 적습니다.', blocks: [dropBlock(s), { t: 'say', text: '다 없어도 됩니다. 있는 것부터 넣으시면 됩니다.' }, first ? null : watchBlock(s.watch)], note: SAFE,
     acts: [pickFiles(), act('off', '이번 달은 넘기기', 'do', { do: 'skip', what: 'files' }, { ends: true }), ...(first ? [] : [watchAct(s.watch)])] });
 }
 
@@ -124,7 +137,7 @@ export function asksRow(s, ui) {
   if (!all.length) return null;
   // 고를 때마다 차례가 바뀌지 않게, 처음 선 차례를 조정기가 쥔다
   const at = k => { const i = ui.order.indexOf(k); return i < 0 ? 1e6 : i; }, list = all.map((q, i) => [q, i]).sort(([a, i], [b, j]) => at(a.key) - at(b.key) || i - j).map(([q]) => q).slice(0, ASK_PAGE);
-  const left = list.filter(q => q.open).length, vat = h.vat.kind !== 'free', cut = h.start - h.vat.due, m = monthOf(h.deadline);
+  const left = list.filter(q => q.open).length, vat = h.vat.kind !== 'free', cut = h.start - h.vat.due;
   const rows = [], acts = [];
   for (const q of list) {
     const id = 'q' + hashText(q.key), good = q.good === q.b[0] ? q.b[1] : q.a[1];
@@ -135,8 +148,8 @@ export function asksRow(s, ui) {
   }
   const more = open - left;
   return item('tax-asks', { rank: 187, title: open ? `모르는 거래 ${open}가지 정하기` : '모르는 거래를 다 골랐습니다', line: open ? '솔리오가 혼자 정할 수 없던 것만 남겼습니다.' : '「다 골랐어요」를 누르시면 목록에서 내려갑니다.', fp: openOf(h).map(q => q.key).sort(),
-    head: '모르는 거래 정하기', lead: vat ? `고르실 때마다 ${m}월에 낼 부가세가 바로 바뀝니다. 아직 안 고른 것은 세금이 더 나오는 쪽으로 세어 두었습니다.` : '고르시는 대로 장부에 적습니다.',
-    blocks: [vat ? { t: 'big', id: 'due', bar: true, label: `${m}월에 낼 부가세 예상`, side: cut > 0 ? `${won(cut)} 줄었습니다` : '', n: h.vat.due, unit: '원' } : null,
+    head: '모르는 거래 정하기', lead: vat ? `고르실 때마다 ${dueWord(h)}가 바로 바뀝니다. 아직 안 고른 것은 세금이 더 나오는 쪽으로 세어 두었습니다.` : '고르시는 대로 장부에 적습니다.',
+    blocks: [vat ? { t: 'big', id: 'due', bar: true, label: `${dueWord(h)} 예상`, side: cut > 0 ? `${won(cut)} 줄었습니다` : '', n: h.vat.due, unit: '원' } : null,
       { t: 'say', strong: true, text: left === list.length ? `${left}가지가 남았습니다` : left ? `${list.length}가지 가운데 ${left}가지 남음` : more > 0 ? `여기 ${list.length}가지는 다 고르셨습니다. 다음에 ${more}가지가 더 나옵니다.` : `${list.length}가지를 모두 고르셨습니다.` },
       { t: 'picks', rows }, { t: 'toggle', small: true, act: 'rule' }],
     acts: [...(left ? [] : [act('asked', more > 0 ? '다음 거래 보기' : '다 골랐어요', 'do', { do: 'asked' }, { go: true, ends: more <= 0 })]), ...(open ? [{ ...act('later', '나중에 정하기', 'skip', null, { ends: true, undo: true }), run: { ledger: 'skip' } }] : []), bookAct({}, h),
@@ -186,7 +199,11 @@ export const bornOptions = (year, last, now = '') => {
   list.push(String(year - 1));
   return [{ value: '', label: '고르기' }, ...(now && !list.includes(now) ? [now] : []).concat(list).map(value => ({ value, label: bornWord(value) }))];
 };
-const bornBlock = h => (h.vat.when ? { t: 'fields', id: 'born', one: true, fields: [{ key: 'tax:born', label: '사업자등록증에 적힌 개업한 달을 골라 주시면 바로 다시 계산합니다.', value: '', options: bornOptions(Number(h.vat.when.slice(0, 4)), h.vat.when) }] } : null);
+/* 첫 자료보다 앞의 달이 비었으면(h.gaps.before) 문을 여신 달을 고르시게 한다. 고르시면 그 앞은 다시 말하지 않는다 */
+const bornBlock = (h, s = null) => {
+  const { before = [] } = h.gaps || {}, last = h.vat.when || (s && !s.kind.born && before.length ? `${h.key.slice(0, 4)}-${String(monthOf(before.at(-1)) + 1).padStart(2, '0')}` : '');
+  return last ? { t: 'fields', id: 'born', one: true, fields: [{ key: 'tax:born', label: h.vat.when ? '사업자등록증에 적힌 개업한 달을 골라 주시면 바로 다시 계산합니다.' : '그 뒤에 문을 여셨으면 사업자등록증에 적힌 개업한 달을 골라 주세요.', value: '', options: bornOptions(Number(last.slice(0, 4)), last) }] } : null;
+};
 function vatRow(s) {
   if (!s.showVat) return null;
   const h = s.now, v = h.vat, m = monthOf(h.deadline), open = openOf(h).length, weeks = Math.floor(gap(s.today, h.deadline) / 7), weekly = weeks > 1 ? Math.ceil(v.due / weeks / 1000) * 1000 : 0, b = bars(h);
@@ -228,40 +245,56 @@ function payRow(s, ui, p, at) {
     note: none ? '' : `${moved && due >= s.today ? `${m}월 10일이 쉬는 날이라 ` : ''}${dueSay(due, s.today)}`,
     acts: [act('copy', s.talk ? '복사하고 카카오톡 열기' : '글 복사', 'copy', { ui: 'talk', id: p.id, text }, { go: true, disabled: !text }), act('sent', '보냈어요', 'do', { ui: 'paySent', id: p.id }, { ends: true, disabled: !g }), act('drop', '지우기', 'do', { do: 'payDrop', id: p.id }, { ends: true })] });
 }
-function dueRow(s, t) {
-  const late = s.today > t.tax;
-  return item('tax-due-' + t.month, { rank: late ? 36 : 185, title: `뗀 세금 ${won(t.a + t.b)} 내기`, line: late ? `${dayKo(t.tax)} 기한이 지났습니다.` : `${monthOf(t.month + '-01')}월에 보낸 보수에서 뗀 세금입니다. ${dayKo(t.tax)}까지입니다.`, fp: [t.month, t.a, t.b],
-    lead: `${monthOf(t.month + '-01')}월에 프리랜서 ${t.n}건, ${won(t.pay)}에서 떼어 둔 돈입니다. ${late ? '기한이 지났으니 오늘 내시는 편이 낫습니다.' : `${dayKo(t.tax)}까지 냅니다.`}`,
-    blocks: [{ t: 'table', rows: [['홈택스에서 낼 소득세', won(t.a)], ['위택스에서 낼 지방소득세', won(t.b)], ['간이지급명세서 내는 날', `${dayKo(t.paper)}까지`]] }],
-    note: '홈택스에서 원천세를 신고하고 내신 뒤, 위택스에서 지방소득세를 따로 냅니다. 누구에게 얼마를 주셨는지는 홈택스의 간이지급명세서에 적습니다.',
-    acts: [act('hometax', '홈택스 열기', 'open', { do: 'hometax' }, { go: true }), act('wetax', '위택스 열기', 'open', { do: 'wetax' }), act('paid', '냈어요', 'do', { do: 'paidTax', month: t.month, a: t.a, b: t.b }, { ends: true })] });
-}
-
 /* ── 부가세 신고하기: 신고하는 달에만 ── */
-export function mailText(s) {
-  const h = s.filing, v = h.vat, open = openOf(h).length;
-  return `안녕하세요${s.kind.name ? `, ${s.kind.name}입니다` : ''}. ${h.key.slice(0, 4)}년 ${h.key.endsWith('Y') ? '한 해' : halfWord(h.key)} 부가세 신고 자료를 보내 드립니다. 매출 ${num(v.outN)}건, 부가세를 빼는 지출 ${num(v.innN)}건이고, 장부로 계산해 본 금액은 ${won(v.due)}입니다.${open ? ` 아직 정하지 못한 거래 ${open}가지는 표에 적어 두었습니다.` : ''} 확인 부탁드립니다.`;
+/* 신고할 기간의 장부에서 빠진 것(solio-tax-reach.cjs의 gapsIn). 장부에 없는 거래는 금액에도 없으니, 그대로 신고하시기 전에 말한다 → [{text: 화면의 말, mail: 세무사님께 드릴 말}] */
+function gapsKo(h) {
+  const g = h.gaps, out = []; if (!g) return out;
+  const { late, torn, thin, bills = [], until, empty, before, wait } = g, end = l => FILE_KO[l.at(-1).kinds.at(-1)], each = l => l.map(x => `${monthsKo(x.months)} ${kindsKo(x.kinds)}`).join(', '), once = '겹치는 거래는 한 번만 셉니다.', upload = `${monthOf(h.to)}월 카드 자료는 ${dayKo(wait || h.to)}쯤 홈택스에 올라옵니다. 그 뒤에 한 번에 받아 넣으시면 됩니다.`, put = (text, how, mail = '') => out.push({ text: `${text} ${how}`, mail });
+  if (late) {
+    const who = late.all ? '자료는' : `${kindsKo(late.kinds)}${tail(end([late]), '은', '는')}`, day = dayKo(late.day);
+    put(`${late.all ? '넣어 주신 ' : ''}${who} ${day}에 받으신 것까지라 그 뒤의 거래가 장부에 없습니다.`, `${wait ? upload : `${dayKo(h.to)}까지로 다시 받아 넣어 주세요.`} ${once}`, `${who} ${day}에 받은 것까지라 그 뒤의 거래는 들어 있지 않습니다.`);
+  }
+  if (thin.length) put(`${each(thin)}${tail(end(thin), '이', '가')} 장부에 없습니다.`, wait && !late ? upload : '그달의 파일을 받아 넣어 주세요.', `${each(thin)}${tail(end(thin), '은', '는')} 아직 들어 있지 않습니다.`);
+  if (torn.length) put(`${each(torn)}${tail(end(torn), '은', '는')} 달이 다 가기 전에 받으신 것뿐이라 남은 날의 거래가 장부에 없습니다.`, `그달을 말일까지로 다시 받아 넣어 주세요.${late ? '' : ` ${once}`}`, `${each(torn)}${tail(end(torn), '은', '는')} 달 가운데에 받은 것까지만 들어 있습니다.`);
+  // 월말 날짜로 다음 달 10일까지 끊는 세금계산서. 매입 것이 빠지면 뺄 수 있는 부가세를 못 뺀다
+  for (const x of bills) {
+    const last = until && x.months.includes(h.to.slice(0, 7)), who = `${monthsKo(x.months)} ${kindsKo(x.kinds)}${tail(FILE_KO[x.kinds.at(-1)], '은', '는')}`;
+    put(last && x.months.length === 1 ? `${who} ${dayKo(until)}까지 더 발급될 수 있습니다.` : `${who} 다음 달 10일이 지나기 전에 받으신 것이라 그 뒤에 발급된 것이 빠졌을 수 있습니다.`, `${last ? '그 뒤에' : '그달의 것을'} 다시 받아 넣어 주세요. ${once}`, `${who} 다음 달 10일이 지나기 전에 받은 것이라, 그 뒤에 발급된 것은 들어 있지 않습니다.`);
+  }
+  if (empty.length) { const which = `${monthsKo(empty)}${empty.length > 2 ? '의' : ''}`; put(`${which} 거래가 장부에 없습니다.`, '그때도 장사하셨으면 그달의 파일을 넣어 주세요.', `${which} 거래는 들어 있지 않습니다.`); }
+  if (before.length && !h.vat.when) put(`${monthOf(before.at(-1)) + 1}월보다 앞의 거래는 장부에 없습니다.`, '그 전에도 장사하셨으면 그때의 파일을 넣어 주세요.');
+  return out;
 }
+/* 백 원까지만 말해도 되는 어림 */
+const roughly = n => won(n < 1000 ? n : Math.round(n / 100) * 100);
+export function mailText(s) {
+  const h = s.filing, v = h.vat, open = openOf(h).length, gone = gapsKo(h).map(x => x.mail && ' ' + x.mail).join('');
+  return `안녕하세요${s.kind.name ? `, ${s.kind.name}입니다` : ''}. ${h.key.slice(0, 4)}년 ${h.key.endsWith('Y') ? '한 해' : halfWord(h.key)} 부가세 신고 자료를 보내 드립니다. 매출 ${num(v.outN)}건, 부가세를 빼는 지출 ${num(v.innN)}건이고, 장부로 계산해 본 금액은 ${won(v.due)}입니다.${gone}${open ? ` 아직 정하지 못한 거래 ${open}가지는 표에 적어 두었습니다.` : ''} 확인 부탁드립니다.`;
+}
+/* 기한이 지난 신고에 붙는 말. 낼 세금이 없으면 신고하지 않은 가산세도 없다 */
+const lateKo = h => `${!h.vat.due ? '' : !h.late || h.late.days <= 7 ? '늦은 신고 가산세는 기한 뒤 일주일 안에 신고하시면 4분의 3을, 한 달 안이면 절반을 덜어 줍니다. ' : h.late.months <= 1 ? '늦은 신고 가산세는 기한 뒤 한 달 안에 신고하시면 절반을 덜어 줍니다. ' : '늦은 신고 가산세는 기한 뒤 석 달 안에 신고하시면 30%를 덜어 줍니다. '}홈택스에서는 「기한후신고」로 신고합니다.`;
 function fileRow(s, ui) {
   const h = s.filing;
   if (!h || h.vat.kind === 'free') return null;
-  const v = h.vat, open = openOf(h).length, days = gap(s.today, h.deadline), self = ui.way === 'b', m = monthOf(h.deadline), word = halfWord(h.key), text = ui.fields['tax:mail:text'] ?? mailText(s);
-  const common = [{ t: 'big', id: 'due', n: v.due, unit: '원', lines: [days < 0 ? `${dayKo(h.deadline)} 기한이 지났습니다. 빨리 신고하실수록 가산세가 적습니다` : days ? `${dayKo(h.deadline)}까지, ${days}일 남았습니다` : `오늘 ${dayKo(h.deadline)}까지입니다`] },
-    open || h.ruled || v.held || v.early || s.doubts?.length || s.lost?.length ? { t: 'alerts', rows: [...lostRows(s), ...(open ? [{ text: `아직 정하지 않은 거래 ${open}가지는 세금이 더 나오는 쪽으로 세었습니다.`, act: 'asks' }] : []), ...unsureRows(s), ...heldRows(h), ...toldRows(h)] } : null,
-    s.kind.known ? null : kindBlock(), rateBlock(s, h), bornBlock(h), { t: 'choice', label: '신고하는 방법', acts: ['way.a', 'way.b'] }];
-  const ways = [inner('way.a', '세무사님께 맡기기', 'do', { ui: 'way', way: 'a' }, { on: !self }), inner('way.b', '직접 신고하기', 'do', { ui: 'way', way: 'b' }, { on: self }), ...toldActs(h), ...unsureActs(s),
+  const v = h.vat, open = openOf(h).length, days = gap(s.today, h.deadline), late = days < 0, self = ui.way === 'b', word = halfWord(h.key), text = ui.fields['tax:mail:text'] ?? mailText(s);
+  // 빠진 자료가 있으면 신고보다 그것을 넣으시는 일이 먼저다. 카드 자료가 올라오기 전이면(wait) 그날까지 줄을 내려 두시는 단추가 먼저다: 그날이 되면 지문(fp)이 바뀌어 다시 선다
+  const gone = gapsKo(h), hole = h.gaps?.sure === true, wait = hole && h.gaps.wait ? h.gaps.wait : '', put = hole && !wait;
+  const common = [{ t: 'big', id: 'due', n: v.due, unit: '원', lines: late ? [`${dayKo(h.deadline)} 기한이 지났습니다`, ...(h.late?.fine ? [`오늘 신고하고 내시면 가산세가 약 ${roughly(h.late.fine)} 더 붙습니다`] : [])] : [days ? `${dayKo(h.deadline)}까지, ${days}일 남았습니다` : `오늘 ${dayKo(h.deadline)}까지입니다`] },
+    late || gone.length || open || h.ruled || v.held || v.early || s.doubts?.length || s.lost?.length ? { t: 'alerts', rows: [...gone.map((x, i) => ({ text: x.text, ...(!put && !i ? { act: 'files' } : {}) })), ...(late ? [{ text: lateKo(h) }] : []), ...lostRows(s), ...(open ? [{ text: `아직 정하지 않은 거래 ${open}가지는 세금이 더 나오는 쪽으로 세었습니다.`, act: 'asks' }] : []), ...unsureRows(s), ...heldRows(h), ...toldRows(h)] } : null,
+    s.kind.known ? null : kindBlock(), rateBlock(s, h), bornBlock(h, s), { t: 'choice', label: '신고하는 방법', acts: ['way.a', 'way.b'] }];
+  const first = { go: !(self && ui.opened) }, files = put ? [pickFiles('파일 넣기', first)] : wait ? [{ ...act('later', `${dayKo(wait)}에 다시 보기`, 'skip', null, { ends: true, undo: true, said: `${dayKo(wait)}에 다시 올려 드립니다.`, ...first }), run: { ledger: 'skip' } }] : [], ways = [...(gone.length && !put ? [pickFiles('파일 넣기', { block: true, quiet: true })] : []), inner('way.a', '세무사님께 맡기기', 'do', { ui: 'way', way: 'a' }, { on: !self }), inner('way.b', '직접 신고하기', 'do', { ui: 'way', way: 'b' }, { on: self }), ...toldActs(h), ...unsureActs(s),
     ...(open ? [inner('asks', '정하러 가기', 'open', { ui: 'go', row: 'ops:tax-asks' })] : []), ...(s.kind.known ? [] : kindActs())];
   const cells = h.form || [];
-  return item('tax-file', { rank: 35, title: '부가세 신고하기', line: days < 0 ? `${dayKo(h.deadline)} 기한이 지났습니다.` : v.due ? `${dayKo(h.deadline)}까지 ${won(v.due)}을 내면 됩니다.` : `${dayKo(h.deadline)}까지 신고합니다.`, meta: days < 0 ? '기한 지남' : days ? `${days}일 남음` : '오늘까지', fp: [h.key, v.due], head: `${word} 부가세 신고하기`,
-    lead: h.part ? '간이과세자도 상반기에 세금계산서를 발급하셨으면 7월에 한 번 신고합니다. 이때 낸 부가세는 1월 신고에서 뺍니다.' : v.exempt ? '한 해 매출이 4,800만 원에 못 미쳐 낼 부가세는 없지만, 신고는 하셔야 합니다.' : v.due ? '세무사님께 맡기셔도 되고, 직접 신고하셔도 됩니다.' : '장부로는 낼 부가세가 없지만, 신고는 하셔야 합니다.',
+  return item('tax-file', { rank: 35, title: late ? '부가세 신고 기한이 지났습니다' : '부가세 신고하기', line: late ? '이미 신고하셨으면 「신고했어요」를 눌러 주세요.' : wait ? `${monthOf(h.to)}월 카드 자료는 ${dayKo(wait)}쯤 올라옵니다.` : hole ? '빠진 자료를 넣으시면 낼 금액이 정해집니다.' : v.due ? `${dayKo(h.deadline)}까지 ${won(v.due)}을 내면 됩니다.` : `${dayKo(h.deadline)}까지 신고합니다.`, meta: late ? '기한 지남' : days ? `${days}일 남음` : '오늘까지', fp: [h.key, v.due, ...(late ? ['late'] : []), ...(hole ? [wait ? 'wait' : 'gone'] : [])], head: `${word} 부가세 신고하기`,
+    lead: late ? `${h.part ? '간이과세자도 상반기에 세금계산서를 발급하셨으면 7월에 한 번 신고합니다. ' : ''}기한이 지나도 신고하실 수 있습니다. ${v.due ? '하루라도 빠를수록 가산세가 적습니다.' : '낼 부가세가 없어도 신고는 하셔야 합니다.'}` : h.part ? '간이과세자도 상반기에 세금계산서를 발급하셨으면 7월에 한 번 신고합니다. 이때 낸 부가세는 1월 신고에서 뺍니다.' : v.exempt ? '한 해 매출이 4,800만 원에 못 미쳐 낼 부가세는 없지만, 신고는 하셔야 합니다.' : v.due ? '세무사님께 맡기셔도 되고, 직접 신고하셔도 됩니다.' : '장부로는 낼 부가세가 없지만, 신고는 하셔야 합니다.',
     blocks: self ? [...common, { t: 'cells', title: '홈택스에 옮겨 적을 숫자', side: '단추를 누르면 세액이 복사됩니다', cols: ['홈택스 칸 이름', '금액', '세액'],
-      rows: [...cells.map(([name, g, x], i) => ({ name, x: g === null ? '' : num(g), y: num(x), act: 'cell.' + i, done: ui.cells.includes(i) })), { sum: true, name: `${m}월에 낼 부가세`, x: '', y: num(v.due) }] }]
+      rows: [...cells.map(([name, g, x], i) => ({ name, x: g === null ? '' : num(g), y: num(x), act: 'cell.' + i, done: ui.cells.includes(i) })), { sum: true, name: dueWord(h), x: '', y: num(v.due) }] }]
       : [...common, { t: 'fields', id: 'mail', fields: [{ key: 'tax:mail:name', label: '세무사님 이름', value: ui.fields['tax:mail:name'] ?? s.mail.name, hint: '사무소 이름도 됩니다', max: 40 }, { key: 'tax:mail:to', label: '메일 주소', value: ui.fields['tax:mail:to'] ?? s.mail.to, hint: 'name@example.com', max: 254 }] },
         { t: 'fields', id: 'text', one: true, fields: [{ key: 'tax:mail:text', label: '보낼 글', side: '고쳐 쓰셔도 됩니다', value: text, max: 2000, multi: true }] },
         { t: 'files', title: '함께 보낼 파일', side: '누르면 만들어 드립니다', rows: [{ name: '매출과 지출', text: '엑셀' }, { name: '부가세 계산', text: '엑셀' }, { name: '홈택스에서 받은 파일', text: 'zip' }] }, { t: 'say', text: '개인 돈으로 정하신 거래는 빼고 만듭니다. 통장 파일이나 개인 거래가 든 파일은 원본을 넣지 않습니다.' }],
     note: '홈택스가 미리 채워 둔 숫자와 다르면, 내시기 전에 장부에서 그 거래부터 확인해 주세요.',
-    acts: self ? [act('hometax', ui.cells.length || ui.opened ? '홈택스 다시 열기' : '홈택스 열기', 'open', { do: 'hometax', keep: true }, { go: !ui.opened }), act('filed', '신고했어요', 'do', { do: 'filed', key: h.key, way: 'b' }, { ends: true, go: ui.opened === true }), bookAct({}, h), ...ways, ...cells.map(([name, , x], i) => inner('cell.' + i, `${name} 세액 복사`, 'copy', { ui: 'cell', i, text: String(x) }))]
-      : [act('pack', '파일 만들고 메일 쓰기', 'do', { ui: 'pack', key: h.key, mark: h.mark, text }, { go: true }), act('sent', '보냈어요', 'do', { do: 'filed', key: h.key, way: 'a' }, { ends: true }), bookAct({}, h), ...ways] });
+    acts: self ? [...files, act('hometax', ui.cells.length || ui.opened ? '홈택스 다시 열기' : '홈택스 열기', 'open', { do: 'hometax', keep: true }, { go: !ui.opened && !hole }), act('filed', '신고했어요', 'do', { do: 'filed', key: h.key, way: 'b' }, { ends: true, go: ui.opened === true }), bookAct({}, h), ...ways, ...cells.map(([name, , x], i) => inner('cell.' + i, `${name} 세액 복사`, 'copy', { ui: 'cell', i, text: String(x) }))]
+      : [...files, act('pack', '파일 만들고 메일 쓰기', 'do', { ui: 'pack', key: h.key, mark: h.mark, text }, { go: !hole }), late ? act('filed', '신고했어요', 'do', { do: 'filed', key: h.key, way: 'b' }, { ends: true }) : act('sent', '보냈어요', 'do', { do: 'filed', key: h.key, way: 'a' }, { ends: true }), bookAct({}, h), ...ways] });
 }
 
 /* ── 빠진 달 채우기: 종합소득세 앞, 1월부터 5월까지 ── */
@@ -277,5 +310,5 @@ function yearRow(s) {
 /* 지금 설 줄. 새 장부에 신고할 기간의 거래가 있으면(s.cover) 옛 부가세 줄은 본체의 오늘 자료에서 뺀다 */
 export function taxRows(s, ui) {
   if (!s || s.ok !== true) return [];
-  return [fileRow(s, ui), ...s.taxes.map(t => dueRow(s, t)), filesRow(s, ui), asksRow(s, ui), vatRow(s), ...s.pays.slice(0, 8).map((p, i) => payRow(s, ui, p, i)), yearRow(s)].filter(Boolean);
+  return [fileRow(s, ui), filesRow(s, ui), asksRow(s, ui), vatRow(s), ...s.pays.slice(0, 8).map((p, i) => payRow(s, ui, p, i)), yearRow(s)].filter(Boolean);
 }

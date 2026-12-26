@@ -729,6 +729,7 @@ const 옮긴수글 = (f) => [f.옮김.length && `${f.옮김.length}절`, f.접�
 /**
  * origin/master 판에서 옮길 절을 세고, 실행이고 --최소 이상이면 작은 sparse 사본에서 고쳐 올린다. 사본은 끝나면 치운다.
  * 계산한 판과 올리는 바탕이 같을 때만 올린다(기록닫기 올려닫기와 같은 길). 그새 origin이 움직였으면 새 판에서 처음부터 한다.
+ * 옵션.마감(밀리초 시각)을 넘기면 새 시도를 시작하지 않고 { 미룸: true }를 준다.
  * 옵션.올리기함수 · 옵션.카드점검함수는 시험용이다(기본은 git-publish-core 올리기 · 현장주입 점검).
  */
 async function 올려닫기(옵션 = {}) {
@@ -744,6 +745,8 @@ async function 올려닫기(옵션 = {}) {
   try {
     let 결과 = null, 앞답 = null;
     for (let 번 = 1; 번 <= 다시한도; 번++) {
+      // 부르는 쪽의 한도가 가까우면 새 시도를 시작하지 않는다. 다음 회차가 이어 하니 멈춤이 아니다.
+      if (옵션.마감 && Date.now() > 옵션.마감) { 결과 = { ...결과, 미룸: true }; delete 결과.멈춤; break; }
       const 받음 = git부르기(뿌리, ['fetch', '-q', 'origin', '+refs/heads/master:refs/remotes/origin/master'], { 허용: null });
       if (받음.status !== 0) { 결과 = { 멈춤: `fetch 실패 — ${String(받음.stderr).trim().slice(0, 200)}` }; break; }
       const 머리 = 지금머리();

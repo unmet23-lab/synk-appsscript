@@ -23,6 +23,20 @@ function numText(doc, el, text) {
   }
   return el;
 }
+/* 목록의 줄 앞에 서는 날짜. 해가 붙은 것은 좁은 창에서 해 아래에 날이 선다. 한 줄로 두면 옆의 이름과 설명이 눌린다 */
+function dayKey(doc, k) {
+  const [, year, day] = /^(\d{4}년 )(.+)$/.exec(k || '') || [], n = numText(doc, mk(doc, 'span', 'k'), day ?? k);
+  if (year) n.prepend(numText(doc, mk(doc, 'span', 'yr'), year));
+  return n;
+}
+/* 제목의 날짜와 금액은 줄 끝에서 둘로 갈라지지 않게 한 덩이로 둔다. 글자 자체(textContent)는 그대로다 */
+const LUMP = /(\d+월 \d+일\S*|\d[\d,]*(?:억 \d[\d,]*만|억|만) 원\S*)/;
+function titled(doc, el, text) {
+  const parts = String(text ?? '').split(LUMP);
+  if (parts.length < 2) { el.textContent = parts[0]; return el; }
+  el.replaceChildren(...parts.map((p, i) => (i % 2 ? mk(doc, 'span', 'nb', p) : doc.createTextNode(p))).filter(n => n.textContent));
+  return el;
+}
 const PATHS = Object.freeze({ right: 'M4.5 2.5 8 6l-3.5 3.5', down: 'M2.5 4.5 6 8l3.5-3.5', up: 'M2.5 7.5 6 4l3.5 3.5', back: 'M7.5 2.5 4 6l3.5 3.5', check: 'M2.4 6.4 5 9l4.8-5.6', copy: 'M4 4h6.5v6.5H4zM8 4V1.5H1.5V8H4' });
 function icon(doc, kind, cls = 'ic') {
   const svg = doc.createElementNS(SVGNS, 'svg');
@@ -50,7 +64,7 @@ export function createBlocks({ doc, ctl, reduced = () => false }) {
     const k = mk(doc, 'p', 'd-k');
     k.append(doc.createTextNode(d.k || ''));
     if (d.kn) { k.append(doc.createTextNode(' ')); k.append(numText(doc, mk(doc, 'span', 'n'), d.kn)); }
-    out.push(k, mk(doc, 'h2', 'd-h', d.head));
+    out.push(k, titled(doc, mk(doc, 'h2', 'd-h'), d.head));
     const lead = textBlock('d-lead', d.lead);
     if (lead) out.push(lead);
     return out;
@@ -274,7 +288,7 @@ export function createBlocks({ doc, ctl, reduced = () => false }) {
         const li = mk(doc, 'li', [r.done && 'done', r.dim && 'dim', r.alert && 'hot'].filter(Boolean).join(' ')), x = mk(doc, 'span', 'x'), ids = [r.act, ...(r.acts || [])].filter(Boolean);
         x.append(numText(doc, mk(doc, 'b'), r.name));
         if (r.line) x.append(numText(doc, mk(doc, 'small'), r.line));
-        if (keyed) li.append(numText(doc, mk(doc, 'span', 'k'), r.k));
+        if (keyed) li.append(dayKey(doc, r.k));
         li.append(x, numText(doc, mk(doc, 'span', 'amt'), r.text));
         if (ids.length) { const go = mk(doc, 'span', 'go'); go.setAttribute('role', 'group'); go.setAttribute('aria-label', r.name); for (const id of ids) { const n = inAct(d, id, 'btn w-go'); if (n) go.append(n); } li.append(go); }
         ul.append(li);
@@ -291,10 +305,14 @@ export function createBlocks({ doc, ctl, reduced = () => false }) {
       box.append(fieldsOf({ one: true, fields: b.fields || [] }));
       return box;
     },
+    /* title을 주면 다른 구역처럼 제목과 오른쪽 말(side) 아래에 선다 */
     table(d, b) {
       const dl = mk(doc, 'dl', 'd-tab');
       for (const [a, v, strong] of b.rows) dl.append(mk(doc, 'dt', strong ? 'sum' : '', a), numText(doc, mk(doc, 'dd', strong ? 'sum' : ''), v));
-      return dl;
+      if (!b.title) return dl;
+      const sec = secOf(b.title, b.side);
+      sec.append(dl);
+      return sec;
     },
     draft: (d, b) => { const box = mk(doc, 'div', 'w-draft'); box.append(...draftOf(b)); return box; },
     files(d, b) {
@@ -303,14 +321,16 @@ export function createBlocks({ doc, ctl, reduced = () => false }) {
       sec.append(ul);
       return sec;
     },
+    /* cols의 가운데 이름을 비우면 이름과 금액, 두 칸만 선다. 복사할 것이 없으면 단추 자리도 두지 않는다. 좁은 자리에서는 가운데 금액이 이름 아래로 내려가 제 이름(data-l)을 앞에 붙인다 */
     cells(d, b) {
-      const sec = secOf(b.title, b.side), ul = mk(doc, 'ul', 'w-cells'), h = mk(doc, 'li', 'h');
-      h.append(...b.cols.map((t, i) => mk(doc, 'span', i ? 'n' : '', t)), mk(doc, 'span'));
+      const two = !b.cols[1], bare = !b.rows.some(r => r.act), sec = secOf(b.title, b.side), ul = mk(doc, 'ul', `w-cells${two ? ' pair' : ''}${bare ? ' bare' : ''}`), h = mk(doc, 'li', 'h');
+      h.append(mk(doc, 'span', '', b.cols[0]), ...(two ? [] : [mk(doc, 'span', 'n s', b.cols[1])]), mk(doc, 'span', 'n t', b.cols[2]), ...(bare ? [] : [mk(doc, 'span')]));
       ul.append(h);
       for (const r of b.rows) {
         const li = mk(doc, 'li', r.sum ? 'sum' : '');
-        li.append(mk(doc, 'b', '', r.name), numText(doc, mk(doc, 'span', 'n s'), r.x), numText(doc, mk(doc, 'span', 'n t'), r.y));
-        const c = r.act ? inAct(d, r.act, 'w-copy', (n, x) => { n.setAttribute('aria-label', x.label); n.append(icon(doc, r.done ? 'check' : 'copy', r.done ? 'ic ck' : 'ic')); }) : mk(doc, 'span');
+        li.append(mk(doc, 'b', '', r.name), ...(two ? [] : [numText(doc, mk(doc, 'span', 'n s'), r.x)]), numText(doc, mk(doc, 'span', 'n t'), r.y));
+        if (!two) li.children[1].dataset.l = b.cols[1];
+        const c = bare ? null : r.act ? inAct(d, r.act, 'w-copy', (n, x) => { n.setAttribute('aria-label', x.label); n.append(icon(doc, r.done ? 'check' : 'copy', r.done ? 'ic ck' : 'ic')); }) : mk(doc, 'span');
         if (c) li.append(c);
         ul.append(li);
       }
@@ -328,9 +348,11 @@ export function createBlocks({ doc, ctl, reduced = () => false }) {
       box.tabIndex = 0;
       box.setAttribute('role', 'region');
       box.setAttribute('aria-label', b.label);
-      for (const x of b.head) hr.append(mk(doc, 'th', '', x));
+      // 금액만 적힌 칸은 자릿수가 맞게 오른쪽에 붙인다
+      const n = b.head.map((_, i) => { const l = b.rows.map(r => r[i]).filter(Boolean); return l.length > 0 && l.every(v => /^-?[\d,]+(?:원|명)?$/.test(v)) ? 'n' : ''; });
+      b.head.forEach((x, i) => hr.append(mk(doc, 'th', n[i], x)));
       t.append(hr);
-      for (const r of b.rows) { const tr = mk(doc, 'tr'); for (const x of r) tr.append(mk(doc, 'td', '', x)); t.append(tr); }
+      for (const r of b.rows) { const tr = mk(doc, 'tr'); r.forEach((x, i) => tr.append(mk(doc, 'td', n[i], x))); t.append(tr); }
       box.append(t);
       return box;
     },
@@ -340,6 +362,8 @@ export function createBlocks({ doc, ctl, reduced = () => false }) {
   const unitOf = x => `${x.parentNode.className}|${x.parentNode.children[2]?.textContent || ''}`, optsOf = x => (x.tagName === 'SELECT' ? JSON.stringify([...x.children].map(o => [o.value, o.textContent])) : '');
   const picOf = x => `${x.className}|${x.disabled === true}|${x.querySelector('img')?.getAttribute('src') || x.textContent}`;
   function patchWork(wrap, d) {
+    // 마디를 빼었다 다시 놓는 사이에 판이 맨 위로 튄다. 숫자를 하나씩 복사하거나 파일을 만드신 뒤에도 보시던 자리에 그대로 둔다
+    const box = wrap.parentNode, seen = box?.scrollTop || 0;
     const fieldsIn = n => [...n.querySelectorAll('[data-field]')], olds = new Map([...wrap.childNodes].filter(n => n.dataset?.fb).map(n => [n.dataset.fb, n]));
     const next = workOf(d).map(n => {
       const old = n.dataset?.fb ? olds.get(n.dataset.fb) : null;
@@ -367,6 +391,7 @@ export function createBlocks({ doc, ctl, reduced = () => false }) {
       at++;
     }
     sheets(next).forEach((x, i) => { if (slid[i]) x.scrollLeft = slid[i]; });
+    if (seen && box.scrollTop !== seen) box.scrollTop = seen;
     return true;
   }
   /* forget: 다른 일을 펼쳤다. 앞 금액에서 굴러오지 않게 잊는다 */
@@ -480,7 +505,7 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
       }
       no.setAttribute('aria-hidden', 'true');
       const x = mk(doc, 'span', 't-x');
-      const t = mk(doc, 'span', 't-t', c.label);
+      const t = titled(doc, mk(doc, 'span', 't-t'), c.label);
       t.dataset.cl = '';
       x.append(t);
       if (fr || r.line) {

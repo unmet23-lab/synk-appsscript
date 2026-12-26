@@ -18,11 +18,18 @@ import { quoteBodyEnd, shownMailHash, quoteData, quoteHash, quoteBinding, quoteF
 import { 본문끝, 견적상품 } from './핵심.mjs';
 import { 견적대상, 견적안내, 견적준비, 견적붙이기, 견적보관, 권리경고 } from './견적.mjs';
 import { 세가지안내, 세가지검사, 세가지한도ms } from './세가지.mjs';
+import { 말검사필요 } from './초안.mjs';
 import { 정한것대조 } from './정한것대조.mjs';
 import crypto from 'node:crypto';
 
 const 분 = 60_000;
 const 실패쉼ms = 2 * 60 * 분;
+// 모델이 답하지 못한 실패(시간 넘김, 서비스 막힘)는 글 탓이 아니니 두 번까지는 바로 다음 회차에 다시 쓴다. PC가 붐벼 6분 한도에 한 번 걸리면 손님 답장이 두 시간 밀렸다(12-26)
+const 바로다시 = 2;
+// 이만큼 남은 회차에서 시작하고도 시간이 모자랐으면 회차가 짧아서가 아니라 모델이 늦은 것이다. 실패로 세지 않으면 같은 묶음을 끝없이 다시 쓴다
+const 온전한회차ms = 20 * 분;
+// 한국어와 영어가 아닌 답장을 모델이 한 번에 쓰는 한도. 몽골어 이름 선물 견적은 348~438초가 걸려 6분 한도에 자주 끊겼다(12-25, 12-26 실측)
+const 다른말한도ms = 12 * 분;
 // 새 묶음의 초안을 시작하려면 회차 마감까지 이만큼은 남아야 한다. 모델 한 번 한 번은 초안.mjs가 마감 안으로 줄이고,
 // 모자라면 시간부족으로 멈춰 원장에 쉬는 시각을 남긴다(예약 시간 제한에 걸려 원장 없이 끊기지 않게)
 export const 초안최소남은ms = 8 * 분;
@@ -626,15 +633,20 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
     const 표 = { ref: 짧게(g.refId), rows: g.rows.length, waitingHours: 기다린시간(g, now), ...(g.test ? { test: true } : {}) };
     // 초안을 못 쓰거나 카드에 못 실은 묶음은 실패를 세어 쉬게 한다(같은 까닭으로 회차마다 모델을 다시 부르지 않게).
     // 회차 시간이 모자라 멈춘 것은 실패로 세지 않고 다음 회차까지만 쉰다(그사이 다른 묶음이 먼저 돈다)
-    const 쉬게 = (problems, { 시간부족 = false } = {}) => {
+    const 쉬게 = (problems, { 시간부족 = false, 모델탓 = false } = {}) => {
       const 지금gi = 원장.groups[g.refId] || gi;
-      const 앞실패 = 지금gi.signature === sig ? Number(지금gi.failures) || 0 : 0;
-      const 실패 = 시간부족 ? 앞실패 : 앞실패 + 1;
-      const 쉼 = 시간부족 ? 20 * 분 : 실패쉼ms * Math.min(실패, 6);
-      // 쉬는 시각은 실제로 멈춘 때부터 잰다(모델을 기다리다 회차 끝 무렵 멈추면 회차 시작부터 잰 쉼은 이미 지나 있다, 12-13 GPT GC10)
-      const 멈춘때 = now + Math.max(0, (Number(시계()) || 0) - 시작시계);
+      const 앞 = 지금gi.signature === sig ? 지금gi : {};
+      const 실패 = (Number(앞.failures) || 0) + (시간부족 ? 0 : 1);
+      const 모델실패 = (Number(앞.modelFailures) || 0) + (모델탓 ? 1 : 0);
+      const 바로 = 모델탓 && 모델실패 <= 바로다시;
+      // 글 탓과 모델 탓은 따로 세어 길게 쉰다(모델이 두 번 못 답한 뒤 글이 처음 걸려도 두 시간부터 쉰다)
+      const 길게 = 모델탓 ? 모델실패 - 바로다시 : 실패 - 모델실패;
+      const 쉼 = 시간부족 || 바로 ? 20 * 분 : 실패쉼ms * Math.min(길게, 6);
+      // 쉬는 시각은 실제로 멈춘 때부터 잰다(모델을 기다리다 회차 끝 무렵 멈추면 회차 시작부터 잰 쉼은 이미 지나 있다, 12-13 GPT GC10).
+      // 바로 다시 쓸 묶음만 회차 시작부터 잰다. 회차는 30분마다 도니, 12분을 기다리다 멈췄어도 바로 다음 회차를 건너뛰지 않는다(12-26)
+      const 멈춘때 = 바로 ? now : now + Math.max(0, (Number(시계()) || 0) - 시작시계);
       원장.groups[g.refId] = {
-        ...지금gi, signature: sig, state: 'draft-failed', failures: 실패, nextTryAt: 때(멈춘때 + 쉼),
+        ...지금gi, signature: sig, state: 'draft-failed', failures: 실패, modelFailures: 모델실패, nextTryAt: 때(멈춘때 + 쉼),
         lastError: 오류글(problems.length ? problems : ['까닭 모름']), updatedAt: 때(now),
       };
       원장쓰기(dir, 원장, { now });
@@ -696,9 +708,11 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
     if (세가지) 맥락.세가지안내 = 세가지;
     // 가게 한 장은 그 한 장과, 나머지는 우리가 정해 둔 값과 조건에 견준다
     const 더검사 = (d) => (세가지 ? 세가지검사(d, g, 맥락) : 정한것대조(d, 맥락));
-    const r = await 초안쓰기(맥락, { 이름들: 손님이름들([...g.rows, ...g.history]), 마감, 시계, 더검사, ...(세가지 ? { 한번한도ms: 세가지한도ms } : {}) });
+    const 온전함 = 마감 - 시계() >= 온전한회차ms;
+    const r = await 초안쓰기(맥락, { 이름들: 손님이름들([...g.rows, ...g.history]), 마감, 시계, 더검사, ...(세가지 ? { 한번한도ms: 세가지한도ms } : 말검사필요(맥락.답장말짐작) ? { 한번한도ms: 다른말한도ms } : {}) });
     if (!r?.ok) {
-      쉬게(r?.problems || [], { 시간부족: Boolean(r?.시간부족) });
+      const 늦음 = Boolean(r?.시간부족) && 온전함;
+      쉬게(r?.problems || [], { 시간부족: Boolean(r?.시간부족) && !늦음, 모델탓: Boolean(r?.modelError || r?.검사못함) || 늦음 });
       out.failed.push({ ...표, why: (r?.problems || []).slice(0, 3).map((x) => 오류글(x, 200)) });
       continue;
     }

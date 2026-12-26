@@ -43,11 +43,13 @@ export const ASK_HELP = Object.freeze([
   item('help-clear-tab', L('이 탭의 PATH 데이터 지우기', 'Clear PATH data in this tab'), lines([
     '로그인하지 않으면 작성 내용은 이 탭에만 저장돼요.',
     '공용 기기라면 사용 후 「내 정보」의 「저장 방식」 칸에서 「이 탭의 PATH 데이터 지우기」로 지워 주세요.',
-    '「내 조건」과 「다가오는 날」은 로그인하지 않으면 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.'
+    '「내 조건」과 「다가오는 날」은 로그인하지 않으면 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.',
+    '다른 SYNK 앱과 함께 쓰기를 켜 두셨다면 한국어 급수, 준비한 돈, 목표, 지금 있는 곳, 입국일은 이 기기의 다른 SYNK 앱에서도 쓰여요. 「저장 방식」 칸의 「따로 쓰기」를 누르면 다른 앱에서 지워져요.'
   ], [
     'Without signing in, drafts are saved only in this tab.',
     'On a shared device, clear them when you are done with “Clear PATH data in this tab” in the Storage section of Profile.',
-    'Without signing in, your conditions and upcoming dates are not saved to an account; they stay in this tab only and disappear when you close the tab or sign out.'
+    'Without signing in, your conditions and upcoming dates are not saved to an account; they stay in this tab only and disappear when you close the tab or sign out.',
+    'If you turned on sharing across SYNK apps, your Korean level, funds, goal, location and arrival date are also used by other SYNK apps on this device. Press “Turn off” in the Storage section to remove them from the other apps.'
   ]), 'profile'),
 
   item('help-delete-account', L('SYNK 계정 지우기', 'Deleting your SYNK account'), lines([
