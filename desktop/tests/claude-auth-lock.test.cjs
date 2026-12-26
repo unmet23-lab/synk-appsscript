@@ -65,6 +65,18 @@ async function looked(until, work, found) {
   }
 }
 
+/** 속도 목표가 있는 시험. 못 채우면 처음부터 두 번까지 다시 잰다. 디스크가 한 번 밀려 놓친 것(12-26 GitHub, fsync 69.7ms)과 정말 느려진 것을 가른다.
+ *  정말 느려졌으면 세 번 모두 넘고, 속도가 아닌 확인이 깨지면 다시 하지 않는다. */
+const inTime = (goal, what, body) => async t => {
+  for (let left = 2; ; left--) {
+    const { elapsed, watch } = await body(t);
+    if (elapsed < goal) return;
+    if (left) t.diagnostic(`다시 잰다: ${what} ${elapsed}ms`);
+    else if (watch.skipIfLoaded(t, `${what} ${goal}ms 목표`)) return;
+    else assert.fail(`${what} ${elapsed}ms`);
+  }
+};
+
 test('정규 경로와 정션은 같은 계정이고 accounts 밖은 계정 전용 DB를 쓴다', t => {
   const { root, folder, dbPath } = setup(t);
   const link = path.join(root, 'alias');
@@ -240,7 +252,7 @@ test('절전 복귀 후에도 생존 PID의 장기 세션은 유지하고 사망
   await last.release();
 });
 
-test('시작 시각 조회를 기다리지 않고 세션을 얻고 실제값을 채운 뒤에만 PID 재사용을 감지한다', async t => {
+test('시작 시각 조회를 기다리지 않고 세션을 얻고 실제값을 채운 뒤에만 PID 재사용을 감지한다', inTime(50, '세션 획득', async t => {
   const { folder, row, sql } = setup(t);
   // 조회는 세션을 얻은 뒤에야 끝난다. 획득이 조회를 기다리면 PC가 빠르든 느리든 끝나지 않아 깨진다.
   // 50ms 목표는 따로 재고 한가할 때만 판정한다. 바쁜 기계에서는 기다리지 않아도 넘는다(12-23 GitHub 110ms, PC 181ms).
@@ -271,11 +283,10 @@ test('시작 시각 조회를 기다리지 않고 세션을 얻고 실제값을 
     answer();
     await (await acquiring).release();
   }
-  if (elapsed >= 50 && watch.skipIfLoaded(t, '세션 획득 50ms 목표')) return;
-  assert.ok(elapsed < 50, `세션 획득 ${elapsed}ms`);
-});
+  return { elapsed, watch };
+}));
 
-test('마지막 보유자가 반납하면 10초짜리 시작 시각 조회를 즉시 취소한다', async t => {
+test('마지막 보유자가 반납하면 10초짜리 시작 시각 조회를 즉시 취소한다', inTime(100, '세션 반납', async t => {
   const { folder, row } = setup(t);
   const signals = [];
   let finish;
@@ -315,9 +326,8 @@ test('마지막 보유자가 반납하면 10초짜리 시작 시각 조회를 �
     finish();
     await Promise.all(held.map(async session => (await session).release()));
   }
-  if (elapsed >= 100 && watch.skipIfLoaded(t, '세션 반납 100ms 목표')) return;
-  assert.ok(elapsed < 100, `세션 반납 ${elapsed}ms`);
-});
+  return { elapsed, watch };
+}));
 
 test('다른 PID의 시작 시각을 쓰기 잠금 밖에서 조회하고 절전 후에도 일치하면 유지하고 재사용만 회수한다', async t => {
   const { folder, row, sql } = setup(t);
