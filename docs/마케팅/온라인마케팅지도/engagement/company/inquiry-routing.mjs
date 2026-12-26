@@ -29,6 +29,9 @@ export function authoredMessage(row) {
 // 「예약 때 받은 연락처는 한 달 뒤 삭제」가 늘 섞이므로 보낸 분이 우리에게 하는 말로 읽지 않는다. 답장 언어는 화면이 붙인 마지막 줄 「들어온 곳: … · 한국어로 답장」에서만 읽는다.
 const shopSheet=/^(?:\[SYNK 기능 점검[^\n]*\n)?\s*\[오늘 세 가지\][^\S\n]*(?:\n|$)/u;
 export const isShopSheet=message=>shopSheet.test(normalize(message));
+// 홈페이지의 견적 신청 두 가지. 첫 줄 표시로 알아보고, 답장 도구와 승인함과 견적 보내기가 함께 쓴다
+const quoteTitles={'[한글 이름 선물 견적]':'name','[Hangul name gift quote]':'name','[호텔 프런트 교육 견적]':'hotel','[Hotel front desk training quote]':'hotel'};
+export const quoteKind=row=>{const title=String(row?.message||'').normalize('NFC').split(/[\r\n\u2028\u2029\u0085\v\f]/u)[0].trim();return Object.hasOwn(quoteTitles,title)?quoteTitles[title]:'';};
 // 한 장 안에서 보낸 분이 우리에게 하는 부탁: 내 정보를 지워 달라, 메일을 그만 보내라. 같은 칸에 가게가 제 손님께 두는 규정(「개인정보는 한 달 뒤 삭제」,
 // 「수신 거부는 매장으로 연락 주세요」)이 함께 적히고 말만으로는 다 가를 수 없어 그물을 둘로 둔다.
 // 가. sheetRightsRequest: 「제, 저희, 보낸」처럼 제 것이라고 밝히고 부탁하는 말로 끝난 마디만 좁게 잡는다. 이 말이 있으면 대표의 휴대폰이 울리고 답장 초안이 멈춘다.

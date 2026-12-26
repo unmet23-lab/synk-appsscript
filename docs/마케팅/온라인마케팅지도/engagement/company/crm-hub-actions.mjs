@@ -4,7 +4,7 @@ import { checkBaseReply, checkQuoteText, editedMailHash, quoteBinding, quoteGran
 import { openInvitation, confirmInvitation } from './inquiry-acceptance.mjs';
 import { quoteOutput } from './inquiry-quote-pdf.mjs';
 import { inquirySendIssue, mailOutcome } from './pulse-mail.mjs';
-import { rightsRow } from './inquiry-routing.mjs';
+import { quoteKind, rightsRow } from './inquiry-routing.mjs';
 import {
   CRM_KINDS, DAY_MS, CRM_ID_RE, fail, sha256, plain, kstDay, cleanText, oneLine, normalizeEmail,
   inquiryCustomerName,
@@ -173,9 +173,7 @@ export function createCrmActions({
       if(grant.quote.binding!==quoteBinding(address,subject,prepared.base,rows,Object.keys(input.expectSent)))throw changedQuote();
       const kinds=[];
       for(const r of rows){
-        const first=String(r.message||'').normalize('NFC').split(/[\r\n\u2028\u2029\u0085\v\f]/u)[0].trim();
-        const kind=['[한글 이름 선물 견적]','[Hangul name gift quote]'].includes(first)?'name':
-          ['[호텔 프런트 교육 견적]','[Hotel front desk training quote]'].includes(first)?'hotel':'';
+        const kind=quoteKind(r);
         if(![true,'위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.'].includes(r.consent))throw changedQuote();
         if(kind)kinds.push(kind);
       }
@@ -220,7 +218,8 @@ export function createCrmActions({
   }
   // 승인함의 답장 초안을 고쳐서 보낼 창에 넣을 것(2026-12-25). 카드에는 주소도 문의 번호도 없어 지문으로 이은 문의를 함께 돌려준다.
   // 한 통으로 여러 건에 답하는 초안이면 PC 도구처럼 초안과 같은 말로 온 문의 가운데 따로 적어 둔 답장이 없는 가장 나중 것으로 보낸다.
-  // 말이 다른 문의(캐스팅북이 넣어 준 영어 기본 문장)로 보내면 중계에 닿기 전에 멈춘다. 창은 이 카드와 나머지 문의들을 들고 있다가 보낼 때 돌려준다
+  // 말이 다른 문의(캐스팅북이 넣어 준 영어 기본 문장)로 보내면 중계에 닿기 전에 멈춘다. 창은 이 카드와 나머지 문의들을 들고 있다가 보낼 때 돌려준다.
+  // 앞서 누른 답장이 나갔는지 아직 모르면 그때의 문의로 다시 연다. 발송 번호에 문의 번호가 들어 있어, 그사이 다른 문의로 바뀌면 같은 글이 한 통 더 나간다
   function replyCard(actor, { id = '', fingerprint = '' } = {}) {
     const user = liveUser(actor);
     if (user.role !== 'admin') throw fail('답장 초안은 회사 관리자만 열 수 있어요.', 403, 'FORBIDDEN');
@@ -230,7 +229,8 @@ export function createCrmActions({
     const rows = card.rows.map(({ id: rowId }) => { const got = websiteInquiries.get(user, rowId); return got?.item || got; });
     rows.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id));
     const fits = rows.filter((row) => !inquirySendIssue(store, { key: `inquiry-reply:${row.id}:`, to: row.email, body: card.body }));
-    const inquiry = fits.find((row) => !ownDraft(row, card.body)) || fits[0] || rows[0];
+    const pressed = rows.find((row) => readInquiryMeta(row.id)?.replyUnsure?.key.startsWith(`inquiry-reply:${row.id}:`));
+    const inquiry = pressed || fits.find((row) => !ownDraft(row, card.body)) || fits[0] || rows[0];
     const news = newsSince(user, card, inquiry);
     return { inquiry, subject: card.subject, body: card.body, checks: news ? [news[0] + ' 문의 접수에서 먼저 읽어 주세요.', ...card.checks] : card.checks, card: { id: card.id, fingerprint: card.fingerprint },
       together: rows.filter((row) => row !== inquiry).map(({ id: rowId, revision }) => ({ id: rowId, revision })) };
@@ -329,10 +329,10 @@ export function createCrmActions({
     const replyKey = 'inquiry-reply:' + inquiryId + ':' + sha256(subject + '\0' + body).slice(0, 12);
     // 중계에 묻는 동안 바뀐 것은 아래에서 다시 읽어 본다
     if (pulseMail?.active?.() && await settleUnsure(user, lineKey, prepared ? '' : replyKey, byHand, context)) return { ok: false, relayOff: true };
-    // 「이대로 보내기」를 눌렀다가 나갔는지 모르게 된 답장을 다시 누른 것이면 그것부터 중계에 묻는다. 이미 나갔으면 그사이 온 새 글과 상관없이 아래에서 나간 것으로 적고,
+    // 나갔는지 모르게 된 답장을 다시 누른 것이면 그것부터 중계에 묻는다. 이미 나갔으면 다시 보내 달라고 하지 않고, 그사이 온 새 글과 상관없이 아래에서 나간 것으로 적는다.
     // 아직 모르면 「보내지 않았어요」라고 하지 않는다
     const asIs = byHand && input.asIs === true;
-    const pressed = asIs && pulseMail?.active?.() && readInquiryMeta(inquiryId)?.replyUnsure?.key === replyKey ? await pulseMail.sentState?.(replyKey) : 'none';
+    const pressed = byHand && pulseMail?.active?.() && readInquiryMeta(inquiryId)?.replyUnsure?.key === replyKey ? await pulseMail.sentState?.(replyKey) : 'none';
     const detail = websiteInquiries.get(user, inquiryId);
     const row = detail?.item || detail;
     if (!row) throw fail('해당 문의를 찾지 못했어요.', 404);
@@ -409,7 +409,7 @@ export function createCrmActions({
     const key = invitation?.key ?? replyKey;
     let verdict;
     try {
-      verdict = await pulseMail.sendDirect({ key, to: recipientEmail, subject, body:invitation?.wire??body, ...(prepared?{quotePdf:prepared.out.pdf}:{}) });
+      verdict = pressed === 'sent' ? { kind: 'sent', code: 'duplicate' } : await pulseMail.sendDirect({ key, to: recipientEmail, subject, body:invitation?.wire??body, ...(prepared?{quotePdf:prepared.out.pdf}:{}) });
       if(prepared&&['deferred','failed','off'].includes(verdict?.kind)){
         // 중계가 전송 시작 전 거절을 확인한 경우에만 점유를 푼다. 연결 유실과 전송 중단은 해제하지 않는다.
         store.transaction(()=>{

@@ -419,8 +419,8 @@ function wsDueLong(due,today=wsKstDate()){
 const WS_CUSTOMER_KINDS=['feedback','support','scene_request'];
 function wsCustomerWaiting(item){return item.kind==='client'&&WS_CUSTOMER_KINDS.includes(item.data?.kind);}
 function wsRankOf(item,today){
-  // 서버가 정한 CRM 긴급 대기 순서(0 급함 · 1 신규 · 2 검토 중 …)를 그대로 쓴다(검수 GC8).
-  if(item.kind==='crm'){const p=Number(item.crm?.priority);return Number.isInteger(p)&&p>=0?p:1;}
+  // 서버가 정한 CRM 긴급 대기 순서(0 급함 · 1 신규 · 2 검토 중 …)를 그대로 쓴다(검수 GC8). 검토 중인 문의도 답장이 나가기 전에는 답을 기다리는 손님이라 신규 바로 뒤에 선다.
+  if(item.kind==='crm'){const p=Number(item.crm?.priority);return Number.isInteger(p)&&p>=0?Math.min(p,1):1;}
   const soon=Boolean(item.due)&&item.due<=today;
   if(wsCustomerWaiting(item))return soon||item.data?.status==='overdue'?0:1;
   if(item.group==='clients'&&item.data?.group==='review')return 1;
@@ -498,7 +498,8 @@ function workspaceTurnModel(){
   const skipped=typeof workspaceInbox!=='undefined'&&Array.isArray(workspaceInbox.skipped)?workspaceInbox.skipped:[];
   for(const item of items){item.rank=wsRankOf(item,today);item.why=wsWhy(item,today);item.late=Boolean(item.due)&&item.due<today;}
   const later=key=>skipped.indexOf(key);
-  items.sort((a,b)=>later(a.key)-later(b.key)||a.rank-b.rank||(a.due||'9999').localeCompare(b.due||'9999')||(a.since||'9999').localeCompare(b.since||'9999')||a.key.localeCompare(b.key));
+  const reviewing=item=>item.crm?.priority===2;
+  items.sort((a,b)=>later(a.key)-later(b.key)||a.rank-b.rank||reviewing(a)-reviewing(b)||(a.due||'9999').localeCompare(b.due||'9999')||(a.since||'9999').localeCompare(b.since||'9999')||a.key.localeCompare(b.key));
   return {items,notes,groups,total:items.length,today};
 }
 // 확인 중 · 못 불러옴 · 없음을 인사 · 1순위 카드 · 받은편지함 머리 · 목록 · 상세가 같은 말로 쓴다(설계 13절 같은 말 규칙). SNS 검토는 내 차례가 아니라 세지 않는다.

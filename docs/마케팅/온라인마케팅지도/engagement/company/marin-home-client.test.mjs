@@ -1488,10 +1488,23 @@ test('12-26 결재 줄은 답을 기다리는 손님 바로 뒤, 오늘 챙길 �
   assert.equal((html.match(/tabindex="0"/g)||[]).length,1);assert.match(html,/data-key="client:c1" tabindex="0"/,'탭은 첫 손님 줄에서 시작한다');
   // 처음 고름도 손님이다
   f.run("workspaceInbox.sel='';workspaceInbox.firstPick=true;wsO.armed=true;wsOfficeFirstPick(workspaceTurnModel())");
-  console.log('처음 고름',f.run('workspaceInbox.sel'));
+  assert.equal(f.run('workspaceInbox.sel'),'client:c1');
   // 기다리는 분을 모두 나중으로 미루면 결재 줄이 맨 위다
   f.run("workspaceInbox.sel='';workspaceInbox.skipped=['client:c1','client:c3','chat:t2','chat:t1']");
   assert.equal(rows()[0],'qd');assert.deepEqual(drawn(body()),rows());
   // 남은 결재가 없으면 줄도 없다
   f.context.qdRemaining=()=>0;assert.equal(rows().includes('qd'),false);
+});
+
+test('12-26 검토 중으로 바꾼 문의도 답장이 나가기 전에는 답을 기다리는 손님이다. 신규 뒤, 결재 줄 앞에 선다',async()=>{
+  const {f}=await rankedFixture();
+  f.context.qdAllowed=()=>true;f.context.qdRemaining=()=>2;f.run('globalThis.qdState={data:{items:[1,2]},error:""}');
+  const row=(id,priority,hours)=>({id,kind:'inquiry',room:'desk',priority,title:'문의',customerName:id,summary:'',waitingSince:new Date(Date.now()-hours*3600000).toISOString(),waitingHours:hours,dueDate:'',href:'/'});
+  f.context.__crm=[row('late',0,30),row('fresh',1,2),row('old',2,70),row('mid',2,20)];
+  f.context.crmCanAccess=()=>true;f.run('workspaceTurn.crm.data={items:globalThis.__crm};workspaceTurn.crm.status="ready"');
+  const model=plain(f.run('workspaceTurnModel()')),mine=model.items.filter(item=>item.kind==='crm');
+  assert.deepEqual(mine.map(item=>[item.crm.customerName,item.rank]),[['late',0],['fresh',1],['old',1],['mid',1]]);
+  const keys=plain(f.run('wsOfficeRows(workspaceTurnModel())')),qd=keys.indexOf('qd');
+  assert.ok(mine.every(item=>keys.indexOf(item.key)<qd)&&keys.indexOf('work:w2')>qd,JSON.stringify(keys));
+  assert.match(f.run('wsOfficeListParts(workspaceTurnModel()).body'),/<span>답을 기다리는 사람<\/span><span class="ws-n">5<\/span>/);
 });

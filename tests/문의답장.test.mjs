@@ -304,6 +304,8 @@ test('초안 검사: 제목 머리, 메일과 전화, synk.im 밖 링크, 가운
   assert.deepEqual(핵심.초안검사(영어초안), []);
   const 걸림 = (o) => 핵심.초안검사({ ...몽골초안, ...o }).join(' / ');
   assert.match(걸림({ subject: 'Re: hello' }), /\[SYNK\] /);
+  // 메일 중계가 받는 길이까지만 통과한다. 넘는 제목은 승인함에 올라가도 나가지 못한다(2026-12-26)
+  assert.match(걸림({ subject: `[SYNK] ${'가'.repeat(144)}` }), /150자 안이다/);
   assert.match(걸림({ body: `${몽골초안.body}\nhello@synk.im` }), /가려지거나 바뀌는 글/);
   assert.match(걸림({ body: `${몽골초안.body}\n+976 9911 2233` }), /가려지거나 바뀌는 글/);
   assert.match(걸림({ body: `${몽골초안.body}\nhttps://example.com/x` }), /synk\.im 밖 링크 1개/);
@@ -358,11 +360,11 @@ test('카드 글: 맥락, 보낼 제목, 본문을 그대로 싣고, 한국어�
   assert.ok(긴글.length <= 핵심.화면글최대, `${긴글.length}`);
   assert.ok(긴글.includes(`${짧은뜻.body}\n${핵심.본문끝}`));
   assert.ok(긴글.includes(`뜻(한국어)\n${짧은뜻.korean}`), '뜻은 줄이지 않는다');
-  const 최악몽골 = { language: 'mn', subject: `[SYNK] ${'가'.repeat(193)}`, body: `Сайн байна уу?\n${'Б'.repeat(핵심.본문최대 - 15)}`, korean: '뜻'.repeat(2500), context: '', check: [] };
+  const 최악몽골 = { language: 'mn', subject: `[SYNK] ${'가'.repeat(143)}`, body: `Сайн байна уу?\n${'Б'.repeat(핵심.본문최대 - 15)}`, korean: '뜻'.repeat(2500), context: '', check: [] };
   assert.deepEqual(핵심.초안검사(최악몽골), []);
   assert.equal(핵심.카드글({ group: 학생묶음, draft: 최악몽골, review: { literal: '직'.repeat(2500), verdict: '정상', problems: [], spelling: null }, now: 지금, 화면들 }), null);
   // 검사가 받는 가장 긴 한국어 초안과 긴 말 검사 글이 함께 와도 제목과 본문은 한 글자도 줄지 않는다(GA8)
-  const 최악 = { language: 'ko', subject: `[SYNK] ${'가'.repeat(193)}`, body: `안녕하세요.\n${'나'.repeat(핵심.본문최대 - 7)}`, korean: '', context: '맥'.repeat(700), check: Array.from({ length: 4 }, (_, i) => String(i).repeat(240)) };
+  const 최악 = { language: 'ko', subject: `[SYNK] ${'가'.repeat(143)}`, body: `안녕하세요.\n${'나'.repeat(핵심.본문최대 - 7)}`, korean: '', context: '맥'.repeat(700), check: Array.from({ length: 4 }, (_, i) => String(i).repeat(240)) };
   assert.deepEqual(핵심.초안검사(최악), []);
   const 최악글 = 핵심.카드글({ group: 학생묶음, draft: 최악, review: { literal: '직'.repeat(2500), verdict: '어색', problems: ['문'.repeat(400), '제'.repeat(400), '셋'.repeat(400)], spelling: ['x'] }, now: 지금, 화면들 });
   assert.ok(최악글.length <= 핵심.화면글최대, `${최악글.length}`);

@@ -21,7 +21,7 @@ const DRAFT = Object.freeze({
 });
 
 // relay: 밖으로 나가지 않는 가짜 메일 중계를 켠다. 나간 메일은 f.mails에만 쌓이고, 같은 열쇠는 진짜 중계처럼 한 통만 나간다.
-// f.lost: 중계의 답을 잃는다('send'는 보내기만, 'all'은 나갔는지 묻는 것까지). 그래도 메일은 나간다. f.state: 나갔는지 물으면 이대로 답한다
+// f.lost: 중계의 답을 잃는다('send'는 보내기만, 'all'은 나갔는지 묻는 것까지). 그래도 메일은 나간다. f.state: 나갔는지 물으면 이대로 답한다. f.busy: 보내 달라는 요청만 바쁘다고 거절한다
 async function fixture(t, { relay = false } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'synk-first-draft-'));
   const f = { ms: Date.now(), forms: [], tokens: 0, mails: [] };
@@ -40,6 +40,7 @@ async function fixture(t, { relay = false } = {}) {
         if (f.lost === 'all') throw new Error('synthetic lost answer');
         return Response.json({ status: 'checked', state: f.state || (known ? 'sent' : 'none'), version: 1 });
       }
+      if (f.busy) return Response.json({ ok: false, status: 'busy', code: 'lock', version: 1 });
       if (f.state === 'sending') return Response.json({ status: 'unknown', version: 1 });
       if (!known) f.mails.push(mail);
       if (f.lost) throw new Error('synthetic lost answer');
@@ -79,9 +80,9 @@ async function fixture(t, { relay = false } = {}) {
   f.inquiries = async () => (await f.req('/api/website-inquiries')).items;
   f.find = async text => { const row = (await f.inquiries()).find(entry => entry.message.includes(text)); assert.ok(row, '시험 전제: 문의가 들어왔다: ' + text); return row; };
   // PC가 올리는 카드 한 장. 답할 문의를 묶고, 초안을 검사하고, 지문을 재고, 서버에 올릴 꼴로 바꾸는 것까지 모두 PC 도구의 함수다
-  f.card = async ({ email = BAKERY, draft = DRAFT, n = 1, status = 'pending', test: check = '', quote = null } = {}) => {
+  f.card = async ({ email = BAKERY, draft = DRAFT, n = 1, status = 'pending', test: check = '', quote = null, rejected = null } = {}) => {
     later();
-    const key = (check ? 시험묶음열쇠 : 묶음열쇠)(email), group = 묶기(await f.inquiries(), { 시험행: check }).find(row => row.refId === key);
+    const key = (check ? 시험묶음열쇠 : 묶음열쇠)(email), group = 묶기(await f.inquiries(), { 시험행: check, 거절된: rejected }).find(row => row.refId === key);
     assert.ok(group, '시험 전제: PC 도구가 답할 문의로 묶는다');
     const ready = 카드준비({ group, draft, now: f.ms });
     assert.equal(ready.ok, true, JSON.stringify(ready.problems));
@@ -718,6 +719,59 @@ test('12-26 이대로 보내기: 나갔는지 모르게 된 답장을 다시 누
   f.state = 'none';
   const stopped = await press(cards[2]);
   assert.deepEqual([stopped.status, stopped.data.code], [409, 'SYNK_REPLY_CARD_NEWS']); assert.match(stopped.data.error, /^보내지 않았어요\. .*문의를 더 남기셨어요/);
+});
+
+test('12-26 이대로 보내기: 한 통으로 두 건에 답하다 나갔는지 모르게 되고 그사이 한 건에 새 답장을 적어 두어도, 다시 누르면 처음 누른 메일부터 물어 두 통이 되지 않는다', async t => {
+  const f = await fixture(t, { relay: true });
+  await f.receive(...TWO);
+  const { item } = await f.card();
+  await f.sync(item);
+  const press = async () => { const opened = (await f.open(item)).data; return f.answer(opened, { subject: opened.subject, body: opened.body, asIs: true }); };
+  const first = (await f.open(item)).data, mine = '방금 통화한 교육 일정은 3월 4일로 바꾸었습니다.';
+  f.lost = 'all';
+  assert.equal((await press()).status, 502);
+  f.lost = '';
+  f.app.websiteInquiries.update(f.admin, first.inquiry.id, { revision: (await f.row(first.inquiry.id)).revision, replyDraft: mine, status: 'reviewing' });
+  // 중계가 아직 보내는 중이라고 한다. 10분이 지나도 같은 문의로 다시 묻고, 다른 문의의 새 메일로 바뀌지 않는다
+  f.state = 'sending'; f.ms += 11 * 60000;
+  const cut = await press();
+  assert.deepEqual([cut.status, cut.data.code, f.mails.length], [409, 'SYNK_INQUIRY_SENT_UNREADABLE', 1]);
+  assert.equal(Boolean((await f.shown(item)).sentByHand), false);
+  // 나간 것이 밝혀지면 다시 보내 달라고 하지 않는다(중계가 바빠도 끝난다). 새로 적은 글은 지키고, 함께 답한 문의와 카드는 마친다
+  f.state = 'sent'; f.busy = true;
+  const done = await press();
+  assert.deepEqual([done.status, done.data.ok, done.data.statusSyncPending, f.mails.length], [200, true, true, 1], JSON.stringify(done.data));
+  assert.deepEqual([(await f.row(first.inquiry.id)).status, (await f.row(first.inquiry.id)).replyDraft, (await f.row(first.together[0].id)).status], ['reviewing', mine, 'replied']);
+  assert.equal((await f.shown(item)).sentByHand, true);
+});
+
+test('12-26 가게 한 장과 견적을 함께 보낸 분께 PC 도구가 한쪽씩 올린 초안은, 다시 쓴 횟수가 많아도 그 문의에만 이어져 바로 나간다', async t => {
+  const SHEET = '[오늘 세 가지]\n가게 이름: 봄날공방\n파는 것: 도자기 수업\n들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장', QUOTE = '[한글 이름 선물 견적]\n수량: 12\n한국어로 답장 부탁드립니다.';
+  const f = await fixture(t, { relay: true }), 분 = i => `made-up-both-${i}@example.test`;
+  const press = async item => { const opened = await f.open(item); return opened.status === 200 ? f.answer(opened.data, { subject: opened.data.subject, body: opened.data.body, asIs: true }) : opened; };
+  const states = async i => Object.fromEntries((await f.inquiries()).filter(r => r.email === 분(i)).map(r => [r.message === SHEET ? 'sheet' : r.message === QUOTE ? 'quote' : 'plain', r.status]));
+  // [먼저 온 글, 뒤에 온 글들, 몇 번째 카드, 앞쪽을 「보내지 않기」 하셨나, 보낸 뒤의 상태]
+  const 표 = [
+    [SHEET, [QUOTE], 1, false, { sheet: 'replied', quote: 'new' }],
+    [SHEET, [QUOTE, TWO[0].message], 21, false, { sheet: 'replied', quote: 'new', plain: 'replied' }],
+    [QUOTE, [SHEET], 30, true, { sheet: 'replied', quote: 'new' }],
+  ];
+  await f.receive(...표.flatMap(([first, rest], i) => [first, ...rest].map((message, j) => ({ id: `s${i}${j}`, email: 분(i), message, hoursAgo: 10 - j }))));
+  const cards = [];
+  for (const [i, [, , n, skipped]] of 표.entries()) cards.push((await f.card({ email: 분(i), n, rejected: skipped ? (_, rows) => rows.some(r => r.message === QUOTE) : null })).item);
+  await f.sync(...cards);
+  for (const [i, [, , , , after]] of 표.entries()) {
+    const sent = await press(cards[i]);
+    assert.deepEqual([sent.status, f.mails.filter(mail => mail.to === 분(i)).length], [200, 1], JSON.stringify(sent.data));
+    assert.deepEqual(await states(i), after);
+  }
+  // 초안을 올린 뒤 고친 견적은 새로 남긴 글이다. 가게 초안과의 이음은 그대로 두고, 그 까닭을 말하며 멈춘다
+  await f.receive({ id: 'e0', email: 분(9), message: SHEET, hoursAgo: 10 }, { id: 'e1', email: 분(9), message: QUOTE, hoursAgo: 9 });
+  const { item } = await f.card({ email: 분(9) });
+  await f.sync(item);
+  await f.receive({ id: 'e1', email: 분(9), message: QUOTE.replace('12', '30'), hoursAgo: 0 });
+  const edited = await press(item);
+  assert.deepEqual([edited.status, edited.data.code], [409, 'SYNK_REPLY_CARD_NEWS'], JSON.stringify(edited.data)); assert.match(edited.data.error, /문의를 더 남기셨어요/);
 });
 
 test('12-26 이대로 보내기: 초안을 올린 뒤 메일 기록 없이 답변을 마친 다른 문의가 있거나, 보낼 문의에 따로 적어 둔 답장이 있으면 보내지 않고 그 글을 지킨다', async t => {

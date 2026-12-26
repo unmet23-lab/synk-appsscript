@@ -18,7 +18,7 @@ export const 상세모습 = (s) => 가림모듈().상세모습(s);
 export const 종류 = 'inquiry-reply';
 export const 승인글 = '이대로 보내기';
 export const 거절글 = '보내지 않기';
-import {inquiryLanguage,replyProblem,internalCheck,registrationQuestion,inquiryKind,isShopSheet,rightsRequest,rightsRow,stopContact} from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs';
+import {inquiryLanguage,replyProblem,internalCheck,registrationQuestion,inquiryKind,isShopSheet,quoteKind,rightsRequest,rightsRow,stopContact} from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs';
 export const 화면글최대 = 4500;
 export const 본문최대 = 3000;
 export const 제목머리 = '[SYNK] ';
@@ -46,12 +46,7 @@ const 시각값 = (row) => {
 // 한 줄로 읽혀 이름 칸을 찾지 못하고 모델 입력에 이름이 남지 않게 한다(13회차 GPT)
 export const 손님글 = (message) => String(message || '').normalize('NFC').replace(/\r\n?|[\u2028\u2029\u0085\u000b\u000c]/gu, '\n');
 const 첫줄 = (row) => 손님글(row?.message).split(/\r?\n/)[0].trim();
-export const 견적상품 = (row) => {
-  const title = 첫줄(row);
-  if (['[한글 이름 선물 견적]', '[Hangul name gift quote]'].includes(title)) return 'name';
-  if (['[호텔 프런트 교육 견적]', '[Hotel front desk training quote]'].includes(title)) return 'hotel';
-  return '';
-};
+export const 견적상품 = quoteKind;
 const 시험행인가 = (row) => internalCheck(row||{});
 /**
  * 사장님이 synk.im/ai/owners/sheet/ 에서 가게 한 장을 적어 「오늘 세 가지」를 부탁한 문의인가(2026-12-24). 화면이 첫 줄에 이 표시를 붙이고, 아래에는
@@ -784,7 +779,8 @@ export function 초안검사(d, { 이름들 = [] } = {}) {
   if (typeof subject !== 'string' || !subject.startsWith(제목머리)) 문제.push(`제목은 「${제목머리}」로 시작한다`);
   else {
     if (/[\r\n]/.test(subject)) 문제.push('제목은 한 줄이다');
-    if (subject.length > 200 || subject.trim().length <= 제목머리.length + 2) 문제.push('제목은 3자 넘고 200자 안이다');
+    // 메일 중계가 받는 길이다(회사 서버 crm-hub-actions.mjs relaySubject, pulse-mail-relay/relay.gs). 넘는 제목은 승인함에 올라가도 나가지 못한다
+    if (subject.length > 150 || subject.trim().length <= 제목머리.length + 2) 문제.push('제목은 3자 넘고 150자 안이다');
     if (상세모습(subject) !== subject) 문제.push('제목에 메일 주소, 전화번호, 주소, 비밀값이나 제어 문자처럼 승인함에서 가려지거나 바뀌는 글이 있다');
     // 제목은 synk.im을 포함해 어떤 링크도 받지 않는다(본문과 같은 거름으로 www.와 맨 도메인까지, 12-13 GPT GB16)
     // 본문과 같은 두 꼴(부호를 점으로, 부호와 로마자 밖 글자 뒤 마침표를 문장 끝으로)로 본다(「참고하세요。example.com」, 13회차 GPT)
