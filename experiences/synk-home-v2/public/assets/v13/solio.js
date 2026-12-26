@@ -25,7 +25,7 @@
   night.addEventListener('error', () => { if (night.src) { morning(); run(); } });
   hold.hidden = false;
   hold.addEventListener('click', () => { held = !held; mark(); run(); });
-  new IntersectionObserver(([e]) => { seen = e.isIntersecting; run(); }, { threshold: 0.15 }).observe(dawn);
+  new IntersectionObserver((es) => { const e = es.pop(); seen = e.isIntersecting; run(); }, { threshold: 0.15 }).observe(dawn);
   document.addEventListener('visibilitychange', run);
   mark(); run();
 
@@ -61,8 +61,8 @@
   next.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') stop(); });
   $('.app').addEventListener('focusin', stop);
   // 처음 보일 때 한 번, 하루를 아침부터 저녁까지 넘겨 눌러 볼 수 있는 화면임을 보인다
-  new IntersectionObserver(([e], io) => {
-    if (!e.isIntersecting) return;
+  new IntersectionObserver((es, io) => {
+    if (!es.pop().isIntersecting) return;
     io.disconnect();
     $$('img', scr).forEach((i) => { i.loading = 'eager'; });
     if (still.matches || phone.matches || used) return;
