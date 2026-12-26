@@ -150,8 +150,8 @@ function 폴더꺼내기(자리, 폴더들) {
   for (const d of ['검수자료', '재현']) fs.mkdirSync(path.join(자리, d), { recursive: true });
   const 답 = 폴더들.map((d) => {
     const 곳 = d.replace(/\/\*$/, ''), 읽은 = [['read-tree', '--empty'], ['read-tree', `--prefix=${곳}/`, `HEAD:${곳}`], ['ls-files', '-z']].map((a) => 사본깃(자리, a, { 색인 }));
-    const 없는것 = 읽은[2].stdout.split('\0').filter((p) => p && (곳 === d || !p.slice(곳.length + 1).includes('/')) && !fs.existsSync(path.join(자리, p)));
-    const 막힘 = [...읽은, 사본깃(자리, ['checkout-index', '-q', '-z', '--stdin'], { 색인, input: 없는것.join('\0') })].find((r) => r.status);
+    const 없는것 = (읽은[2].stdout || '').split('\0').filter((p) => p && (곳 === d || !p.slice(곳.length + 1).includes('/')) && !fs.existsSync(path.join(자리, p)));
+    const 막힘 = [...읽은, 사본깃(자리, ['checkout-index', '-q', '-z', '--stdin'], { 색인, input: 없는것.join('\0') })].find((r) => r.status !== 0);
     if (!막힘) fs.appendFileSync(path.join(자리, '재현', '꺼낸폴더.txt'), `${d}\n`);
     return [d, 막힘 && `못 꺼냄 ${d}: ${(막힘.stderr || 막힘.error?.message || '').trim()}`];
   });
@@ -171,10 +171,11 @@ export async function 시험들(자리, 파일들, { 동시 = 4, ...나머지 } 
   const 결과 = new Map(), 꺼낸 = new Map(), 사본 = 검수사본인가(자리);
   const 돌기 = async (줄) => {
     for (let 번 = 0; 줄.length; 번++) {
+      const 이번 = [...줄];
       await Promise.all(Array.from({ length: Math.min(동시, 줄.length) }, async () => {
         for (let f = 줄.shift(); f; f = 줄.shift()) 결과.set(f, await 시험하나(자리, f, 나머지));
       }));
-      const 없는것 = 사본 ? [...결과].map(([f, r]) => [f, 빠진곳(자리, r.온글 || '')]) : [];
+      const 없는것 = 사본 ? 이번.map((f) => [f, 빠진곳(자리, 결과.get(f).온글 || '')]) : [];
       if (번 === 20) for (const d of 없는것.flatMap(([, d]) => d)) if (!꺼낸.has(d)) 꺼낸.set(d, `사본에 없는 폴더를 스무 번 꺼냈는데도 더 부른다: ${d}`); // 저장소를 통째로 훑는 시험이다
       for (const [f, d] of 없는것) { const 막힘 = d.map((x) => 꺼낸.get(x)).find(Boolean); if (막힘) 결과.set(f, { 상태: '못부름', 글: 막힘 }); }
       줄 = 없는것.filter(([, d]) => d.some((x) => !꺼낸.has(x))).map(([f]) => f);
