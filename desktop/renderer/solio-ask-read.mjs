@@ -297,13 +297,17 @@ export const askTitle = blank => (blank.length ? `${andWords(blank.map(k => ASK_
 export function askRead(raw, note, today, sample = null, shot = false, own = '') {
   // 카톡에서 옮겨 온 글은 본체가 보낸 사람과 보낸 시각을 걷어 둔 것(said)으로 본다
   const text = str(note?.said) || raw, named = str(note?.named) || text, told = list(note?.counts).length > 1 || list(note?.unread).includes('count');
+  // 견적에 넣지 않은 값을 알렸으면(way) 「출장비」, 「현수막 설치 비용」은 시킨 물건이 아니다. 「배송비」만 알린 글의 「설치」는 시킨 일이다
+  const isFee = x => list(note?.way).some(w => /(?:택배|퀵|배송|배달|출장|설치|포장)\s?(?:비용?|료|요금|값)$/.test(x) || /^(?:택배|퀵|배송|배달|출장|설치|포장)$/.test(x) && w.item.includes(x));
   let f = isObj(note?.fields) ? note.fields : {}, maybe = isObj(note?.maybe) ? note.maybe : {};
   const listed = sample ? '' : str(f.item) || str(maybe.item), names = listed ? [itemGuess(named, shot), ...around(named, listed)].map(x => (x && note?.named ? x.replace(/^(?:1개(?:\s|$))+/, '') : x)) : [], said = names.find(x => x && differs(listed, x, named)) || '', way = differs(listed, said, named) || (names.includes(null) ? 'pair' : '');
-  if (way) { maybe = { ...maybe, item: said || listed, price: way === 'other' ? null : f.price || maybe.price }; f = { ...f, item: '', price: null }; }
+  if (way) { maybe = { ...maybe, item: !said || isFee(said) ? listed : said, price: way === 'other' ? null : f.price || maybe.price }; f = { ...f, item: '', price: null }; }
   const v = { item: str(f.item), price: f.price ? String(f.price) : '', count: f.count ? String(f.count) : told ? '' : '1', date: str(f.date) || dayGuess(text, today), time: str(f.time) };
   let asks = ASK_FIELDS.filter(k => !v[k]);
   // 본체가 가격표에서 짐작한 상품이 먼저고, 여럿으로 읽혔으면(unread) 하나를 고르지 않고 비워 둔다
   if (!v.item) v.item = sample ? sample.item : str(maybe.item) || (list(note?.unread).includes('item') ? '' : itemGuess(text, shot));
+  // 그 말을 걷고 다시 본다(「출장비 얼마예요? 가족사진 1건 예약할게요」)
+  if (!listed && isFee(v.item)) v.item = itemGuess(text.replace(/(?:택배|퀵|배송|배달|출장|설치|포장)(?:\s?(?:비용?|료|요금|값))?(?:(?:[은는이가을를도]|으?로)(?![가-힣]))?/g, ' '), shot);
   if (!v.price) v.price = sample ? sample.price : maybe.item && maybe.price ? String(maybe.price) : '';
   if (!v.count && maybe.count) v.count = String(maybe.count);
   if (!v.time) v.time = timeGuess(text);
