@@ -1507,11 +1507,11 @@ function unsure(line, count, all) {
   // 「도시락 스무 명 먹을 거요」는 도시락 하나가 아니다. 케이크처럼 여럿이 나누는 것은 하나가 맞다
   const eaters = /도시락|정식|백반|식판|뷔페/.test(line.text) && !/\d\s*인/.test(line.text) && /(?<!\d)(\d+)\s?(?:명|분|사람)(?:이서?|[은는의도])?\s?(?:정도|쯤)?\s?(?:이\s)?(?:먹|드실|드시|식사|점심|저녁)/.exec(inDigits(text));
   if (eaters && Number(eaters[1]) > all.units) return '손님이 말한 사람 수와 고른 개수가 다릅니다.';
-  const capOf = t => Number(/(?:최대|정원|맥스)\s*(\d+)\s*(?:인|명)/.exec(inDigits(t))?.[1] || 0), cap = capOf(line.text);
-  if (cap && crowd(said) > rows.reduce((a, x) => a + capOf(x.text) * x.count, 0)) return `「${short(line.text)}」 값은 손님이 말한 크기에 맞지 않습니다.`;
+  const capOf = t => Number(/(?:최대|정원|맥스)\s*(\d+)\s*(?:인|명)/.exec(inDigits(t))?.[1] || 0), cap = capOf(line.text), rooms = x => (PER_HEAD.test(x.text) || perHead(x.text) ? 1 : x.count);
+  if (cap && crowd(said) > rows.reduce((a, x) => a + capOf(x.text) * rooms(x), 0)) return `「${short(line.text)}」 값은 손님이 말한 크기에 맞지 않습니다.`;
   // 「기준 4인, 최대 6인」 가게의 열 식구는 더 내고도 못 묵는다
   const caps = cap ? [] : table.rules.map(r => capOf(r.words)).filter(Boolean);
-  if (caps.length && crowd(said) > Math.max(...caps) * Math.max(1, count)) return '손님이 말한 사람 수가 적어 두신 최대 인원보다 많습니다.';
+  if (caps.length && crowd(said) > Math.max(...caps) * Math.max(1, rooms({ text: line.text, count }))) return '손님이 말한 사람 수가 적어 두신 최대 인원보다 많습니다.';
   if (scant(line.text, count)) return `「${short(line.text)}」 값은 손님이 말한 수량에 맞지 않습니다.`;
   // 「반 말」, 「한 말 반」이라고 했는데 「1말」이다
   const half = /(?<![가-힣\d])반\s?(말|되|근|판|단|포기|마리|통|박스|상자|봉지|세트)(?=\s|이?[요에]|이랑|[은는을를도만로씩하]|정도|짜리|[,.!?~]|$)|\d\s?(말|되|근|판|단|포기|마리|통|박스|상자|봉지|세트)\s?반(?=\s(?!으로|씩|나눠|잘라)|이?[요에]|이랑|[은을도만]|정도|짜리|[,.!?~]|$)/.exec(inDigits(text)), halved = half && (half[1] || half[2]);
