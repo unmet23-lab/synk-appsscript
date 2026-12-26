@@ -1,0 +1,101 @@
+/* 소리, 기록, 근거 시트. 넓은 화면은 오른쪽 판, 휴대폰은 아래에서 오르는 판. 그늘은 여는 순간부터 닫는 순간까지만 손길을 받는다. 닫히며 옅어지는 동안에도 받으면 뒤의 단추를 가로챈다 */
+.scrim { position: absolute; z-index: 6; inset: 0; background: rgba(4, 4, 5, 0.52); opacity: 0; pointer-events: none; transition: opacity 320ms linear; }
+.scrim.is-open { opacity: 1; }
+[data-sheet] .scrim { pointer-events: auto; }
+
+.sheet {
+  --pad: 32px;
+  /* 시트는 어느 방에서 열어도 까맣다 */
+  --fg: #fff;
+  --on: #fff;
+  --off: #0a0a0a;
+  --plate: rgba(255, 255, 255, 0.06);
+  --hair: rgba(255, 255, 255, 0.42);
+  --press: rgba(255, 255, 255, 0.16);
+  position: absolute;
+  z-index: 7;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(456px, 100vw);
+  display: flex;
+  flex-direction: column;
+  background: #0a0a0a;
+  border-left: 1px solid var(--rule);
+  transform: translate3d(102%, 0, 0);
+  transition: transform 560ms var(--slide);
+  pointer-events: none;
+}
+.sheet.is-open { transform: none; pointer-events: auto; }
+.sheet.is-dragging { transition: none; }
+.sheet-head { flex: none; position: relative; display: flex; align-items: center; justify-content: space-between; padding: calc(var(--safe-t) + 26px) calc(var(--safe-r) + var(--pad) - 13px) 14px var(--pad); }
+.sheet-title { font: 700 28px/1.2 var(--kr); letter-spacing: -0.05em; }
+:where(.calm:not(.by-hand)) .sheet:has(.sheet-body:focus-visible) .sheet-title { font-weight: 900; } /* 읽는 시트의 몸에 선 초점 */
+.sheet-grip { display: none; }
+.sheet-body { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 0 calc(var(--safe-r) + var(--pad)) calc(var(--safe-b) + 32px) var(--pad); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.24) transparent; }
+.sheet-foot { flex: none; padding: 16px var(--pad) calc(var(--safe-b) + 22px); border-top: 1px solid var(--rule); font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+
+.part { padding: 24px 0; border-top: 1px solid var(--rule); }
+.part.is-first { border-top: 0; padding-top: 6px; }
+.part-title { display: block; font: 600 16px/1.35 var(--kr); letter-spacing: -0.03em; }
+.part > .part-title { margin-bottom: 14px; }
+.part-text { display: grid; gap: 4px; }
+.part-hint { display: block; font: 500 14px/1.55 var(--kr); color: var(--ink-2); }
+.part-say { font: 500 16px/1.6 var(--kr); }
+.switch-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 24px; text-align: left; }
+:where(.calm:not(.by-hand)) .switch-row:focus-visible .part-title { font-weight: 800; }
+
+/* ------------------------------------------------------------------ 소리의 크기: 이름, 막대, 숫자가 한 줄이다 */
+.fader { display: grid; grid-template-columns: 112px 1fr 40px; align-items: center; gap: 0 12px; min-height: 48px; }
+.fader-name { font: 500 15.5px/1.35 var(--kr); letter-spacing: -0.035em; }
+.fader-val { text-align: right; font-size: 15px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink-3); }
+.fader.is-on .fader-val { color: #fff; }
+.fader:not(.is-on) .line { color: rgba(255, 255, 255, 0.72); background-size: 0 3px, 100% 1px; }
+:where(.calm:not(.by-hand)) .fader:has(:focus-visible) :is(.fader-name, .fader-val) { font-weight: 800; }
+.part > .part-title + .fader { margin-top: -6px; }
+
+/* ------------------------------------------------------------------ 지난 일주일의 물결. 먼 날은 작고 가까운 날은 크다 */
+#recordsDrawer .sheet-body { display: flex; flex-direction: column; padding-bottom: 0; }
+.week { flex: 1 0 auto; position: relative; min-height: clamp(250px, 56vh, 520px); margin: 6px calc(var(--pad) * -1) 0; touch-action: pan-y pinch-zoom; }
+.week canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.week li { position: absolute; left: var(--pad); right: var(--pad); top: calc(var(--y) * 100%); display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-bottom: calc(7px + 5px * var(--near)); font-size: calc(14px + 4px * var(--near)); line-height: 1.2; color: var(--ink-3); transform: translateY(-100%); }
+.week li b { font-weight: 350; }
+.week .is-rested { color: #fff; }
+.week .is-rested b { font-weight: 700; }
+
+/* ------------------------------------------------------------------ 저장한 소리 */
+.preset-form { display: flex; gap: 8px; }
+.preset-form .key { height: 48px; padding: 0 18px; }
+.field { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.1); color: #fff; font: 500 16px/1 var(--kr); letter-spacing: -0.02em; user-select: text; -webkit-user-select: text; }
+.field::placeholder { color: var(--ink-3); }
+.field:focus-visible { background: rgba(255, 255, 255, 0.17); font-weight: 700; }
+.preset-list { margin-top: 14px; }
+.preset { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--rule); }
+.preset:first-child { border-top: 0; }
+.preset-go { flex: 1; min-width: 0; padding: 13px 0; display: grid; gap: 2px; text-align: left; }
+.preset-name { font: 600 16px/1.4 var(--kr); overflow-wrap: anywhere; }
+:where(.calm:not(.by-hand)) .preset-go:focus-visible .preset-name { font-weight: 800; }
+.preset-del { margin-right: -13px; color: var(--ink-2); }
+.preset-del svg { width: 20px; height: 20px; }
+
+/* ------------------------------------------------------------------ 근거 */
+.science-scene { margin-bottom: 14px; font: 300 40px/1.12 var(--kr); letter-spacing: -0.055em; }
+.science-how { margin-top: 12px; font: 500 15px/1.7 var(--kr); color: var(--ink-2); }
+.papers { display: grid; gap: 22px; }
+.paper-ref { font: 500 13.5px/1.5 var(--kr); color: var(--ink-2); }
+.paper-say { margin-top: 5px; font: 500 15px/1.65 var(--kr); }
+
+@media (max-width: 860px) and (orientation: portrait), (max-width: 559px) {
+  .sheet { --pad: 24px; top: auto; left: 0; width: auto; max-height: min(88svh, 780px); border-left: 0; border-radius: 28px 28px 0 0; transform: translate3d(0, 102%, 0); background: #111112; }
+  .sheet-head { padding: 30px calc(var(--pad) - 13px) 8px var(--pad); touch-action: none; cursor: grab; }
+  .sheet-grip { display: block; position: absolute; left: 50%; top: 11px; width: 40px; height: 5px; margin-left: -20px; border-radius: 9px; background: rgba(255, 255, 255, 0.26); }
+  .sheet-title { font-size: 24px; }
+  .fader { grid-template-columns: 104px 1fr 38px; }
+  .fader-name { font-size: 15px; }
+}
+@media (orientation: landscape) and (max-height: 559px) and (min-width: 560px) {
+  .sheet { --pad: 26px; width: min(430px, 100vw); }
+  .sheet-head { padding: calc(var(--safe-t) + 10px) calc(var(--safe-r) + var(--pad) - 13px) 4px var(--pad); }
+  .sheet-title { font-size: 22px; }
+  .sheet-foot { padding: 10px var(--pad) calc(var(--safe-b) + 12px); font-size: 12px; }
+}

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="description" content="커튼을 누르고, 가야금을 쓸고, 자는 고양이를 쓰다듬는 손에서 지금 숨을 읽어 조금씩 길어지게 이끌고, 김 서린 유리창에 적은 말은 남기지 않는 SYNK Calm은 가입과 설치 없이 무료로 쓰는 숨 고르기 웹 앱입니다." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SYNK Calm" />
+  <meta name="synk-visit-scope" content="excluded" />
+  <title>SYNK Calm</title>
+  <script>
+    // 새 판이 올라온 직후에는 브라우저에 남은 옛 조각 때문에 앱이 멈추거나 옛 앱이 설 수 있다. 그러면 조각을 모두 새로 받아 한 번만 다시 연다
+    addEventListener('DOMContentLoaded', () => {
+      if (window.__synkCalmDebug?.shell) return;
+      try {
+        if (Date.now() - Number(sessionStorage.getItem('synk.calm.renewed')) < 60000) return;
+        sessionStorage.setItem('synk.calm.renewed', String(Date.now()));
+      } catch (_) { return; }
+      const files = [...document.querySelectorAll('link[rel="stylesheet"], link[rel="modulepreload"], script[src]')].map((n) => n.href || n.src);
+      Promise.all(files.map((file) => fetch(file, { cache: 'reload' }).catch(() => {}))).then(() => location.reload());
+    });
+  </script>
+  <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon-180.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles/base.css" />
+  <link rel="stylesheet" href="./styles/home.css" />
+  <link rel="stylesheet" href="./styles/room.css" />
+  <link rel="stylesheet" href="./styles/window.css" />
+  <link rel="stylesheet" href="./styles/sheets.css" />
+  <!-- 부르는 파일을 한꺼번에 받아 첫 화면이 빨리 선다. 실제로 부르는 파일과 같은지는 qa/verify-calm.mjs가 본다 -->
+  <link rel="modulepreload" href="./calm.mjs" />
+  <link rel="modulepreload" href="./core/index.mjs" />
+  <link rel="modulepreload" href="./core/protocols.mjs" />
+  <link rel="modulepreload" href="./core/course.mjs" />
+  <link rel="modulepreload" href="./core/sound-engine.mjs" />
+  <link rel="modulepreload" href="./core/storage.mjs" />
+  <link rel="modulepreload" href="./core/session-engine.mjs" />
+  <link rel="modulepreload" href="./core/platform-bridge.mjs" />
+  <link rel="modulepreload" href="./home/home.mjs" />
+  <link rel="modulepreload" href="./ui/dom.mjs" />
+  <link rel="modulepreload" href="./rooms/seats.mjs" />
+  <link rel="modulepreload" href="./room/markup.mjs" />
+  <link rel="modulepreload" href="./room/own.mjs" />
+  <link rel="modulepreload" href="./rooms/window.mjs" />
+  <link rel="modulepreload" href="./sound/pane.mjs" />
+  <link rel="modulepreload" href="./rooms/window-gl.mjs" />
+  <link rel="modulepreload" href="./rooms/window-script.mjs" />
+  <link rel="modulepreload" href="./room/shell.mjs" />
+  <link rel="modulepreload" href="./rooms/curtain.mjs" />
+  <link rel="modulepreload" href="./room/math.mjs" />
+  <link rel="modulepreload" href="./sound/wind.mjs" />
+  <link rel="modulepreload" href="./sound/parts.mjs" />
+  <link rel="modulepreload" href="./sound/take.mjs" />
+  <link rel="modulepreload" href="./rooms/cloth.mjs" />
+  <link rel="modulepreload" href="./rooms/gl.mjs" />
+  <link rel="modulepreload" href="./rooms/strings.mjs" />
+  <link rel="modulepreload" href="./sound/gayageum.mjs" />
+  <link rel="modulepreload" href="./sound/pluck.mjs" />
+  <link rel="modulepreload" href="./sound/phrase.mjs" />
+  <link rel="modulepreload" href="./rooms/strings-gl.mjs" />
+  <link rel="modulepreload" href="./rooms/noya.mjs" />
+  <link rel="modulepreload" href="./sound/purr.mjs" />
+  <link rel="modulepreload" href="./rooms/noya-gl.mjs" />
+  <link rel="modulepreload" href="./room/words.mjs" />
+  <link rel="modulepreload" href="./room/ear.mjs" />
+  <link rel="modulepreload" href="./room/pace.mjs" />
+  <link rel="modulepreload" href="./room/end.mjs" />
+  <link rel="modulepreload" href="./room/hills.mjs" />
+  <link rel="modulepreload" href="./room/tomorrow.mjs" />
+  <link rel="modulepreload" href="./sheets/sheets.mjs" />
+  <link rel="modulepreload" href="./sheets/sound-sheet.mjs" />
+  <link rel="modulepreload" href="./sheets/records-sheet.mjs" />
+  <link rel="modulepreload" href="./sheets/water.mjs" />
+  <link rel="modulepreload" href="./sheets/science-sheet.mjs" />
+  <link rel="modulepreload" href="./ui/menu.mjs" />
+  <link rel="modulepreload" href="./ui/back.mjs" />
+  <link rel="modulepreload" href="./ui/handset.mjs" />
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="./main.mjs"></script>
+</body>
+</html>
