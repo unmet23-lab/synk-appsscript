@@ -10,6 +10,7 @@ import vm from 'node:vm';
 import { FROM, SAY, WHAT, WHY, answered, because, card, texts } from './ask.mjs';
 import { build } from './build.mjs';
 import { SESSION, native, start } from './me.mjs';
+import { saidLang } from './said.mjs';
 import { needs, tables } from './table.mjs';
 import { rounds } from './values.mjs';
 
@@ -34,6 +35,16 @@ test('LEVEL에서 고르신 몽골어로 다른 앱이 열리고, 그 말이 없
   assert.equal(start('path', at()).lang(), null);
   start('mock', at()).pick('lang', 'en'); // 나중에 고르신 말이 이긴다
   for (const app of ['level', 'path', 'cost']) assert.equal(start(app, at()).lang(), 'en', app);
+});
+
+test('로그인 화면이 읽는 말(said.mjs)은 상자가 앱에 주는 말과 같고, 읽기만 한다', () => {
+  const at = phone(), same = (why) => { const before = JSON.stringify(at().localStorage.o); assert.equal(saidLang(at().localStorage)?.lang ?? null, start('world', phone(JSON.parse(before))()).lang(), why); assert.equal(JSON.stringify(at().localStorage.o), before, '상자에 적지 않는다'); };
+  same('아직 고르신 적이 없다');
+  for (const [app, lang] of [['level', 'mn'], ['mock', 'en'], ['world', 'ko'], ['level', 'mn']]) { start(app, at()).pick('lang', lang); tick(); same(`${app}에서 ${lang}`); assert.equal(saidLang(at().localStorage).lang, lang); }
+  start('level', at()).forget(); same('비우셨다');
+  assert.equal(saidLang(phone({ 'synk.level.lang': 'mn' })().localStorage), null, '옛 칸만 있으면 고르신 것으로 치지 않는다');
+  for (const broken of ['{', 'null', '{"v":2,"rows":{}}', '{"v":1,"rows":null}', '{"v":1,"rows":{"lang|level":{"said":{"v":"fr","at":1}}}}']) assert.equal(saidLang(phone({ 'synk.me.v1': broken })().localStorage), null, broken);
+  assert.equal(saidLang(null), null);
 });
 
 test('저장이 막힌 브라우저에서도 멈추지 않고, 그 창 안에서는 고르신 것이 남는다', () => {
