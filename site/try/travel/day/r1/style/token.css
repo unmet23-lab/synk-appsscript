@@ -36,7 +36,7 @@ time, .num { font-variant-numeric: tabular-nums; }
 /* 문장마다 한 덩이. 좁은 화면에서 끝 낱말만 다음 줄로 떨어지지 않는다 */
 .phrase { display: inline-block; text-wrap: balance; }
 /* 화면 읽기에만 들리는 말 */
-.live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:is(.live, .unseen) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .out { position: fixed; left: -100vw; top: 0; }
 
 /* 움직임을 줄이신 분께는 아예 끈다. 아주 짧게라도 남기면 바꾼 직후에 잰 크기가 옛 값으로 나온다 */

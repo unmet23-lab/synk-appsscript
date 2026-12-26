@@ -205,13 +205,14 @@ const END = {
   walk: '걷는 하루', art: '전시를 보는 하루', market: '시장을 도는 하루', river: '강과 공원을 걷는 하루',
   shop: '가게를 구경하는 하루', view: '전망을 보는 하루',
 };
-/* 비를 피해 실내로 바꾼 하루에서는 걷기도 하는 전시관을 걷는 곳으로 치지 않는다 */
-const suits = (p, k, rain) => p.kind === k || p.also === k && !(rain && p.inside && (k === 'walk' || k === 'river'));
+const suits = (p, k) => p.kind === k || p.also === k;
+/* 비를 피해 실내로 바꾼 하루를 걷는 하루라고 부르지 않는다 */
+const OPEN = ['walk', 'river'];
 /* 고른 것 가운데 지금 하루에 정말 들어 있는 것으로만 짓는다. 동네 이름은 말하는 것이 모두 그 동네에 있을 때만 앞에 세운다 */
 export function title(t, stops = []) {
   const here = stops.map(s => PLACE[s.id]).filter(Boolean), any = test => !here.length || here.some(test);
-  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(x => x[0]), doing = k => p => suits(p, k, t.rain);
-  const d = top(t.do).filter(k => any(doing(k))), sub = top(t.sub).find(k => any(p => p.sub === k));
+  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(x => x[0]), doing = k => p => suits(p, k);
+  const d = top(t.do).filter(k => !(t.rain && OPEN.includes(k)) && any(doing(k))), sub = top(t.sub).find(k => any(p => p.sub === k));
   const f = top(t.food).find(k => k !== 'cafe' && any(p => cuisine(p) === k)), cafe = t.food.cafe && any(p => p.kind === 'cafe');
   const eat = sub ? DINE[sub] || `${josa(nameOf[sub], '을')} 먹` : f ? `${josa(MEAL[f], '을')} 먹` : cafe ? DINE.cafe : '';
   const eating = p => sub ? p.sub === sub : f ? cuisine(p) === f : p.kind === 'cafe';
@@ -232,8 +233,9 @@ export function title(t, stops = []) {
   if (d[1]) return put(`${mood}${VERB[d[0]]}`, END[d[1]]);
   if (d[0]) return put(mood.trim(), END[d[0]], true);
   if (eat) return put(mood.trim(), `${eat}는 하루`, true);
-  /* 답은 없이 꼭 갈 곳만 고르셨으면 그곳의 이름으로 */
-  const [must] = here.filter(p => t.must?.includes(p.id) && size(p.name) <= 9);
+  if (t.rain) return put(mood.trim(), '비를 피하는 하루', true);
+  /* 답은 없이 꼭 갈 곳만 고르셨으면 그곳의 이름으로. 짠 뒤에 직접 넣으신 곳은 치지 않는다 */
+  const [must] = stops.filter(s => s.why?.must).map(s => PLACE[s.id]).filter(p => size(p.name) <= 9);
   if (must && !mood) return [`${must.name}에`, '가는 하루'];
   return [spot || '서울의', mood ? `${mood.trim() === '조용히' ? '조용한' : '활기찬'} 하루` : spot ? '보내는 하루' : '하루'];
 }

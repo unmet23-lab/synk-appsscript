@@ -244,7 +244,8 @@ await step('자리 자료가 안 올 때', async () => {
 
 await step('모형 밀기', async () => {
   const s = await see(), [x, y, w, h] = s.table, my = y + Math.min(h, s.win[1]) * .4;
-  await finger([[x + w * .75, my], [x + w * .5, my], [x + w * .25, my]], 700); const now = await see(); await rest(); const e = await see();
+  await finger([[x + w * .75, my], [x + w * .5, my], [x + w * .25, my]], 700); let now = await see(); await rest(); let e = await see();
+  if (e.m === s.m) { log('오늘은 이보다 이른 시각이 없어 반대로 민다'); await finger([[x + w * .25, my], [x + w * .5, my], [x + w * .75, my]], 700); now = await see(); await rest(); e = await see(); }
   check(e.m !== s.m, '모형을 옆으로 밀면 시각이 흐른다', { 앞: s.m, 뒤: e.m, 민동안그린장: now.paints - s.paints, 한장평균ms: +((e.busy - s.busy) / Math.max(1, e.paints - s.paints)).toFixed(1), 등급: e.grade });
   await sleep(600); await looks('02-scrub', '민 뒤');
 });
@@ -274,7 +275,7 @@ await step('묻고 짜기', async () => {
 await step('하루', async () => {
   await sleep(3500); await becomes((s) => !s.play && !s.on, 40000 * slowly); await sleep(1500); const s = await see(); check(s.stops >= 2 && (s.near >= 1 || (s.plain && (s.pics || []).some(n => s.sets.includes(n.replace(/-s$/, ''))))), '짠 하루에 맞는 동네 그림이 온다', pick(s, 'stops', 'near', 'sets', 'minute', 'gpu', 'plain')); await looks('05-day', '짠 하루'); await layout('짠 하루');
   const [x, y, w] = s.table, my = y + s.win[1] * .22; await finger([[x + w * .85, my], [x + w * .5, my], [x + w * .3, my]], 700); await rest(); let e = await see();
-  if (e.m === s.m) { log('왼쪽으로는 더 갈 시각이 없어 오른쪽으로 민다'); await finger([[x + w * .2, my], [x + w * .5, my], [x + w * .8, my]], 700); await rest(); e = await see(); }
+  if (e.m === s.m) { log('왼쪽으로는 더 갈 시각이 없어 오른쪽으로 민다'); const f = await page.js('return window.__free();') || [x + w * .2, my]; await finger([f, [x + w * .5, f[1]], [x + w * .8, f[1]]], 700); await rest(); e = await see(); }
   check(e.m !== s.m, '하루에서도 밀면 시각이 흐른다', { 앞: s.m, 뒤: e.m, 한장평균ms: +((e.busy - s.busy) / Math.max(1, e.paints - s.paints)).toFixed(1) }); await sleep(600); await looks('06-day-scrub', '하루에서 민 뒤');
   await finger([[x + w * .85, my], [x + w * .5, my], [x + w * .1, my]], 700); await rest(); await looks('06-day-noon', '하루의 처음');
 });

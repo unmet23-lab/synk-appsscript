@@ -37,7 +37,7 @@ export class Brain {
   next(t, asked, day) { return this.#ask('next', [t, asked, day]); }
   versus(t, stops) { return this.#ask('versus', [t, stops]); }
   others(stops, i, t, n) { return this.#ask('others', [stops, i, t, n]); }
-  insert(stops, id, t) { return this.#ask('insert', [stops, id, t]); }
+  insert(stops, id, t, at) { return this.#ask('insert', [stops, id, t, at]); }
   late(stops, t, when) { return this.#ask('late', [stops, t, when]); }
   shelter(stops, t) { return this.#ask('shelter', [stops, t]); }
   hunch(t, edits, stops) { return this.#ask('hunch', [t, edits, stops]); }

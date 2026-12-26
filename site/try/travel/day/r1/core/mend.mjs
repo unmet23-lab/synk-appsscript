@@ -3,6 +3,7 @@ import { PLACES, PLACE } from './places.mjs';
 import { move } from './move.mjs';
 import { chosen, sheet } from './names.mjs';
 import { board, doors, fit, timing, hunger, idle, trip, hollow, range, barred, tidy, five, over, WAIT, GAP, LUNCH, DINNER } from './score.mjs';
+import { fits } from './hours.mjs';
 import { pick } from './search.mjs';
 
 const TIMES = { lunch: LUNCH, dinner: DINNER };
@@ -233,7 +234,17 @@ const rough = (a, c) => c.value - a.value;
 
 /* 찾아 넣은 곳을 가장 좋은 자리에 넣는다. 시간이 모자라면 다른 곳을 짧게 하고, 그래도 모자라면 덜 맞는 곳부터 뺀다.
    그 곳이 닫혀 있거나 셋을 빼도 들어가지 않으면 i가 -1이다 */
-export function insert(stops, id, raw) {
+/* 한 곳을 빼서 빈 자리(room)의 앞뒤 곳 사이에 다녀올 수 있으면 앞 곳에서 가는 길을 준다. 끼니 사이라 식당은 넣지 않는다 */
+const LEAST = 30, NEAR = 20;
+export function between(stops, room, p, t) {
+  const before = stops[room.i - 1], after = stops[room.i];
+  if (p.kind === 'eat' || stops.some(s => s.id === p.id)) return null;
+  const come = move(before.id, p.id), leave = move(p.id, after.id);
+  if (come.min > NEAR || leave.min > NEAR || come.min + LEAST + leave.min > room.min + after.go.min) return null;
+  return fits(p, t.date, room.from + come.min, LEAST, 10) && !barred(p, t) ? come : null;
+}
+/* at은 비어 있어 채우러 오신 자리다. 거기 그대로 들어가면 다른 곳의 차례는 건드리지 않는다 */
+export function insert(stops, id, raw, at = -1) {
   const t = sheet(raw), b = board(t), p = PLACE[id], old = stops.findIndex(s => s.id === id);
   const none = { stops, i: old, cut: [], late: stops.some(s => s.late) };
   if (!p || old >= 0) return none;
@@ -244,11 +255,12 @@ export function insert(stops, id, raw) {
   const price = p => { const { score, why } = fit(p, t); return score - (why.unsure || 0); };
   const worth = new Map(line.map(s => [s, price(s.p)])), able = line.filter(s => !s.mine && !held.has(s.p.id));
   const was = run(b, line, head);
-  const tryOut = (size, strict) => {
+  const tryOut = (size, strict, only = -1) => {
     const found = [];
     for (const cut of pick(able, size)) {
       const left = line.filter(s => !cut.includes(s)), lost = cut.reduce((v, s) => v + worth.get(s), 0);
       for (let i = 0; i <= left.length; i += 1) {
+        if (only >= 0 && i !== only) continue;
         const next = [...left.slice(0, i), one, ...left.slice(i)], loss = lost + .85 * back(next), tight = run(b, squeeze(next), head);
         if (tight.bad > was.bad || strict && tight.more > was.more) continue;
         found.push({ line: next, cut, head, loss, value: Math.max(tight.value, run(b, next, head).value) - loss });
@@ -256,13 +268,17 @@ export function insert(stops, id, raw) {
     }
     return found;
   };
+  const put = found => {
+    const best = choose(b, found.sort(rough).slice(0, 5)), out = write(b, best.line, head);
+    return { stops: out, i: out.findIndex(s => s.id === id), cut: best.cut.map(s => s.p.id), late: out.some(s => s.late) };
+  };
+  const gap = at < 0 ? [] : tryOut(0, true, at);
+  if (gap.length) return put(gap);
   /* 식당을 넣으시면 그 끼니의 식당과 바꾸는 것이 먼저다. 바꿀 수 없을 때만 한 끼를 더한다 */
   for (const strict of p.kind === 'eat' ? [true, false] : [false]) {
     for (let size = 0; size <= Math.min(3, able.length); size += 1) {
       const found = tryOut(size, strict);
-      if (!found.length) continue;
-      const best = choose(b, found.sort(rough).slice(0, 5)), out = write(b, best.line, head);
-      return { stops: out, i: out.findIndex(s => s.id === id), cut: best.cut.map(s => s.p.id), late: out.some(s => s.late) };
+      if (found.length) return put(found);
     }
   }
   return none;

@@ -538,14 +538,16 @@ export const day = {
     const edits = [...S.edits, { how: 'drop', id: s.id }];
     /* 첫 곳을 빼면 새 첫 곳에는 앞 길이 없다. 남겨 두면 하루의 뒷부분만 받은 것으로 센다 */
     const stops = E.ease(S.stops.filter(x => x !== s).map((x, k) => k ? x : { ...x, go: null, wait: 0 }), t), room = W.hole(stops);
-    was.text = [`${W.josa(nameAt(s), '을')} 뺐습니다.`, room?.text].filter(Boolean).join(' ');
+    /* 비는 시간이 생기면 그 말만 보인다. 무엇을 뺐는지는 방금 누르셨으니 화면 읽기에만 들린다 */
+    const said = `${W.josa(nameAt(s), '을')} 뺐습니다.`;
+    was.text = room ? `<span class="unseen">${said}</span> ${room.text}` : said;
     was.room = room;
     this.change({ t, edits, stops, was, at: Math.min(i, stops.length - 1) });
     scene.hunch();
   },
-  /* 찾아서 고른 곳을 가장 좋은 자리에 넣는다 */
-  add(id) {
-    const r = E.insert(S.stops, id, S.t), name = PLACE[id].name;
+  /* 찾아서 고른 곳을 가장 좋은 자리에 넣는다. at은 비어 있어 채우러 오신 자리다 */
+  add(id, at) {
+    const r = E.insert(S.stops, id, S.t, at), name = PLACE[id].name;
     if (r.i < 0 || !r.stops.some(s => s.id === id)) return notices({ key: 'no-room', text: `${W.josa(name, '은')} 이 하루에 넣을 시간이 없습니다.` });
     const cut = r.cut.length ? ` 시간이 모자라 ${W.josa(W.list(r.cut.map(x => PLACE[x].name)), '을')} 뺐습니다.` : '';
     const was = keepsake(`${W.josa(name, '을')} 넣었습니다.${cut}`), t = { ...S.t, must: [...new Set([...S.t.must, id])], skip: S.t.skip.filter(x => x !== id) };

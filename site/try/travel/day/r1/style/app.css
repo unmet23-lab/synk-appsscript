@@ -199,7 +199,6 @@ h1 .num { font-weight: inherit; white-space: nowrap; }
 .stop button {
   position: absolute; z-index: 2; white-space: nowrap; pointer-events: auto; padding: .1875rem .4375rem .25rem; font-size: .875rem;
   font-weight: 600; line-height: 1.25; letter-spacing: -.045em; background: var(--white); color: var(--black);
-  transition: background .2s, color .2s;
 }
 .stop button::before { content: ''; position: absolute; inset: -.6rem -.25rem; }
 .stop.now button { background: var(--black); color: var(--white); }

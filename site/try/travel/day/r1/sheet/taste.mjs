@@ -110,8 +110,9 @@ function answers(it, live) {
   });
   const left = live ? all.filter(([, value]) => !value) : [];
   if (left.length) {
-    const li = make('li', 'open');
-    li.append(make('small', '', '더 정하기'), ...left.map(([name, , run]) => act(name, 'text', go(run))));
+    const li = make('li', 'open'), more = make('div');
+    more.append(...left.map(([name, , run]) => act(name, 'text', go(run))));
+    li.append(make('small', '', '더 정하기'), more);
     rows.push(li);
   }
   return section(live ? '이번 하루의 답' : '지금까지 고른 답', rows);

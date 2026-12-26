@@ -44,3 +44,6 @@ window.__layout = () => {
 };
 window.__lose = () => { window.__x = city.gpu?.gl.getExtension('WEBGL_lose_context'); window.__x?.loseContext(); return Boolean(window.__x); };
 window.__back = () => { window.__x?.restoreContext(); return true; };
+
+/** 이름표나 단추가 없는 모형 위의 자리. 이름표 위에서 시작한 밀기는 앱이 아직 받지 않는다 */
+window.__free = () => { const r = document.querySelector('#table').getBoundingClientRect(); for (let k = .1; k < .45; k += .02) for (let j = .06; j < .4; j += .03) { const p = [r.left + r.width * j, Math.min(r.bottom, innerHeight) * k], e = document.elementFromPoint(...p); if (e?.closest('#table') && !e.closest('button')) return p.map(Math.round); } return null; };

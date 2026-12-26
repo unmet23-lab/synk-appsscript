@@ -1,10 +1,9 @@
 /* 곳 찾기. 첫 물음에서는 꼭 갈 곳을 담고, 다 짠 하루에서는 고른 곳을 바로 넣는다 */
 import { S, make, sound } from '../stage.mjs';
 import { PLACES, PLACE } from '../core/places.mjs';
-import { rest, fits } from '../core/hours.mjs';
-import { move } from '../core/move.mjs';
+import { rest } from '../core/hours.mjs';
+import { between } from '../core/mend.mjs';
 import * as E from '../core/engine.mjs';
-import { barred } from '../core/score.mjs';
 import * as W from '../core/words.mjs';
 import { small } from '../view/pictures.mjs';
 import { speak } from '../view/say.mjs';
@@ -28,15 +27,6 @@ function hit(p, q) {
   if (/^[ㄱ-ㅎ]+$/.test(q)) return b.cho.startsWith(q) ? 3 : b.cho.includes(q) ? 2 : 0;
   return b.all.includes(q) ? 1 : 0;
 }
-/* 한 곳을 빼서 빈 자리(room)에 넣으러 왔을 때, 앞뒤 곳 사이에 다녀올 수 있으면 앞 곳에서 가는 길을 준다. 끼니 사이라 식당은 권하지 않는다 */
-const LEAST = 30, NEAR = 20;
-function between(p, room) {
-  const before = S.stops[room.i - 1], after = S.stops[room.i];
-  if (p.kind === 'eat' || S.stops.some(s => s.id === p.id)) return null;
-  const come = move(before.id, p.id), leave = move(p.id, after.id);
-  if (come.min > NEAR || leave.min > NEAR || come.min + LEAST + leave.min > room.min + after.go.min) return null;
-  return fits(p, S.t.date, room.from + come.min, LEAST, 10) && !barred(p, S.t) ? come : null;
-}
 const NONE = '아직 모르는 곳입니다. 다른 이름이나 동네로 찾아보세요.';
 const KIND = { all: '전체', walk: '걷기', art: '전시', market: '시장', river: '강가', shop: '가게', view: '전망', eat: '밥', cafe: '카페' };
 
@@ -51,7 +41,7 @@ function find() {
       ask.redraw();
     },
   }), was = [...S.t.must], input = make('input'), tabs = make('div', 'tabs'), list = make('ul');
-  const room = adding && S.back?.room, slot = new Map(PLACES.map(p => [p.id, room ? between(p, room) : null]));
+  const room = adding && S.back?.room, slot = new Map(PLACES.map(p => [p.id, room ? between(S.stops, room, p, S.t) : null]));
   const rank = new Map(PLACES.map(p => [p.id, E.fit(p, S.t).score + (slot.get(p.id) ? 9 : 0)]));
   let kind = 'all';
   Object.assign(input, { type: 'search', placeholder: adding ? '넣을 곳 찾기' : '꼭 갈 곳 찾기', autocomplete: 'off', spellcheck: false, enterKeyHint: 'search' });
@@ -95,7 +85,7 @@ function find() {
       if (adding) {
         if (has(p)) return;
         it.close();
-        setTimeout(() => { if (S.scene === 'day') day.add(p.id); }, 200);
+        setTimeout(() => { if (S.scene === 'day') day.add(p.id, go ? room.i : undefined); }, 200);
         return;
       }
       S.t = { ...S.t, must: has(p) ? S.t.must.filter(x => x !== p.id) : [...S.t.must, p.id] };
