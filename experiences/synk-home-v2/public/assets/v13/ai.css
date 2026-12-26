@@ -570,6 +570,22 @@ video.on{opacity:1}
   .big .cur-row .t{font-size:calc(var(--fl)*1.08/var(--tz))}
   .big:lang(en) .cur-row .t{font-size:calc(min(4vw,29px)*1.05/var(--tz))}
   .big .slot{grid-template-columns:minmax(0,1fr) auto}
+  .big .won li{grid-template-columns:minmax(0,1fr);padding-bottom:7px}
+  .huge .slot{grid-template-columns:minmax(0,1fr);gap:4px 0}
+  .huge .slot .d,.huge .slot .h{grid-area:auto}
+  .big .screen .s>p{font-size:calc(5.1cqw*min(1.3,var(--tz))/var(--tz))}
+  .big .screen .at b{font-size:calc(5cqw*min(1.3,var(--tz))/var(--tz))}
+  .big:lang(en) .screen .at b{font-size:calc(4.2cqw*min(1.3,var(--tz))/var(--tz))}
+  .big .screen .at small{font-size:calc(13px*min(1.3,var(--tz))/var(--tz))}
+  .big .stage .ttl{font-size:calc(min(8.8vw,72px)*1.1/var(--tz))}
+  .big:lang(en) .stage .ttl{font-size:calc(min(8.4vw,68px)*1.1/var(--tz))}
+  .big .cap time{font-size:calc(min(18vw,130px)/var(--tz))}
+  .big .cap b{font-size:calc(min(5.2vw,36px)*1.2/var(--tz))}
+  .big:lang(en) .cap b{font-size:calc(min(4.8vw,34px)*1.2/var(--tz))}
+  .big .solo{height:auto}
+  .big .solo .pic{flex:none;height:min(96vw,58svh)}
+  .big .work .play{font-size:calc(min(15px,3.85vw)*1.15/var(--tz))}
+  .big:lang(en) .work .play{font-size:calc(min(14px,3.6vw)*1.1/var(--tz))}
 }
 /* 넓은 화면에서는 작은 글씨도 화면을 따라 자란다 */
 @media (min-width:1700px){
@@ -723,6 +739,15 @@ video.on{opacity:1}
   .big .times .head{display:block}
   .big .times .head .fact{margin-top:10px}
   .big .slot .h{font-size:calc(13px*1.1/var(--tz))}
+  .big .slot,.big:lang(en) .slot{height:auto;min-height:76px;padding-top:8px;padding-bottom:8px}
+  .big .slot b{white-space:normal;font-size:calc(min(4.6vw,8.6svh)*1.04/var(--tz))}
+  .big:lang(en) .slot b{font-size:calc(min(2.65vw,6svh)*1.2/var(--tz))}
+  .big .tryit .line b{font-size:calc(min(5.7vw,10.6svh)*1.04/var(--tz))}
+  .big:lang(en) .tryit .line b{font-size:calc(min(3.9vw,8svh)*1.06/var(--tz))}
+  .big .solo .pic .ttl{font-size:calc(min(5.3vw,10.4svh)/var(--tz))}
+  .big:lang(en) .solo .pic .ttl{font-size:calc(min(4.7vw,9.4svh)/var(--tz))}
+  .big .stage .ttl{font-size:calc(min(3.55vw,7.4vh)*1.04/var(--tz))}
+  .big:lang(en) .stage .ttl{font-size:calc(min(3.3vw,7vh)*1.04/var(--tz))}
   .big:lang(en) .hall .deck button{font-size:calc(17px*1.02/var(--tz))}
   .big:lang(en) .hall .bar .go{display:none}
   .big:lang(en) .hall .bar .cta b{font-size:calc(18px*1.02/var(--tz))}

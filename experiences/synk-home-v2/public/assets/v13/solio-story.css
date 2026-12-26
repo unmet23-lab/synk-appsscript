@@ -149,6 +149,7 @@
 /* 달 번호는 그림 밑에도 글자로 깔아 둔다. 그림을 아직 못 받았거나 끝내 못 받아도 열두 달을 보고 고를 수 있다 */
 .mon::before{content:counter(m) "월";content:counter(m) "월"/"";position:absolute;z-index:-1;left:0;right:0;bottom:0;height:calc(100%*var(--hh)/(var(--b) - var(--t)));display:grid;place-items:center;font-size:clamp(14px,var(--V)*.045,40px);font-weight:700;letter-spacing:-.05em}
 .mon:has(input:checked)::before{background:#0a0a0a;color:#fff}
+.noink .mon:has(input:checked)::before{z-index:2}   /* 고른 달의 검은 조각 그림을 못 받았을 때 */
 .mon i{position:absolute;z-index:2;left:0;right:0;bottom:0;height:calc(100%*var(--hh)/(var(--b) - var(--t)));opacity:0;transition:opacity .2s;background-repeat:no-repeat;background-size:calc(8500%/var(--w)) calc(1400%/var(--hh));background-position:calc(100%*(var(--x) - 7.5)/(85 - var(--w))) calc(100%*(var(--b) - var(--hh) - 74)/(14 - var(--hh)))}
 .year.near .mon i{background-image:url(/assets/v13/img/solio-story/year-ink-20261226.webp)}
 .mon b{position:absolute;z-index:2;left:50%;top:0;translate:-50% 0;font-size:clamp(13px,var(--V)*.03,26px);font-weight:700;letter-spacing:-.05em;line-height:1.2;white-space:nowrap;transition:opacity .2s}
@@ -523,6 +524,7 @@
 .big .y-won{font-size:calc(var(--s)/var(--tz))}
 .big .y-won.w{font-size:calc(var(--s)*.66/var(--tz))}
 .big .mon b{font-size:calc(clamp(13px,var(--V)*.03,26px)*1.15/var(--tz))}
+@media (min-width:561px) and (orientation:landscape){.big .drafts h2{white-space:normal;font-size:calc(min(2.9vw,5.6vh)/var(--tz));text-wrap:balance}}   /* 두 칸이 나란한 창의 제목은 제 칸을 넘지 않는다 */
 @media (max-width:560px),(orientation:portrait){
   .big .ttl,.big .txt h2,.big .txt h2 span,.big .purse h2,.big .purse h2 span{white-space:normal}
   .big .due{grid-template-columns:1fr}
@@ -541,7 +543,13 @@
   .big .faces button{white-space:normal;line-height:1.1}
   #solio-trial .sum{font-size:min(17.4vw,150px)}
   .q-what .q-sum{font-size:min(24vw,190px)}
-  .big .q-act{white-space:normal;line-height:1.25}
+  .big .q-act{white-space:normal;line-height:1.25;font-size:calc(min(4.9vw,34px)*1.2/var(--tz))}
+  .big .q-steps li{flex:1 0 auto}
+  .big .dawn .foot h1,.big .dawn .hint{font-size:calc(15px*1.1/var(--tz))}
+  .big .dawn .foot .go{font-size:calc(21px*1.04/var(--tz))}
+  .big .doors3 button{display:flex;flex-direction:column;height:auto}
+  .big .doors3 img{position:static;height:min(22vw,150px)}
+  .big .doors3 span{position:static;flex:1;min-height:34px;padding:5px 2px;font-size:calc(clamp(14px,2.4vw,19px)*min(1.35,var(--tz))/var(--tz));line-height:1.25}
   .get .os{font-size:17.8vw}
   #solio-practice .sp-hero .sp-hero-val:not([data-tone="error"]){font-size:calc(min(14vw,100px,(100vw - 2*var(--pad))/var(--n,1)/.54)/var(--tz,1))}
 }
@@ -558,6 +566,16 @@
   .big .talk,.big .team .talk{font-size:calc(22px*1.2/var(--tz))}
   .big .year .cap{font-size:calc(15px*1.3/var(--tz))}
   .big .tale .cta{font-size:calc(17px*1.1/var(--tz))}
+  .big .dawn .foot .go{font-size:calc(26px*1.04/var(--tz))}
+  .big .team .ttl{font-size:calc(min(6.2vw,52px)*1.08/var(--tz))}
+  .big .won{font-size:calc(min(7.6vw,14.4svh)*1.04/var(--tz))}
+  .big .next .say{flex-wrap:wrap}
+  .big .doors3 span{font-size:calc(15px*1.04/var(--tz))}
+  .big #solio-trial .sum{font-size:calc(min(14.2vw,23svh)/var(--tz))}
+  .big .due button{gap:6px;padding:0 10px;font-size:calc(16px*1.08/var(--tz))}
+  .big .q-act{white-space:normal}
+  .big .q-what .q-sum{font-size:calc(min(13.2vw,27svh)/var(--tz))}
+  .big .q-msg .q-sum{font-size:calc(min(10.6vw,24svh)/var(--tz))}
   .big .team .say{flex-wrap:wrap}
   .big .team .say>div{width:min(100%,44vw)}
   .big .sc.below .txt{grid-template-columns:minmax(0,1fr)}

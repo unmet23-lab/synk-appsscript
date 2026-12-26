@@ -123,9 +123,11 @@
     };
     key.hidden = false;
     key.addEventListener('click', () => play(clip.paused));
+    onHold.push((on) => { if (on) play(false); });               // 창을 연 채로 기기의 움직임 줄이기를 켠 손님
     sheet(drafts, $$('[data-drafts]'), '.src,.out,.x', () => {
       const calm = stopped || still.matches;
       if (!clip.src) { clip.poster = clip.dataset.poster; clip.src = clip.dataset.v; }
+      $$('img', drafts).forEach((i) => { if (i.complete && !i.naturalWidth) i.src = i.src; });   // 한 번 못 받은 사진도 다시 받는다
       clip.currentTime = 0;
       play(!calm);
       if (calm || phone.matches || !$$('img', drafts).every((i) => i.complete && i.naturalWidth)) return [];   // 사진이 아직 안 왔으면 날리지 않고 제자리에 뜬다
@@ -226,7 +228,7 @@
     hits.forEach((x, i) => {
       const pick = () => { done(); put(i + 1, stopped || still.matches); speak(i + 1); };
       x.addEventListener('change', pick);
-      x.addEventListener('click', () => { if (tour.length && at === i + 1) pick(); });   // 저절로 짚고 있던 그 달을 누르면 change가 오지 않는다
+      x.addEventListener('click', () => { if (year.classList.contains('wait') && at === i + 1) pick(); });   // 이미 골라져 있던 달을 누르면 change가 오지 않는다. 쌓기를 기다리는 동안에도 고른 것으로 친다
     });
     // 멈추면 세던 금액과 쌓이던 동전도 그 자리에서 끝난 모습으로 선다
     onHold.push((on) => {
@@ -234,7 +236,7 @@
       if (year.classList.contains('wait')) may(); else put(at, true);
       $$('.bare', year).forEach((p) => p.getAnimations().forEach((a) => a.finish()));
     });
-    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); year.classList.add('near'); $$('.bare img', year).forEach((i) => { i.loading = 'eager'; }); } }, { rootMargin: '160% 0px' }).observe(year);
+    new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); year.classList.add('near'); $$('.bare img', year).forEach((i) => { i.loading = 'eager'; }); const ink = new Image(); ink.onerror = () => year.classList.add('noink'); ink.src = getComputedStyle($('i', mons[0])).backgroundImage.replace(/^url\(["']?|["']?\)$/g, ''); } }, { rootMargin: '160% 0px' }).observe(year);
     if (!stopped) {
       year.classList.add('wait');
       new IntersectionObserver(([e], io) => {

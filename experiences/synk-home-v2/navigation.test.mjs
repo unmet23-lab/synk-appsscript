@@ -445,23 +445,25 @@ test('홈페이지 이동 준비', async t => {
       7: '7월 26일까지 아직 계산 전 부가세', 8: '8월 낼 세금 없음 다음 납부까지 여유 있습니다.', 9: '9월 낼 세금 없음 다음 납부까지 여유 있습니다.',
       10: '10월 25일까지 아직 계산 전 부가세 예정고지', 11: '11월 30일까지 147만 원 종합소득세 중간예납', 12: '12월 낼 세금 없음 다음 납부까지 여유 있습니다.',
     };
-    // 동전이 다 쌓인 뒤에 고르는 손님, 쌓이는 도중에 다른 달이나 짚고 있던 1월을 누르는 손님, 보는 도중에 움직임 줄이기를 켠 손님, 그림을 받지 못한 손님
+    // 동전이 다 쌓인 뒤에 고르는 손님, 쌓이는 도중에 다른 달이나 짚고 있던 1월을 누르는 손님, 동전 그림을 기다리는 동안 5월을 누르는 손님, 보는 도중에 움직임 줄이기를 켠 손님, 그림을 받지 못한 손님
     const early = { other: 11, same: 1 };
-    for (const [width, height, how] of [[1440, 900, ''], [390, 664, ''], [820, 1106, ''], [390, 664, 'other'], [1440, 900, 'same'], [1440, 900, 'calm'], [1440, 900, 'noPicture']]) {
-      let asked = 0;                                           // 15초 시안을 받으러 간 횟수
+    for (const [width, height, how] of [[1440, 900, ''], [390, 664, ''], [820, 1106, ''], [390, 664, 'other'], [1440, 900, 'same'], [390, 664, 'waiting'], [1440, 900, 'calm'], [1440, 900, 'noPicture']]) {
+      let asked = 0, offline = how === 'noPicture', coins;     // 15초 시안을 받으러 간 횟수, 그림이 끊긴 동안, 늦게 오는 동전 그림
+      const late = new Promise(done => { coins = done; });
       const tag = `${width} ${how}`, page = await browser.newPage({ viewport: { width, height } });
       page.setDefaultTimeout(20000);
       t.after(() => page.close());
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.route('**/*', route => {
+      await page.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url()), css = url.pathname.endsWith('.css');
         if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });
         if (url.pathname.endsWith('/draft.mp4')) asked++;
         if (url.origin !== origin) return route.abort();
         if (css || url.pathname === '/assets/v13/solio-story.js') return route.fulfill({ contentType: css ? 'text/css' : 'text/javascript', body: source(url.pathname.slice(1)) });
         if (url.pathname.endsWith('.woff2')) return route.fulfill({ contentType: 'font/woff2', body: fs.readFileSync(new URL(url.pathname.slice(1), root)) });
-        if (/\/solio-story\/.+\.webp$/.test(url.pathname) && how !== 'noPicture') return route.fulfill({ contentType: 'image/webp', body: fs.readFileSync(new URL(url.pathname.slice(1), root)) });
+        if (how === 'waiting' && url.pathname.includes('/year-bare')) await late;
+        if (/\/solio-story\/.+\.webp$/.test(url.pathname) && !offline) return route.fulfill({ contentType: 'image/webp', body: fs.readFileSync(new URL(url.pathname.slice(1), root)) });
         return route.abort();
       });
       await page.goto(origin + '/shift/solio/', { waitUntil: 'domcontentloaded' });
@@ -476,9 +478,15 @@ test('홈페이지 이동 준비', async t => {
       };
       // 손님처럼 그 앞에서부터 내려온다. 장면에 닿기 전에 그림을 다 받는다
       await page.evaluate(async () => { await document.fonts.ready; scrollTo({ top: document.querySelector('.year').getBoundingClientRect().top + scrollY - innerHeight * 1.5, behavior: 'instant' }); });
-      if (how !== 'noPicture') await page.waitForFunction(() => [...document.querySelectorAll('.year .stage img')].every(i => i.complete && i.naturalWidth));
+      if (how !== 'noPicture') await page.waitForFunction(n => [...document.querySelectorAll('.year .stage img')].slice(0, n).every(i => i.complete && i.naturalWidth), how === 'waiting' ? 1 : 99);
       if (how === 'calm') await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.evaluate(() => document.querySelector('.year .stage').scrollIntoView({ block: 'center', behavior: 'instant' }));
+      if (how === 'waiting') {                                 // 처음부터 5월이 골라져 있어 눌러도 값은 그대로다. 그래도 고른 것으로 쳐서 움직임을 시작하지 않는다
+        await pick(5); coins();
+        const seen = await page.evaluate(async () => { const months = new Set(), end = performance.now() + 2600; while (performance.now() < end) { months.add(document.querySelector('.mon input:checked').value); await new Promise(requestAnimationFrame); } return [...months]; });
+        assert.deepEqual(seen, ['5'], `${tag}: 5월을 누른 뒤에 지나간 달`);
+        continue;
+      }
       if (early[how]) {
         await page.waitForFunction(() => document.querySelector('.year').classList.contains('begun'));
         await pick(early[how]);
@@ -519,8 +527,10 @@ test('홈페이지 이동 준비', async t => {
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => !document.querySelector('.drafts').open);
       await back(`${tag}: 닫은 뒤 초점이 단추로 돌아오지 않는다`);
+      offline = false;                                         // 연결이 돌아온 뒤 다시 열면 처음에 못 받은 카드도 채워진다
       await page.locator('#noya .hot[data-drafts]').click();
       assert.equal(await open(), true, `${tag}: 벽의 포스터로 밑그림 창이 열리지 않는다`);
+      await page.waitForFunction(() => [...document.querySelectorAll('.drafts .cards img')].every(i => i.naturalWidth), null, { timeout: 6000 }).catch(() => assert.fail(`${tag}: 다시 열어도 카드가 비어 있다`));
       await page.locator('.drafts .x').click();
       await page.waitForFunction(() => !document.querySelector('.drafts').open);
       await back(`${tag}: 포스터로 열었다 닫은 뒤 초점이 단추에 없다`);
@@ -561,8 +571,8 @@ test('홈페이지 이동 준비', async t => {
     }
   });
 
-  await t.test('글자를 2배로 키운 휴대폰에서도 상세 쪽 다섯은 옆으로 넓어지지 않는다', async t => {
-    const context = await browser.newContext({ viewport: { width: 360, height: 651 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  for (const [name, width, height, zoom] of [['2배로 키운 휴대폰', 360, 651, 200], ['1.5배로 키운 눕힌 태블릿', 1180, 820, 150]]) await t.test(`글자를 ${name}에서도 상세 쪽 다섯은 옆으로 넓어지지 않고, 줄마다 이름과 설명, 금액이 겹치지 않는다`, async t => {
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     t.after(() => context.close());
     await context.route('**/*', route => {
       const request = route.request(), url = new URL(request.url()), file = url.pathname.slice(1);
@@ -570,18 +580,25 @@ test('홈페이지 이동 준비', async t => {
       if (url.origin !== origin) return route.abort();
       if (file.endsWith('.woff2')) return route.fulfill({ contentType: 'font/woff2', body: fs.readFileSync(new URL(file, root)) });
       if (file.endsWith('/pagenav.js')) return route.fulfill({ contentType: 'text/javascript', body: source(file) });
-      // 기기의 글자 크기 설정처럼 글자만 2배로 키운다
-      if (file.endsWith('.css')) return route.fulfill({ contentType: 'text/css', body: source(file) + (file.endsWith('/pages.css') ? '\nhtml{-webkit-text-size-adjust:200%!important;text-size-adjust:200%!important}' : '') });
+      // 기기의 글자 크기 설정처럼 글자만 키운다
+      if (file.endsWith('.css')) return route.fulfill({ contentType: 'text/css', body: source(file) + (file.endsWith('/pages.css') ? `\nhtml{-webkit-text-size-adjust:${zoom}%!important;text-size-adjust:${zoom}%!important}` : '') });
       return route.abort();
     });
     for (const start of ['/shift/solio/', '/studio/', '/en/studio/', '/ai/', '/en/ai/']) {
       const page = await context.newPage();
       await page.goto(origin + start, { waitUntil: 'load' });
       await page.evaluate(() => document.fonts.ready.then(() => {}));
-      assert.ok(await page.evaluate(() => document.documentElement.classList.contains('huge')), `${start}: 키운 글자를 알아보지 못한다`);
+      assert.ok(await page.evaluate(() => document.documentElement.classList.contains('big')), `${start}: 키운 글자를 알아보지 못한다`);
       // 배율을 알아본 뒤 글이 다시 자리 잡고 나서 쪽 폭이 맞춰진다
-      await page.waitForFunction(() => innerWidth === 360, null, { timeout: 4000 })
+      await page.waitForFunction(want => innerWidth === want, width, { timeout: 4000 })
         .catch(async () => assert.fail(`${start}: 화면보다 넓은 글이 있어 쪽이 ${await page.evaluate(() => innerWidth)}px로 넓어진다`));
+      assert.deepEqual(await page.evaluate(() => {
+        const lines = [...document.querySelectorAll('main :is(.line,.slot,.rates li) :is(b,.fact,.d,.h,p,small),main :is(.q-sum,.q-big2,.won)')].filter(e => e.checkVisibility({ visibilityProperty: true })).flatMap(e => {
+          const r = document.createRange(); r.selectNodeContents(e);
+          return [...r.getClientRects()].filter(q => q.width > 3).map(q => ({ e, l: q.left, r: q.right, t: q.top + q.height * 0.16, b: q.bottom - q.height * 0.16 }));
+        });
+        return [...new Set(lines.flatMap((x, i) => lines.slice(i + 1).filter(y => !x.e.contains(y.e) && !y.e.contains(x.e) && Math.min(x.r, y.r) - Math.max(x.l, y.l) > 4 && Math.min(x.b, y.b) - Math.max(x.t, y.t) > 3).map(y => `${x.e.textContent.trim().slice(0, 20)} × ${y.e.textContent.trim().slice(0, 20)}`)))];
+      }), [], `${start}: 겹친 글`);
       await page.close();
     }
   });
