@@ -321,7 +321,7 @@ export function createTodayDeckView(host, send, doc, { reduced = () => false } =
     deck = nextDeck; sc = scene;
     const r = build(), { phase } = deck, was = had?.phase || '', closeup = isNear(phase), f = scene.foot || {};
     if (gen !== deck.gen) {
-      if (gen) { r.clear(); ghost?.remove(); ghost = null; slip.replaceChildren(); if (raf) win?.cancelAnimationFrame?.(raf); raf = 0; }
+      if (gen) { r.clear(); ghost?.remove(); ghost = null; slip.replaceChildren(); lines.replaceChildren(); if (raf) win?.cancelAnimationFrame?.(raf); raf = 0; }
       gen = deck.gen; slipKey = endKey = linesKey = cardId = ''; cheerKey = 0; slip.classList.remove('on');
     }
     root.dataset.deck = phase;
