@@ -103,6 +103,26 @@ test('적는 칸을 열어 두신 동안 그 값이 다른 곳에서 바뀌면, 
   type(k('way'), 'slip', 'change'); await set('조명 둘', 80000); assert.deepEqual(see(), ['전등', '80000', 'slip']); type(k('g'), ''); await set('조명 셋', 90000); assert.deepEqual(see(), ['전등', '', 'slip']);
   type(k('g'), '95000'); type(k('way'), 'buy', 'change'); await set('조명', 60000); o.save('적기'); await o.until(() => !o.scene().form); assert.deepEqual([o.sent.at(-1).name, o.sent.at(-1).g], ['전등', 95000]);
 });
+test('같은 적는 칸을 다른 곳에서 다시 여셔도 적으시던 글이 남고, 가려진 칸의 글도 다시 보일 때까지 남는다', async t => {
+  const o = await open(t), k = key => o.$(`.tb-d [data-k="${key}"]`), type = (n, v, ev = 'input') => { n.value = v; n.dispatchEvent(new o.window.Event(ev, { bubbles: true })); }, see = () => o.$$('.tb-d [data-k]').map(n => [n.dataset.k, n.value]), again = async id => { await o.ctl.act({ ui: 'book', form: 'demo.add', id }); await o.until(() => o.scene().form); o.draw(); }; await o.add();
+  await again('n1'); assert.deepEqual(see(), [['way', 'buy'], ['name', ''], ['g', ''], ['got', '']]); type(k('name'), '전등'); type(k('got'), '9000'); type(k('way'), 'slip', 'change'); type(k('g'), '70000'); assert.deepEqual(see(), [['way', 'slip'], ['name', '전등'], ['g', '70000']]);
+  // 「오늘」의 줄에서 같은 것을 다시 고치러 오셨다
+  await again('n1'); assert.deepEqual(see(), [['way', 'slip'], ['name', '전등'], ['g', '70000']]); type(k('way'), 'buy', 'change'); assert.deepEqual(see(), [['way', 'buy'], ['name', '전등'], ['g', '70000'], ['got', '9000']]);
+  // 다른 것을 여시거나 닫으셨다가 여시면 새 칸이다
+  await again('n2'); assert.deepEqual(see().slice(1), [['name', ''], ['g', ''], ['got', '']]); type(k('name'), '의자'); o.press('그만두기'); await again('n2'); assert.equal(k('name').value, '');
+  // 「적기」의 단추를 한 번 더 누르셔도 그렇다
+  o.press('그만두기'); for (const name of ['테이블', '큰 테이블']) { o.press('적기', '.tb-m .tools'); o.press('비품 적기'); assert.equal(k('name').value, name === '테이블' ? '' : '테이블'); type(k('name'), name); }
+});
+test('적는 칸을 열어 두신 동안 고르는 칸의 값이 다른 곳에서 바뀌면, 손대지 않으셨을 때는 그 값에 맞는 칸이 선다', async t => {
+  const o = await open(t), k = key => o.$(`.tb-d [data-k="${key}"]`), type = (n, v, ev = 'input') => { n.value = v; n.dispatchEvent(new o.window.Event(ev, { bubbles: true })); }, keys = () => o.$$('.tb-d [data-k]').map(n => n.dataset.k + '=' + n.value); let way = 'buy'; await o.add();
+  // 직원 정보를 열어 두신 동안 마지막 월급을 보내시면 다음 달부터의 시급 칸이 서야 한다. 옛 칸으로 저장하시면 월급으로 되돌아간다
+  const { add } = o.part.forms, was = add.form; add.form = (s, v, id) => { const f = was(s, { ...v, way: v.way ?? way }, id); return { ...f, fields: f.fields.map(x => (x?.key === 'way' ? { ...x, value: way } : x)) }; };
+  const later = async v => { way = v; o.x.tax.accountChanged(); await o.ctl.read(); o.draw(); };
+  await o.ctl.act({ ui: 'book', form: 'demo.add', id: 'n1' }); await o.until(() => o.scene().form); o.draw(); type(k('name'), '전등'); await later('slip'); assert.deepEqual(keys(), ['way=slip', 'name=전등', 'g=']);
+  // 손대신 칸(hand)만 적으시던 글로 본다. 손대지 않으신 고르는 칸은 칸을 다시 지은 뒤에도 지금의 값을 따른다
+  o.ctl.book({ act: 'typing', values: { way: 'slip', name: '전등', g: '' }, hand: ['name'] }); await later('buy'); assert.deepEqual(keys(), ['way=buy', 'name=전등', 'g=', 'got=']);
+  type(k('way'), 'slip', 'change'); await later('buy'); assert.deepEqual(keys(), ['way=slip', 'name=전등', 'g='], '직접 고르신 것은 그대로다');
+});
 test('앞의 답이 늦게 와도 그 사이에 새로 여신 칸과 적으시던 글은 그대로다', async t => {
   const o = await open(t), k = key => o.$(`.tb-d [data-k="${key}"]`), type = (n, v, ev = 'input') => { n.value = v; n.dispatchEvent(new o.window.Event(ev, { bubbles: true })); }, real = o.x.tax.act, write = (name, g) => { o.press('적기'); o.press('비품 적기'); type(k('name'), name); type(k('g'), g); }; let go = null; o.x.tax.act = v => new Promise(done => { go = () => done(real.call(o.x.tax, v)); });
   write('조명', '12000'); o.save('적기'); o.press('그만두기'); write('테이블', '34000'); type(k('way'), 'slip', 'change'); go(); await o.until(() => o.scene().toast?.text === '「조명」을 적었습니다.');

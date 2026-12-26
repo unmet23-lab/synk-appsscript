@@ -5,7 +5,7 @@
 // 날을 세는 법: 첫날은 넣지 않고(민법 제157조), 마지막 날이 토요일이나 공휴일이면 그다음 날까지다(제161조).
 // 들어오신 날: 건강보험은 14일 안(국민건강보험법 제8조 제2항, 시행규칙 제4조 제2항), 국민연금과 고용보험은 다음 달 15일까지(국민연금법 시행규칙 제6조 제1항, 고용보험법 시행령 제7조 제1항). 산재보험은 고용보험으로 신고하면 따로 하지 않는다(고용산재보험료징수법 제16조의10 제7항).
 // 나가신 날: 자격은 그만둔 다음 날에 없어진다(국민연금법 제12조 제1항 제3호, 고용보험법 제14조 제1항 제3호). 건강보험은 그날부터 14일 안(국민건강보험법 제10조 제2항, 시행규칙 제4조 제4항), 나머지는 그만둔 달의 다음 달 15일까지(징수법 제16조의10 제4항).
-// 적으신 표시(told): join.<사람> {at, start, ks: 신고하신 보험}, quit.<사람> {at, end}, brief.<사람> {at, end}, total.<해> {at, who: 그 신고서에 이름이 든 분들}, back.<사람>.<첫 달>.<첫 보험> {at, who, name, list: 달마다의 [{m, np, ei}], np, ei: 그만두신 분께 따로 돌려 드린 보험료}. 들어온 날이나 그만둔 날을 고치시면 다시 선다. grown: 들어온 날이 아니라 뒤에 시간이나 보수가 늘어 드는 보험인가, three: 짧게 일하다 석 달을 채워 들어온 날로 거슬러 드는 보험인가
+// 적으신 표시(told): join.<사람> {at, start, ks: 신고하신 보험}, quit.<사람> {at, end}, brief.<사람> {at, list: 신고하신 달마다의 [{m, from, to}]}, total.<해> {at, who: 그 신고서에 이름이 든 분들}, back.<사람>.<첫 달>.<첫 보험> {at, who, name, list: 달마다의 [{m, np, ei}], np, ei: 그만두신 분께 따로 돌려 드린 보험료}. 같은 열쇠가 있으면 끝에 번호가 붙는다. 들어온 날이나 그만둔 날을 고치시면 다시 선다. grown: 들어온 날이 아니라 뒤에 시간이나 보수가 늘어 드는 보험인가, three: 짧게 일하다 석 달을 채워 들어온 날로 거슬러 드는 보험인가
 const D = require('./solio-tax-days.cjs');
 const C = require('./solio-wage-calc.cjs');
 const R = require('./solio-wage-rates.cjs');
@@ -70,11 +70,14 @@ function reportOf({staff, day, told, today, recs, slipOf, owes, crew, began}) {
     const m = monthOf(p.end), {why} = coverAt(p, m), lost = D.shift(p.end, 1), y = p.end.slice(0, 4), joined = mark('join', p)?.ks || [], list = openIn(p, losesOf(p).map(k => ({k, due: dueOf(k, lost, m)})));
     // 다니시는 동안 시간이 줄어 앞서 빠진 보험과, 시간이 줄어든 첫날. 그때 상실을 신고하셨는지는 솔리오가 모른다
     const was = entryOf(p, p.end), thin = ['hi', 'np'].filter(k => why[k] === 'short' && (was[k] || joined.includes(k))); let since = m; while (thin.length && since > monthOf(p.start) && coverAt(p, D.monthShift(since, -1)).why[thin[0]] === 'short') since = D.monthShift(since, -1);
-    return list.length ? [{id: p.id, name: p.name, end: p.end, lost, list, years: [...(p.start < y && atQuit(p, y - 1) ? [String(y - 1)] : []), y].map(x => yearOf(p, x)), ...(thin.length ? {thin: {ks: thin, on: since + '-01'}} : {})}] : [];
+    // 보수총액은 건강보험과 고용보험의 칸에 적는다. 국민연금만 신고하시면 적을 곳이 없고, 보수총액 신고에 이미 적어 내신 해도 다시 적지 않는다
+    const years = !list.some(x => x.k !== 'np') ? [] : [...(p.start < y && atQuit(p, y - 1) ? [String(y - 1)] : []), y].filter(x => !told.get('total.' + x)?.who?.includes(p.id));
+    return list.length ? [{id: p.id, name: p.name, end: p.end, lost, list, years: years.map(x => yearOf(p, x)), ...(thin.length ? {thin: {ks: thin, on: since + '-01'}} : {})}] : [];
   });
-  const brief = people.filter(p => casual(p) && p.end < today && mark('brief', p)?.end !== p.end && p.ei !== false).flatMap(p => {
-    const all = []; for (let m = monthOf(p.start); m <= monthOf(p.end); m = D.monthShift(m, 1)) { const r = recs.get(keyOf(p, m)), q = C.personAt(p, m); if (r?.off) continue; const slip = r?.sent ? r.slip : slipOf(p, m, r || {}); if (slip.g) all.push({m, from: slip.from, to: slip.to, days: C.cameOf(q, C.planOf(q, m, crew !== false), r || {}, slip.work), pay: slip.taxed, due: dueOf('ei', '', m)}); }
-    const list = openIn(p, all); return list.length ? [{id: p.id, name: p.name, start: p.start, end: p.end, list}] : [];
+  const brief = people.filter(p => casual(p) && p.end < today && p.ei !== false).flatMap(p => {
+    const all = [], done = mark('brief', p)?.list || []; for (let m = monthOf(p.start); m <= monthOf(p.end); m = D.monthShift(m, 1)) { const r = recs.get(keyOf(p, m)), q = C.personAt(p, m); if (r?.off) continue; const slip = r?.sent ? r.slip : slipOf(p, m, r || {}); if (slip.g) all.push({m, from: slip.from, to: slip.to, days: C.cameOf(q, C.planOf(q, m, crew !== false), r || {}, slip.work), pay: slip.taxed, due: dueOf('ei', '', m)}); }
+    // 신고하신 달은 뺀다. 들어온 날이나 그만둔 날을 고쳐 그달에 일한 기간이 달라졌으면 다시 세운다
+    const list = openIn(p, all.filter(x => !done.some(t => t.m === x.m && t.from === x.from && t.to === x.to))); return list.length ? [{id: p.id, name: p.name, start: p.start, end: p.end, list}] : [];
   });
   // 입사 신고 줄이 서 있는 분은 그 줄에서 함께 여쭙는다. 이미 신청해 둔 가게는 새로 오신 분을 공단이 함께 본다
   const aid = applied ? [] : here.filter(p => !briefIn(p) && !join.some(x => x.id === p.id)).flatMap(p => { const gain = gainOf(p, entryOf(p, today)); return gain ? [{id: p.id, name: p.name, gain}] : []; });

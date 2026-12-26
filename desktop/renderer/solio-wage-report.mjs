@@ -27,8 +27,11 @@ const LATE = '기한이 지났으니 오늘 내시는 편이 낫습니다.', ID 
 /* 보험마다의 날과 기한. 솔리오에 적으시기 전에 지난 기한이면 그렇다고 적는다 */
 const datesOf = (s, title, word, list) => ({ t: 'cells', title, side: '', cols: ['보험', word, '신고 기한'], rows: list.map(v => ({ name: INS[v.k], x: whole(v.on, s.today), y: dueKo(s, v.due) })) });
 const dueKo = (s, d) => (d < s.today ? `${whole(d, s.today)} 지남` : `${dayKo(d)}까지`), nearest = (s, p) => dueKo(s, p.list.filter(v => !v.old).map(v => v.due).sort()[0]);
-/* 가장 가까운 기한이 이미 지난 분의 남은 기한들: 「국민연금과 고용보험은 1월 15일까지」. 여러 분을 모은 줄에서는 한 분에 기한이 하나만 보여, 지난 것만 적으면 남은 것을 놓치신다 */
-const restKo = (s, p) => (p.list.some(isLate(s)) ? [...new Set(p.list.map(v => v.due).filter(d => d >= s.today))].sort().map(d => `${insKo(p.list.filter(v => v.due === d).map(v => v.k))}은 ${dueKo(s, d)}`) : []);
+/* 여러 분을 모은 줄의 한 분: 옮겨 적으실 것(cells) 뒤에 기한들을 적는다. 「건강보험은 10월 15일까지, 국민연금과 고용보험은 11월 16일까지」. 줄 오른쪽에는 가장 가까운 것만 서니 나머지를 놓치지 않으시게 한다. 기한이 하나뿐이면 오른쪽의 것으로 된다 */
+function lineOf(s, p, cells) {
+  const days = [...new Set(p.list.map(v => v.due))].sort(), dues = days.length < 2 ? [] : days.map(d => `${insKo(p.list.filter(v => v.due === d).map(v => v.k))}은 ${dueKo(s, d)}`);
+  return [cells.join(', '), dues.join(', ')].filter(Boolean).join('. ');
+}
 /* 그런 기한(is)이 있는 보험. 여러 분이면 누가 무엇인지 나눠 말한다: 「김가람님은 4대보험, 이보라님은 건강보험」. 한 분이면 이름은 줄의 제목에 이미 있다 */
 const whoKo = (list, is) => {
   const by = new Map(); for (const q of list) { const ins = insKo(q.list.filter(is).map(v => v.k)); if (ins) by.set(ins, [...(by.get(ins) || []), q]); }
@@ -46,23 +49,24 @@ const HELP = '지난 한 해 동안 다른 곳에서 고용보험이나 국민�
 const gainRows = (list, staff) => [['사장님이 덜 내실 금액', `한 달에 예상 ${won(sumBy(list, p => p.gain.shop))}`], [staff, `한 달에 예상 ${won(sumBy(list, p => p.gain.staff))}`]], theirs = list => (list.length > 1 ? '직원들이 덜 낼 금액' : `${list[0].name}님이 덜 낼 금액`);
 function joinRow(s, x, t) {
   const list = t.join, [p] = list, one = list.length < 2, k = kit(x), w = when(s, x, list), word = kindsOf(list), mine = list.filter(q => q.gain), gains = mine.length ? [...mine, ...t.aid] : [], ask = gains.length > 0 && !t.applied, rows = [...lateRow(s, list), ...oldRow(list)], choices = [], of = q => (one ? '' : `${q.name}님은 `);
-  const three = list.filter(q => q.list.some(v => v.three)), grown = list.some(q => q.list.some(v => v.grown));
+  const three = list.filter(q => q.list.some(v => v.three)), grown = list.some(q => q.list.some(v => v.grown)), room = 60 - (one ? 0 : list.length);
   if (t.first) rows.push({ text: list.some(q => q.list.some(v => !v.grown && !v.three)) ? '직원을 처음 쓰시는 가게면 사업장부터 등록합니다. 누리집의 「사업장 업무」에서 성립신고를 내시면 되고, 첫 직원이 온 날부터 14일 안입니다.' : `${word}에 처음 드는 가게면 사업장부터 등록합니다. 누리집의 「사업장 업무」에서 성립신고를 내시면 됩니다.` });
   if (grown) rows.push({ text: `일하는 시간이나 보수가 늘어 ${whoKo(list, v => v.grown)}에 새로 들게 되셨습니다.` });
   if (three.length) rows.push({ text: `${one ? '' : namesKo(three) + '은 '}짧게 일하다 석 달을 채우셔서 처음 들어오신 날로 거슬러 고용보험에 듭니다. 신고하시기 전에 근로복지공단 1588-0075에 한 번 확인하세요.` });
   list.forEach((q, i) => {
-    const two = (id, label, sure, what) => choices.push({ t: 'choice', show: true, label: of(q) + label, acts: sure.map(([key, say, on]) => k.put(`${key}${i}`, say, 'do', { do: what, id: q.id, on })) });
+    // 줄 하나의 조각 단추는 예순 개까지다. 여쭐 분이 그보다 많으면 앞의 분부터 여쭙는다
+    const two = (id, why, label, sure) => { if (k.acts.length + sure.length > room) return; rows.push({ text: of(q) + why }); choices.push({ t: 'choice', show: true, label: of(q) + label, acts: sure.map(([key, say, on]) => k.put(`${key}${i}`, say, 'do', { do: id, id: q.id, on })) }); };
     const gray = ['np', 'hi'].filter(y => q.list.some(v => v.k === y)).map(y => INS[y]).join('과 ');
-    if (q.asks.includes('enrolled')) { rows.push({ text: `${of(q)}한 주에 ${timeKo(q.week)}이면 한 달로는 60시간이 넘어, ${gray}에 들어야 하는지가 공단마다 갈릴 수 있습니다.` }); two('enrolled', `${gray}에 가입하실 분인가요`, [['in', '가입해요', true], ['out', '가입하지 않아요', false]], 'enrolled'); }
-    if (q.asks.includes('long')) { rows.push({ text: `${of(q)}한 주에 15시간보다 적게 일하셔서, 석 달 이상 일하실 때만 고용보험에 신고합니다.` }); two('long', '석 달 이상 일하실 분인가요', [['long', '석 달 이상', true], ['brief', '석 달보다 짧게', false]], 'long'); }
+    if (q.asks.includes('enrolled')) two('enrolled', `한 주에 ${timeKo(q.week)}이면 한 달로는 60시간이 넘어, ${gray}에 들어야 하는지가 공단마다 갈릴 수 있습니다.`, `${gray}에 가입하실 분인가요`, [['in', '가입해요', true], ['out', '가입하지 않아요', false]]);
+    if (q.asks.includes('long')) two('long', '한 주에 15시간보다 적게 일하셔서, 석 달 이상 일하실 때만 고용보험에 신고합니다.', '석 달 이상 일하실 분인가요', [['long', '석 달 이상', true], ['brief', '석 달보다 짧게', false]]);
   });
   const half = q => q.list.some(v => v.k === 'np' && !v.on.endsWith('-01')), onKo = q => { const days = [...new Set(q.list.map(v => v.on))]; return days.length < 2 ? `자격취득일 ${whole(days[0], s.today)}` : `자격취득일 ${days.map(d => `${insKo(q.list.filter(v => v.on === d).map(v => v.k))} ${whole(d, s.today)}`).join(', ')}`; };
   const support = !gains.length ? [] : t.applied ? [{ t: 'say', text: `보험료 지원은 이미 신청해 두셨습니다. ${one ? '이분도' : '새로 오신 분도'} 조건에 맞으면 공단이 함께 지원하니 따로 신청하지 않으셔도 됩니다.` }]
     : [{ t: 'table', title: '함께 신청하실 보험료 지원', side: one && gains.length < 2 ? '두루누리' : namesKo(gains), rows: gainRows(gains, theirs(gains)) }, { t: 'say', text: `신청한 달부터 서른여섯 달까지 나라에서 지원하고, 앞의 달 몫은 주지 않습니다. ${t.first ? '사업장을 처음 등록하실 때는 성립신고서의 지원 신청 칸에 표시하시고, 이미 등록하신 가게면 ' : ''}누리집의 「사업장 업무」에서 「두루누리보험료지원」을 고르시면 됩니다.` }, { t: 'say', text: HELP }];
   return x.item('join', { rank: w.rank, title: one ? titled(p.name, `님 ${word} 가입 신고하기`) : `직원 ${list.length}명 ${word} 가입 신고하기`, line: `${w.line}${ask && !w.late.length ? ' 보험료 지원도 함께 신청하세요.' : ''}`, fp: [...list.flatMap(q => [q.id, ...q.list.map(v => v.k + v.due)]), ...w.mark, ask ? turnOf(s.today) : ''],
-    lead: `${word === '고용보험' ? '이번에는 고용보험에만 신고하시면 됩니다. 산재보험은 함께 신고한 것이 됩니다.' : `${list.every(q => q.list.every(v => v.grown)) ? `${word}에 새로 드시는 분을 신고합니다.` : '직원을 새로 쓰시면 4대보험에 신고합니다.'} ${ONE}`} 아래 것을 옮겨 적으시면 됩니다.`,
+    lead: `${word === '고용보험' ? '이번에는 고용보험에만 신고하시면 됩니다. 산재보험은 함께 신고한 것이 됩니다.' : `${list.every(q => q.list.every(v => v.grown)) ? `${word}에 새로 드시는 분을 신고합니다.` : `직원을 새로 쓰시${grown ? '거나 일하는 시간이 늘' : ''}면 4대보험에 신고합니다.`} ${ONE}`} 아래 것을 옮겨 적으시면 됩니다.`,
     blocks: [...(one ? [datesOf(s, '신고서에 적을 날', '자격취득일', p.list), { t: 'table', rows: [['월 보수', won(p.pay)], ['1주 소정근로시간', timeKo(p.week)], ...(half(p) ? [['국민연금 취득 월 납부', '희망하지 않음']] : [])] }]
-      : [{ t: 'list', title: '신고서에 적을 것', side: `${list.length}명`, rows: list.map((q, i) => ({ name: q.name, line: [onKo(q), `월 보수 ${won(q.pay)}`, `1주 ${timeKo(q.week)}`, ...only(q), ...restKo(s, q)].join(', '), text: nearest(s, q), acts: each(k, 'join', q, i) })) }, { t: 'say', text: `건강보험은 자격취득일부터 14일 안, 국민연금과 고용보험은 다음 달 15일까지입니다.${list.some(half) ? ' 국민연금의 「취득 월 납부」는 「희망하지 않음」으로 적으시면 솔리오의 계산과 맞습니다.' : ''}` }]), rows.length ? { t: 'alerts', rows } : null, ...choices, ...support],
+      : [{ t: 'list', title: '신고서에 적을 것', side: `${list.length}명`, rows: list.map((q, i) => ({ name: q.name, line: lineOf(s, q, [onKo(q), `월 보수 ${won(q.pay)}`, `1주 ${timeKo(q.week)}`, ...only(q)]), text: nearest(s, q), acts: each(k, 'join', q, i) })) }, list.some(half) ? { t: 'say', text: '국민연금의 자격취득일이 1일이 아닌 분은 「취득 월 납부」를 「희망하지 않음」으로 적으시면 솔리오의 계산과 맞습니다.' } : null]), rows.length ? { t: 'alerts', rows } : null, ...choices, ...support],
     note: `${grown ? '' : '자격취득일은 들어오신 날입니다. '}${ID} 세무사님께 맡기셨으면 신고가 됐는지 여쭤보신 뒤에 눌러 주세요.`,
     acts: [site(x), ...(ask ? [done(x, 'join', list, '신고와 지원 신청을 했어요', { id: 'both', aid: true }), done(x, 'join', list, '신고만 했어요', { aid: false })] : [done(x, 'join', list, one ? '신고했어요' : '모두 신고했어요')]), x.later(), ...k.acts] });
 }
@@ -111,14 +115,15 @@ function quitRow(s, x, t) {
   const list = t.quit, [p] = list, one = list.length < 2, k = kit(x), w = when(s, x, list), word = kindsOf(list), rows = [...lateRow(s, list), ...oldRow(list)], tax = list.some(q => q.list.some(v => v.k === 'hi')), how = howKo(list.flatMap(q => q.years.map(y => ({ ...y, id: q.id, name: q.name }))), s.today, list.some(q => q.years.length > 1) ? '3월에 보수총액을 신고하기 전이라 지난해 보수도 함께 적습니다.' : '');
   // 다니시는 동안 시간이 줄면 국민연금과 건강보험에서 먼저 빠진다. 그때 신고하셨는지는 모른다
   for (const q of list.filter(q => q.thin)) rows.push({ text: `${one ? '' : `${q.name}님은 `}${monthIn(q.thin.on.slice(0, 7), s.today)}부터 일하는 시간이 줄어 ${insKo(q.thin.ks)}에서 먼저 빠지셨습니다. 그때 신고하지 않으셨으면 이번에 함께 신고해 주세요.` });
+  const health = list.filter(q => q.years.length && !q.list.some(v => v.k === 'ei')); if (health.length) rows.push({ text: `${one ? '' : namesKo(health) + '은 '}고용보험에 들지 않으신 분이라 보수총액을 건강보험 칸에 적습니다.` });
   rows.push({ text: '상실 사유는 사실대로 골라 주세요. 스스로 그만두셨는지, 가게 사정인지에 따라 그분이 실업급여를 받을 수 있는지가 갈립니다.' }, { text: '그분이나 고용센터가 이직확인서를 달라고 하면 열흘 안에 내셔야 합니다.' });
   if (t.last && tax) rows.push({ text: '이제 남은 직원이 없으시면 건강보험에는 사업장 탈퇴도 14일 안에 신고합니다.' });
   const yearRows = q => q.years.flatMap(y => [[`${yearKo(y.year)} 보수총액`, y.months ? won(y.pay) : NO_PAY], ...(y.months ? [[`${yearKo(y.year)} 근무개월 수`, monthsOf(y)]] : [])]);
   return x.item('quit', { rank: w.rank, title: one ? titled(p.name, `님 ${word} 퇴사 신고하기`) : `직원 ${list.length}명 ${word} 퇴사 신고하기`, line: w.line, fp: [...list.flatMap(q => [q.id, q.end]), ...w.mark],
     lead: `그만두신 분을 신고하셔야 보험료가 더 나오지 않습니다. ${ONE}`,
-    blocks: [...(one ? [datesOf(s, '신고서에 적을 날', '자격상실일', p.list.map(v => ({ ...v, on: p.lost }))), { t: 'table', rows: yearRows(p) }]
-      : [{ t: 'list', title: '신고서에 적을 것', side: `${list.length}명`, rows: list.map((q, i) => ({ name: q.name, line: [`자격상실일 ${whole(q.lost, s.today)}`, ...q.years.map(y => `${yearKo(y.year)} 보수총액 ${y.months ? `${won(y.pay)}, ${monthsOf(y)}` : NO_PAY}`), ...only(q), ...restKo(s, q)].join(', '), text: nearest(s, q), acts: each(k, 'quit', q, i) })) }, { t: 'say', text: '건강보험은 자격상실일부터 14일 안, 국민연금과 고용보험은 그만두신 달의 다음 달 15일까지입니다.' }]), how, { t: 'alerts', rows }],
-    note: `자격상실일은 그만두신 다음 날입니다. 보수총액에는 세금 없는 식대를 뺐습니다. ${tax ? '건강보험료는 그만두신 해의 보수로 다시 계산하기 때문에 다음 고지서가 더 나오거나 덜 나올 수 있습니다. ' : ''}${ID}`, acts: [site(x), done(x, 'quit', list, one ? '신고했어요' : '모두 신고했어요'), ...(one ? [x.open('edit', '직원 정보 고치기', { form: 'staff', id: p.id })] : []), x.later(), ...k.acts] });
+    blocks: [...(one ? [datesOf(s, '신고서에 적을 날', '자격상실일', p.list.map(v => ({ ...v, on: p.lost }))), p.years.length ? { t: 'table', rows: yearRows(p) } : null]
+      : [{ t: 'list', title: '신고서에 적을 것', side: `${list.length}명`, rows: list.map((q, i) => ({ name: q.name, line: lineOf(s, q, [`자격상실일 ${whole(q.lost, s.today)}`, ...q.years.map(y => `${yearKo(y.year)} 보수총액 ${y.months ? `${won(y.pay)}, ${monthsOf(y)}` : NO_PAY}`), ...only(q)]), text: nearest(s, q), acts: each(k, 'quit', q, i) })) }]), how, { t: 'alerts', rows }],
+    note: `자격상실일은 그만두신 다음 날입니다. ${list.some(q => q.years.length) ? '보수총액에는 세금 없는 식대를 뺐습니다. ' : ''}${tax ? '건강보험료는 그만두신 해의 보수로 다시 계산하기 때문에 다음 고지서가 더 나오거나 덜 나올 수 있습니다. ' : ''}${ID}`, acts: [site(x), done(x, 'quit', list, one ? '신고했어요' : '모두 신고했어요'), ...(one ? [x.open('edit', '직원 정보 고치기', { form: 'staff', id: p.id })] : []), x.later(), ...k.acts] });
 }
 /* 처음부터 한 달보다 짧게 쓰신 분은 가입 신고를 하지 않고 근로내용 확인신고서로 알린다 */
 function briefRow(s, x, list) {

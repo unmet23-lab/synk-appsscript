@@ -143,6 +143,10 @@ test('비용이 0원인 줄은 통장의 그 출금과 한 건이 되어, 이미
   const x = place(t, {at: new Date(2027, 0, 12, 10), parts: [{key: 'odd', spends: () => [{id: 'a', date: '2027-01-11', name: '12월 국민연금 보험료', g: 0, got: 43700, who: '국민연금공단', cat: '보험', why: '면세', say: '모두 직원 몫입니다.'}]}]}); await x.act('drop', {paths: [x.put('통장.csv', bank([['2027-01-05 09:00', '알파상사', 50000, 0, 950000], ['2027-01-11 09:00', '국민연금공단', 43700, 0, 906300]]))]});
   const s = await x.tax.snapshot(); assert.deepEqual(s.broken, []); const rows = (await x.tax.ledger({})).rows, fee = rows.filter(r => /국민연금/.test(r.name)); assert.deepEqual([rows.length, fee.length, fee[0].g, fee[0].name], [2, 1, 0, '12월 국민연금 보험료']);
 });
+test('나간 돈을 셀 때 갈래의 설정도 함께 받고, 설정이 바뀌면 장부도 다시 센다', async t => {
+  const x = place(t, {parts: [{key: 'odd', takes: {rate: {n: T.INT}}, acts: kit => ({rate: (a, {n}) => ({undo: kit.set(a, 'rate', n)})}), spends: (things, raws, set) => [{id: 'a', date: '2026-12-01', name: '가', g: 1000 * (set.rate || 1), cat: '급여'}]}]}), cost = async () => { const s = await x.tax.snapshot(); assert.deepEqual(s.broken, []); return (await x.tax.ledger({})).rows.map(r => r.g); };
+  assert.deepEqual(await cost(), [1000]); const {undo} = await x.act('odd.rate', {n: 3}); assert.deepEqual(await cost(), [3000]); await x.tax.act({do: 'undo', token: undo}); assert.deepEqual(await cost(), [1000]);
+});
 test('기다리는 사이에 계정이 바뀌면 아무것도 적지 않고, 앞 계정이 적은 것은 새 계정에 보이지 않는다', async t => {
   const x = world(t); await x.act('demo.add', buy()); let go; x.demo.wait = new Promise(r => { go = r; });
   const late = x.act('drop', {paths: [x.put('a.png', 'png')]}); await new Promise(r => setImmediate(r)); assert.equal((await x.seat()).reading, 1, '읽는 중인 것이 화면에 보인다');

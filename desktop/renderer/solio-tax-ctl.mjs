@@ -2,7 +2,7 @@
    오늘 목록의 줄(todayRows), 장부 자리(bookScene), 내 가게의 두 구역(shopSections)을 한 곳에서 낸다.
    api: 다리의 solioTax({ snapshot, ledger, act, drop, onChanged }), account(): 지금 계정 열쇠, openBook(): 장부 자리로 가기, openDay(줄의 열쇠): 오늘 목록의 그 줄로 가기, copy(text): 복사 */
 import { taxRows, mapCols, mapNow, payNow, sentOn, amountOf, toward, halfWord, dueWord, won, dueShort, RATE_KO, bornWord, bornOptions } from './solio-tax-today.mjs';
-import { buildBook, FIRST_DAY } from './solio-tax-book-view.mjs';
+import { buildBook, filled, FIRST_DAY } from './solio-tax-book-view.mjs';
 import { PARTS, createFront, named } from './solio-tax-part.mjs';
 import { onlyOnce } from './solio-tax-once.mjs';
 
@@ -103,11 +103,13 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     if (!r) return null;
     return r.ok !== true ? failed(r) : r.opened ? { ok: true, copied: true, note: '글을 복사하고 카카오톡을 열었습니다. 받으실 분의 대화창에 붙여 넣어 주세요.' } : { ok: true, copied: true, note: '글을 복사했습니다. 카카오톡은 열지 못했으니 직접 열어 붙여 넣어 주세요.' };
   }
+  /* 적는 칸을 여신다. v: 처음부터 채워 둘 글. 이미 열어 두신 칸이면 적으시던 것을 그대로 둔다 */
+  const opened = (b, kind, id, v) => (b.form?.kind === kind && b.form.id === id ? Object.assign(b.form, { fail: '', v: { ...v, ...b.form.v } }) : { kind, id, fail: '', v });
   /* 줄에서 장부로 갈 때는 그 줄이 센 기간의 거래만 보인다. 갈래의 적는 칸을 열면 그 갈래의 판도 함께 연다 */
   function showBook(s, p) {
     const b = s.book;
     // 기간을 말하지 않은 줄은 장부 전체로 간다. 앞에서 걸러 둔 것이 남으면 방금 넣은 거래가 가려진다
-    const all = !p.from && !!b.year && b.year !== s.snap?.today.slice(0, 4), at = front.of(p.form), form = at?.part.forms?.[at.what]?.form ? { kind: p.form, id: str(p.id), fail: '', v: isObj(p.v) ? p.v : null } : null;
+    const all = !p.from && !!b.year && b.year !== s.snap?.today.slice(0, 4), at = front.of(p.form), form = at?.part.forms?.[at.what]?.form ? opened(b, p.form, str(p.id), isObj(p.v) ? p.v : {}) : null;
     Object.assign(b, { filter: p.filter || 'all', month: '', q: '', sel: '', form, page: str(p.page) || (form && at.part.page ? at.part.key : ''), note: null, sheet: false, from: str(p.from), to: str(p.to), year: p.from ? p.from.slice(0, 4) : '' });
     if (s.lost || all || (b.year && b.year !== s.data?.year)) { s.dirty = true; s.lost = false; }
     return openBook() === true;
@@ -287,14 +289,13 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
   }
   /* 갈래가 장부에 세우는 것: 볼 것, 판, 「적기」, 적는 칸, 거래에 설 말. 단추의 부탁은 found에만 두고 장면에는 열쇠만 싣는다 */
   function moreOf(s) {
-    const b = s.book, lost = front.lost(s.snap), pages = front.pages({ ...s.snap, lost }, s.ui), cur = pages.find(p => p.key === b.page) || null, at = b.form ? front.of(b.form.kind) : null, f = at?.part.forms?.[at.what]?.form ? front.form(at, s.snap, b.form) : null, { v: typed, hand } = b.form || {}, v = typed || {};
+    const b = s.book, lost = front.lost(s.snap), pages = front.pages({ ...s.snap, lost }, s.ui), cur = pages.find(p => p.key === b.page) || null, at = b.form ? front.of(b.form.kind) : null, f = at?.part.forms?.[at.what]?.form ? front.form(at, s.snap, b.form) : null;
     s.found = new Map();
     const put = (id, a) => { s.found.set(id, a.run.tax); return id; };
     if (cur) for (const a of cur.view.acts) if (a) put(`page:${cur.key}:${a.id}`, a);
     return { names: front.nameOf, lost, tools: front.tools(), views: pages.length ? [{ key: '', label: '거래', on: !cur }, ...pages.map(p => ({ key: p.key, label: p.label, on: p === cur }))] : [],
       page: cur ? { ...front.drawn('page:' + cur.key, cur.view, b.note, b.going), label: cur.label } : null,
-      // 적으시던 글을 그대로 채운다. 고르는 칸이 바뀌어 없어진 값은 처음 값으로 둔다. 손대지 않으신 칸(hand에 없는 것)은 지금의 값을 따른다
-      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, stop: f.stop, fail: b.form.fail, tell: f.tell, fields: f.fields.filter(Boolean).map(x => (typeof v[x.key] === 'string' && (!hand || hand.has(x.key)) && (!x.options || x.options.some(([o]) => o === v[x.key])) ? { ...x, value: v[x.key] } : x)) } : null,
+      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, stop: f.stop, fail: b.form.fail, tell: f.tell, fields: filled(f.fields.filter(Boolean), b.form.v) } : null,
       told: r => { const l = front.told(r, s.snap); return { text: l.map(x => x.text).filter(Boolean).join(' '), acts: l.flatMap((x, i) => x.acts.map(a => { const id = put(`told:${i}:${a.id}`, a); return { id, label: a.label, off: a.disabled === true || b.going.includes(id) }; })) }; } };
   }
   function bookScene() {
@@ -355,9 +356,9 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
       case 'size': if (b.narrow === narrow) return true; Object.assign(b, { narrow, sheet: false }); break;
       case 'retry': s.lost = false; s.dirty = true; break;
       // 적는 칸을 여시면 앞의 일을 마쳤다는 알림은 거둔다. 좁은 화면에서 단추를 가린다. 되돌리기가 든 알림은 둔다
-      case 'form': { const at = front.of(msg.kind), kind = at?.part.forms?.[at.what]?.form ? msg.kind : msg.kind === 'pay' ? 'pay' : 'add'; if (b.toast && !b.toast.undo) lower(s); b.form = { kind, id: '', fail: '', v: b.draft?.kind === kind && !b.draft.id ? b.draft.v : null }; break; }
-      // 고르는 칸이 바뀌면 그 값에 맞는 칸을 다시 짓는다. hand: 손대신 칸들. 열 때 채워 둔 글(v)이 있었으면 그것도 손대신 것으로 본다
-      case 'typing': if (!b.form || !isObj(msg.values)) return false; b.form.hand = new Set([...(b.form.hand || Object.keys(b.form.v || {})), ...(msg.hand || Object.keys(msg.values))]); b.form.v = msg.values; break;
+      case 'form': { const at = front.of(msg.kind), kind = at?.part.forms?.[at.what]?.form ? msg.kind : msg.kind === 'pay' ? 'pay' : 'add'; if (b.toast && !b.toast.undo) lower(s); const { draft } = b, mine = draft?.kind === kind && !draft.id; if (mine) b.draft = null; b.form = opened(b, kind, '', mine ? draft.v : {}); break; }
+      // 고르는 칸이 바뀌면 그 값에 맞는 칸을 다시 짓는다. 손대신 칸(hand)의 글만 남기고 나머지는 지금의 값을 따른다. 그래야 열어 두신 동안 「오늘」에서 바뀐 것에 맞는 칸이 선다. 고르신 것에 따라 가려진 칸의 글은 다시 보일 때를 위해 둔다
+      case 'typing': { const { values, hand } = msg; if (!b.form || !isObj(values)) return false; b.form.v = Object.fromEntries([...Object.entries(b.form.v).filter(([k]) => !(k in values)), ...Object.entries(values).filter(([k]) => !hand || hand.includes(k))]); break; }
       case 'close': b.form = null; b.draft = null; break;
       case 'pick': void bookAsk(s, { do: 'pick', group: str(msg.group), ans: str(msg.value), mark: str(msg.mark), id: str(msg.id) }); return true;
       case 'own': void bookAsk(s, { do: 'own', id: str(msg.id), own: msg.value === 'own' }, r => `${msg.value === 'own' ? '개인 돈으로 뺐습니다.' : '가게 돈으로 되돌렸습니다.'}${r.ruled ? ' 같은 곳은 다음부터 이렇게 적습니다.' : ''}`); return true;
