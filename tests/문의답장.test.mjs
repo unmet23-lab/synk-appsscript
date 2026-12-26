@@ -1498,8 +1498,10 @@ test('막음 전수(재막음, 없음 칸 포함): 카드 8 × 버스 12 × 행 
 test('거름 셋: 수신 중단 말, 영어 자기소개 이름, 이름 조각, 제목 링크, 첫 인사, 덧붙이는 칸의 칸 이름 줄', () => {
   // 수신 중단 말(GPT GB10)
   for (const 글 of ['Please remove me from your mailing list.', 'Stop emailing me', "Don't contact me again", 'No more emails please', '수신 거부합니다', '메일 그만 보내세요', '연락하지 마세요',
+    '메일 좀 보내지 말아 주세요.', '메일은 더 보내지 마세요.', '메일 발송을 중단해 주세요.', '앞으로 메일 수신을 원하지 않습니다.', '이메일 수신을 거부합니다', '연락 주지 마세요', 'Please do not send any more emails.', '답장 메일 안 보내셔도 됩니다. 더는 보내지 말아 주세요.',
     'Битгий илгээгээрэй', 'Жагсаалтаас хасна уу', 'Отпишите меня', 'Не пишите мне больше']) assert.equal(핵심.권리요청의심(글), true, 글);
-  for (const 글 of ['Contact information below.', '연락 주세요', '메일 보내주세요', 'Please send me the schedule', 'I stopped by your booth']) assert.equal(핵심.권리요청의심(글), false, 글);
+  for (const 글 of ['Contact information below.', '연락 주세요', '메일 보내주세요', 'Please send me the schedule', 'I stopped by your booth',
+    '전화 연락은 원하지 않아요. 메일로 답 주세요.', '손님께 나가는 문자 발송을 자동으로 멈추는 기능도 되나요?', '메일은 언제 보내주시나요?', '더 이상 손으로 보내지 않고 자동으로 답하고 싶어요']) assert.equal(핵심.권리요청의심(글), false, 글);
   // 영어 자기소개(GPT GB11): 「my name is」 뒤는 대소문자와 상관없이 잡고, 「I am」 뒤 소문자 말이나 신분은 잡지 않는다
   const 이름들 = (message) => 핵심.손님이름들([{ message }]);
   assert.ok(이름들('my name is mina kim and I want to study').includes('mina'));
@@ -1697,6 +1699,16 @@ test('직접 보내신 답장: 서버가 「직접 보냄」으로 닫은 초안
     await 실행(p, ['결정처리', '--실행'], { ws, now: 지금 + 40 * 60_000 });
     assert.equal(동기.액션항목(항목들(p).find((x) => x.token === 카드.token)).meta.resultSummary, 바람);
     assert.doesNotMatch(JSON.stringify(원장읽기(p.dir).cards[카드.fingerprint].sentByHand || ''), /저장만 해 둔/);
+  }
+  // 서버의 발송 기록은 제목을 120자까지만 남긴다. 더 긴 제목의 초안도 본문만 고쳐 보냈으면 나간 글로 알아본다(12-26)
+  for (const 길이 of [120, 121, 150]) {
+    const p = 판(t), ws = 가짜작업실(고정행들()), 쓰기 = 가짜초안쓰기();
+    await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: async (...a) => { const d = await 쓰기(...a); d.draft.subject = d.draft.subject.padEnd(길이, 'а'); return d; } });
+    const 카드 = 항목들(p).find((x) => 원장읽기(p.dir).cards[x.fingerprint].rowIds.includes('a2')), 초안 = 원장읽기(p.dir).cards[카드.fingerprint].draft;
+    assert.equal(초안.subject.length, 길이, '시험 전제');
+    직접보냄(p, ws, 카드, 'a2', { subject: 초안.subject, body: 초안.body + '\n\nБаярлалаа.' }, 지금 + 30 * 60_000);
+    await 실행(p, ['결정처리', '--실행'], { ws, now: 지금 + 40 * 60_000 });
+    assert.match(원장읽기(p.dir).cards[카드.fingerprint].sentByHand?.body || '', /Баярлалаа/, String(길이));
   }
   // 그냥 보내지 않기로 하신 카드에는 적지 않는다. 그 뒤에 온 다른 메일을 그 초안을 고친 글로 잘못 잇지 않게 한다
   {

@@ -1507,4 +1507,10 @@ test('12-26 검토 중으로 바꾼 문의도 답장이 나가기 전에는 답�
   const keys=plain(f.run('wsOfficeRows(workspaceTurnModel())')),qd=keys.indexOf('qd');
   assert.ok(mine.every(item=>keys.indexOf(item.key)<qd)&&keys.indexOf('work:w2')>qd,JSON.stringify(keys));
   assert.match(f.run('wsOfficeListParts(workspaceTurnModel()).body'),/<span>답을 기다리는 사람<\/span><span class="ws-n">5<\/span>/);
+  // 우리가 손님의 답을 기다리는 알림(시안 확인 안내)은 오늘 챙길 일이라 결재 뒤에 선다. 닷새가 지나 급해지면 맨 위다
+  const nudge=(id,priority,hours)=>({...row(id,priority,hours),id:`crm-rem:pulse-preview:${id}:latest`,kind:'reminder',room:'pulse',title:'시안 확인 안내'});
+  f.context.__crm=[nudge('soon',1,80),nudge('urgent',0,130),row('fresh',1,2)];
+  f.run('workspaceTurn.crm.data={items:globalThis.__crm}');
+  const after=plain(f.run('wsOfficeRows(workspaceTurnModel())')),at=key=>after.findIndex(name=>name.includes(key));
+  assert.ok(at('pulse-preview:urgent')<at('fresh')&&at('fresh')<after.indexOf('qd')&&after.indexOf('qd')<at('pulse-preview:soon'),JSON.stringify(after));
 });

@@ -806,15 +806,62 @@ test('12-26 이대로 보내기: 초안을 올린 뒤 메일 기록 없이 답�
 
 test('12-26 나갔는지 모르게 된 답장을 같은 글로 다시 보냈는데 앞의 것이 이미 나갔으면, 그사이 손님이 고친 물음은 답한 것으로 치지 않고 답할 문의로 남긴다', async t => {
   const f = await fixture(t, { relay: true });
-  for (const [i, 고친글] of [[0, null], [1, '교육 말고 홍보 영상 견적으로 바꿀게요.']]) {
+  // 셋째는 고친 뒤 한 번 더 눌렀는데 또 모르게 된 때다. 처음 누른 때의 물음과 견준다
+  for (const [i, 고친글, 또모름] of [[0, null], [1, '교육 말고 홍보 영상 견적으로 바꿀게요.'], [2, '교육 말고 홍보 영상 견적으로 바꿀게요.', true]]) {
     const email = `made-up-edit-${i}@example.test`, form = { ...TWO[0], id: 'e' + i, email };
     await f.receive(form);
     const [first] = (await f.inquiries()).filter(r => r.email === email);
     f.lost = 'all'; assert.equal((await f.send(first)).status, 502); f.lost = '';
     if (고친글) await f.receive({ ...form, message: 고친글, hoursAgo: 0 });
+    if (또모름) { f.lost = 'all'; assert.equal((await f.send(await f.row(first.id))).status, 502); f.lost = ''; }
     const now = await f.row(first.id), sent = await f.send(now);
     assert.equal(now.message.includes('홍보 영상'), Boolean(고친글), '시험 전제: 손님이 글을 고쳤다');
     assert.deepEqual([sent.status, sent.data.ok, f.mails.filter(mail => mail.to === email).length, (await f.row(first.id)).status], [200, true, 1, 고친글 ? 'new' : 'replied'], JSON.stringify(sent.data));
     if (고친글) assert.match(sent.data.message, /나갔지만 그사이 문의가 바뀌어/);
   }
+});
+
+test('12-26 이대로 보내기: 초안을 올리기 직전에 손님이 고친 글이 뒤늦게 들어오면 옛 물음에 쓴 초안을 보내지 않는다', async t => {
+  const f = await fixture(t, { relay: true }), 분 = i => `made-up-late-${i}@example.test`;
+  const 표 = [[null, 1], ['인원은 열 명이 아니라 서른 명입니다.', 0], ['교육은 취소하고 교재만 살게요.', 0]];
+  const forms = 표.map((_, i) => ({ ...TWO[0], id: 'l' + i, email: 분(i) }));
+  await f.receive(...forms);
+  const cards = [];
+  for (const i of 표.keys()) cards.push((await f.card({ email: 분(i) })).item);
+  await f.sync(...cards);
+  // 고친 때는 초안보다 앞서지만 서버에는 초안이 올라온 뒤에 들어왔다
+  await f.receive(...표.flatMap(([message], i) => message ? [{ ...forms[i], message, hoursAgo: 1 }] : []));
+  for (const [i, [message, mails]] of 표.entries()) {
+    const [row] = (await f.inquiries()).filter(r => r.email === 분(i));
+    if (message) assert.equal(row.message, message, '시험 전제: 고친 글이 들어왔다');
+    const opened = await f.open(cards[i]);
+    if (opened.status === 200) await f.answer(opened.data, { subject: opened.data.subject, body: opened.data.body, asIs: true });
+    assert.equal(f.mails.filter(mail => mail.to === 분(i)).length, mails, message || '고치지 않았다');
+    assert.equal((await f.row(row.id)).status, mails ? 'replied' : 'new');
+  }
+});
+
+test('12-26 나갔는지 모르게 된 답장은 중계가 꺼졌거나 중계의 발송 기록이 지워질 만큼 지나면, PC에 넘기지도 다시 보내지도 않고 보낸 편지함을 보게 한다', async t => {
+  const f = await fixture(t, { relay: true }), 분 = i => `made-up-old-${i}@example.test`, 하루 = 86400000;
+  const press = async item => { const { data } = await f.open(item); return f.answer(data, { subject: data.subject, body: data.body, asIs: true }); };
+  await f.receive(...[0, 1].map(i => ({ ...TWO[0], id: 'o' + i, email: 분(i) })));
+  const cards = [];
+  for (const i of [0, 1]) cards.push((await f.card({ email: 분(i) })).item);
+  await f.sync(...cards);
+  f.lost = 'all';
+  for (const item of cards) assert.equal((await press(item)).status, 502);
+  f.lost = '';
+  // 중계를 끄면 「중계가 꺼져 있어요」라고 답해 승인함이 PC에 넘기던 자리다
+  await f.req('/api/settings/pulse-mail', { enabled: false });
+  const off = await press(cards[0]);
+  assert.deepEqual([off.status, off.data.code, off.data.relayOff], [409, 'SYNK_INQUIRY_SENT_UNREADABLE', undefined], JSON.stringify(off.data));
+  assert.match(off.data.error, /보낸 편지함을 확인해 주세요/);
+  assert.equal((await f.shown(cards[0])).status, 'pending');
+  await f.req('/api/settings/pulse-mail', { enabled: true });
+  assert.equal((await press(cards[0])).data.ok, true, '중계를 다시 켜면 물어서 나간 것으로 마친다');
+  // 중계는 7일이 지난 발송 기록을 지워 「나가지 않았다」고 답한다
+  f.ms += 8 * 하루; f.state = 'none';
+  const old = await press(cards[1]);
+  assert.deepEqual([old.status, old.data.code], [409, 'SYNK_INQUIRY_SENT_UNREADABLE'], JSON.stringify(old.data)); assert.match(old.data.error, /보낸 편지함을 확인해 주세요/);
+  for (const i of [0, 1]) assert.equal(f.mails.filter(mail => mail.to === 분(i)).length, 1);
 });

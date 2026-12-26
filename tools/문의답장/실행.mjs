@@ -749,7 +749,7 @@ async function 나간글적기(c, ws, 닫은때) {
     const 나간 = 그분.filter((r) => (c.rowIds || []).includes(r.id) && ['replied', 'closed'].includes(r.status) && String(r.replyDraft || '').trim()
       && 기록.has(r.id) && !(기록.get(r.id).at > 끝) && 남의발송(c, r, 기록)).sort((가, 나) => 기록.get(나.id).at - 기록.get(가.id).at)[0];
     if (!나간) return '';
-    const { at, subject, print } = 기록.get(나간.id);
+    const { at, subject: 적힌제목, print } = 기록.get(나간.id), subject = 제목꼴(c.draft?.subject) === 적힌제목 ? c.draft.subject : 적힌제목;
     const 맞나 = (제목, 본문) => crypto.createHash('sha256').update(`${제목}\0${본문}`).digest('hex').slice(0, 12) === print;
     const 글 = !print || 맞나(subject, String(나간.replyDraft)) ? { subject, body: 나간.replyDraft } : 맞나(c.draft?.subject, c.draft?.body) ? c.draft : null;
     if (!글) return '';

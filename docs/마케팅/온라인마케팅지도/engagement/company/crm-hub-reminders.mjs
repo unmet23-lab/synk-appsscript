@@ -53,8 +53,8 @@ function approvalDrafts(store, rows) {
       const seen = all.filter(row => Date.parse(row.importedAt || row.createdAt) <= at), kinds = [quoteKind, shopSheet];
       const sides = kinds.every(kind => seen.some(kind)) ? kinds.flatMap(kind => [seen.filter(row => !kind(row)), seen.filter(kind)]) : [seen];
       const ref = 'inq:' + sha256(email).digest('hex').slice(0, 24);
-      // 그 뒤에 손님이 글을 고쳤으면 옛 글에 쓴 초안이라 넣지 않는다
-      return sides.filter(side => side.length && !side.some(row => Date.parse(row.submittedAt || row.createdAt) > at)).map(side => {
+      // 그 뒤에 손님이 글을 고쳤거나, 앞서 고친 글이 그 뒤에야 들어왔으면(editedAt) 옛 글에 쓴 초안이라 넣지 않는다
+      return sides.filter(side => side.length && !side.some(row => [row.submittedAt || row.createdAt, row.editedAt].some(when => Date.parse(when) > at))).map(side => {
         const ids = side.map(row => row.id).sort();
         return { side, ids, head: sha256(JSON.stringify({ ref, test: false, ids, subject, body }).slice(0, -1) + ',"n":') };
       });

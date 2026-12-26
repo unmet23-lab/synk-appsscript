@@ -252,9 +252,9 @@ export function createCrmActions({
   const askedOf = (row) => sha256([row.type, row.message].join('\0')).slice(0, 12);
   // 그때 답 초안 칸에 있던 글의 지문. 나갔는지 모르는 사이 누가 새 답장을 적어 두었는지 가른다. 같은 글을 거듭 눌러도 처음 누른 때의 것을 둔다
   const draftOf = (row) => sha256(String(row.replyDraft || '')).slice(0, 12);
-  function putUnsure(id, key, subject, { asked, draft }) {
-    const { replyUnsure: before, ...meta } = readInquiryMeta(id) || {}, first = before?.key === key ? before : { at: nowIso(), draft };
-    store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replyUnsure: { key, at: first.at, subject: subject.slice(0, 120), asked, ...(first.draft ? { draft: first.draft } : {}) } });
+  function putUnsure(id, key, subject, now) {
+    const { replyUnsure: before, ...meta } = readInquiryMeta(id) || {}, first = before?.key === key ? before : { at: nowIso(), ...now };
+    store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replyUnsure: { key, at: first.at, subject: subject.slice(0, 120), asked: first.asked, ...(first.draft ? { draft: first.draft } : {}) } });
   }
   // 그 메일로 남긴 표시를 지운다. 아직 모르는 채로 다시 남길 때는 이번에도 함께 답한 문의(but)의 것만 둔다
   function dropUnsure(key, but = []) {
@@ -332,7 +332,8 @@ export function createCrmActions({
     // 나갔는지 모르게 된 답장을 다시 누른 것이면 그것부터 중계에 묻는다. 이미 나갔으면 다시 보내 달라고 하지 않고, 그사이 온 새 글과 상관없이 아래에서 나간 것으로 적는다.
     // 아직 모르면 「보내지 않았어요」라고 하지 않는다
     const asIs = byHand && input.asIs === true;
-    const pressed = byHand && pulseMail?.active?.() && readInquiryMeta(inquiryId)?.replyUnsure?.key === replyKey ? await pulseMail.sentState?.(replyKey) : 'none';
+    const lost = byHand ? readInquiryMeta(inquiryId)?.replyUnsure : null, repeat = lost?.key === replyKey;
+    const pressed = repeat && pulseMail?.active?.() ? await pulseMail.sentState?.(replyKey) : 'none';
     const detail = websiteInquiries.get(user, inquiryId);
     const row = detail?.item || detail;
     if (!row) throw fail('해당 문의를 찾지 못했어요.', 404);
@@ -365,6 +366,8 @@ export function createCrmActions({
     checkExpectSent(input.expectSent);
     checkExpectRevisions(user, input.expectRevisions, lineKey);
     checkNoUnseenRows(user, input.expectSent, lineKey);
+    // 중계가 꺼져 물을 수 없거나, 중계가 발송 기록을 지울 만큼(7일, relay.gs KEEP_MS. 하루 앞서 본다) 지나 「나가지 않았다」를 믿을 수 없으면 다시 보내지도 PC에 넘기지도 않는다
+    if (repeat && pressed !== 'sent' && (!pulseMail?.active?.() || Date.parse(nowIso()) - Date.parse(lost.at) > 6 * 86400000)) throw fail(MAIL_CUT, 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
     if(prepared&&(!pulseMail?.active?.()||typeof pulseMail.sendDirect!=='function'))return {ok:false,relayOff:true};
     const [mailLocal, mailDomain] = recipientEmail.split('@');
     const mailtoUrl = `mailto:${encodeURIComponent(mailLocal)}@${encodeURIComponent(mailDomain)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
