@@ -1,4 +1,4 @@
-/* 그래픽 카드를 못 쓸 때의 모형. 구워 둔 하늘빛 그림 한 장으로 흐린 날의 종이 서울을 그린다.
+/* 해 비추는 그림이 다 오기 전과 그래픽 카드를 못 쓸 때의 모형. 구워 둔 하늘빛 그림 한 장으로 흐린 날의 종이 서울을 그린다.
    해는 움직이지 않지만 자리, 동네, 밤과 불은 똑같이 된다 */
 import { SKY, encode, lightAt } from './light.mjs';
 
@@ -18,8 +18,13 @@ export class Plain {
   constructor(load, done) {
     Object.assign(this, { load, done, pics: {}, closed: false });
   }
+  /* 큰 그림이 차지한 자리를 곧바로 내놓는다 */
   close() {
     this.closed = true;
+    for (const { pic } of Object.values(this.pics)) {
+      if (pic?.close) pic.close();
+      else if (pic) pic.width = 0;
+    }
     this.pics = {};
   }
   /* 아직 안 왔으면 부르고 빈손으로 돌아온다 */
@@ -27,6 +32,7 @@ export class Plain {
     if (!this.pics[name]) {
       const slot = this.pics[name] = { pic: null };
       slot.ready = this.load(name, () => !this.closed).then(p => {
+        if (this.closed) p?.close?.();
         if (!p || this.closed) return;
         slot.pic = make ? make(p) : p;
         this.done();

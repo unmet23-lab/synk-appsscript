@@ -1,5 +1,5 @@
 /* 모형 위의 이름표. 동네를 고를 때의 동네 이름과, 다 짠 하루에 꽂는 장소 이름 */
-import { S, city, tags, make, app, calm, sound, panel, tall, zoom, free } from '../stage.mjs';
+import { S, city, wall, tags, make, app, calm, sound, panel, wide, tall, zoom, free } from '../stage.mjs';
 import { LAMP } from './city.mjs';
 import { mix, clamp } from './spring.mjs';
 import { known } from './known.mjs';
@@ -43,7 +43,10 @@ export const towns = {
   },
   place(c) {
     if (!this.list.length) return;
-    const f = clamp(.76, 1, c.cam.k / (tall() ? 20 : 34)), k = tall() ? .8 : f, route = [];
+    const f = clamp(.76, 1, c.cam.k / (tall() ? 20 : 34)), k = tall() ? .8 : f, h = 44 * f, edge = 8 * f, route = [];
+    /* 다른 것을 묻는 동안 이름이 설 수 있는 네모. 머리글 아래, 사진 띠와 큰 글자 위 */
+    const box = S.q === 'area' ? null : tall() ? [8, 48, city.w - 8, city.h - wall.foot.x - wall.tall.x - 4]
+      : [8, 70, panel() - 8, wide() ? city.h - 372 : city.h];
     const pts = S.q !== 'area' && S.draft ? S.draft.to.map(p => c.put(...p)) : [];
     pts.forEach((p, i) => {
       const b = pts[i + 1] || p;
@@ -51,7 +54,7 @@ export const towns = {
     });
     const set = this.list.map(x => {
       const a = x.dataset.area, [px, py] = c.put(...c.at3(...LAMP[a])), [dx, dy, at] = OFF[a];
-      const w = (x.w ||= x.offsetWidth) * f, h = 44 * f, left = px + dx * k - w * at;
+      const w = (x.w ||= x.offsetWidth) * f, left = px + dx * k - w * at;
       let y = py + dy * k - h / 2;
       /* 길에 걸리면 걸린 데 위로 올라선다 */
       for (let n = 0; n < 4; n += 1) for (const [rx, ry] of route) if (rx > left && rx < left + w && ry > y + 3 && ry < y + h + 3) y = ry - h - 3;
@@ -64,9 +67,10 @@ export const towns = {
       a.left -= lap * near / 2;
       b.left += lap * near / 2;
     }
-    for (const { x, left, y } of set) {
+    for (const { x, left, y, w } of set) {
       x.style.transform = `translate(${left}px, ${y}px) scale(${f})`;
       x.style.setProperty('--f', f.toFixed(2));
+      x.classList.toggle('off', !!box && (left < box[0] || y + edge < box[1] || left + w > box[2] || y + h - edge > box[3]));
     }
   },
   size() { for (const b of this.list) b.w = 0; },

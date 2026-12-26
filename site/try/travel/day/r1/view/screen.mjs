@@ -142,7 +142,7 @@ export class Screen {
     for (const p of r.panes) if (p.el) this.#seat(p);
   }
   #pane(p, w, hp, h, up) {
-    const { ctx } = this, a = p.x0, t = p.y0, end = p.y1, full = h * Math.max(1, up), s = this.shade.x, l = this.lid.x;
+    const { ctx } = this, a = p.x0, t = p.y0, end = p.y1, full = h * Math.max(1, up), s = this.shade.x, l = this.lid.x, rise = this.flat ? 0 : p.rise;
     if (p.next) {
       const go = p.roll.x * hp;
       ctx.save();
@@ -171,9 +171,9 @@ export class Screen {
     }
     if (s > .01) {
       /* 이름이 길면 그 머리까지 어두움이 올라간다. 밝은 하늘이나 눈밭 위에서도 첫 글자가 읽히게 */
-      const deep = Math.max(h * .52, p.rise * 1.3 + 24), g = ctx.createLinearGradient(0, end - deep, 0, end), from = Math.max(t, end - deep);
+      const deep = Math.max(h * .52, rise * 1.3 + 24), g = ctx.createLinearGradient(0, end - deep, 0, end), from = Math.max(t, end - deep);
       g.addColorStop(0, 'rgba(10,10,10,0)');
-      if (p.rise) g.addColorStop(1 - p.rise / deep, `rgba(10,10,10,${.46 * s})`);
+      if (rise) g.addColorStop(1 - rise / deep, `rgba(10,10,10,${.46 * s})`);
       g.addColorStop(1, `rgba(10,10,10,${.66 * s})`);
       ctx.fillStyle = g;
       ctx.fillRect(a, from, w, end - from);

@@ -2,7 +2,7 @@
 import { PLACE } from './places.mjs';
 import { now, plus } from './calendar.mjs';
 import { rest } from './hours.mjs';
-import { move } from './move.mjs';
+import { move, rough } from './move.mjs';
 import { chosen } from './names.mjs';
 import { fit, five } from './score.mjs';
 import { retime, ease, others, late } from './mend.mjs';
@@ -13,8 +13,15 @@ const HERE = { how: 'walk', min: 0 };
 export const refill = stops => stops.map((s, i) => i ? { ...s, go: move(stops[i - 1].id, s.id) } : s);
 
 /* 적힌 시각은 손님이 보고 정한 것이라 그대로 둔다. 늦어서 미뤄 둔 시간도 그 안에 들어 있다.
-   그사이 길이 길어져 그 시각에 닿지 못하거나 여는 때가 달라졌을 때만 처음부터 다시 센다 */
+   그사이 길이 길어져 그 시각에 닿지 못하거나 여는 때가 달라졌을 때만 처음부터 다시 센다.
+   그렇게 센 하루에 들어가지 못하는 곳이 새로 생기면 곳과 차례는 두고 머무는 시간만 조금씩 고친다. 길을 어림으로 셀 때는 고치지 않는다 */
 export function reopen(stops, t) {
+  const list = again(stops, t), hurt = all => all.some(s => s.late);
+  if (rough || !hurt(list) || hurt(stops)) return list;
+  const eased = ease(list, t);
+  return hurt(eased) ? list : eased;
+}
+function again(stops, t) {
   const out = [];
   for (const [i, s] of refill(stops).entries()) {
     const wait = i ? s.arrive - stops[i - 1].leave - s.go.min : 0;

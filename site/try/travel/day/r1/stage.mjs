@@ -1,7 +1,8 @@
 /* 무대. 모형, 사진 병풍, 소리와 지금 상태를 한곳에 두고, 장면마다 무엇이 어디에 서는지 정한다 */
 import { days } from './core/link.mjs';
 import { blank } from './core/engine.mjs';
-import { now, plus } from './core/calendar.mjs';
+import { now } from './core/calendar.mjs';
+import { firstDay } from './core/when.mjs';
 import { City } from './view/city.mjs';
 import { Screen } from './view/screen.mjs';
 import { Sound } from './view/sound.mjs';
@@ -50,13 +51,10 @@ heed();
 still.addEventListener('change', heed);
 
 /* ---------- 지금 상태 ---------- */
-export const STEP = 30;
-/* 저녁 여섯 시가 지났으면 내일 하루를 먼저 짠다 */
-export const firstDay = () => { const { date, minute } = now(); return minute > 1080 ? plus(date, 1) : date; };
 export const S = {
   scene: '', leave: null, step: 'from', q: '', t: blank(firstDay()), asked: [], past: [], day: null, id: '', seen: [],
   stops: [], pts: [], tags: [], road: null, rows: [], nth: 0, versus: false, edits: [], back: null, note: null, hushed: new Set(),
-  opts: [], panes: [], on: {}, hover: null, mood: .5, moved: false, before: false, skip: false, changed: 0,
+  opts: [], panes: [], on: {}, hover: null, mood: .5, moved: false, before: false, skip: false, changed: 0, news: [], timed: false,
   m: 600, goal: 600, pace: 9, snap: 600, play: null, hold: null, cur: -1, row: -1, sel: -1, draw: 1, drawTo: 1,
   color: false, pulling: false, tall: '', draft: null, rush: null, leaving: false, from: null, own: [],
 };

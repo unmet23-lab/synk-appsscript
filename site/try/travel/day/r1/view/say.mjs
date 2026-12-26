@@ -6,6 +6,21 @@ let turning = 0, settled = 0, speaking = 0, born = 0;
 /* 새 장면의 단추가 같은 자리에 들어서자마자 두 번 누른 손에 걸리지 않게 잠깐 쉰다 */
 const REST = 380;
 
+/* 셈이 눈에 띄게 길어지면 누르신 단추가 「짜는 중」이 된다. 다음 말이 나오거나 셈이 끝나면 제 글로 돌아온다 */
+const SLOW = 700, TOIL = '짜는 중';
+function toil(b, job) {
+  if (!job?.finally) return;
+  const text = b.textContent, id = setTimeout(() => {
+    if (b.textContent !== text) return;
+    b.textContent = TOIL;
+    b.setAttribute('aria-busy', 'true');
+  }, SLOW);
+  job.catch(() => {}).finally(() => {
+    clearTimeout(id);
+    b.removeAttribute('aria-busy');
+    if (b.textContent === TOIL) b.textContent = text;
+  });
+}
 /* 단추 하나. 이름(key)이 같으면 있던 단추를 그대로 두고 글만 바꾼다. 그래야 글쇠로 누른 자리가 남는다 */
 export function press(a, old) {
   if (a.node) return a.node;
@@ -17,7 +32,7 @@ export function press(a, old) {
   b.onclick = () => {
     if (performance.now() - born < REST) return;
     sound.wake();
-    free(a.run);
+    toil(b, free(a.run));
   };
   return b;
 }
@@ -42,7 +57,7 @@ export function tell(a, b, c = '', list = [], quick = false) {
     side.classList.remove('turn');
   };
   clearTimeout(turning);
-  if (quick || calm()) return put();
+  if (quick || calm() || (bold.innerHTML === a && light.innerHTML === b && sub.innerHTML === c)) return put();
   side.classList.add('turn');
   turning = setTimeout(put, 180);
 }

@@ -52,6 +52,7 @@ header > * { pointer-events: auto; }
 #app[data-night=true] .logo .night { opacity: 1; }
 header .name { margin: 0 auto 0 .5rem; white-space: nowrap; font-size: 1rem; font-weight: 400; line-height: 1; letter-spacing: -.05em; padding-bottom: 1px; }
 .mini { flex: none; height: var(--touch); padding: 0 .5rem; font-size: .9375rem; font-weight: 500; white-space: nowrap; }
+.mini b { display: inline-block; margin-left: .3125rem; font-size: 1.0625rem; font-weight: 700; animation: rise .5s var(--ease); }
 .ear { display: grid; place-items: center; width: var(--touch); height: var(--touch); }
 .ear svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .ear .mute, .ear[aria-pressed=false] .wave { display: none; }
@@ -67,7 +68,7 @@ header .name { margin: 0 auto 0 .5rem; white-space: nowrap; font-size: 1rem; fon
 .panel::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--page); opacity: 0; transition: opacity .2s, background-color .3s; }
 h1 { font-size: clamp(1.9375rem, 9cqw, 2.5rem); font-weight: 700; line-height: 1.14; letter-spacing: -.06em; }
 h1 > :is(b, span) { display: block; }
-h1 > b { font-weight: 700; }
+h1 > b { font-weight: 800; }
 h1 > span { font-weight: 300; }
 h1 .num { font-weight: inherit; white-space: nowrap; }
 .sub { margin-top: .625rem; font-size: .9375rem; line-height: 1.5; color: var(--soft); }
@@ -79,6 +80,9 @@ h1 .num { font-weight: inherit; white-space: nowrap; }
 .panel.fresh > .sub { animation-delay: .06s; }
 .panel.fresh > :is(.here, .do) { animation-delay: .16s; }
 @keyframes rise { from { opacity: 0; transform: translateY(.75rem); } }
+
+/* 첫 화면의 첫 줄은 무엇을 해 드리는지, 다시 오신 분께는 무엇을 기억하는지 말한다 */
+#app[data-scene=time] .sub .phrase:first-child { font-size: 1.1875rem; font-weight: 700; line-height: 1.4; letter-spacing: -.045em; color: var(--ink); }
 
 /* 단추 */
 .do { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
@@ -182,9 +186,13 @@ h1 .num { font-weight: inherit; white-space: nowrap; }
 .town::after { content: ''; position: absolute; inset: calc(var(--touch) * (1 - 1 / var(--f, 1)) / 2); }
 .town[aria-pressed=true] { font-weight: 800; color: var(--black); text-shadow: none; }
 .town[aria-pressed=true]::before { opacity: 1; }
+.town:not(.small) { color: var(--white); font-weight: 600; }
+.town:not(.small)::before { background: rgba(28, 28, 30, .82); opacity: 1; }
+.town:not(.small)[aria-pressed=true] { color: var(--black); font-weight: 800; }
+.town:not(.small)[aria-pressed=true]::before { background: var(--white); }
 .town.small { pointer-events: none; color: var(--white); font-weight: 600; text-shadow: none; }
 .town.small::before { inset: .5rem .1875rem; background: var(--night); opacity: 1; }
-.town.dim { opacity: 0; }
+.town:is(.dim, .off) { opacity: 0; }
 .stop { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .35s; }
 .stop.show { opacity: 1; }
 .stop > i { position: absolute; z-index: 1; left: -.5px; bottom: 0; width: 1px; background: var(--ink); }
@@ -223,12 +231,16 @@ h1 .num { font-weight: inherit; white-space: nowrap; }
   position: absolute; left: clamp(.125rem, calc(var(--w) * .5px - 2.5ch), 1.125rem); top: .6875rem; font-size: .8125rem; font-weight: 500;
   line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; transition: opacity .2s;
 }
-.pane.slim .v, .pane.lean .at { opacity: 0; }
+.pane .why {
+  position: absolute; left: clamp(.125rem, calc(var(--w) * .5px - .8125rem), 1.125rem); top: 1.8125rem; font-size: .8125rem; font-weight: 700;
+  line-height: 1; letter-spacing: -.04em; white-space: nowrap; transition: opacity .2s;
+}
+.pane.slim .v, .pane.lean :is(.at, .why) { opacity: 0; }
 .pane.late .at { background: var(--white); color: var(--black); padding: .125rem .25rem .1875rem; margin: -.125rem 0 0 -.25rem; }
 /* 물러난 칸은 글쇠와 화면 읽기에서도 사라진다 */
 .pane.gone { pointer-events: none; visibility: hidden; transition: visibility 0s .2s; }
 .pane.gone * { opacity: 0 !important; transition: opacity .16s; }
-.pane.hush :is(.v, .at) { opacity: 0; }
+.pane.hush :is(.v, .at, .why) { opacity: 0; }
 /* 밝은 사진 위에서도 보이게 검은 테와 흰 테를 겹친다 */
 :is(.pane, .lane, .plus):focus-visible {
   outline: 3px solid var(--white); outline-offset: -.4375rem; box-shadow: inset 0 0 0 .3125rem var(--black);
@@ -236,7 +248,7 @@ h1 .num { font-weight: inherit; white-space: nowrap; }
 #app[data-by=hand] :is(.pane, .lane):focus-visible { box-shadow: none; }
 /* 글자는 13px 아래로 줄지 않는다. 그래도 넘치는 긴 이름은 두 줄로 나눠 선다 */
 #app:is([data-scene=day], [data-scene=now]) .pane {
-  --room: calc(var(--tall) - 2.75rem); --f: max(.8125rem, min(1.1875rem, calc(var(--room) / var(--n) / 1.22)));
+  --room: calc(var(--tall) - 4rem); --f: max(.8125rem, min(1.1875rem, calc(var(--room) / var(--n) / 1.22)));
 }
 #app:is([data-scene=day], [data-scene=now]) .pane .v { bottom: .8125rem; max-height: var(--room); white-space: normal; text-wrap: balance; }
 /* 조용함과 북적임 사이의 손잡이 */
@@ -357,6 +369,11 @@ h1 .num { font-weight: inherit; white-space: nowrap; }
   .do .bare { padding: 0 .375rem; }
   .note { order: 5; width: calc(100% - 2rem); margin: 1.75rem 0 0; padding: 1rem 0 0; min-height: 0; border: 0; border-top: 1px solid var(--line); }
   .note p { font-size: 1rem; line-height: 1.45; }
+  /* 알림이 서도 「다음」은 늘 같은 자리다 */
+  #app:is([data-scene=time], [data-scene=ask]) .panel > .do { order: 6; }
+  #app:is([data-scene=time], [data-scene=ask])[data-note] .panel > .do { margin-top: 1rem; }
+  #app:is([data-scene=time], [data-scene=ask]) .note { margin-top: 1.5rem; }
+  #app[data-scene=time] .sub .phrase:first-child { font-size: 1.5rem; }
   .note .do button { padding: 0 1rem; font-size: 1rem; }
   .note .shut { width: var(--touch); padding: 0; }
 
@@ -370,8 +387,9 @@ h1 .num { font-weight: inherit; white-space: nowrap; }
   .pane .v { bottom: 1.875rem; }
   .pane .hint { left: calc(1.625rem + var(--f) * 1.25 + .875rem); bottom: 1.9375rem; font-size: 1rem; }
   .pane .at { top: .875rem; font-size: 1rem; }
+  .pane .why { left: 1.125rem; top: 2.375rem; font-size: 1rem; }
   #app:is([data-scene=day], [data-scene=now]) .pane {
-    --room: calc(var(--tall) - 3.625rem); --f: max(1rem, min(1.625rem, calc(var(--room) / var(--n) / 1.22)));
+    --room: calc(var(--tall) - 4.875rem); --f: max(1rem, min(1.625rem, calc(var(--room) / var(--n) / 1.22)));
   }
   #app:is([data-scene=day], [data-scene=now]) .pane .v { bottom: 1.25rem; }
   .grip { height: 4rem; margin-top: -2rem; }
@@ -398,6 +416,8 @@ h1 .num { font-weight: inherit; white-space: nowrap; }
   .here > b { margin-top: .125rem; font-size: 2.125rem; font-weight: 700; line-height: 1.25; letter-spacing: -.055em; }
   .here > b i { font-style: normal; font-weight: 300; }
   .here p { margin-top: .5rem; font-size: 1rem; line-height: 1.5; color: var(--soft); }
+  .here p .phrase { display: block; }
+  .here p em { font-style: normal; font-weight: 600; color: var(--ink); }
   .here :is(.stay, .tip, .do) { margin-top: auto; }
   .here .do { width: 100%; gap: .5rem; }
   .here .stay + .do { margin-top: 0; }
@@ -413,6 +433,7 @@ h1 .num { font-weight: inherit; white-space: nowrap; }
   #app[data-scene=time] h1 > b { font-size: 5.75rem; }
   #app:is([data-scene=day], [data-scene=now])[data-tall] h1 { font-size: 2rem; }
   .sub, #app[data-tall] .sub { margin-top: .625rem; font-size: 1rem; }
+  #app[data-scene=time] .sub .phrase:first-child { font-size: 1.3125rem; }
   #app:is([data-scene=day], [data-scene=now])[data-tall] .panel { padding-bottom: 0; }
   #app:is([data-scene=day], [data-scene=now]) .panel > .do { margin-top: 1rem; }
   #app:is([data-scene=day], [data-scene=now]) .note { margin-top: .875rem; padding-top: .625rem; }
@@ -422,7 +443,7 @@ h1 .num { font-weight: inherit; white-space: nowrap; }
   .here p { margin-top: .25rem; font-size: .9375rem; }
 }
 @media (hover: hover) {
-  .do .main:hover { transform: scale(1.02); }
+  .do .main:hover:not(:active) { transform: scale(1.02); }
   :is(.do .side, .sq):hover { box-shadow: inset 0 0 0 1px var(--ink); }
   .do .bare:hover { color: var(--ink); }
   .note .do .side:hover { box-shadow: none; opacity: .7; }

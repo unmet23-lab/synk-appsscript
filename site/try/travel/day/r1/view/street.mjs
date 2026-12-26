@@ -13,8 +13,10 @@ import { clamp, snap, spring, tick } from './spring.mjs';
 
 /* 겉(street.css)의 색 가운데 캔버스가 쓰는 것 */
 const TONE = ['far', 'ground', 'park', 'wood', 'hill', 'water', 'road', 'house', 'edge', 'case', 'ink', 'dim', 'name', 'wave'];
-/* 하루 전체와 길 하나를 볼 때 가장 가까이 다가가는 배율 */
-const WHOLE = 1.4, NEAR = 2.2;
+/* 하루 전체와 첫 곳, 길 하나를 볼 때 가장 가까이 다가가는 배율 */
+const WHOLE = 1.4, FIRST = 1.1, NEAR = 2.2;
+/* 이만큼(미터) 떨어져 계셔도 가는 곳과 내 자리를 한 화면에 담는다 */
+const FAR = 6000;
 /* 길 하나를 볼 때, 자리의 벌점이 이보다 크면 다른 곳의 이름표는 감춘다. 줄기가 길거나 길을 가리는 자리다 */
 const POOR = 90;
 /* 시각을 빼면 이름표들의 벌점이 이만큼 넘게 줄 때 뺀다 */
@@ -146,8 +148,11 @@ export class Street {
     this.#mark();
   }
   here(spot, m = 0) {
+    const first = !this.me;
     this.me = spot && { at: meters(...spot), m };
     this.#stand();
+    /* 자리를 처음 찾으면 그 자리까지 담는다. 손님이 지도를 움직이셨으면 그대로 둔다 */
+    if (spot && first && !this.held && this.aim >= 0) this.focus(this.aim);
   }
   light(dark) {
     this.root.classList.toggle('dark', dark);
@@ -216,10 +221,12 @@ export class Street {
   /* i번째로 가는 길이 다 보이는 자리. -1이면 하루 전체. 위에는 닫는 단추, 아래에는 출처, 둘레에는 이름표가 놓일 데를 남긴다 */
   #frame(i) {
     const { eye, at, legs } = this, { W, H } = eye, side = Math.min(104, W * .14), way = l => l.flatMap(p => p.line.pts);
-    const pts = i < 0 ? [...at, ...way(legs.flat())] : i ? [at[i - 1], at[i], ...way(legs[i])] : [at[0]];
+    const pts = i < 0 ? [...at, ...way(legs.flat())] : i ? [at[i - 1], at[i], ...way(legs[i])] : [at[0]], me = this.me?.at;
+    /* 지금 가는 곳, 나서기 전이면 첫 곳을 볼 때는 내 자리도 함께 담는다. 엉뚱한 데 계시면 지도가 끝없이 물러나므로 가까울 때만이다 */
+    if (me && i === Math.max(0, this.next) && Math.hypot(me[0] - at[i][0], me[1] - at[i][1]) < FAR) pts.push(me);
     const [left, right] = this.small ? [50, 76] : [side, side], top = Math.min(92, H * .15);
     /* 길 하나를 볼 때는 왼쪽 위에 「하루 전체」 단추가 선다 */
-    return eye.frame(pts, [left, i < 0 ? top : Math.max(68, top), right, clamp(44, 76, H * .13)], i < 0 ? WHOLE : NEAR);
+    return eye.frame(pts, [left, i < 0 ? top : Math.max(68, top), right, clamp(44, 76, H * .13)], i < 0 ? WHOLE : i ? NEAR : FIRST);
   }
   /* 손님이 직접 움직였다. 이제 저절로 되돌아가지 않는다 */
   #hold() {

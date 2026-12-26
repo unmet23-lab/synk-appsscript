@@ -1,6 +1,6 @@
 /* 종이 서울. 하늘빛은 구워 둔 한 장이고 해는 그 자리에서 비춘다. 고른 날의 해 쪽으로 높이 지도를 따라가며 그림자를 놓는다.
    전체는 가로 36킬로미터, 다가가면 동네마다 9킬로미터짜리 한 벌이 덧대어진다. 지도처럼 평행 투영이라 자리가 어긋나지 않는다.
-   여기에는 자리와 시각과 움직임만 있다. 비추는 일은 light.mjs, 그래픽 카드를 못 쓸 때는 plain.mjs가 맡는다 */
+   여기에는 자리와 시각과 움직임만 있다. 비추는 일은 light.mjs, 그림이 다 오기 전과 그래픽 카드를 못 쓸 때는 plain.mjs가 맡는다 */
 import { PLACE } from '../core/places.mjs';
 import { sun, sunAt } from '../core/sun.mjs';
 import { Light, ease, lightAt, mix, unit } from './light.mjs';
@@ -51,25 +51,45 @@ function enclose(pts, [t, r, b, l], max, w, h) {
 const wait = ms => new Promise(ok => { setTimeout(ok, ms); });
 /* 대답이 없으면 10초, 받다가 멈추면 1분 뒤에 끊는다. 느린 통신일 수도 있으니 다시 부를 때마다 그만큼 더 기다린다 */
 const ANSWER = 10000, WHOLE = 60000;
-/* 못 부르면 간격을 두고 다시 부른다. 쓸 데가 없어지면(alive가 거짓) 그만둔다 */
-async function bring(path, json, alive = () => true) {
+/* 통신이 다시 이어졌다는 소식을 기다리는 것들 */
+const ears = new Set();
+addEventListener('online', () => { for (const hear of [...ears]) hear(); });
+/* 못 부르면 간격을 두고 다시 부른다. 쓸 데가 없어지면(alive가 거짓) 그만둔다. read는 받은 것을 풀어 읽는 일 */
+async function bring(path, read, alive = () => true) {
   for (let n = 0; alive(); n += 1) {
     const stop = new AbortController(), within = ms => setTimeout(() => stop.abort(), ms * (n + 1));
-    let clock = within(ANSWER);
+    let clock = within(ANSWER), skip = null;
+    /* 끊겼다 이어지면 걸려 있던 부름과 남은 기다림을 모두 버리고 처음처럼 곧바로 다시 부른다 */
+    const hear = () => {
+      n = -1;
+      stop.abort();
+      skip?.();
+    };
+    ears.add(hear);
     try {
       const r = await fetch(new URL(path, PICTURES), { signal: stop.signal });
       if (!r.ok) throw Error(path);
       clearTimeout(clock);
       clock = within(WHOLE);
-      if (json) return await r.json();
-      const body = await r.blob();
-      try {
-        return await createImageBitmap(body, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-      } catch { return await createImageBitmap(body); }
-    } catch { await wait(Math.min(20000, 500 * 2 ** n)); } finally { clearTimeout(clock); }
+      return await read(r);
+    } catch {
+      if (n >= 0) await Promise.race([wait(Math.min(20000, 500 * 2 ** n)), new Promise(ok => { skip = ok; })]);
+    } finally {
+      clearTimeout(clock);
+      ears.delete(hear);
+    }
   }
   return null;
 }
+const json = r => r.json();
+async function decode(body) {
+  try {
+    return await createImageBitmap(body, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  } catch { return createImageBitmap(body); }
+}
+const picture = async r => decode(await r.blob());
+/* 흐린 날 모형과 해 비추는 모형이 함께 쓰는 그림. 앞의 것은 언제나 지니고, 뒤의 것은 둘이 함께 서 있는 동안만 나눠 쓴다 */
+const BASE = 'all-s', BOTH = /-s$|night|^lamp/;
 /* 그림은 셰이더가 다 지어진 뒤에 올린다. 못 지었으면 alive가 거짓이 되어 버려진다 */
 const settled = gpu => gpu.ready.catch(() => {});
 /* 한 벌에 든 그림. 하늘빛, 높이, 높이 지도, 면이 보는 쪽 셋, 되비친 빛 */
@@ -89,9 +109,11 @@ export class City {
       minute: 600, minuteTo: 600, shown: 600, pace: 9, date: today(), dateFrom: null, turn: 1,
       cloud: 0, cloudTo: 0, wet: 0, wetTo: 0, night: 0, nightTo: null, lamp: zeros(), lampTo: zeros(),
       cam: { x: 14.6, y: 11.2, k: 40 }, camTo: null, at: [.5, .5], atTo: [.5, .5], brow: 0, browTo: 0,
-      over: null, rested: false, sets: [], near: {}, grade: 0, frames: 0, load: 0,
+      over: null, rested: false, sets: [], near: {}, grade: 0, frames: 0, load: 0, shelf: {}, hue: null, fresh: 1,
     });
     this.measure();
+    /* 흐린 날 모형은 그림 한 장이면 선다. 그것으로 먼저 열고, 해 비추는 모형의 그림이 다 오면 넘겨준다 */
+    this.goPlain();
     this.layUnder();
     new ResizeObserver(() => this.size()).observe(canvas.parentElement);
   }
@@ -128,25 +150,38 @@ export class City {
     this.supply();
     this.go();
   }
-  goPlain() { this.plain ||= this.spare(); }
-  spare() { return new Plain((name, alive) => bring(`${this.folder}/${name}.webp`, false, alive), () => this.go()); }
+  /* cover는 흐린 날 모형이 해 비추는 모형을 덮은 정도. leaving은 걷히는 중인지 */
+  goPlain() {
+    this.plain ||= this.spare();
+    Object.assign(this, { cover: 1, leaving: false });
+  }
+  spare() { return new Plain((name, alive) => this.picture(name, alive), () => this.go()); }
 
+  /* 볼 것이 화면에 처음 놓이면 풀린다. 하늘빛 한 장이면 되고, 나머지는 안 와도 연다 */
   async open(minute) {
-    this.minute = this.minuteTo = this.shown = minute;
-    const [info, spots] = await Promise.all([bring('sets.json', true), bring('spots.json', true)]);
-    Object.assign(this, { info, spots, night: this.nightTo ?? this.dusk(this.minuteTo) });
-    this.size();
-    const land = this.loadLand();
-    this.supply();
-    /* 다 오면 바로, 늦으면 온 만큼으로 먼저 연다 */
-    await Promise.race([Promise.all([this.first, land]), wait(6000)]);
+    Object.assign(this, { minute, minuteTo: minute, shown: minute, night: this.nightTo ?? this.dusk(minute) });
+    const sky = this.plain.day('all').ready, info = bring('sets.json', json).then(v => { this.info = v; });
+    const places = [bring('spots.json', json).then(v => { this.spots = v; }), this.loadLand(info)];
+    info.then(() => this.supply());
+    this.go();
+    await sky;
+    /* 곳의 자리와 땅 높이는 조금만 기다린다. 없으면 경도와 위도로 놓는다 */
+    await Promise.race([Promise.all(places), wait(1000)]);
+    /* 통신이 빠르면 해 비추는 모형도 곧 온다. 잠깐 더 기다려 처음부터 해가 비치게 연다 */
+    const near = () => this.gpu && !this.stocked(this.needNight());
+    for (let n = 0; n < 20 && this.quick && near(); n += 1) await wait(30);
+    this.takeBack(0);
+    this.hue = this.paper;
+    this.fresh = this.calm ? 1 : 0;
     this.opened = true;
+    this.paint();
     this.go();
   }
 
   /* ---------- 땅 ---------- */
-  async loadLand() {
-    const { w, h, step } = this.info.ground, p = await bring('ground.webp'), c = document.createElement('canvas');
+  async loadLand(info) {
+    const [p] = await Promise.all([bring('ground.webp', picture), info]), c = document.createElement('canvas');
+    const { w, h, step } = this.info.ground;
     c.width = w;
     c.height = h;
     const ctx = c.getContext('2d', { willReadFrequently: true });
@@ -173,25 +208,50 @@ export class City {
     const [x, y] = km(lon, lat);
     return [x, y, this.top(x, y) + up];
   }
-  /* 장소의 자리. 모형이 오기 전에는 한가운데를 돌려준다 */
+  /* 장소의 자리. 다듬은 자리가 아직 안 왔으면 경도와 위도로 놓는다. 강가의 몇 곳 말고는 1미터도 다르지 않다 */
   spot(id) {
     const known = this.spots?.[id], p = PLACE[id];
     if (known) return [...known];
-    return this.spots && p ? this.at3(p.lon, p.lat) : [ALL.x, ALL.y, 0];
+    return p ? this.at3(p.lon, p.lat) : [ALL.x, ALL.y, 0];
   }
 
   /* ---------- 그림 부르기 ---------- */
+  /* 두 모형이 함께 쓰는 그림은 한 번만 받아 나눠 준다. 바탕이 되는 하늘빛은 받은 채로 지녀, 그래픽을 잃어도 통신 없이 바로 선다 */
+  async picture(name, alive) {
+    const { shelf } = this, path = `${this.folder}/${name}.webp`;
+    if (name !== BASE && !(shelf[name] || (this.plain && this.gpu && BOTH.test(name)))) return bring(path, picture, alive);
+    const one = shelf[name] ||= { who: [], asked: performance.now() };
+    one.who.push(alive);
+    one.came ||= bring(path, async r => {
+      const body = await r.blob();
+      return { body, pic: await decode(body) };
+    }, () => one.who.some(f => f()));
+    const got = await one.came;
+    if (!got) {
+      if (shelf[name] === one) delete shelf[name];
+      return alive() ? this.picture(name, alive) : null;
+    }
+    if (name === BASE) this.quick ??= performance.now() - one.asked < 350;
+    const { pic } = got;
+    got.pic = null;
+    return pic || decode(got.body);
+  }
+  /* 둘이 함께 서 있지 않으면 나눠 쓸 일이 없다 */
+  tidy() { this.shelf = this.shelf[BASE] ? { [BASE]: this.shelf[BASE] } : {}; }
   /* 부르는 동안 그래픽을 잃었거나 동네를 떠났으면 온 그림을 버린다 */
   async fetchSet(name, alive) {
-    const { gpu, folder } = this, pics = {};
-    await Promise.all(KINDS.map(async k => { pics[k] = await bring(`${folder}/${name}-${k}.webp`, false, alive); }));
+    const { gpu, folder } = this, pics = {}, get = async k => { pics[k] = await this.picture(`${name}-${k}`, alive); };
+    /* 첫 화면은 하늘빛 한 장이 먼저다. 느린 통신에서 일곱 장이 길을 나눠 쓰면 그 한 장도 함께 늦는다 */
+    const sky = get('s');
+    if (name === 'all') await this.shelf[BASE].came;
+    await Promise.all([sky, ...KINDS.slice(1).map(get)]);
     await settled(gpu);
     const set = alive() && KINDS.every(k => pics[k]) ? gpu.build(this.info.sets[name][folder], pics) : null;
     for (const k of KINDS) pics[k]?.close?.();
     return set;
   }
   async fetchOne(name, alive, use) {
-    const { gpu } = this, p = await bring(`${this.folder}/${name}.webp`, false, alive);
+    const { gpu } = this, p = await this.picture(name, alive);
     await settled(gpu);
     if (p && alive()) {
       use(p);
@@ -201,8 +261,7 @@ export class City {
   }
   supply() {
     if (!this.info) return;
-    if (!this.gpu) this.first = this.plain.day('all').ready;
-    else if (!this.all) this.first = this.fetchAll();
+    if (this.gpu && !this.all) this.fetchAll();
     for (const a of this.sets) this.fetchNear(a);
     if (this.needNight()) this.fetchNight();
   }
@@ -210,8 +269,7 @@ export class City {
     const { gpu } = this, set = await this.fetchSet('all', () => this.gpu === gpu);
     if (!set) return;
     this.all = set;
-    /* 첫 화면은 이미 와 있는 채로 열리고, 늦게 온 것만 스며든다 */
-    set.f = this.opened && !this.calm ? 0 : 1;
+    set.f = 1;
     this.go();
   }
   async fetchNear(a) {
@@ -250,12 +308,23 @@ export class City {
     if (!this.all || !towns.every(n => n?.set)) return false;
     return !dark || Boolean(this.nightAll?.t && this.lamps?.left === 0 && towns.every(n => n.dark?.t));
   }
-  /* 되찾은 그래픽은 쓸 그림이 모두 왔을 때 넘겨받는다. 그 전까지는 plain의 그림을 걸어 둔다 */
-  takeBack() {
-    if (!this.plain || !this.gpu || !this.stocked(this.needNight())) return;
+  /* 흐린 날 모형에서 해 비추는 모형으로. 쓸 그림이 모두 왔을 때 넘어가고, 그 전까지는 흐린 날 모형을 걸어 둔다.
+     먼저 밑에 한 장을 그려 두고 다음 장부터 0.5초에 걸쳐 걷는다. 걷는 동안에는 참을 돌려준다 */
+  takeBack(dt) {
+    if (!this.plain || !this.gpu) return false;
+    const slowly = this.opened && !this.calm;
+    if (!this.leaving) {
+      if (!this.stocked(this.needNight())) return false;
+      this.leaving = true;
+      for (const o of [this.nightAll, ...Object.values(this.near).flatMap(n => [n, n.dark])]) if (o) o.f = 1;
+      if (slowly) return true;
+    }
+    this.cover = slowly ? Math.max(0, this.cover - dt / .5) : 0;
+    if (this.cover) return true;
     this.plain.close();
-    this.plain = null;
-    for (const o of [this.all, this.nightAll, ...Object.values(this.near).flatMap(n => [n, n.dark])]) if (o) o.f = 1;
+    Object.assign(this, { plain: null, leaving: false });
+    this.tidy();
+    return true;
   }
   /* 다가갈 동네의 한 벌을 미리 부르고, 떠난 동네의 것은 내려놓는다. to는 그날의 마지막 시각 */
   prepare(areas, from = 480, to = 1380) {
@@ -293,7 +362,7 @@ export class City {
   }
   put(x, y, z = 0, cam = this.cam, at = this.at) { return project({ w: this.w, h: this.h, cam, at }, x, y, z); }
   /* 모형이 오기 전에는 볼 사람이 없으니 모두 곧바로 옮긴다 */
-  atOnce(now) { return now || this.calm || !this.info; }
+  atOnce(now) { return now || this.calm || !this.opened; }
   look(x, y, k, at = this.atTo, now = false) {
     this.camTo = { x, y, k };
     this.atTo = at;
@@ -335,13 +404,13 @@ export class City {
   /* 밤을 손으로 정한다. null이면 시각을 따른다 */
   dark(v, now = false) {
     this.nightTo = v;
-    if (now || !this.info) this.night = v ?? this.dusk(this.minuteTo);
+    if (now || !this.opened) this.night = v ?? this.dusk(this.minuteTo);
     if (this.needNight()) this.fetchNight();
     this.go();
   }
   light(levels) {
     for (const a of AREAS) this.lampTo[a] = levels[a] ?? 0;
-    if (!this.info) this.lamp = { ...this.lampTo };
+    if (!this.opened) this.lamp = { ...this.lampTo };
     this.go();
   }
   /* 그 시각의 해. 날짜가 바뀌는 동안에는 두 날의 해 사이에 있다 */
@@ -356,14 +425,15 @@ export class City {
     return m > sun(this.date).noon ? 1 - ease(-9.54, -.97, alt) : 1 - ease(-6.99, 1.42, alt);
   }
   lit(m) { return lightAt(this.sun(m), this.cloud); }
-  /* 낮과 밤을 오가는 책상의 색 */
-  desk(light = this.lit(this.minute), night = this.night) {
-    return (this.plain ? PAPER : light.paper).map((v, i) => Math.round(mix(v, NIGHT[i], night)));
+  /* 낮과 밤을 오가는 책상의 색. dull은 흐린 날의 색이 섞인 정도 */
+  desk(light = this.lit(this.minute), night = this.night, dull = this.dull()) {
+    return light.paper.map((v, i) => Math.round(mix(mix(v, PAPER[i], dull), NIGHT[i], night)));
   }
+  dull() { return this.opened && this.plain ? ease(0, 1, this.cover) : 0; }
 
   /* ---------- 움직임 ---------- */
   go() {
-    if (this.on || this.rested || !this.info) return;
+    if (this.on || this.rested) return;
     this.on = true;
     let last = performance.now();
     const step = now => {
@@ -384,8 +454,8 @@ export class City {
   }
   /* 모든 값을 갈 데로 조금씩 옮긴다. 아직 갈 데가 남았으면 참 */
   move(dt) {
-    this.takeBack();
-    let more = Boolean(this.tick?.(dt));
+    let more = this.takeBack(dt);
+    if (this.tick?.(dt)) more = true;
     const near = (o, k, to, rate, close) => {
       const d = to - o[k];
       if (Math.abs(d) < close) o[k] = to;
@@ -412,7 +482,10 @@ export class City {
     near(this, 'night', this.nightTo ?? this.dusk(this.minute), this.nightTo === null ? 5 : 3, .003);
     for (const a of AREAS) near(this.lamp, a, this.lampTo[a], 7, .004);
     if (this.needNight()) this.fetchNight();
-    rise(this.all, this.all, .5);
+    if (this.fresh < 1) {
+      this.fresh = Math.min(1, this.fresh + dt / .5);
+      more = true;
+    }
     rise(this.nightAll, this.nightAll?.t, .5);
     for (const n of Object.values(this.near)) {
       rise(n, n.set, .45);
@@ -435,7 +508,7 @@ export class City {
      0.4초가 넘는 장은 한 번이면 다른 탓으로 보고 넘기고, 이어지면 느린 것으로 친다.
      가장 낮춰도 3초 넘게 1초에 여섯 장을 못 그리면 해 비추기를 그만두고 흐린 날 모형으로 이어 간다 */
   pacing(gap) {
-    if (!this.gpu || !this.lately || document.hidden) return;
+    if (!this.gpu || this.plain || !this.lately || document.hidden) return;
     this.stuck = gap > 400 ? (this.stuck || 0) + 1 : 0;
     const last = this.grade === GRADE.length - 1;
     if (this.stuck > (last ? 3 : 1) || (last && this.frames > 20 && this.load > 160)) {
@@ -460,10 +533,10 @@ export class City {
     if (this.why === 'slow') return;
     this.why = 'slow';
     const { gpu } = this, next = this.spare();
-    const here = ({ w, h, cam, at, night, lamp }) => this.scene({ w, h, cam, at, night, lamp, paper: PAPER });
+    const here = ({ w, h, d, cam, at, night, lamp }) => this.scene({ w, h, d, cam, at, night, lamp, paper: PAPER });
     for (let n = 0; n < 160 && !next.ready(here(this)); n += 1) await wait(50);
     if (this.gpu !== gpu) return void next.close();
-    Object.assign(this, { plain: next, gpu: null, all: null, near: {}, lamps: null, nightAll: null });
+    Object.assign(this, { plain: next, cover: 1, gpu: null, all: null, near: {}, lamps: null, nightAll: null });
     this.paint();
     this.go();
     await wait(400);
@@ -477,24 +550,33 @@ export class City {
 
   /* ---------- 그리기 ---------- */
   paint(moving = false) {
-    if (!this.info || !this.w) return;
-    const { ctx, d, w, h, cam, at, night, lamp, wet } = this, light = this.lit(this.minute), paper = this.desk(light);
-    const view = { w, h, d, cam, at, night, lamp, wet, light, paper };
-    this.paper = paper;
+    if (!this.w) return;
+    const { ctx, d, w, h, cam, at, night, lamp, wet, plain, hue, fresh } = this, light = this.lit(this.minute), color = this.desk(light);
+    const view = { w, h, d, cam, at, night, lamp, wet, light, paper: this.desk(light, night, 0) };
+    /* 쪽의 바탕색. 모형이 처음 놓일 때는 그때까지의 색에서 천천히 옮겨 온다 */
+    const paper = this.paper = hue && fresh < 1 ? color.map((v, i) => Math.round(mix(hue[i], v, fresh))) : color;
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    if (this.plain) this.plain.draw(ctx, this.scene(view));
-    else if (this.gpu.done) {
-      ctx.clearRect(0, 0, w, h);
+    if (!plain || this.leaving) {
+      if (!plain) ctx.clearRect(0, 0, w, h);
       this.glow(view, { moving });
       this.under.style.visibility = '';
-    } else {
-      ctx.fillStyle = `rgb(${paper})`;
-      ctx.fillRect(0, 0, w, h);
+    }
+    if (plain) {
+      plain.draw(ctx, this.scene({ ...view, paper: this.desk(light, night, 1) }));
+      if (this.leaving) this.thin(this.dull());
     }
     this.crown(paper);
     this.over?.(ctx, this);
+  }
+  /* 위의 판에 그린 것을 옅게 해 밑의 판이 비쳐 보이게 한다 */
+  thin(a) {
+    const { ctx, w, h } = this;
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = `rgba(0,0,0,${a})`;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
   }
   /* 휴대폰에서 모형 위에 바로 놓이는 머리줄의 띠. 글자가 지도 선이나 밝은 동네와 겹쳐 읽히지 않는 일이 없게 */
   crown([r, g, b]) {
@@ -597,24 +679,29 @@ export class City {
     const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
     canvas.width = w;
     canvas.height = h;
-    const make = () => {
-      const sky = sunAt(this.date, minute), light = lightAt(sky, this.cloudTo), night = this.dusk(minute, sky);
-      const view = { w, h, d: 1, ...enclose(pts, pad, max, w, h), night, lamp: this.lampTo, wet: this.wetTo, light };
-      return { ...view, paper: this.desk(light, night) };
-    };
-    const until = async ready => { for (let n = 0; n < 160 && !ready(); n += 1) await wait(50); };
-    await until(() => this.info);
+    const sky = sunAt(this.date, minute), light = lightAt(sky, this.cloudTo), night = this.dusk(minute, sky);
+    const base = { w, h, d: 1, ...enclose(pts, pad, max, w, h), night, lamp: this.lampTo, wet: this.wetTo, light };
+    const until = async (ready, tries = 160) => { for (let n = 0; n < tries && !ready(); n += 1) await wait(50); };
+    const sunny = () => this.stocked(night > .004);
     this.ahead(minute);
+    /* 해 비추는 모형의 그림이 오는 중이면 1초까지 기다려 보고, 안 오면 흐린 날 모형으로 그린다 */
+    await until(() => !this.gpu || sunny(), this.plain ? 20 : 160);
     /* 기다리는 사이에 그래픽을 잃거나 되찾으면 그쪽 그림으로 다시 맞춘다 */
-    for (let n = 0; n < 3; n += 1) {
-      const { plain } = this, view = make();
-      await until(() => plain !== this.plain || (plain ? plain.ready(this.scene(view)) : this.stocked(view.night > .004)));
+    for (let n = 0, broken = false; n < 3; n += 1) {
+      const { plain } = this, bright = !broken && (!plain || sunny());
+      if (bright) {
+        if (this.glow({ ...base, paper: this.desk(light, night, 0) }, { into: ctx })) break;
+        broken = true;
+        this.goPlain();
+        continue;
+      }
+      const scene = this.scene({ ...base, paper: this.desk(light, night, 1) });
+      await until(() => plain !== this.plain || plain.ready(scene));
       if (plain !== this.plain) continue;
-      if (plain) plain.draw(ctx, this.scene(view));
-      if (plain || this.glow(view, { into: ctx })) break;
-      this.goPlain();
+      plain.draw(ctx, scene);
+      break;
     }
-    const { cam, at } = make();
+    const { cam, at } = base;
     return { canvas, put: (x, y, z = 0) => project({ w, h, cam, at }, x, y, z) };
   }
 }

@@ -1,15 +1,17 @@
 /* 알림 한 줄. 지금 장면에서 손님이 정할 것 가운데 가장 앞선 하나만 보인다 */
-import { S, stand, frame } from './stage.mjs';
+import { S, $, stand, frame } from './stage.mjs';
 import { remark } from './view/say.mjs';
 import { signs } from './view/labels.mjs';
 import { PLACE } from './core/places.mjs';
 import { holds } from './core/engine.mjs';
 import { unsure } from './core/hours.mjs';
 import { days } from './core/link.mjs';
-import { holiday, now } from './core/calendar.mjs';
+import { holiday, now, plus } from './core/calendar.mjs';
 import * as W from './core/words.mjs';
-import { keep, taste, weather } from './mind.mjs';
+import { keep, weather } from './mind.mjs';
 import { scene } from './scene/index.mjs';
+import { back } from './scene/time.mjs';
+import { first, phase } from './scene/flow.mjs';
 
 /* ---------- 단추 ---------- */
 const does = (key, text, run) => ({ key, kind: 'side', text, run });
@@ -47,8 +49,10 @@ const PICK = {
         does: [does('open', '열기', () => scene.open(d.id)), hush(d.id)],
       };
     }
-    if (!Object.keys({ ...taste.known('do'), ...taste.known('food') }).length) return null;
-    return { key: 'same', text: '지난번 답으로 바로 짤 수 있습니다.', does: [does('same', '지난번처럼 짜기', () => scene.same())] };
+    /* 다시 오신 분께는 단추 둘이 모두 하루를 짜는 일이라 날짜는 이 줄에서 바꾼다 */
+    if (!back()) return null;
+    const day = now().date;
+    return { key: 'date', text: W.dayNear(S.t.date, day, plus(day, 1)), does: [does('date', '날짜 바꾸기', () => scene.dates())] };
   },
   ask() {
     if (S.q !== 'food' && S.q !== 'sub') return null;
@@ -58,7 +62,7 @@ const PICK = {
   day() {
     if (S.versus || S.sel >= 0) return null;
     if (days(S.t) === 'past') return undo();
-    return undo() || hunch() || lost() || feast() || rain();
+    return undo() || slip() || hunch() || lost() || feast() || rain() || whom();
   },
   now() {
     if (undo()) return undo();
@@ -66,6 +70,14 @@ const PICK = {
     return { key: 'rain-now', text: S.raining, does: [does('dry', '실내로 바꾸기', () => scene.dry()), hush('rain-now')] };
   },
 };
+/* 오늘 하루를 짜 두고 나서지 않으신 채 첫 곳의 시각이 지났을 때 */
+function slip() {
+  const k = phase();
+  if (S.hushed.has(k)) return null;
+  if (k === 'late') return { key: k, text: W.passed(first()), does: [does('hurry', '지금부터 맞추기', () => scene.hurry()), hush(k)] };
+  if (k === 'over') return { key: k, text: W.OVER, does: [does('revive', '내일로 옮기기', () => scene.revive()), hush(k)] };
+  return null;
+}
 function hunch() {
   const h = S.hunch;
   if (!h || S.hushed.has(h.key)) return null;
@@ -92,9 +104,24 @@ function rain() {
   const text = rainText(S.sky, S.stops[0].arrive, S.stops.at(-1).leave);
   return text ? { key: 'rain', text, does: [does('dry', '실내로 다시 짜기', () => scene.dry()), hush('rain')] } : null;
 }
-
+/* 물음은 하루가 많이 달라질 때만 나온다. 그래서 누구와 가시는지 모른 채 짠 하루에서는 한 번 여쭌다 */
+function whom() {
+  if (S.t.who || S.asked.includes('who') || S.edits.length || S.hushed.has('who')) return null;
+  return { key: 'who', text: '누구와 가시는지 알려 주세요.', does: [does('who', '고르기', () => scene.edit('who')), hush('who')] };
+}
+/* 머리의 「내 취향」에 지금까지 고르신 답의 수를 붙인다 */
+const mini = $('#mini');
+function tally() {
+  const { t } = S, picked = [t.area, t.do, Object.keys(t.sub).length ? t.sub : t.food, t.avoid];
+  const n = picked.reduce((sum, o) => sum + Object.keys(o).length, 0) + (t.mood !== null) + !!t.who;
+  if (mini.dataset.n === String(n)) return;
+  mini.dataset.n = n;
+  mini.innerHTML = `내 취향${n ? `<b>${n}</b>` : ''}`;
+  if (n) mini.setAttribute('aria-label', `내 취향, 고르신 답 ${W.count(n)} 가지`); else mini.removeAttribute('aria-label');
+}
 /* once는 한 번만 알릴 말. 다음에 무엇이든 하면 사라진다 */
 export function notices(once) {
+  tally();
   scene.sky();
   S.note = once ? { ...once, does: [hush(once.key)] } : null;
   show(S.note || PICK[S.scene]?.() || null);

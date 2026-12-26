@@ -8,8 +8,10 @@ import { clamp } from '../view/spring.mjs';
 import { picture } from '../view/pictures.mjs';
 import { pictureFor } from '../view/album.mjs';
 import { LAMP } from '../view/city.mjs';
-import { PLACES } from '../core/places.mjs';
+import { PLACES, PLACE } from '../core/places.mjs';
 import { rest } from '../core/hours.mjs';
+import { now } from '../core/calendar.mjs';
+import { forward } from '../core/when.mjs';
 import { barred } from '../core/score.mjs';
 import * as E from '../core/engine.mjs';
 import * as W from '../core/words.mjs';
@@ -68,6 +70,7 @@ function town(a) {
   S.hover = null;
   shine();
   ask.word(true);
+  store();
   speak(`${townName(a)} ${S.on[a] ? '고름' : '빼기'}`);
 }
 const overTown = a => { if (S.q === 'area') { S.hover = a; shine(); } };
@@ -183,9 +186,10 @@ export const ask = {
       !last && q !== 'area' && { key: 'end', kind: 'bare', text: '바로 코스 짜기', run: () => { S.skip = true; ask.done(); } },
     ], quick);
   },
-  /* 방금 답으로 하루가 얼마나 달라졌는지. 첫 답 앞의 하루는 보신 적이 없으니 둘째 답부터 말한다 */
+  /* 방금 답으로 하루가 얼마나 달라졌는지. 첫 답 앞의 하루는 보신 적이 없으니 둘째 답부터 말한다. 고치러 오셨을 때는 방금 답이 없다 */
   turned() {
-    if (!S.changed || !S.day || S.asked.length < 2) return '';
+    if (S.edit || !S.changed || !S.day || S.asked.length < 2) return '';
+    if (S.news.length) return W.news(S.news);
     return `방금 고르신 것으로 코스${S.changed < S.day.stops.length ? `의 <em>${W.count(S.changed)} 곳</em>이` : '가 <em>모두</em>'} 바뀌었습니다.`;
   },
   /* 고른 칸은 넓어지고 색이 남는다. 두 번 고른 칸은 더 넓다 */
@@ -247,6 +251,7 @@ export const ask = {
     shine();
     this.word(true);
     tryout();
+    store();
     speak(`${p.el.querySelector('.v').textContent} ${['빼기', '고름', '더 많이'][n]}`);
   },
   slide(m) {
@@ -258,6 +263,7 @@ export const ask = {
     this.lay();
     shine();
     this.word(true);
+    store();
   },
   /* 손짓이 끊겨 밀기 전의 분위기로 돌아간다 */
   settle(was) {
@@ -273,7 +279,10 @@ export const ask = {
     S.leaving = true;
     clearTimeout(trying);
     const q = S.q, before = S.day, t = answer(S.on), on = S.on, any = picked(), end = S.skip, asked = S.asked.includes(q) ? S.asked : [...S.asked, q];
-    if (!S.edit) S.past.push({ q, t: S.t, asked: S.asked, day: S.day, changed: S.changed, on: { ...on }, mood: S.mood, moved: S.moved, before: S.before });
+    if (!S.edit) {
+      const { asked: had, day, changed, news, mood, moved, before: known } = S;
+      S.past.push({ q, t: S.t, asked: had, day, changed, news, on: { ...on }, mood, moved, before: known });
+    }
     const turn = S.turn += 1;
     S.t = t;
     S.asked = asked;
@@ -287,6 +296,7 @@ export const ask = {
     if (S.turn !== turn) return;
     S.day = r.day;
     S.changed = before ? E.moved(before, r.day) : 0;
+    S.news = before ? r.day.stops.filter(s => !before.stops.some(b => b.id === s.id)).map(s => PLACE[s.id].name) : [];
     if (S.edit) return scene.remake(r.day);
     r.next ? this.enter(r.next) : scene.day();
   },
@@ -301,6 +311,18 @@ export const ask = {
     tryout();
     notices();
     store();
+    /* 다음 답이 무엇을 바꾸었는지는 새 답지로 짠 하루와 견준다 */
+    const { turn } = S;
+    if (S.day && !S.edit) brain.plan(S.t).then(d => { if (S.turn === turn) S.day = d; });
+  },
+  /* 켜 둔 채 두신 사이에 날짜나 시작 시각이 지났으면 앞으로 옮기고 그렇게 말한다. 고치기 전의 하루는 그대로 둔다 */
+  wake() {
+    const was = S.t, t = S.leaving ? null : forward(was);
+    if (!t) return;
+    const { date, from } = S.t = t;
+    for (const p of S.past) p.t = { ...p.t, date, from };
+    this.refresh();
+    notices({ key: 'forward', text: W.forwarded(was, t, now().date) });
   },
 };
 /* 답을 고치러 왔을 때는 지금 하루의 답을 그대로 켜 둔다 */
@@ -314,7 +336,7 @@ function undo(more) {
   const p = S.past.pop();
   S.turn = (S.turn || 0) + 1;
   if (!p) return more ? null : scene.time(nav.has('to') ? 'to' : 'from');
-  Object.assign(S, { t: p.t, asked: p.asked, day: p.day, changed: p.changed });
+  Object.assign(S, { t: p.t, asked: p.asked, day: p.day, changed: p.changed, news: p.news || [] });
   if (more) return null;
   sound.tok(.5);
   if (p.q === 'area') S.draft = null; else if (p.day) sketch(p.day);

@@ -54,7 +54,7 @@ function find() {
   const room = adding && S.back?.room, slot = new Map(PLACES.map(p => [p.id, room ? between(p, room) : null]));
   const rank = new Map(PLACES.map(p => [p.id, E.fit(p, S.t).score + (slot.get(p.id) ? 9 : 0)]));
   let kind = 'all';
-  Object.assign(input, { type: 'search', placeholder: '리움, 냉면, 한강', autocomplete: 'off', spellcheck: false, enterKeyHint: 'search' });
+  Object.assign(input, { type: 'search', placeholder: adding ? '넣을 곳 찾기' : '꼭 갈 곳 찾기', autocomplete: 'off', spellcheck: false, enterKeyHint: 'search' });
   for (const n of [input, it.n]) n.setAttribute('aria-label', adding ? '넣을 곳 찾기' : '꼭 갈 곳 찾기');
   it.n.removeAttribute('aria-labelledby');
   it.h.innerHTML = GLASS;
@@ -83,7 +83,8 @@ function find() {
     d.append(make('b', '', p.name), make('small', '', [lead, p.note, shut].filter(Boolean).join('. ')));
     const paint = () => {
       const on = has(p);
-      mark.textContent = !on ? '넣기' : adding ? '들어 있음' : '빼기';
+      mark.textContent = !on ? '넣기' : adding ? '들어 있음' : '담음';
+      mark.classList.toggle('in', on && adding);
       b.setAttribute('aria-pressed', on);
     };
     b.classList.toggle('off', !!off);
@@ -107,7 +108,7 @@ function find() {
   };
   const draw = () => {
     const q = bare(input.value.trim()), fits = PLACES.filter(p => kind === 'all' || p.kind === kind || p.also === kind);
-    const by = new Map(fits.map(p => [p, q ? hit(p, q) : Number(has(p))]));
+    const by = new Map(fits.map(p => [p, q ? hit(p, q) : (adding ? -1 : 1) * Number(has(p))]));
     const found = fits.filter(p => !q || by.get(p)).sort((a, b) => by.get(b) - by.get(a) || rank.get(b.id) - rank.get(a.id));
     list.replaceChildren(...found.map(row));
     if (!found.length) list.append(make('li', 'none', NONE));

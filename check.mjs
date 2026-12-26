@@ -46,6 +46,8 @@ const dot=(x)=>{const d=new Uint8Array(4);x.readPixels(9,9,1,1,x.RGBA,x.UNSIGNED
 if(n===5){const r=h||g,i=r&&r.getExtension('WEBGL_debug_renderer_info');window.__gl={장치:r?String(r.getParameter(i?i.UNMASKED_RENDERER_WEBGL:r.RENDERER)):'없음',안에서읽은초록:g&&dot(g),안에서읽은빨강:h&&dot(h)};}requestAnimationFrame(draw);})();
 </script>`;
 const missing = new Set();
+// 느린 통신 흉내. hold에 드는 것은 풀 때까지 붙들고, refuse에 드는 것은 500을 준다
+const asked = [], net = { hold: null, refuse: null, held: [], free() { this.hold = this.refuse = null; this.held.splice(0).forEach((f) => f()); } };
 const server = http.createServer((q, s) => {
   const u = new URL(q.url, HOST); let p = decodeURIComponent(u.pathname);
   if (p === '/ok') { s.writeHead(200, { 'content-type': MIME['.html'] }); s.end('<!doctype html><meta name="viewport" content="width=device-width"><title>ok</title><body style="margin:0;height:100vh;background:#123">ok<script>window.__hit=[];addEventListener("pointerdown",e=>__hit.push([e.clientX,e.clientY,innerWidth,innerHeight,devicePixelRatio]))</script>'); return; }
@@ -57,7 +59,9 @@ const server = http.createServer((q, s) => {
   const f = path.join(SITE, p); let b;
   try { if (!f.startsWith(SITE)) throw 0; b = fs.readFileSync(f); } catch { if (!/favicon\.ico|apple-touch-icon/.test(p)) missing.add(p); s.writeHead(404); s.end(); return; }
   if (p.endsWith('.html')) b = Buffer.from(String(b).replace(/<head[^>]*>/, (m) => `${m}<script src="/probe.js"></script>`).replace('</body>', '<script type="module" src="/eye.mjs"></script></body>'));
-  s.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream', 'cache-control': 'no-store', 'content-length': b.length }); s.end(b);
+  const send = () => { s.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream', 'cache-control': 'no-store', 'content-length': b.length }); s.end(b); };
+  asked.push(p.split('/').pop());
+  if (net.refuse?.test(p)) { s.writeHead(500); s.end(); } else if (net.hold?.test(p)) net.held.push(send); else send();
 }).listen(WEB, '127.0.0.1');
 
 // ── 기기 ──
@@ -221,6 +225,21 @@ await step('첫 화면', async () => {
   await rest(); await sleep(1500); await looks('01-home', '첫 화면'); await layout('첫 화면');
   const a = await see(); await sleep(2500); const b = await see(); check(b.paints - a.paints <= 1, '가만히 두면 그리지 않는다', { 그린장: b.paints - a.paints });
   check(s && s.canvas[0] <= 900 && s.canvas[0] >= s.win[0], '그리는 크기가 화면에 맞는다', pick(s, 'canvas', 'win', 'vv', 'form'));
+});
+
+await step('그림이 늦게 올 때', async () => {
+  const six = /all-[zhnxyb]\.webp/; net.hold = six; asked.length = 0; const t = Date.now(); await page.go(PAGE); let s = await becomes((v) => v.opened && v.plain, 60000);
+  check(s, '하늘빛 한 장만 와도 흐린 날 모형으로 먼저 선다', { ...pick(s || await see(), 'gpu', 'plain', 'why'), 걸린초: +((Date.now() - t) / 1000).toFixed(1) }); await rest(); await sleep(1500); await looks('01b-first', '그림이 다 오기 전');
+  if (!s?.gpu) return void net.free();
+  net.free(); await sleep(250); await shot('01c-between'); s = await becomes((v) => v.gpu && !v.plain, 40000 * slowly); check(s, '나머지가 오면 해 비추는 모형으로 넘어간다', pick(s || await see(), 'gpu', 'plain', 'grade')); await rest(); await sleep(900); await looks('01d-sunny', '넘어간 뒤');
+  check(asked.filter((f) => f === 'all-s.webp').length === 1, '하늘빛 그림은 한 번만 받는다', { 번: asked.filter((f) => f === 'all-s.webp').length });
+});
+
+await step('자리 자료가 안 올 때', async () => {
+  net.refuse = /sets\.json|spots\.json/; await page.go(PAGE); const s = await becomes((v) => v.opened && v.plain, 60000); check(s, '작은 자료 둘이 안 와도 모형이 선다', pick(s || await see(), 'gpu', 'plain')); await rest(); await sleep(1200);
+  const a = await see(), [x, y, w, h] = a.ruler, fx = (m) => x + w * .02 + (w * .96) * (m - 360) / 1080; await finger([[fx(a.m), y + h / 2], [fx((a.m + 1020) / 2), y + h / 2], [fx(1020), y + h / 2]], 700); await rest(); const e = await see();
+  check(e.m !== a.m && !/-\d/.test(e.title), '그래도 시각이 바뀐다', { 앞: a.m, 뒤: e.m, 글: e.title }); net.free(); await page.js("window.dispatchEvent(new Event('online')); return 1;");
+  const b = await becomes((v) => v.ready, 40000 * slowly); check(b, '이어지면 곧 제 모습으로 선다', pick(b || await see(), 'gpu', 'plain', 'grade')); await page.go(PAGE); await becomes((v) => v.ready, 90000); await rest(); await sleep(900);
 });
 
 await step('모형 밀기', async () => {

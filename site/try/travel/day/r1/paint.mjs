@@ -18,12 +18,12 @@ city.tick = dt => {
   if (S.scene === 'ask' && S.draft?.f < 1) { S.draft.f = Math.min(1, S.draft.f + dt / .8); return true; }
   if (!flowing()) return false;
   let more = false;
-  if (S.play) {
+  if (S.play && !S.play.wait) {
     const p = S.play;
     p.p = Math.min(1, p.p + dt / p.dur);
     S.m = S.goal = mix(p.a, p.b, (p.even ? even : soft)(p.p));
     more = true;
-    if (p.p === 1) S.play = null;
+    if (p.p === 1) S.play = p.then || null;
   } else if (Math.abs(S.goal - S.m) > .15) {
     S.m += (S.goal - S.m) * (1 - Math.exp(-dt * S.pace));
     more = true;

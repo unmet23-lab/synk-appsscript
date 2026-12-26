@@ -47,6 +47,8 @@ nav.teach('sheet', () => {
   city.go();
 });
 export const covered = () => open.length > 0;
+/* 펴 둔 채 시간이 흐른 종이는 스스로 지금에 맞춘다 */
+export const wake = () => open.at(-1)?.wake?.();
 /* 목록을 다시 그려도 글쇠로 누르던 자리를 지킨다. 줄과 단추의 이름으로 같은 자리를 찾고, 없어졌으면 되돌리기로, 그것도 없으면 제목으로 간다 */
 const called = b => `${b.closest('li')?.querySelector('b')?.textContent || ''} ${b.getAttribute('aria-label') || b.textContent}`;
 export function redraw(it, draw) {

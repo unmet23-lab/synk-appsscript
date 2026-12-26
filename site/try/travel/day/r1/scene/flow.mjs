@@ -7,11 +7,20 @@ import { pictureIn } from '../view/album.mjs';
 import { clamp, mix } from '../view/spring.mjs';
 import { LAMP } from '../view/city.mjs';
 import { PLACE } from '../core/places.mjs';
+import { days } from '../core/link.mjs';
+import { since, LEAST, GRACE } from '../core/when.mjs';
 import * as W from '../core/words.mjs';
 
 export const nameAt = s => PLACE[s.id].name;
 export const first = () => S.stops[0].arrive;
 export const last = () => S.stops.at(-1).leave;
+/* 아직 나서지 않은 하루가 지금 어디쯤인가. past 지난 날, ahead 앞날, ready 오늘이고 첫 곳에 닿기 전, late 첫 곳의 시각이 지남,
+   over 오늘 남은 시간이 한 시간도 안 됨 */
+export function phase() {
+  const when = days(S.t), m = since(S.t.date);
+  if (when !== 'today') return when;
+  return m <= first() + GRACE ? 'ready' : S.t.to - m < LEAST ? 'over' : 'late';
+}
 
 /* ---------- 칸의 너비: 오래 머무는 곳일수록 넓다. 짧은 곳도 이름이 보일 만큼은 준다 ---------- */
 const BASE = .42;
@@ -23,7 +32,8 @@ export const stayFor = (w, avg) => (w - BASE) / (1 - BASE) * avg;
 let uid = 0;
 export const key = s => ({ ...s, key: s.key || `s${uid += 1}`, stay: s.stay ?? s.leave - s.arrive });
 export const stopPane = (s, stops = S.stops) => ({
-  key: s.key, id: s.key, pic: picture(pictureIn(stops, s.id)), label: nameAt(s), at: W.clock(s.arrive), say: `${W.hour(s.arrive)} ${nameAt(s)}`,
+  key: s.key, id: s.key, pic: picture(pictureIn(stops, s.id)), label: nameAt(s), why: W.wish(s, S.t), at: W.clock(s.arrive),
+  say: [W.hour(s.arrive), nameAt(s)].join(' '),
 });
 
 /* ---------- 모형 ---------- */

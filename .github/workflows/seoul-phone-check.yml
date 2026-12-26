@@ -54,33 +54,32 @@ jobs:
           path: out
           retention-days: 7
 
-  fingers:
-    name: ${{ matrix.name }}
-    runs-on: macos-15-intel
+  iphone:
+    name: iphone26
+    runs-on: macos-15
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: finger18, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '' }
-          - { name: finger26, ios: '26', device: 'iPhone 17', xcode: '/Applications/Xcode_26.3.app' }
     env:
-      IOS: ${{ matrix.ios }}
-      DEVICE: ${{ matrix.device }}
-      XCODE: ${{ matrix.xcode }}
-      TAGS: 'seoul'
+      MODE: ios
+      IOS: '26'
+      DEVICE: 'iPhone SE (3rd generation),iPhone 16e'
+      LIMIT_MIN: 28
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: 색인 끄기
-        run: sudo mdutil -a -i off || true
-      - name: 손가락
-        timeout-minutes: 40
-        run: bash fingers/run.sh
+      - name: 환경
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          sw_vers
+          xcodebuild -version
+          sudo safaridriver --enable
+          sudo mdutil -a -i off || true
+      - name: 점검
+        timeout-minutes: 38
+        run: node check.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: seoul-${{ matrix.name }}
+          name: seoul-iphone26
           path: out
           retention-days: 7

@@ -95,7 +95,12 @@
 .find li b { font-size: 1.125rem; font-weight: 700; letter-spacing: -.045em; }
 .find li small { display: block; margin-top: .125rem; font-size: .875rem; line-height: 1.4; color: var(--soft); letter-spacing: -.02em; }
 .find li em { font-style: normal; font-size: .9375rem; font-weight: 600; }
-.find li button[aria-pressed=true] em { font-weight: 400; color: var(--soft); }
+.find li em:not(.in) {
+  min-width: 3.25rem; padding: .4375rem .625rem .5rem; border-radius: var(--round); text-align: center; line-height: 1;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.find li button[aria-pressed=true] em:not(.in) { background: var(--black); color: var(--white); box-shadow: none; }
+.find li em.in { font-weight: 400; color: var(--soft); }
 .find li button.off img { filter: grayscale(1); opacity: .5; }
 
 /* ---------- 못 드시는 것 ---------- */
@@ -121,13 +126,13 @@
 .mine .answer { grid-template-columns: 6.25rem minmax(0, 1fr) auto; gap: .75rem; min-height: 3.5rem; }
 .mine small { font-size: .875rem; line-height: 1.4; color: var(--soft); letter-spacing: -.02em; }
 .mine .answer b { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; }
-.mine .know { grid-template-columns: 2.75rem minmax(0, 1fr) auto; gap: .25rem .875rem; padding: .625rem 0; }
-.mine .know > :is(img, i) { width: 2.75rem; height: 3.5rem; object-fit: cover; }
+.mine .know { grid-template-columns: 4.5rem minmax(0, 1fr) auto; gap: .25rem .875rem; padding: .625rem 0; }
+.mine .know > :is(img, i) { width: 4.5rem; height: 4.5rem; grid-row: 1 / span 2; object-fit: cover; }
 .mine .know b { display: block; font-size: 1.125rem; font-weight: 700; letter-spacing: -.045em; }
 .mine .know .pick { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
 .mine .know .drop { grid-column: 3; grid-row: 1; }
 .mine .foot p { flex-basis: 100%; }
-.mine .foot p + .text { margin-left: -.25rem; }
+.mine .foot :is(p, .wipe[hidden]) + .text { margin-left: -.25rem; }
 .mine .saved { grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
 .mine .saved > button:first-child { display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; padding: .875rem 0 1rem; text-align: left; }
 .mine .strip { display: flex; height: 5.5rem; gap: 1px; }
@@ -136,6 +141,25 @@
 .mine .saved p { margin-top: .25rem; font-size: .9375rem; line-height: 1.45; color: var(--soft); }
 .sheet .foot .was { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .sheet .foot .was p { flex: 1; color: var(--black); font-weight: 600; }
+
+.mine .tell { padding: 1.25rem 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.45; letter-spacing: -.03em; }
+.mine .body:has(.row) { display: flex; flex-direction: column; columns: auto; }
+.mine .row { flex: 1 1 11rem; min-height: 11rem; display: flex; gap: 1px; margin-bottom: 1px; }
+.mine .row li { flex: 1 1 0; min-width: 0; display: block; border: 0; transition: flex-grow .5s var(--ease); }
+.mine .row li:has([aria-pressed=true]) { flex-grow: 2.1; }
+.mine .row button {
+  position: relative; display: block; width: 100%; height: 100%; overflow: hidden; color: var(--white); background: var(--night);
+}
+.mine .row img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: filter .3s; }
+.mine .row button::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(0deg, rgba(10, 10, 10, .62), transparent); }
+.mine .row:has([aria-pressed=true]) button[aria-pressed=false] img { filter: grayscale(1) brightness(.62); }
+.mine .row b {
+  position: absolute; z-index: 1; left: 50%; bottom: .875rem; transform: translateX(-50%); writing-mode: vertical-lr; text-orientation: upright;
+  font-size: 1.1875rem; font-weight: 700; line-height: 1; letter-spacing: -.075em; word-spacing: -.42em; white-space: nowrap;
+}
+/* 아직 정하지 않으신 답은 한 줄에 모아 둔다 */
+.mine .open { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; min-height: 3.5rem; }
+.mine .open small { flex: 0 0 6.25rem; margin-right: -.25rem; }
 
 /* ---------- 길 ---------- */
 .sheet.trip[open] { grid-template-rows: 38svh auto minmax(0, 1fr) auto; padding-top: 0; }
@@ -276,6 +300,13 @@
   .facts li { grid-template-columns: minmax(0, 1fr); gap: .125rem; }
 }
 
+@media (hover: hover) {
+  :is(.mini, .ear, .shut, .tabs button:not([aria-pressed=true], [aria-selected=true]), .sheet .foot :is(button, a)):hover,
+  .plus:hover :is(span, svg) { opacity: .62; }
+}
+/* 손을 대는 순간 답한다. 줄과 이름표도 단추와 같다 */
+:is(.mini, .ear, .shut, .plus, .town, .date, .tabs button, .sheet li button, .sheet .foot :is(button, a)):active { opacity: .45; transition-duration: 0s; }
+
 /* ---------- 넓은 화면 ---------- */
 @media (min-width: 53.75rem) {
   .sheet { --side: 3.5rem; padding-top: 1.625rem; }
@@ -300,14 +331,22 @@
   .words { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .words button, .words button:last-child { grid-column: auto; min-height: 7rem; padding: 0 1.5rem; font-size: 1.875rem; border-right: 1px solid var(--line); }
   .words button:nth-child(3n) { border-right: 0; }
-  :is(.mine, .source) .body { columns: 2; column-gap: var(--side); }
+  .source .body { columns: 2; column-gap: var(--side); }
+  .mine .body { display: grid; align-content: start; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0 var(--side); }
+  .mine section + section { margin-top: 0; }
   .mine .foot p { flex-basis: 14rem; }
   :is(.mine, .source) section { break-inside: avoid; }
   .source section:last-child { break-inside: auto; }
-  .mine .know { grid-template-columns: 3.25rem minmax(0, 1fr) auto auto; gap: 1.125rem; }
-  .mine .know > :is(img, i) { width: 3.25rem; height: 4.25rem; }
+  .mine .know { grid-template-columns: 6rem minmax(0, 1fr) auto auto; gap: 1.125rem; }
+  .mine .know > :is(img, i) { width: 6rem; height: 6rem; grid-row: 1; }
+  .mine .know b { font-size: 1.5rem; }
   .mine .know .pick { grid-column: 3; grid-row: 1; }
   .mine .know .drop { grid-column: 4; }
+  .mine .row b { left: 1.125rem; bottom: 1.25rem; transform: none; font-size: 1.625rem; }
+  .mine .body:has(li.saved:only-child):not(:has(section + section)) { display: block; columns: auto; }
+  .mine li.saved:only-child .strip { height: 18rem; }
+  .mine li.saved:only-child b { font-size: 2.125rem; }
+  .mine li.saved:only-child { align-items: end; }
 
   .sheet.trip[open] { grid-template: auto minmax(0, 1fr) auto / minmax(0, 44fr) minmax(0, 56fr); column-gap: var(--side); padding: 1.625rem 0 0 var(--side); }
   .trip .land { grid-area: 1 / 2 / 4 / 3; margin: -1.625rem 0 0; }

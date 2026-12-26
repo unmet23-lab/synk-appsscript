@@ -44,6 +44,8 @@ export const list = names => {
   if (names.length !== 2 || names.some(n => /[와과] /.test(n))) return names.join(', ');
   return `${josa(names[0], '과')} ${names[1]}`;
 };
+/* 빼고 맞춘 곳들. 셋부터는 이름을 늘어놓지 않고 수로 적는다 */
+export const without = ids => !ids.length ? '' : `${ids.length > 2 ? `${count(ids.length)} 곳을` : josa(list(ids.map(id => PLACE[id].name)), '을')} 빼고 `;
 /* 문장마다 한 덩이로 묶어, 좁은 화면에서 끝 낱말만 다음 줄로 떨어지지 않게 한다 */
 export const bits = (...a) => a.filter(Boolean).map(t => `<span class="phrase">${t}</span>`).join(' ');
 export const num = s => `<span class="num">${s}</span>`;
@@ -158,6 +160,26 @@ function clash(stop, p, t) {
   const [, until = 0] = openings(p, t.date).findLast(([from]) => from <= stop.arrive) || [];
   return stop.arrive < until ? `이대로면 문을 닫는 ${clock(until)}까지 다 머물 수 없습니다` : '이대로면 문을 닫은 뒤에 도착합니다';
 }
+/* 이곳을 부른 답을 한 낱말로. 사진 칸의 시각 아래와 하루의 첫 줄에 쓴다 */
+const MUST = '꼭 갈 곳', WISH = { walk: '걷기', art: '전시', market: '시장', river: '강가', shop: '가게', view: '전망' };
+export function wish(stop, t) {
+  const p = PLACE[stop.id], w = stop.why || {};
+  if (w.must) return MUST;
+  if (w.sub > 0) return nameOf[p.sub];
+  if (w.food > 0) return MEAL[cuisine(p)];
+  return w.do > 0 ? WISH[t.do[p.kind] ? p.kind : p.also] : '';
+}
+export function wishes(stops, t) {
+  const n = new Map();
+  for (const s of stops) {
+    const k = wish(s, t);
+    if (k) n.set(k, (n.get(k) || 0) + 1);
+  }
+  const who = t.who && `${nameOf[t.who]} 가시기 좋게`;
+  if (!n.size) return who ? `${who} 짰습니다.` : '';
+  const said = [...n].map(([k, v]) => `<span class="phrase">${k === MUST ? '담으신' : k} ${count(v)} 곳`).join(',</span> ');
+  return `${who || '고르신 대로'} ${said}을</span> 넣었습니다.`;
+}
 /* 좋은 말만 하지 않는다. 고른 것과 어긋나는 점도 말한다 */
 export function but(stop, t) {
   const p = PLACE[stop.id], food = cuisine(p);
@@ -223,6 +245,11 @@ export function legs(stops) {
   const said = [walk && `걷는 시간 ${span(walk)}`, ride && `타는 시간 ${span(ride)}`].filter(Boolean).join(', ');
   return said && `${said}입니다.`;
 }
+/* 걷고 타는 시간을 한데 모아. 좁은 화면의 첫 줄에 쓴다 */
+export function moving(stops) {
+  const sum = stops.reduce((n, s) => n + (s.go?.min || 0), 0);
+  return sum ? `옮기는 데 모두 ${span(sum)}입니다` : '';
+}
 /* 앞뒤 곳 사이에 비는 때. 옮기는 시간을 빼고도 반 시간 넘게 남을 때만 말한다 */
 const HOLE = 30;
 export function hole(stops) {
@@ -258,6 +285,11 @@ export function ride(legs = []) {
   const toward = rail && a.toward && !a.toward.endsWith('순환') ? `${a.toward} 방면 ` : '', change = b && `${josa(line(b), '으로')} 갈아탑니다`;
   return `${stop(a.from)}에서 ${toward}${josa(line(a), '을')} 타고 ${count(a.stops)} 정거장 뒤 ${stop(a.to)}에서 ${change || '내립니다'}.`;
 }
+/* 방금 답으로 새로 들어온 곳 */
+export function news(names) {
+  const last = names.at(-1), more = names.length > 2 ? ` 등 ${count(names.length)} 곳이` : josa(last, '이').slice(last.length);
+  return `방금 답으로 ${names.slice(0, 2).map(n => `<em>${n}</em>`).join(', ')}${more} 들어왔습니다.`;
+}
 /* 답 하나를 바꾸면 어디가 들어오고 어디가 빠지는지 */
 export function differ(from, to) {
   const a = from.map(s => s.id), b = to.map(s => s.id), put = b.filter(x => !a.includes(x)), out = a.filter(x => !b.includes(x));
@@ -271,6 +303,15 @@ export function differ(from, to) {
   return out.length ? `${names(out)} 빠집니다.` : '가는 곳은 같고 순서와 시각이 달라집니다.';
 }
 
+/* 고치신 답이 하루에 어떻게 닿았는지 */
+export function fitted(q, t, n) {
+  const how = {
+    who: () => t.who ? `${nameOf[t.who]} 가시기 좋게` : '바꾸신 답에 맞춰',
+    mood: () => t.mood === null ? '바꾸신 답에 맞춰' : `${MOOD[mood5(t.mood)]} 하루로`,
+    time: () => '바꾸신 시각에 맞춰',
+  }[q] || (() => `${list(Object.keys(t[q]).map(k => nameOf[k])) || '바꾸신 답'}에 맞춰`);
+  return `${how()} ${count(n)} 곳을 바꿨습니다.`;
+}
 /* ---------- 넣지 못한 것 ---------- */
 /* 무엇을 왜 못 넣었는지 */
 const thing = ({ ask, what }) => ask === 'must' ? PLACE[what]?.name : ask === 'area' ? AREA[what] : ask === 'do' ? SPOT[what] : HOUSE[what];
@@ -299,9 +340,9 @@ export function missing(m, t) {
 /* 이렇게 바꾸면 들어간다 */
 export function fixText(fix, t) {
   if (!fix) return '';
-  if (fix.date) return `${fix.date.slice(0, 7) === t.date.slice(0, 7) ? `${parts(fix.date)[2]}일` : day(fix.date)} ${yoil(fix.date)}로`;
-  if (fix.from !== undefined) return `${clock(fix.from)} 시작으로`;
-  if (fix.to !== undefined) return `${clock(fix.to)}까지로`;
+  if (fix.date) return `${fix.date.slice(0, 7) === t.date.slice(0, 7) ? `${parts(fix.date)[2]}일` : day(fix.date)} ${yoil(fix.date)}에 가기`;
+  if (fix.from !== undefined) return `${clock(fix.from)}에 시작하기`;
+  if (fix.to !== undefined) return `${clock(fix.to)}까지 늘리기`;
   if (fix.drop) return `${PLACE[fix.drop]?.name || nameOf[fix.drop]} 빼기`;
   return '';
 }
@@ -310,7 +351,7 @@ export function fixText(fix, t) {
 export function fixed(fix) {
   if (fix.drop) return `${josa(PLACE[fix.drop]?.name || nameOf[fix.drop], '을')} 뺐습니다.`;
   if (fix.date) return `${dayFull(fix.date)}로 옮겼습니다.`;
-  return fix.from !== undefined ? `${clock(fix.from)}에 시작하도록 바꿨습니다.` : `${clock(fix.to)}까지로 늘렸습니다.`;
+  return fix.from !== undefined ? `${clock(fix.from)}에 시작하도록 바꿨습니다.` : `${clock(fix.to)}까지 늘렸습니다.`;
 }
 /* 답 하나를 바꾼 다른 하루의 이름과, 그 하루로 바꾼 뒤의 말. say는 지금 답과 바꾼 답이다 */
 export function trade({ ask, say }) {
@@ -326,6 +367,17 @@ export function avoided(more, less) {
   return out ? `${josa(out, '을')} 빼고 다시 짰습니다.` : `${back}도 넣어 다시 짰습니다.`;
 }
 export const untouched = more => `지금 하루에는 ${josa(list(fewer(Object.fromEntries(more.map(k => [k, 1])))), '이')} 든 곳이 없어 그대로 두었습니다.`;
+/* 「16:30」 뒤의 말은 읽는 소리를 따른다 */
+const toward = m => josa(hour(m), '으로').slice(hour(m).length);
+/* 켜 둔 채 두신 사이에 지난 날짜나 시작 시각을 옮겼을 때 */
+export function forwarded(was, t, today) {
+  const why = t.date === was.date ? '시작 시각이 지나' : was.date === today ? '오늘 남은 시간이 짧아' : '날짜가 지나';
+  const to = [t.date !== was.date && dayFull(t.date), t.from !== was.from && num(clock(t.from))].filter(Boolean).join(' ');
+  return `${why} ${to}${t.from === was.from ? '로' : toward(t.from)} 옮겼습니다.`;
+}
+/* 첫 곳에 가기로 한 때가 지났을 때, 그리고 오늘은 더 갈 시간이 없을 때 */
+export const passed = m => `첫 곳에 가기로 한 ${josa(hour(m), '이')} 지났습니다.`;
+export const OVER = '오늘 남은 시간이 한 시간이 안 됩니다.';
 /* 날짜를 옮긴 하루에서 쉬는 곳을 바꾸거나(swap은 [원래 곳, 바꾼 곳]) 뺐을 때(cut), 시간이 맞지 않아 뺐을 때(lost) */
 export function shifted({ swap, cut, lost }, t) {
   const n = swap.length + cut.length, [id] = [...swap.map(x => x[0]), ...cut], out = [];

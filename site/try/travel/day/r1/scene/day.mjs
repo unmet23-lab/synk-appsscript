@@ -13,8 +13,8 @@ import { days } from '../core/link.mjs';
 import * as E from '../core/engine.mjs';
 import * as W from '../core/words.mjs';
 import * as nav from '../nav.mjs';
-import { brain } from '../mind.mjs';
-import { notices } from '../notes.mjs';
+import { brain, keep } from '../mind.mjs';
+import { notices, recheck } from '../notes.mjs';
 import { store } from '../draft.mjs';
 import { build, lamps, share, stayFor, mean, key, stopPane, follow, mAt, first, last, nameAt } from './flow.mjs';
 import { scene } from './index.mjs';
@@ -28,6 +28,8 @@ let used = false;
 const byKey = () => app.dataset.by === 'key', stay = $('#stay');
 const at = i => S.stops[i].arrive + Math.min(12, S.stops[i].stay / 3);
 const light = () => sun(S.t.date);
+/* 마지막으로 그렸을 때 지난 하루였는지 */
+let past = false;
 /* 고치기 전의 하루를 담아 두면 한 번에 되돌릴 수 있다 */
 export const keepsake = text => ({ text, t: S.t, stops: S.stops.map(s => ({ ...s })), edits: [...S.edits], day: S.day });
 
@@ -50,6 +52,7 @@ export const day = {
       stops: stops.map(key), sel: -1, cur: -1, row: -1, hover: null, play: null, edit: null,
       versus: false, now: false, leaving: false, rush: () => this.rush(),
     });
+    past = gone();
     if (push) nav.push('day');
     ruler.show(false);
     towns.clear();
@@ -196,19 +199,32 @@ export const day = {
     const [a, b] = W.title(S.t, st), over = st.some(s => s.late), from = W.num(W.clock(first())), to = W.num(W.clock(last()));
     const tip = wide() || S.note || used ? '' : `<br>${W.bits('사진을 누르면 다른 곳으로 바꿀 수 있습니다.')}`;
     if (gone()) {
-      return tell(`${a} `, b, W.bits(`${W.dayFull(S.t.date)}에 저장한 지난 하루입니다.`, `${W.count(st.length)} 곳입니다.`), [
+      return tell(`${a} `, b, W.bits(`이미 지난 ${W.dayFull(S.t.date)} 하루입니다.`, `${W.count(st.length)} 곳입니다.`), [
         { key: 'go', kind: 'main', text: '이 코스로 다시 가기', run: () => scene.revive() },
         { key: 'trip', text: '길 보기', run: () => scene.trip() },
       ], quick);
     }
-    return tell(`${a} `, b, W.bits(`${from}부터 ${to}까지 ${W.count(st.length)} 곳입니다.`, W.legs(st)) + tip, [
+    return tell(`${a} `, b, this.sum(`${from}부터 ${to}까지`, tip), [
       { key: 'go', kind: 'main', text: over ? '시간 다시 맞추기' : '이대로 출발', run: () => over ? this.settle() : scene.trip() },
       { key: 'versus', text: '답 하나만 바꿔 보기', run: () => scene.versus.enter() },
     ], quick);
   },
+  /* 하루의 첫 줄은 고르신 답이 어떻게 들어갔는지다. 좁은 화면에서는 곳의 수를 빼고 옮기는 시간을 한데 모으고, 낮은 화면에서는 누르라는 말까지 뺀다 */
+  sum(when, tip) {
+    const st = S.stops, won = W.wishes(st, S.t), low = city.h < 700, long = W.bits(`${when} ${W.count(st.length)} 곳입니다.`, W.legs(st));
+    if (!won) return long + tip;
+    const all = W.moving(st), short = W.bits(all ? `${when}, ${all}.` : `${when}입니다.`);
+    return `${W.bits(`<em>${won}</em>`)}<br>${wide() && !low ? long : short}${low ? '' : tip}`;
+  },
+  /* 이 하루를 「저장한 하루」에 적는다. 적어 둔 것이면 그 자리에 덮는다 */
+  save() {
+    const kept = keep.save({ id: S.saved, from: S.from, t: S.t, stops: S.stops, title: W.titleText(S.t, S.stops), state: 'made', done: [] });
+    S.saved = kept?.id || S.saved;
+  },
   /* 휴대폰의 열린 칸에는 세 줄까지만 적는다. 넘치면 덜 중요한 말부터 뺀다. 멀리 옮겨 가는 곳이면 그 시간은 빼지 않는다 */
   brief(note, why, no, go, far) {
-    const probe = make('p', 'sub probe'), html = list => W.bits(`<em>${note}.</em>`, ...list.filter(Boolean).map(x => `${x}.`));
+    const probe = make('p', 'sub probe');
+    const html = list => W.bits(`${note}.`, ...list.filter(Boolean).map(x => why.includes(x) ? `<em>${x}.</em>` : `${x}.`));
     side.append(probe);
     const fits = list => { probe.innerHTML = html(list); return probe.offsetHeight < parseFloat(getComputedStyle(probe).lineHeight) * 3.4; };
     const near = [[why[0], no || why[1], go], no ? [why[0], no] : [why[0], go], [no || why[0]]];
@@ -249,7 +265,8 @@ export const day = {
     if (box.hidden) return;
     const s = S.stops[i], p = PLACE[s.id], head = make('div', 'head'), text = make('p'), keep = holdFocus(box);
     head.append(make('time', '', W.clock(s.arrive)), make('small', '', s.go ? `${W.GO[s.go.how]} ${s.go.min}분` : ''));
-    text.innerHTML = W.bits(...[p.note, ...W.because(s, S.t, light(), S.stops[i - 1]), W.but(s, S.t)].filter(Boolean).map(x => `${x}.`));
+    const why = W.because(s, S.t, light(), S.stops[i - 1]).map(x => `<em>${x}.</em>`), no = W.but(s, S.t);
+    text.innerHTML = W.bits(`${p.note}.`, ...why, no && `${no}.`);
     box.replaceChildren(head, make('b', '', p.name), text);
     if (S.sel < 0) {
       if (!used && !gone()) box.append(make('small', 'tip', '사진을 누르면 다른 곳으로 바꾸거나 뺄 수 있습니다.'));
@@ -271,6 +288,8 @@ export const day = {
       p.dim.to = open < 0 || i === open || h ? 0 : .5;
       p.tone.to = S.color || i === open || h || (open < 0 && i === S.row) ? 0 : 1;
       p.el.querySelector('.at').textContent = W.clock(st[i].arrive);
+      const y = p.el.querySelector('.why');
+      if (y) y.textContent = W.wish(st[i], S.t);
       p.el.setAttribute('aria-label', `${W.hour(st[i].arrive)} ${nameAt(st[i])}`);
       p.el.setAttribute('aria-expanded', i === open);
       p.el.classList.toggle('late', !!st[i].late);
@@ -378,15 +397,33 @@ export const day = {
     if (!stops?.length) return;
     if (S.sel >= 0) { S.sel = -1; nav.forget('open'); }
     this.hold();
-    const past = gone();
     S.t = t;
-    if (gone() !== past) { stand('day'); this.plus(); }
+    this.age();
     if (edits) S.edits = edits;
     S.back = was;
     this.match(stops);
     sound.slide(.34);
     sound.tok(.9, .3);
     this.again(i);
+  },
+  /* 지난 하루는 보기만 한다. 켜 둔 채 날이 바뀌거나 날짜를 옮기면 곳을 넣는 칸이 달라진다 */
+  age() {
+    if (past === gone()) return false;
+    past = gone();
+    stand('day');
+    this.plus();
+    return true;
+  },
+  /* 켜 둔 채 두신 사이에 날이 바뀌었으면 지난 하루로 보인다. 첫 곳의 시각만 지났으면 알림이 말한다 */
+  wake() {
+    if (past === gone()) return void recheck();
+    this.hold();
+    while (S.versus) nav.back();
+    this.age();
+    this.word(true);
+    this.card();
+    frame();
+    notices();
   },
   undo() {
     const b = S.back;
@@ -405,7 +442,7 @@ export const day = {
       if (S.turn !== turn || S.scene !== 'day') return;
     }
     if (r.stops.some(s => s.late)) return void notices({ key: 'no-settle', text: '이날에는 맞출 수 없는 곳이 있습니다. 다른 곳으로 바꾸거나 빼 주세요.' });
-    if (r.cut.length) was.text = `${W.josa(W.list(r.cut.map(id => PLACE[id].name)), '을')} 빼고 시간을 다시 맞췄습니다.`;
+    was.text = `${W.without(r.cut)}시간을 다시 맞췄습니다.`;
     this.change({ stops: r.stops, was });
   },
   /* 두 칸 사이의 선을 민 만큼(dx) 앞 칸의 시간이 뒤 칸으로 옮겨 간다 */

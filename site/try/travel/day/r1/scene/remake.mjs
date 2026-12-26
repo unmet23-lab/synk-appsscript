@@ -1,11 +1,12 @@
 /* 다시 짜기. 답을 고쳤을 때, 못 넣은 것을 넣을 때, 비가 올 때, 고치신 데서 무언가를 알아챘을 때 */
-import { S, sound, firstDay, free } from '../stage.mjs';
+import { S, sound, free } from '../stage.mjs';
 import * as E from '../core/engine.mjs';
 import { reopen, shift, soonest } from '../core/reopen.mjs';
 import { barred } from '../core/score.mjs';
 import * as W from '../core/words.mjs';
 import { PLACE } from '../core/places.mjs';
 import { now } from '../core/calendar.mjs';
+import { firstDay, since } from '../core/when.mjs';
 import * as nav from '../nav.mjs';
 import { brain, keep, taste, sheet, learn } from '../mind.mjs';
 import * as synk from '../synk.mjs';
@@ -60,7 +61,7 @@ async function remake(done) {
   const same = E.moved({ stops: e.stops }, d) === 0;
   day.enter({ stops: d.stops, push: false });
   if (!S.stops.length) return;
-  const text = same ? '바꾸신 답으로도 가는 곳은 같습니다.' : '답을 바꿔 다시 짰습니다.';
+  const text = same ? '바꾸신 답으로도 가는 곳은 같습니다.' : W.fitted(e.q, S.t, E.moved({ stops: e.stops }, d));
   S.back = { text, t: e.t, stops: e.stops, edits: e.edits };
   notices();
 }
@@ -117,6 +118,21 @@ async function dry() {
   return day.change({ t: r.t, stops: r.stops, was });
 }
 
+/* ---------- 첫 곳의 시각이 지났을 때 ---------- */
+/* 스무 분 뒤에 첫 곳에 닿는 것으로 보고, 남은 시간에 갈 수 있는 곳만 남긴다. go면 맞춘 대로 바로 나선다 */
+async function hurry(go = false) {
+  const was = keepsake(''), { turn } = S, start = Math.ceil((since(S.t.date) + 20) / 10) * 10;
+  const r = await brain.late(S.stops, S.t, { now: start, at: 0 });
+  if (S.turn !== turn || S.scene !== 'day') return;
+  const t = { ...S.t, from: r.stops[0].arrive };
+  was.text = `${W.without(r.cut)}${W.num(W.clock(t.from))}에 시작하도록 맞췄습니다.`;
+  if (!go) return void day.change({ t, stops: r.stops, was });
+  S.t = t;
+  road.enter({ stops: r.stops });
+  S.back = was;
+  notices();
+}
+
 const undo = () => S.scene === 'now' ? road.undo() : day.undo();
 
 /* ---------- 처음으로 ---------- */
@@ -124,7 +140,7 @@ function restart({ keep: same = false } = {}) {
   Object.assign(S, {
     t: same ? { ...S.t } : sheet(firstDay()), turn: (S.turn || 0) + 1, day: null, stops: [], pts: [], asked: [], past: [], edits: [], seen: same ? S.seen : [],
     back: null, hunch: null, note: null, edit: null, saved: null, from: null, own: [], missed: null,
-    now: false, changed: 0, draw: 1, drawTo: 1, sel: -1, cur: -1, row: -1,
+    now: false, changed: 0, news: [], draw: 1, drawTo: 1, sel: -1, cur: -1, row: -1,
   });
   S.hushed.clear();
   nav.clear();
@@ -133,10 +149,10 @@ function restart({ keep: same = false } = {}) {
 }
 /* 지난번 답으로 바로 짠다 */
 async function same() {
-  const from = Math.max(time.low(), S.snap), last = keep.days[0], length = last ? last.t.to - last.t.from : 660;
+  const from = time.at(), last = keep.days[0], length = last ? last.t.to - last.t.from : 660;
   const known = Object.fromEntries(['do', 'food', 'sub', 'mood'].map(group => [group, taste.known(group)]));
   S.play = null;
-  S.t = { ...S.t, ...known, from, to: Math.min(1560, from + length), who: last?.t.who ?? S.t.who };
+  S.t = { ...S.t, ...known, area: last?.t.area ?? S.t.area, from, to: Math.min(1560, from + length), who: last?.t.who ?? S.t.who };
   sound.tok(.9);
   const d = await plan(S.t);
   if (!d) return;
@@ -150,7 +166,7 @@ function open(id) {
   const stops = d.stops.filter(s => PLACE[s.id]), t = { ...sheet(d.t.date), ...d.t };
   Object.assign(S, {
     t, asked: ['area', 'do', 'food', 'mood', 'who'], past: [], edits: [], back: null, hunch: null,
-    day: { stops, missing: [] }, saved: d.id, from: d.from, own: [], missed: new Set(),
+    day: { stops, missing: [] }, saved: d.id, from: d.from, own: [], missed: new Set(d.missed),
   });
   const whole = reopen(stops, t);
   /* 다른 하루를 보다가 열었으면 그 하루의 방문 기록은 이어지지 않는다 */
@@ -163,9 +179,9 @@ const ANSWERS = ['area', 'do', 'food', 'sub', 'mood', 'who', 'must'];
 function revive() {
   const date = soonest(S.t), t = { ...sheet(date, S.t.from, S.t.to), ...Object.fromEntries(ANSWERS.map(k => [k, S.t[k]])) }, r = shift(S.stops, t);
   const text = [`${W.dayFull(date)}로 옮겼습니다.`, W.shifted(r, t)].filter(Boolean).join(' '), was = { ...keepsake(text), saved: S.saved };
-  S.saved = null;
+  S.saved = S.missed = null;
   S.hushed.clear();
   synk.going(date);
   day.change({ t, stops: r.stops, was });
 }
-Object.assign(scene, { edit, remake, fix, avoided, hunch, follow, dry, undo, restart, same, open, revive });
+Object.assign(scene, { edit, remake, fix, avoided, hunch, follow, dry, hurry, undo, restart, same, open, revive });

@@ -5,7 +5,7 @@ import { signs, towns } from '../view/labels.mjs';
 import { tell, fresh, press, speak, headline } from '../view/say.mjs';
 import { PLACE } from '../core/places.mjs';
 import { near, path } from '../core/move.mjs';
-import { now, plus } from '../core/calendar.mjs';
+import { since } from '../core/when.mjs';
 import { fits } from '../core/hours.mjs';
 import * as W from '../core/words.mjs';
 import * as nav from '../nav.mjs';
@@ -18,13 +18,6 @@ import { scene } from './index.mjs';
 
 /* 지금 시각을 얼마마다 다시 보고, 비는 몇 분 앞까지 살피는가 */
 const BEAT = 15000, AHEAD = 120;
-/* 하루가 자정을 넘기면 다음 날 새벽도 같은 하루로 센다 */
-const clockNow = () => {
-  const { date, minute } = now();
-  if (date === S.t.date) return minute;
-  if (date === plus(S.t.date, 1) && minute < 360) return minute + 1440;
-  return date < S.t.date ? -1 : 9999;
-};
 const isFood = p => p.kind === 'eat' || p.kind === 'cafe';
 const tripButton = { key: 'trip', kind: 'main', text: '가는 길 보기', run: () => scene.trip() };
 let timer = 0;
@@ -32,7 +25,7 @@ let timer = 0;
 export const road = {
   /* 지금이 하루의 어디인가. before 시작 전, stay 머무는 중, go 가는 중, done 마침, wait 아직 그날이 아님 */
   state() {
-    const m = clockNow();
+    const m = since(S.t.date);
     if (m < 0) return { k: 'wait', i: 0, m: first() };
     if (m < first()) return { k: 'before', i: 0, m };
     if (m >= last()) return { k: 'done', i: S.stops.length - 1, m: Math.min(m, 1559) };
@@ -101,7 +94,8 @@ export const road = {
   /* 나선 하루를 적어 둔다. 지나온 곳은 다녀온 곳이 되어 다음 하루에서 빠진다 */
   keep() {
     const s = this.state(), past = S.stops.filter((_, i) => s.k === 'done' || i < s.i), done = past.map(x => x.id).filter(id => !S.missed?.has(id));
-    S.saved = keep.save({ id: S.saved, from: S.from, t: S.t, stops: S.stops, title: W.titleText(S.t, S.stops), state: 'gone', done })?.id || S.saved;
+    const missed = [...(S.missed || [])];
+    S.saved = keep.save({ id: S.saved, from: S.from, t: S.t, stops: S.stops, title: W.titleText(S.t, S.stops), state: 'gone', done, missed })?.id || S.saved;
     for (const id of done) keep.visit(id, S.t.date);
   },
   /* 지금 시각으로 옮긴다 */
@@ -245,9 +239,8 @@ export const road = {
     if (!x) return this.word();
     const was = keepsake(''), { turn } = S, r = await brain.late(S.stops, S.t, { now: Math.max(s.m, x.arrive) + m, at: i });
     if (S.turn !== turn || S.scene !== 'now') return null;
-    const cut = r.cut.map(id => PLACE[id].name);
-    const how = cut.length ? `${W.josa(W.list(cut), '을')} 빼고` : r.short.length ? '머무는 시간을 줄여' : `모두 ${W.span(m)} 늦춰`;
-    was.text = `${how} ${W.clock(r.end)}까지로 맞췄습니다.`;
+    const how = W.without(r.cut) || (r.short.length ? '머무는 시간을 줄여 ' : `모두 ${W.span(m)} 늦춰 `);
+    was.text = `${how}${W.clock(r.end)}에 마치도록 맞췄습니다.`;
     /* 아직 나서지 않았으면 하루의 시작을 미룬 것이다 */
     const t = i ? S.t : { ...S.t, from: r.stops[0].arrive };
     return this.change(s.k === 'stay' ? this.linger(r.stops, s.i) : r.stops, was, t);

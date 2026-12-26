@@ -94,6 +94,8 @@ function tidyAnswer(raw) {
   return t;
 }
 
+/* done은 다녀오신 곳, missed는 지나쳤지만 가지 않으셨다고 짚으신 곳이다 */
+const ids = list => Array.isArray(list) ? list.filter(id => typeof id === 'string') : [];
 function tidyDay(d) {
   if (!isObject(d) || typeof d.id !== 'string' || !Array.isArray(d.stops)) return null;
   const t = tidyAnswer(d.t), stops = d.stops.map(tidyStop).filter(Boolean);
@@ -101,7 +103,7 @@ function tidyDay(d) {
   return {
     id: d.id, made: isNumber(d.made) ? d.made : 0, seen: isNumber(d.seen) ? d.seen : 0, t, stops,
     title: typeof d.title === 'string' ? d.title : '', state: d.state === 'gone' ? 'gone' : 'made',
-    done: Array.isArray(d.done) ? d.done.filter(id => typeof id === 'string') : [], from: d.from === 'link' ? 'link' : 'mine',
+    done: ids(d.done), missed: ids(d.missed), from: d.from === 'link' ? 'link' : 'mine',
   };
 }
 

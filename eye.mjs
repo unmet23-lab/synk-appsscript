@@ -16,7 +16,7 @@ const seen = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e)
 window.__see = () => {
   const gl = city.gpu?.gl, i = gl?.getExtension('WEBGL_debug_renderer_info'), sheet = document.querySelector('dialog.sheet:not(.away)'), v = window.visualViewport;
   return {
-    ready: Boolean(S.open && (city.gpu ? city.all : city.plain)), opened, from: Math.round(t0), scene: S.scene, q: S.q, step: S.step, m: Math.round(S.m), goal: Math.round(S.goal), minute: Math.round(city.minute), play: Boolean(S.play),
+    ready: Boolean(S.open && !(city.gpu && city.plain)), opened, from: Math.round(t0), scene: S.scene, q: S.q, step: S.step, m: Math.round(S.m), goal: Math.round(S.goal), minute: Math.round(city.minute), play: Boolean(S.play),
     gpu: Boolean(city.gpu), plain: Boolean(city.plain), why: String(city.why || ''), grade: city.grade, on: Boolean(city.on), sets: [...(city.sets || [])], near: Object.values(city.near || {}).filter(n => n.set).length, rested: Boolean(city.rested), pics: Object.entries(city.plain?.pics || {}).filter(([, v]) => v.pic).map(([k]) => k),
     gl: gl ? String(gl.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : '', lost: gl ? gl.isContextLost() : null, canvas: (c => [c.width, c.height])(city.gpu ? V : city.canvas), win: [innerWidth, innerHeight, devicePixelRatio], vv: v ? [Math.round(v.width), Math.round(v.height), +v.scale.toFixed(2)] : null,
     form: form(), calm: document.documentElement.dataset.calm, paints, busy: Math.round(busy), slow: Math.round(slow), stops: S.stops.length, sel: S.sel, sheet: sheet ? sheet.className : '', does: [...document.querySelectorAll('#do button')].filter(seen).map(b => b.textContent.trim()),

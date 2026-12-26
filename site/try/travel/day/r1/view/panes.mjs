@@ -20,6 +20,7 @@ export function button(o, tap, over) {
   const b = make('button', 'pane');
   b.append(make('span', 'at', o.at || ''), make('span', 'v', stand(o.label)));
   if (o.hint) b.append(make('span', 'hint', o.hint));
+  if (o.why !== undefined) b.append(make('span', 'why', o.why));
   b.style.setProperty('--n', [...o.label].length);
   b.setAttribute('aria-label', o.say || o.label);
   b.addEventListener('click', () => {
@@ -33,11 +34,12 @@ export function button(o, tap, over) {
   return b;
 }
 /* 칸을 만들어 단추와 짝짓는다. o는 { key, id, pic, label, hint, at, say, w } */
-function pane(o, first, tap, over) {
+function pane(o, first, tap, over, hush) {
   const p = wall.pane({ ...o, ...first });
   p.id = o.id;
   if (p.pic) seen(p.pic, () => wall.go());
   p.el = button(o, tap, over);
+  if (hush) p.el.classList.add('hush');
   p.el.pane = p;
   const hint = p.el.querySelector('.hint');
   if (hint) p.need = hint.offsetLeft + hint.offsetWidth + 8;
@@ -47,7 +49,7 @@ function pane(o, first, tap, over) {
 /* how: rise 바닥에서 하나씩 올라선다, doors 오른쪽에서 미닫이로 들어온다, split 지금 채운 사진이 여러 칸으로 갈라진다 */
 export function hang(list, how, tap, over) {
   const old = row.panes, keep = old.filter(p => p.w.x > .01).sort((a, b) => b.w.x - a.w.x)[0];
-  const made = list.map(o => pane(o, { from: how === 'doors' ? 0 : o.w ?? 1, low: how === 'rise' ? 0 : 1 }, tap, over));
+  const made = list.map(o => pane(o, { from: how === 'doors' ? 0 : o.w ?? 1, low: how === 'rise' ? 0 : 1 }, tap, over, how === 'split' && !!keep));
   S.panes = made;
   S.hover = null;
   if (how === 'doors') {

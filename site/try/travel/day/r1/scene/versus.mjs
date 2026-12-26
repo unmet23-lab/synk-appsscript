@@ -68,7 +68,7 @@ export const versus = {
     if (!found.length) return void notices({ key: 'no-versus', text: '답을 바꿔 보아도 지금 하루가 가장 잘 맞습니다.' });
     const list = found.map(r => ({ ...r, stops: r.stops.map(key) })), n = list.length + 1, avg = mean(S.stops);
     nav.push('versus');
-    S.versus = true;
+    S.versus = wall.flat = true;
     app.dataset.versus = 'true';
     busy(720);
     S.nth = 0;
@@ -116,7 +116,7 @@ export const versus = {
     const r = S.rows[S.nth];
     tell('답 하나가 달라지면', '하루도 달라집니다', S.nth && !wide() ? W.bits(W.differ(S.rows[0].stops, r.stops)) : '줄을 누르면 모형 위의 길이 바뀝니다.', [
       S.nth ? { key: 'take', kind: 'main', text: '이 하루로 바꾸기', run: () => this.take() } : null,
-      { key: 'keep', kind: S.nth ? 'side' : 'main', text: '원래 하루로', run: () => nav.back() },
+      { key: 'keep', kind: 'side', text: '원래 하루로', run: () => nav.back() },
     ], quick);
   },
   card() {
@@ -132,7 +132,7 @@ export const versus = {
   dim() {
     S.rows.forEach((r, i) => {
       r.tag.setAttribute('aria-pressed', i === S.nth);
-      for (const p of r.row.panes) { p.dim.to = i === S.nth ? 0 : .5; p.tone.to = i === S.nth ? 0 : 1; }
+      for (const p of r.row.panes) { p.dim.to = i === S.nth ? 0 : .3; p.tone.to = i === S.nth ? 0 : 1; }
     });
     wall.go();
   },
@@ -166,7 +166,7 @@ export const versus = {
   leave(i) {
     busy(700);
     const r = S.rows[i], rows = S.rows, moved = i !== S.nth;
-    S.versus = false;
+    S.versus = wall.flat = false;
     delete app.dataset.versus;
     S.t = r.t;
     if (moved) put(r); else S.stops = r.stops;
