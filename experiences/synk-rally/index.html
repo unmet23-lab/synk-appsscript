@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#070b20">
+<link rel="icon" href="data:,">
+<title>말이 켜는 길</title>
+<style>html, body { margin: 0; height: 100%; background: #070b20; overflow: hidden; overscroll-behavior: none; } html.level, html.level body { background: #0b0b0b; } #play { position: absolute; inset: 0; }</style>
+<script>if (/[?&]skin=level\b/.test(location.search)) { document.documentElement.className = 'level'; document.querySelector('[name="theme-color"]').content = '#0b0b0b'; }</script>
+</head>
+<body>
+<main id="play"></main>
+<script type="module">
+import { mount } from './game.mjs';
+import { FORMS } from './level/calls.mjs';
+const q = new URLSearchParams(location.search), skin = q.get('skin') ?? 'hangul', level = skin === 'level', name = q.get('deck') ?? (level ? 'level-u13' : 'rally-1'), shelf = level ? 'synk-rally-level' : 'synk-rally';          // 옷마다 익힌 말을 따로 적어 둔다
+const get = async (u) => { const r = await fetch(u); return r.ok ? r.json() : null; };
+const deck = (await get(`${name.startsWith('rally') ? '' : '../synk-games/'}decks/${name}.json`)) ?? { id: name, items: [] };
+if (q.has('taught')) deck.known = deck.items.map((i) => i.id);          // 앱에서 다 배운 사람으로 열어 본다
+const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d), at = q.get('at') ?? '0', kept = q.has('bot') || q.has('fresh') ? null : JSON.parse(localStorage.getItem(shelf) ?? 'null'), words = level ? Object.keys(FORMS) : ['L', 'R', 'slow', 'fast', '1', '2', '3', '시청', '시장', '서울역', '박물관'];
+window.rally = await mount(document.getElementById('play'), { deck, skin, lang: q.get('lang') ?? 'mn', best: q.has('known') ? { known: Object.fromEntries(words.map((k) => [k, num('known', 0)])) } : kept, onward: q.get('onward') ?? '', onLeave: q.has('onward') || q.has('leave') ? () => { document.body.dataset.left = '1'; } : undefined, mute: q.has('mute') ? true : undefined, seed: num('seed', 0), rung: q.has('rung') ? num('rung', 0) : undefined, bot: q.get('bot') ?? '', at: /^\d+$/.test(at) ? Number(at) : at, manual: q.has('manual'), audio: window.film ?? null, alone: q.has('alone'), onEnd: (r) => { window.result = r; if (!q.has('bot')) localStorage.setItem(shelf, JSON.stringify(r.keep)); } });
+if (q.has('bot') && !q.has('manual')) window.rally.loading.then(() => window.rally.go());
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>
