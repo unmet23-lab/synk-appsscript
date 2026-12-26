@@ -1040,8 +1040,10 @@ test('일정: 오늘 약속은 약속 시각을 말하고 「확인했어요」�
   assert.deepEqual(it.detail.acts[1].run, { open: { kind: 'room', key: 'chief', agenda: true, agendaId: 'e1' } });
   assert.deepEqual(validateItem(it), []);
   const press = agendaDay([GO], { ui: { sel: id } }).resolve(`act:${id}:seen`);
-  assert.deepEqual([press.act.run, press.act.undo], [{ ledger: 'today' }, true]);
-  const seen = ledgerMark(null, press.owner, press.fp, 'today', NOW), shown = (row, now = NOW) => agendaDay([row], { ledger: seen, now }).scene.bands.now.rows.map(r => r.id);
+  assert.deepEqual([press.act.run, press.act.undo], [{ ledger: 'known' }, true]);
+  // 확인한 것은 넘긴 일이 아니다. 끝 화면이 「넘긴 한 가지는 내일 다시 올려 둡니다」라고 하지 않는다
+  assert.deepEqual(['known', 'today'].map(how => { const m = agendaDay([GO], { ledger: ledgerMark(null, press.owner, press.fp, how, NOW) }); return [m.scene.bands.now.rows.length, m.tally.off]; }), [[0, 0], [0, 1]]);
+  const seen = ledgerMark(null, press.owner, press.fp, 'known', NOW), shown = (row, now = NOW) => agendaDay([row], { ledger: seen, now }).scene.bands.now.rows.map(r => r.id);
   assert.deepEqual([shown(GO), shown({ ...GO, then, detail: '오늘 오후 3시입니다.' })], [[], []]);
   assert.deepEqual(shown({ ...GO, urgent: true }, NOW + 4.6 * HOUR), [id]);
   assert.deepEqual(shown({ ...GO, start: GO.start + HOUR }), [id], '시각을 옮긴 약속은 새로 알린다');
@@ -1051,15 +1053,23 @@ test('일정: 준비와 결과, 보낼 글은 따로 서고 카드에서 바로 
     { id: 'e4', kind: 'reply', title: '가람 회의', draft: '안녕하세요.\n자료를 보냅니다.', start: NOW - 26 * HOUR, detail: '보내기로 한 자료가 있습니다. 함께 보낼 글은 써 두었습니다.' }];
   // 늦게 온 자료에서도 오늘 약속이 맨 앞이다
   const all = [...more, GO], rows = agendaDay(all).scene.bands.now.rows.map(r => r.id);
-  assert.deepEqual(rows, ['queue:agenda-e1', 'queue:agenda-e2-prep', 'queue:agenda-e3-result', 'queue:agenda-e4-reply'], '본체가 정한 차례 그대로다');
-  assert.deepEqual(agendaDay([...all].reverse()).scene.bands.now.rows.map(r => r.id), ['queue:agenda-e1', 'queue:agenda-e4-reply', 'queue:agenda-e3-result', 'queue:agenda-e2-prep']);
-  const see = sel => { const { head, acts, draft } = agendaDay(all, { ui: { sel } }).scene.detail; return [head, acts.filter(a => a.go).map(a => a.label), acts.filter(a => !a.go).map(a => a.label), draft?.text ?? '']; };
-  assert.deepEqual(rows.slice().sort().map(see), [
+  assert.deepEqual(rows, ['queue:agenda-e1', 'queue:agenda-e2-prep', 'queue:agenda-e3-result'], '본체가 정한 차례 그대로 셋까지다');
+  assert.deepEqual(agendaDay([...all].reverse()).scene.bands.now.rows.map(r => r.id), ['queue:agenda-e1', 'queue:agenda-e4-reply', 'queue:agenda-e3-result']);
+  // 오늘은 넘긴 줄은 자리를 차지하지 않는다. 하나를 넘기면 뒤에 있던 일이 선다
+  const passed = fromQueue({ agenda: all }, NOW).find(i => i.id === 'queue:agenda-e3-result');
+  assert.deepEqual(agendaDay(all, { ledger: ledgerMark(null, passed.id, passed.fp, 'today', NOW) }).scene.bands.now.rows.map(r => r.id), ['queue:agenda-e1', 'queue:agenda-e2-prep', 'queue:agenda-e4-reply']);
+  const see = sel => { const { head, acts, draft } = agendaDay(all.filter(x => sel.includes(x.id)), { ui: { sel } }).scene.detail; return [head, acts.filter(a => a.go).map(a => a.label), acts.filter(a => !a.go).map(a => a.label), draft?.text ?? '']; };
+  assert.deepEqual([...rows, 'queue:agenda-e4-reply'].map(see), [
     ['한빛 유치원 배달', ['확인했어요'], ['일정 보기'], ''],
     ['다온상점 미팅 준비하기', ['챙겼어요'], ['준비할 것 보기', '오늘은 넘기기'], ''],
     ['가온 상담 결과 적기', ['잘 마쳤어요'], ['자료를 보내기로 했어요', '거절하셨어요', '일정 보기', '오늘은 넘기기'], ''],
     ['가람 회의 자료 보내기', ['보낼 글 복사'], ['보냈어요', '일정 보기', '오늘은 넘기기'], '안녕하세요.\n자료를 보냅니다.']]);
   for (const it of fromQueue({ agenda: all }, NOW)) assert.deepEqual(validateItem(it), [], it.id);
+  // 준비는 셋까지 잇달아 선다. 이름이 저마다 달라야 방금 끝낸 카드가 되돌아온 것으로 보이지 않는다
+  assert.deepEqual(['brief', 'quote', 'review'].map(step => fromQueue({ agenda: { ...more[0], step } }, NOW)[0].title), ['다온상점 미팅 준비하기', '다온상점 미팅 견적 준비하기', '다온상점 미팅 자료 확인하기']);
+  // 이동 시간을 적은 약속은 시작이 아니라 나설 때가 가까운 것이다
+  const leave = NOW + 20 * 6e4, meta = row => fromQueue({ agenda: { ...GO, ...row } }, NOW)[0].meta;
+  assert.deepEqual([meta({ start: NOW + 2 * HOUR, leave, urgent: true }), meta({ start: NOW + 2 * HOUR, leave: NOW - 6e4, urgent: true }), meta({ start: NOW + 20 * 6e4, urgent: true }), meta({ start: NOW - 6e4, urgent: true }), meta({ start: NOW + 2 * HOUR, urgent: false })], ['곧 출발', '', '곧 시작', '', '']);
   // 이름이 길어도 할 일은 잘리지 않는다
   assert.match(fromQueue({ agenda: { ...more[1], title: '아주 긴 이름의 '.repeat(12) + '미팅' } }, NOW)[0].title, /^.{1,50}… 결과 적기$/);
   assert.deepEqual(fromQueue({ agenda: { id: 'm1', title: '거래처 미팅', detail: '오후에 만납니다.' } }, NOW)[0].detail.acts.map(a => a.label), ['일정 보기']);

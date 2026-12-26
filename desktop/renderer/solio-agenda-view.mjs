@@ -1316,8 +1316,8 @@ export function createSolioAgenda({
       det.append(stepUl);
     }
 
-    // 결과 기록 및 거절 해제 동의
-    if (!sel.cancelled) {
+    // 결과 기록 및 거절 해제 동의. 결과는 회사 일정에만 적힌다(개인 일정은 본체가 받지 않는다)
+    if (!sel.cancelled && st.compartment === 'company') {
       det.append(mk('span', 'ag-label', ended ? '어떻게 끝났나요?' : '결과 적기'));
       if (sel.declined) {
         const decBox = mk('div', 'ag-banner ag-banner-err');

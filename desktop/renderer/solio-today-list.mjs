@@ -386,11 +386,16 @@ function agendaClockWords(at, now = Date.now()) {
 /* 일정에서 오는 줄. 말과 종류는 본체가 정한다(src/solio-agenda-model.cjs summary). 오늘 약속(go)은 알고 있으면 되는 일이라 「확인했어요」로 끝나고,
    준비(prep), 결과(result), 보낼 글(reply)은 방을 열지 않고 카드에서 답한다. 답은 일정에 적히고(orb-face/ops-agenda.mjs agendaAct) 되돌릴 수 있다 */
 const AGENDA_TODO = Object.freeze({ prep: ' 준비하기', result: ' 결과 적기', reply: ' 자료 보내기' });
+/* 준비는 셋까지 잇달아 선다. 이름이 같으면 방금 끝낸 카드가 되돌아온 것으로 보인다 */
+const AGENDA_STEP = Object.freeze({ quote: ' 견적 준비하기', review: ' 자료 확인하기' });
+/* 일정 줄은 셋까지만 세운다. 본체는 넉넉히 보내고 넘긴 줄을 거른 뒤에 자르므로, 하나를 넘기면 뒤에 있던 일이 선다 */
+const AGENDA_SHOWN = 3, isAgenda = i => i.id.startsWith('queue:agenda-');
+const agendaCut = items => { const top = new Set(items.filter(isAgenda).sort((x, y) => x.rank - y.rank).slice(0, AGENDA_SHOWN)); return items.filter(i => !isAgenda(i) || top.has(i)); };
 function agendaActs(raw, id) {
   const end = (name, label, said, input, back, more) => act(name, label, 'mark', { ends: true, undo: true, run: { agenda: { ...input, id, say: said, back: { ...back, id }, ...more } } });
   const result = (name, label, said, to, from = { action: 'result', result: 'pending' }, more) => end(name, label, said, { action: 'result', result: to }, from, more);
   const open = act('open', raw.kind === 'prep' ? '준비할 것 보기' : '일정 보기', 'open', { run: { open: { kind: 'room', key: 'chief', agenda: true, agendaId: id } } });
-  if (raw.kind === 'go') return goOne([act('seen', '확인했어요', 'skip', { ends: true, undo: true, said: '확인한 것으로 적었습니다.', run: { ledger: 'today' } }), open], a => a.id === 'seen');
+  if (raw.kind === 'go') return goOne([act('seen', '확인했어요', 'skip', { ends: true, undo: true, said: '확인한 것으로 적었습니다.', run: { ledger: 'known' } }), open], a => a.id === 'seen');
   if (raw.kind === 'prep' && raw.step) return goOne([end('ready', '챙겼어요', '챙긴 것으로 적었습니다.', { action: 'step', key: raw.step, done: true }, { action: 'step', key: raw.step, done: false }), open], a => a.id === 'ready');
   if (raw.kind === 'result') return goOne([result('done', '잘 마쳤어요', '잘 마친 것으로 적었습니다.', 'completed'), result('asked', '자료를 보내기로 했어요', '보낼 글을 써 두었습니다.', 'requested'),
     result('no', '거절하셨어요', '거절하신 것으로 적었습니다.', 'declined', { action: 'allow' }, { pass: true }), open], a => a.id === 'done');
@@ -401,13 +406,13 @@ function fromAgendaRow(raw, now, i) {
   if (!isObj(raw)) return null;
   const rawTitle = flat(raw.title), lead = flat(raw.detail) || '적어 둔 일정을 확인해 주세요.';
   if (!rawTitle && !flat(raw.detail)) return null;
-  const rawId = flat(raw.id) || 'today', kind = /^[a-z]{1,8}$/.test(raw.kind) ? raw.kind : '', go = kind === 'go', urgent = raw.urgent === true, todo = AGENDA_TODO[kind] || '';
+  const rawId = flat(raw.id) || 'today', kind = /^[a-z]{1,8}$/.test(raw.kind) ? raw.kind : '', go = kind === 'go', urgent = raw.urgent === true, todo = (kind === 'prep' && AGENDA_STEP[raw.step]) || AGENDA_TODO[kind] || '';
   const at = [raw.start, raw.at].find(v => typeof v === 'number' && Number.isFinite(v) && v > 0) || 0;
   const title = cutTitle(rawTitle || '일정 확인하기', TITLE_MAX - todo.length) + todo;
   const then = (Array.isArray(raw.then) ? raw.then : []).filter(x => isObj(x) && flat(x.title) && Number.isFinite(x.start));
   return {
     id: 'queue:agenda-' + safeKey(rawId).slice(0, 96) + (kind && !go ? '-' + kind : ''), src: 'queue', band: 'now', rank: (urgent ? 108 : 180) - (go ? 1 : 0) + i / 1000,
-    title, line: firstSay(lead), meta: go && urgent && at > now ? '곧 시작' : '',
+    title, line: firstSay(lead), meta: !go || !urgent || at <= now ? '' : at - now <= 18e5 ? '곧 시작' : raw.leave > now ? '곧 출발' : '',
     // 확인한 약속은 시작이 가까워지면 한 번 다시 선다. 뒤의 약속이 늘거나 준비를 마친 것으로는 다시 서지 않는다
     fp: go ? fpOf('agenda', rawId, title, at, urgent ? '1' : '0') : fpOf('agenda', rawId, kind, title, lead),
     group: null, row: null, bot: queueBot('agenda-'),
@@ -726,7 +731,9 @@ function canonItem(canon, form) {
       note: flat(form?.msg), fail: form?.fail === true, acts: goOne([save, later()], a => a.id === 'save') } };
 }
 
-/* ── 장부(3-4): 원천이 끝냄을 모르는 줄의 끝냄과 넘김 표시 ── */
+/* ── 장부(3-4): 원천이 끝냄을 모르는 줄의 끝냄과 넘김 표시 ──
+   today: 오늘은 넘긴 것. known: 확인한 오늘 약속. 둘 다 그날만 숨지만, 확인한 것은 넘긴 수에 들지 않는다 */
+const DAY_MARKS = Object.freeze(['today', 'known']);
 export function ledgerOf(raw) {
   const rows = {};
   if (isObj(raw) && raw.v === 1 && isObj(raw.rows)) {
@@ -748,7 +755,7 @@ const partsOfFp = fp => { const m = /^(.*?)(?:~s([a-z0-9.]+))?(?:~w(\d+))?$/.exe
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const ledgerHides = (ledger, id, fp, at) => {
   const r = ledger?.rows?.[id];
-  if (!isObj(r) || (r.how === 'today' && !sameDay(r.at, at))) return false;
+  if (!isObj(r) || (DAY_MARKS.includes(r.how) && !sameDay(r.at, at))) return false;
   const was = partsOfFp(r.fp), now = partsOfFp(fp);
   return was.head === now.head && now.week <= was.week && now.ids.every(x => was.ids.includes(x));
 };
@@ -860,7 +867,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
     .filter((a, i, arr) => arr.findIndex(b => b.id === a.id) === i)
     .filter(a => !hides(a.id, a.fp)).map(a => ({ ...a, acts: canPass(a.acts) }));
   const checked = [], put = i => { const it = validateItem(i).length ? degradeItem(i) : i; checked.push(it.band === 'week' ? it : { ...it, detail: it.detail.kind === 'reply' ? { ...it.detail, asks: it.detail.asks.map(a => ({ ...a, acts: canPass(a.acts) })) } : { ...it.detail, acts: it.stay === true ? it.detail.acts : canPass(it.detail.acts) } }); };
-  for (const it of trimDues(all.filter(i => i.group !== 'reply').filter(i => !hides(i.id, i.fp)), Number(ops?.money?.dueMore) || 0)) put(it);
+  for (const it of trimDues(agendaCut(all.filter(i => i.group !== 'reply').filter(i => !hides(i.id, i.fp))), Number(ops?.money?.dueMore) || 0)) put(it);
   // 묶음 안에 든 줄 → 그 묶음. 알림함이나 다른 방이 그 줄의 열쇠로 찾아와도 묶음에서 그것을 펼친다
   const inside = new Map(replyAsks.map(a => [a.id, 'queue:replies']));
   for (const p of o.packs || []) {

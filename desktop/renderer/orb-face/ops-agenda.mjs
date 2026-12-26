@@ -154,6 +154,7 @@ export function installOpsAgenda(core) {
       draft: typeof raw.draft === 'string' ? raw.draft : '',
       start: agendaTime(raw.start),
       at: agendaTime(raw.at),
+      leave: agendaTime(raw.leave),
       urgent: raw.urgent === true,
       then: (Array.isArray(raw.then) ? raw.then : []).filter(x => typeof x?.title === 'string' && x.title.trim() && agendaTime(x.start)).map(x => ({ title: x.title.trim(), start: x.start })),
     };
@@ -181,7 +182,7 @@ export function installOpsAgenda(core) {
         if (gen === agendaGen) agendaInFlight = false;
         if (res === agendaSkip || !agendaOk()) return;
         if (res && res.ok === true) {
-          core.agendaRows = (Array.isArray(res.rows) ? res.rows : [res.row]).map(normalizeAgendaTodayRow).filter(Boolean).slice(0, 3);
+          core.agendaRows = (Array.isArray(res.rows) ? res.rows : [res.row]).map(normalizeAgendaTodayRow).filter(Boolean).slice(0, 12);
           core.agendaStatus = 'ready';
         } else if (res?.code === 'AUTH_CHANGED' || res?.code === 'SIGN_IN_REQUIRED') {
           core.agendaRows = [];

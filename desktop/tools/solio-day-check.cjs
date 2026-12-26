@@ -140,7 +140,7 @@ async function walk(browser, port, width, theme) {
     const r = await until(x => x.room, '일정 방');
     assert.ok(s.title.startsWith(r.room), `「${s.title}」 카드인데 방에는 「${r.room}」이 골라져 있습니다`);
     await look(`일정방${n}`, 400);
-    const own = /준비하기$/.test(s.title) ? '.ag-step-btn' : '[data-ag-act="set-result"]';
+    const own = /(?:준비하기|자료 확인하기)$/.test(s.title) ? '.ag-step-btn' : '[data-ag-act="set-result"]';
     assert.ok(await p.evaluate(q => { const a = document.querySelector(`dialog[open] ${q}`)?.getBoundingClientRect(); return !!a && a.top >= 0 && a.bottom <= innerHeight; }, own), `「${s.title}」의 일정 방에서 누를 것이 보이지 않습니다`);
     await p.click('dialog[open] [data-fx-act="close"]');
     const back = await until(x => !x.room && x.deck === 'card', '방을 닫은 뒤');
@@ -181,7 +181,7 @@ async function walk(browser, port, width, theme) {
           await look('더하기');
           await p.click('.dk-more');
         }
-        if (/(?:준비하기|결과 적기)$/.test(s.title)) await visit(s, cards);
+        if (/(?:준비하기|자료 확인하기|결과 적기)$/.test(s.title)) await visit(s, cards);
         await press();
         const r = await until(x => x.deck !== 'card' || x.big !== s.big || x.title !== s.title || x.at !== s.at, `「${s.big}」를 누른 뒤`);
         if (r.deck !== 'cheer') continue;
@@ -192,6 +192,9 @@ async function walk(browser, port, width, theme) {
         await until(x => x.deck !== 'cheer', '끝낸 순간 뒤');
       }
       assert.equal(s.deck, 'night', '다 끝냈는데 저녁이 오지 않습니다');
+      // 큰 단추만 눌러 왔으니 넘긴 것이 없다. 「확인했어요」가 넘긴 일로 세어지면 여기서 걸린다
+      const said = await p.evaluate(() => document.querySelector('.tl .td')?.innerText || '');
+      assert.ok(said && !/넘긴|넘겼/.test(said), `넘긴 일이 없는데 저녁이 「${said.replace(/\s+/g, ' ').slice(0, 80)}」라고 합니다`);
       assert.ok(got > 0, '받은 돈을 적은 카드가 있는데 금액이 올라가지 않았습니다');
       await look('저녁', 2600);
       await goTo('사무실');

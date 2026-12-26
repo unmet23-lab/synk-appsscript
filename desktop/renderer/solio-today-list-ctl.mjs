@@ -159,7 +159,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     st.last = { scene: model.scene, resolve: model.resolve, tally: model.tally, inside: model.inside, rowOf: model.rowOf, fine: model.fine };
     // 다 읽은 뒤 처음 고른 줄은 붙잡는다. 보는 동안 더 급한 일이 들어와도 자세히와 노란 단추가 다른 일로 바뀌지 않는다.
     // 괜찮은 것 판은 붙잡지 않는다. 새 일이 생기면 그 일을 고른다(사람이 누른 괜찮은 것은 그대로 있다)
-    // 되돌린 공고 줄은 본체가 판에 다시 넣을 때까지 장면에 없다. 그동안에는 붙잡지 않고, 그 줄이 돌아오거나 사람이 다른 줄을 고르거나 15초가 지나면 기다림을 푼다(1단계 화면 검수 F1)
+    // 되돌린 공고 줄과 일정 줄은 본체가 판에 다시 넣을 때까지 장면에 없다. 그동안에는 붙잡지 않고, 그 줄이 돌아오거나 사람이 다른 줄을 고르거나 15초가 지나면 기다림을 푼다(1단계 화면 검수 F1)
     const want = st.want && st.want.until > t && st.ui.sel === st.want.id ? st.want.id : null;
     if (!want || idsOf(model.scene).includes(want)) st.want = null;
     if (!st.want && st.ui.sel !== 'fine' && model.scene.sel && model.scene.sel !== 'fine' && ![check, queue, ops, collect, setup, std].some(x => x?.state === 'loading')) st.ui.sel = model.scene.sel;
@@ -203,7 +203,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     toast('');
     void Promise.resolve().then(() => h(u.via || 'ops', u.call, still)).catch(() => null).then(r => {
       if (!still() || r?.stale === true) return;
-      if (r?.ok === true) { if (u.mark) unmark(u.mark); st.ui.sel = u.item; if (u.ask) st.ui.ask = u.ask; h('undone', { item: u.item, owner: u.owner || u.item }); } else toast(str(r?.note) || LIST_TEXT.cant);
+      if (r?.ok === true) { if (u.mark) unmark(u.mark); st.ui.sel = u.item; st.want = { id: u.item, until: now() + 15e3 }; if (u.ask) st.ui.ask = u.ask; h('undone', { item: u.item, owner: u.owner || u.item }); } else toast(str(r?.note) || LIST_TEXT.cant);
       render();
     });
     render();
@@ -332,7 +332,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     if (isObj(r.fix)) return h('fix', { key: r.fix.key, id: r.fix.id, step: step === 'press' ? '' : step }, fixEnd(rec)) === true;
     // 솔리오 표준의 기능. 그 자리에서 여쭙는 것(새로 시작)의 대답도 step으로 함께 간다
     if (isObj(r.std)) return call(rec, still => h('std', { ...r.std, step: step === 'press' ? '' : step }, still), { ends: a.ends === true, via: 'std' });
-    if (r.ledger === 'skip' || r.ledger === 'today') return endWith(rec, r.ledger, str(a.said) || LIST_TEXT.skipped);
+    if (['skip', 'today', 'known'].includes(r.ledger)) return endWith(rec, r.ledger, str(a.said) || LIST_TEXT.skipped);
     if (isObj(r.open)) { delete ui.notes[owner]; const ok = h('open', r.open) === true; render(); return ok; }
     if (r.firstrun === true) return h('firstrun') === true;
     if (isObj(r.bot)) {

@@ -85,9 +85,21 @@ function when(ms,now,zone){
   const days=Math.round((Date.parse(dayKey(ms,zone))-Date.parse(dayKey(now,zone)))/DAY);
   return ({'-2':'그저께','-1':'어제',0:'오늘',1:'내일',2:'모레'}[days]??new Intl.DateTimeFormat('ko-KR',{timeZone:zone,month:'long',day:'numeric',weekday:'long'}).format(ms))+' '+clock(ms,zone);
 }
-/* 저녁달은 치과와 배달, 발주, 입금까지 같은 일정에 적는다(2026-12-26). 상담 준비를 붙이고 끝난 뒤를 묻는 것은 만나서 이야기하는 약속과 준비 메모를 적어 둔 약속뿐이다 */
-const TALK=/미팅|회의(?!실)|상담(?!실)|면담|협의|간담회|컨설팅|인터뷰/,CARE=/병원|의원|치과|[내외]과(?!제)|피부과|소아과|검진|진료/;
-const talks=e=>!!e.notes||TALK.test(e.title)&&!CARE.test(e.title);
+/* 저녁달은 치과와 배달, 발주, 입금까지 같은 일정에 적는다(2026-12-26). 상담 준비를 붙이고 끝난 뒤를 묻는 것은 만나서 이야기하는 약속과 준비 메모를 적어 둔 약속뿐이다.
+   「상담료 입금」, 「회의록 정리」처럼 뒤에 심부름이 붙은 이름(ERRAND)과 「안과 상담」처럼 진료를 받으러 가는 이름(CARE)은 아니다. 「다온치과 견적 상담」은 거래(DEAL)라서 맞다 */
+const TALK=/미팅|(?<![교학국협총호창녀람악])회의|상담|면담|협의|간담회|컨설팅|인터뷰/g;
+const ERRAND=/^(?:[료비록실룸소사원회체장]|센터|창구)|(?:입금|송금|이체|결제|정산|납부|환불|발주|주문|구매|배달|배송|납품|발송|전달|제출|작성|정리|청소|인쇄|출력|편집|촬영|준비|신청|접수|답장|답변|회신|연락|보내|챙기|잡|(?:장소|자리) ?예약|일정 ?(?:조율|확인))[가-힣]{0,3}\s*$/;
+const CARE=/병원|(?<![구시군도회])의원|치과|[내외]과(?![정제장목])|(?<![제방대현초보치])안과|이비인후과|산부인과|정신과|정신건강|신경과|피부과|소아과|청소년과|비뇨|재활의학|한방|보건소|클리닉|검진|진료|수술/;
+const DEAL=/견적|제안|계약|거래|납품|입점|광고|홍보|공급|단가|제휴|협력/;
+const MEET=/만나|만남|뵙/,FIRM=/대표|사장|실장|팀장|부장|과장|차장|이사님|원장|점장|소장|국장|담당|거래처|업체|고객|손님|바이어|세무사|법무사|변호사|노무사|회계사|중개사|투자|상점|상사|회사/;
+/* 그 이름에서 만나는 일을 부르는 말. 만나서 이야기하는 약속이 아니면 빈 글이다 */
+function talkOf(title){
+  const t=title.replace(/\([^)]*\)/g,' ').trim(),m=[...t.matchAll(TALK)].at(-1);
+  if(!m)return MEET.test(t)&&FIRM.test(t)?'미팅':'';
+  if(ERRAND.test(t.slice(m.index+m[0].length)))return '';
+  return /상담|면담/.test(m[0])&&CARE.test(t)&&!DEAL.test(t)?'':m[0];
+}
+const talks=e=>!!e.notes||!!talkOf(e.title);
 function tasks(event,slots,previous=[],context=''){
   const note=event.notes||'등록한 상담 메모가 없습니다. 필요한 자료와 상대가 확인한 조건을 먼저 적어 주세요.';
   const when=dayKey(event.start,event.zone)+' '+at(event.start,event.zone);
@@ -104,7 +116,7 @@ function tasks(event,slots,previous=[],context=''){
 function draft(e){
   if(e.cancelled||e.declined||e.result!=='requested'||e.sync==='conflict')return '';
   const day=new Intl.DateTimeFormat('ko-KR',{timeZone:e.zone,month:'long',day:'numeric'}).format(e.start);
-  return '안녕하세요. '+day+' '+(TALK.exec(e.title)?.[0]??'미팅')+'에서 요청하신 자료를 전달드립니다. 살펴보시고 추가로 필요한 내용이 있으면 알려 주세요. 감사합니다.';
+  return '안녕하세요. '+day+' '+(talkOf(e.title)||'미팅')+'에서 요청하신 자료를 전달드립니다. 살펴보시고 추가로 필요한 내용이 있으면 알려 주세요. 감사합니다.';
 }
 function view(e,company){
   const {copy,history,...dto}=e;
@@ -138,13 +150,14 @@ function summary(data,now,zone,company){
   const rows=[...rest];
   if(go){
     const {id,title,start,before}=go,leave=interval(go).start,s=step(go);
-    rows.unshift({id,kind:'go',title,start,at:start,urgent:leave<=now+30*MINUTE,then:up.slice(1).map(({title,start})=>({title,start})),
+    rows.unshift({id,kind:'go',title,start,at:start,...(before?{leave}:{}),urgent:leave<=now+30*MINUTE,then:up.slice(1).map(({title,start})=>({title,start})),
       detail:(start<=now?clock(start,zone)+'에 시작했습니다.':when(start,now,zone)+'입니다.')+(before&&leave>now?' '+clock(leave,zone)+'에 나서면 됩니다.':'')+(s?' 그 전에 '+LEFT[s.key]:'')});
   }
   const left=up.filter(e=>sameDay(e.start));
   const briefing=(left.length?'오늘 남은 약속은 '+left.length+'건이고, 다음은 '+clock(left[0].start,zone)+' '+left[0].title+'입니다.':'오늘 남은 약속은 없습니다.')
     +(rest[0]?'\n'+rest[0].title+', '+rest[0].detail:'');
-  return {briefing,row:rows[0]??null,rows:rows.slice(0,3)};
+  // 셋까지만 세우는 것은 화면이 한다. 여기서 자르면 오늘은 넘긴 줄이 자리를 차지해 뒤의 일이 서지 못한다
+  return {briefing,row:rows[0]??null,rows:rows.slice(0,12)};
 }
 function due(data,now,zone,company){
   const cfg=data.settings,clock=at(now,zone),day=dayKey(now,zone);

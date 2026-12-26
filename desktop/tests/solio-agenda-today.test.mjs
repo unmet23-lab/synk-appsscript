@@ -12,9 +12,9 @@ import { createTodayListCtl } from '../renderer/solio-today-list-ctl.mjs';
 import { COPY_GUARD_MS } from '../renderer/solio-today-list.mjs';
 
 const zone = 'Asia/Seoul', on = (d, h) => wallTime(d, h, zone);
-async function rig(t) {
+async function rig(t, more = [], from = ['2027-01-13', '10:00']) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agenda-today-')), kept = new Map();
-  const h = { now: on('2027-01-13', '10:00'), broken: false, busy: 0, copied: [], finished: [], passed: 0, scene: null };
+  const h = { now: on(...from), broken: false, busy: 0, copied: [], finished: [], passed: 0, scene: null };
   const service = createAgenda({ userData, zone, now: () => h.now, safeStorage: { isEncryptionAvailable: () => true, encryptString: v => Buffer.from(v), decryptString: v => v.toString() },
     getAuthState: () => ({ signedIn: true, account: { synk_user_id: 'alice' }, sessionGeneration: 1 }) });
   t.after(() => { service.close(); fs.rmSync(userData, { recursive: true, force: true }); });
@@ -32,10 +32,14 @@ async function rig(t) {
   h.go = async (d, time) => { h.now = on(d, time); core.agendaStatus = 'idle'; core.requestAgendaToday?.(true); core.refreshAgendaToday(); await new Promise(r => setTimeout(r, 30)); await h.until(() => core.agendaStatus === 'ready', '일정 읽기'); };
   h.press = id => { h.draw(); const a = h.scene.detail.acts.find(x => x.id.endsWith(':' + id)); assert.ok(a, id + ' 단추가 없다'); assert.equal(ctl.handle({ act: 'c', id: 'act:' + a.id }), true); };
   h.undo = () => ctl.handle({ act: 'c', id: 'undo' });
+  h.off = () => { h.draw(); return ctl.tally('a1').off; };
+  h.pick = title => { h.draw(); ctl.select(h.scene.bands.now.rows.find(r => r.title === title).id); h.draw(); };
   h.event = async () => (await service.invoke({ action: 'list', compartment: 'company' })).events.find(e => e.title === '다온상점 미팅');
-  const l = await service.invoke({ action: 'list', compartment: 'company' });
-  const s = await service.invoke({ action: 'save', compartment: 'company', session: l.session, revision: l.revision, title: '다온상점 미팅', start: on('2027-01-14', '15:00'), minutes: 60, before: 0, after: 0, notes: '' });
-  assert.equal(s.ok, true, JSON.stringify(s));
+  for (const [title, d, time] of [...more, ['다온상점 미팅', '2027-01-14', '15:00']]) {
+    const l = await service.invoke({ action: 'list', compartment: 'company' });
+    const s = await service.invoke({ action: 'save', compartment: 'company', session: l.session, revision: l.revision, title, start: on(d, time), minutes: 60, before: 0, after: 0, notes: '' });
+    assert.equal(s.ok, true, JSON.stringify(s));
+  }
   return h;
 }
 
@@ -89,4 +93,25 @@ test('거절하신 것은 기뻐하지 않고 조용히 넘어가며 되돌릴 �
   assert.equal(h.undo(), true);
   await h.until(() => h.rows().length === 1, '되돌린 뒤');
   assert.deepEqual([(await h.event()).declined, h.rows()], [false, ['다온상점 미팅 결과 적기']]);
+});
+test('넘긴 카드는 자리를 차지하지 않아 뒤에 있던 일이 이어서 서고, 확인한 약속은 넘긴 일로 세지 않는다', async t => {
+  const h = await rig(t, [['가온 상담', '2027-01-12', '10:00'], ['나래 미팅', '2027-01-12', '14:00'], ['크림 발주', '2027-01-13', '17:00']], ['2027-01-11', '09:00']);
+  await h.go('2027-01-13', '10:00');
+  assert.deepEqual(h.rows(), ['크림 발주', '나래 미팅 결과 적기', '가온 상담 결과 적기']);
+  h.press('seen'); assert.equal(h.off(), 0);
+  assert.deepEqual(h.rows(), ['나래 미팅 결과 적기', '가온 상담 결과 적기', '다온상점 미팅 준비하기']);
+  h.press('skip'); h.press('skip'); assert.equal(h.off(), 2);
+  assert.deepEqual(h.rows(), ['다온상점 미팅 준비하기']);
+});
+
+test('목록에서 답을 되돌리면 그 줄이 다시 펼쳐진다', async t => {
+  for (const id of ['done', 'no']) {
+    const h = await rig(t, [['가온 상담', '2027-01-14', '10:00']]);
+    await h.go('2027-01-14', '11:30');
+    h.pick('가온 상담 결과 적기'); h.press(id);
+    await h.until(() => h.rows().length === 1, '끝냄');
+    assert.equal(h.undo(), true);
+    await h.until(() => h.rows().length === 2, '되돌림');
+    assert.equal(h.scene.detail.head, '가온 상담 결과 적기', id);
+  }
 });
