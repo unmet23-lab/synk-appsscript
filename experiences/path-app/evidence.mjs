@@ -448,7 +448,7 @@ function linesOf(now, en) {
       const parts = ll.replace(/([.!?])\s+/g, '$1\n').split('\n').map((s) => {
         const ds = datesIn(s), gone = ds.length ? allPast(ds, day) : L.past.test(s);
         // 「면접 12-04, 합격 발표 12-11, 등록금 1-25」처럼 여러 일이 적힌 문장은 일마다 지났는지 본다
-        const events = ds.length > 1 && s.includes(': ') ? s.split(': ').slice(1).join(': ').split(', ').filter((x) => datesIn(x).length).map((x) => ({ s: x, gone: allPast(datesIn(x), day) })) : [];
+        const events = ds.length > 1 && s.includes(': ') ? s.split(': ').slice(1).join(': ').split(', ').filter((x) => datesIn(x).length).map((x) => ({ s: x, gone: allPast(datesIn(x), day), last: datesIn(x).sort().at(-1) })) : [];
         return { s, events, len: s.length, label: /^.{1,40}?: /.test(s) ? s.split(': ')[0] : '', past: L.done.test(s) ? W.ended : gone ? W.past : 1 };
       });
       const rounds = it.program && it.id.endsWith('-apply') && days.length && !parts.some((x) => x.label) ? turns : null;
@@ -746,7 +746,12 @@ function scorer(ask, { L, programs, p, rules, all }) {
   const list = (l) => l.i === 'all' && !(stay && visaLine(l.it)) && (ask.papers === 'visa' ? visaLine(l.it) && (!visaAsk || visaOf(l.it) === visaAsk)
     : ask.papers === 'school' && Boolean(l.it.program) && (focus ? focus.includes(l.it.program) : p && !across && fits(p) ? l.it.program === p.id : fits(programs.find((x) => x.id === l.it.program))));
 
-  return { list, score: (l) => {
+  /** 문장에 적힌 일 가운데 물은 것(「면접 12-04, 합격 발표 12-11」에서 면접) */
+  const askedOf = (part) => (dated ? part.events.filter((e) => ts.some((t) => !t.aside && hit(e.s, t.set))) : []);
+  /** 물은 일이 적혀 있고 모두 지났으면 그 마지막 날 */
+  const gone = (l) => { const es = l.parts.flatMap(askedOf); return es.length && es.every((e) => e.gone) ? es.map((e) => e.last).sort().at(-1) : ''; };
+
+  return { list, gone, score: (l) => {
     const { it, low: ll, lowTitle, about } = l;
     if (making && L.name.test(ll) && L.copy.test(ll)) return 0;
     if (!focus && p && it.program && it.program !== p.id && !across && fits(p) && PART.test(it.id)) return 0;
@@ -768,7 +773,7 @@ function scorer(ask, { L, programs, p, rules, all }) {
     for (const part of l.parts) {
       let v = condOf(l, part.s) * ts.reduce((a, t, k) => a + w[k] * (met1(l, part.s, t) ? (part.label && hit(part.label, t.set) ? W.label : 1) : Math.max(inLine[k] ? W.line : 0, inTop[k] ? inTitle : 0)), 0);
       v *= noShape + (1 - noShape) * Math.max(fit(part.s), lineFit * W.shapeLine);
-      const asked = dated ? part.events.filter((e) => ts.some((t) => !t.aside && hit(e.s, t.set))) : [];
+      const asked = askedOf(part);
       if (dated || l.event) v *= !asked.length ? part.past : asked.every((e) => e.gone) ? W.past : 1;
       if (dated && part.label && !ts.some((t) => hit(part.label, t.set))) v *= W.otherLabel;
       if (dated && ts.some((t, k) => L.act.test(t.w) && inLine[k] && !met1(l, part.s, t))) v *= W.otherPart;
@@ -845,9 +850,15 @@ export function findEvidence(raw, o = {}) {
   // 접수를 몇 차로 나누는 과정에서 자료에 없는 차수의 날짜를 물어도 마찬가지다(「전주대 4차 원서 접수 언제예요?」)
   const turn = ask.wants.find(([k]) => k === 'round'), of = turn && (ask.dated || ts.some((t) => L.taking.test(t.w))) && !ask.absent ? [...new Set(all.filter((l) => (focus || []).includes(l.it.program) && l.it.id.endsWith('-apply')).flatMap((l) => valuesOf(turn[1], l.low, 1)))] : [];
   if (of.length && !of.some((x) => turn[2].includes(x))) return reply([], focus);
-  const { score, list } = scorer(ask, { L, programs, p, rules: o.rules, all });
+  const { score, list, gone } = scorer(ask, { L, programs, p, rules: o.rules, all });
   // 점수가 같고 둘 다 지난 날짜면 나중 것(1차보다 2차)이 먼저다
-  let hits = all.map((l) => [l, score(l)]).filter(([, s]) => s > 0).sort(([a, x], [b, y]) => y - x || (a.last && b.last ? b.last.localeCompare(a.last) : 0)).map(([l, s]) => show(l, s));
+  const ranked = all.map((l) => [l, score(l)]).filter(([, s]) => s > 0).sort(([a, x], [b, y]) => y - x || (a.last && b.last ? b.last.localeCompare(a.last) : 0));
+  // 「1차에 원서를 낸 뒤: 면접 …, 합격 발표 …」처럼 차수마다 적은 줄은 물은 일이 모두 지났을 때 나중 차수가 먼저다
+  if (ask.dated && !turn) for (const id of new Set(ranked.map(([l]) => l.it.id))) {
+    const at = ranked.flatMap(([l], i) => (l.it.id === id && gone(l) ? [i] : [])), late = at.map((i) => ranked[i][0]).sort((a, b) => gone(b).localeCompare(gone(a)) || b.i - a.i);
+    at.forEach((i, k) => { ranked[i] = [late[k], ranked[i][1]]; });
+  }
+  let hits = ranked.map(([l, s]) => show(l, s));
   const top = hits[0]?.score || 0, lead = (ls) => { const keys = new Set(ls.map((l) => `${l.it.id}#${l.i}`)); hits = [...ls.map((l) => show(l, Math.max(top, 1))), ...hits.filter((h) => !keys.has(h.key))]; };
   if (ask.papers) lead(all.filter(list).sort((a, b) => (b.it.program === p?.id) - (a.it.program === p?.id)));
   // 물은 입학 학기나 입학 연도의 접수가 자료에 없으면, 그 과정의 자료가 어느 입학의 것인지와 요강을 보라는 말을 먼저 보인다
