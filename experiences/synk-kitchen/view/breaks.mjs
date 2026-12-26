@@ -10,7 +10,7 @@ const open = (w) => { const c = w.charCodeAt(w.length - 1) - 0xAC00; if (c < 0 |
 
 /** 두 낱말 사이를 끊으면 얼마나 어색한가. 0보다 작으면 쉬어 가는 자리이고 10이면 한 덩이다 */
 export function tie(a, b) {
-  if (/[,.?!]$/.test(a)) return -4;
+  if (/[,.?!…]$/.test(a)) return -4;
   if (COUNT.test(a) || LEAN.test(b) || (/야$/.test(a) && /^하/.test(b))) return 10;
   if (HELP.test(b) && (open(a) || /(라고|다고|기로|면|도|것|어서)$/.test(a))) return 10;
   if (BEFORE.test(a) || (a === '하나' && b === '더')) return 9;
@@ -35,6 +35,19 @@ export function breaks(words, w, space, room) {
   let best = { at: [], c: Infinity }; for (let L = least; L <= Math.min(n, least + 1); L++) {
     const T = sum / L, C = [[{ c: 1.6 * (L - 1), at: [] }]]; for (let k = 1; k <= L; k++) { C[k] = []; for (let j = k; j <= n; j++) for (let i = k - 1; i < j; i++) { const p = C[k - 1][i], s = len(i, j); if (!p || s > room) continue; const c = p.c + 6 * ((s - T) / room) ** 2 + (i ? cost(tie(words[i - 1], words[i])) : 0); if (!C[k][j] || c < C[k][j].c) C[k][j] = { c, at: i ? [...p.at, i] : p.at }; } }
     const r = C[L][n]; if (r && r.c < best.c) best = r;
+  }
+  return best;
+}
+
+/**
+ * 문장들(p: 낱말, w: 낱말의 너비, gap: 낱말 사이)을 너비 room, 높이 tall인 자리에 세운다. fs는 본디 글자 크기, lead는 줄과 줄 사이(글자 크기의 몇 배), together는 문장을 한꺼번에 세우는가다.
+ * 글자를 줄이는 흠과 한 덩이를 가르는 흠을 견주어, 고른 크기의 배수 k와 문장마다의 줄 R, 함께 서는 줄 수 rows를 돌려준다
+ */
+export function stack(M, { fs, room, tall, lead, together = false }) {
+  let best = null;
+  for (let i = 0; i < 9; i++) {
+    const k = 0.94 ** i, R = M.map((m) => breaks(m.p, m.w.map((x) => x * k), m.gap * k, room)), n = R.map((r) => r.at.length + 1), rows = together ? n.reduce((a, x) => a + x, 0) : Math.max(...n);
+    const c = R.reduce((a, r) => a + r.c, 0) + 0.9 * i * R.length + (rows * fs * k * lead > tall + 1 ? 1e4 : 0); if (!best || c < best.c) best = { R, k, c, rows };
   }
   return best;
 }

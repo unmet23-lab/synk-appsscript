@@ -7,7 +7,8 @@ import { ALL, EASY, LINES, NIGHTS, ORDERS, byId, linesOf, nightFor } from '../co
 import { CALLS } from '../core/calls.mjs';
 import { Night } from '../core/night.mjs';
 import { play } from '../core/robot.mjs';
-import { breaks, tie } from '../view/breaks.mjs';
+import { breaks, stack, tie } from '../view/breaks.mjs';
+import { Hud } from '../view/hud.mjs';
 
 test('들은 대로 넣으면 맞고, 어긋난 만큼 그 맛이 난다', () => {
   const o = ORDERS.find((x) => x.id === 'yuzu-1');
@@ -118,9 +119,24 @@ test('말을 바꾼 손님에게 다시 물으면 바꾼 말까지 이어서 한
   }
 });
 test('줄이 바뀌어도 한 덩이로 읽히는 말은 갈라지지 않고, 어느 줄도 넘치지 않는다', () => {
-  const wide = (s) => [...s].reduce((a, c) => a + (/[가-힣]/.test(c) ? 0.862 : 0.30), 0), cut = (t, room) => { const p = t.split(' '), w = p.map((x) => wide(x) * 28), { at } = breaks(p, w, 6, room), rows = [0, ...at].map((a, i) => p.slice(a, at[i] ?? p.length)); for (const r of rows) assert.ok(r.length === 1 || wide(r.join('')) * 28 + 6 * (r.length - 1) <= room + 1e-6, t); for (const i of at) assert.ok(tie(p[i - 1], p[i]) <= 5, `${p[i - 1]} / ${p[i]}: ${t}`); return rows.map((r) => r.join(' ')); };
-  assert.deepEqual(cut('그러니까 고추장은 빼 주시는 게 좋겠어요.', 306), ['그러니까 고추장은', '빼 주시는 게 좋겠어요.']);
+  const wide = (s) => [...s].reduce((a, c) => a + (/[가-힣…]/.test(c) ? 0.862 : 0.30), 0), cut = (t, room) => { const p = t.split(' '), w = p.map((x) => wide(x) * 28), { at } = breaks(p, w, 6, room), rows = [0, ...at].map((a, i) => p.slice(a, at[i] ?? p.length)); for (const r of rows) assert.ok(r.length === 1 || wide(r.join('')) * 28 + 6 * (r.length - 1) <= room + 1e-6, t); for (const i of at) assert.ok(tie(p[i - 1], p[i]) <= 5, `${p[i - 1]} / ${p[i]}: ${t}`); return rows.map((r) => r.join(' ')); };
+  assert.deepEqual(cut('그러니까 고추장은 빼 주시는 게 좋겠어요.', 306), ['그러니까 고추장은', '빼 주시는 게 좋겠어요.']); assert.deepEqual(cut('음… 계란 두 개 주세요.', 224), ['음…', '계란 두 개 주세요.']);
   for (const who of new Set(ALL.filter((o) => o.phone).map((o) => o.who))) for (const t of Object.values(LINES[who])) for (const s of t.match(/[^.?!]+[.?!]+/g)) for (const room of [306, 340, 600]) cut(s.trim(), room);
+});
+test('가로로 쥔 태블릿에서도 손님의 말은 창 안에서 뜻의 토막대로 꺾이고, 한 줄에 드는 말은 그대로 둔다', () => {
+  const em = (s) => [...s].reduce((a, c) => a + (/[가-힣…]/.test(c) ? 0.862 : 0.30), 0), seen = new Set();
+  for (const [w, h] of [[1024, 768], [1024, 698], [1040, 900], [1180, 820], [1366, 1024], [1440, 900], [1707, 930], [844, 390], [740, 360]]) {
+    const s = { words: [], root: { style: { setProperty() {} }, classList: { toggle() {} } } }; Hud.prototype.size.call(s, w, h, { left: 0.60, right: 0.04, top: h * 0.185 }); const { fs, tall, box } = s, room = box[1] - box[0]; assert.ok(tall < h * 0.45);
+    for (const who of new Set(ALL.filter((o) => !o.phone).map((o) => o.who))) for (const text of Object.values(LINES[who])) {
+      const M = text.match(/.+?(?:[.!?]+(?: |$)|$)/g).map((t) => t.trim().split(' ')).map((p) => ({ p, w: p.map((x) => em(x) * fs), gap: 0.22 * fs })), { R, k, rows } = stack(M, { fs, room, tall, lead: 1.32, together: true }); assert.ok(rows * fs * k * 1.32 <= tall + 1, `${w}x${h} 높이 ${text}`);
+      M.forEach((m, j) => { const { at } = R[j], long = m.w.reduce((a, x) => a + x, 0) + m.gap * (m.p.length - 1) > room; if (!long) { assert.equal(at.length, 0, text); return; } seen.add(who); for (const i of at) assert.ok(tie(m.p[i - 1], m.p[i]) <= 5, `${m.p[i - 1]} / ${m.p[i]}`); for (const [n, a] of [0, ...at].entries()) { const b = at[n] ?? m.p.length; assert.ok((m.w.slice(a, b).reduce((q, x) => q + x, 0) + m.gap * (b - a - 1)) * k <= room + 1e-6, `${w}x${h} 너비 ${text}`); } });
+      if (M.every((m) => m.w.reduce((a, x) => a + x, 0) + m.gap * (m.p.length - 1) <= room)) assert.equal(k, 1, text);
+    }
+  }
+  assert.ok(seen.has('yuzu') && seen.has('bito'));
+  // 함께 세우는 문장이 여럿이면 줄을 모두 더해 높이를 본다
+  const three = Array.from({ length: 3 }, () => ({ p: ['떡을', '더', '많이', '넣어요'], w: [90, 90, 90, 90], gap: 8 })), O = { fs: 40, room: 250, tall: 190, lead: 1.32 }, one = stack(three, O), all = stack(three, { ...O, together: true });
+  assert.equal(one.rows, 2); assert.equal(one.k, 1); assert.ok(all.rows * 40 * all.k * 1.32 <= 191 && all.k < 1);
 });
 
 // ───── 검수에서 찾아 고친 흠들. 같은 흠이 다시 생기면 여기서 걸린다

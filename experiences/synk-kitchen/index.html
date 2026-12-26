@@ -22,7 +22,7 @@ const deck = /^[\w-]+$/.test(name) ? await grab(`../synk-games/decks/${name}.jso
 document.documentElement.lang = q.get('lang') ?? 'mn';
 if ((q.get('skin') ?? deck?.app) === 'level') { document.body.classList.add('day'); document.querySelector('meta[name=theme-color]').content = '#e6e6e6'; }
 try {
-  window.kitchen = await mount(document.getElementById('game'), { deck, orders: q.has('guest') ? q.get('guest').split(',').map((k) => ALL.find((o) => o.id === k) ?? ALL.find((o) => o.id === k + '-1')).filter(Boolean) : null, best: q.has('night') ? { night: Number(q.get('night')) - 1 } : null, skin: q.get('skin'), lang: q.get('lang') ?? 'mn', calm: q.has('calm') || matchMedia('(prefers-reduced-motion:reduce)').matches, mute: q.has('mute'), onEnd: (r) => { window.result = r; }, onLeave: () => { if (history.length > 1) history.back(); } });
+  window.kitchen = await mount(document.getElementById('game'), { deck, orders: q.has('guest') ? q.get('guest').split(',').map((k) => ALL.find((o) => o.id === k) ?? ALL.find((o) => o.id === k + '-1')).filter(Boolean) : null, best: q.has('night') ? { night: Number(q.get('night')) - 1 } : null, skin: q.get('skin'), me: q.has('me') ? { name: q.get('me') } : null, lang: q.get('lang') ?? 'mn', calm: q.has('calm') || matchMedia('(prefers-reduced-motion:reduce)').matches, mute: q.has('mute'), onEnd: (r) => { window.result = r; }, onLeave: () => { if (history.length > 1) history.back(); } });
   document.title = 'ready';
 } catch (e) { document.title = 'error'; console.error(e); document.getElementById('game').innerHTML = '<p style="font:600 17px/1.5 system-ui,sans-serif;position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px">화면을 열지 못했습니다.<br>브라우저를 새로 고쳐 주세요.</p>'; }
 </script>

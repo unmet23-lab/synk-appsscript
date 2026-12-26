@@ -1,7 +1,7 @@
 // 포장마차 한 자리. 무대, 냄비, 그릇, 손님, 손에 든 물건을 모두 갖고 있고, 규칙(core/night.mjs)이 알려 준 일을 눈앞에서 일어나게 한다.
 import { Stream } from './stream.mjs';
 import { Stage, loadBitmap } from './stage.mjs';
-import { ALWAYS, grab } from '../net.mjs';
+import { ALWAYS, grab, spoil } from '../net.mjs';
 import { Pot } from './pot.mjs';
 import { Models, Props, M, lathe } from './mesh.mjs';
 import { Heap, growOf } from './food.mjs';
@@ -56,10 +56,13 @@ export const FOOD = ['food.json', 'food.bin', 'eomuk_skin.webp'];
 export class Scene {
   constructor(canvas, { calm = false, on = () => {}, base = 'assets', get = grab } = {}) { this.canvas = canvas; this.get = get; this.calm = calm; this.on = on; this.base = base; this.t = 0; this.jobs = []; this.fly = []; this.hold = new Map(); this.lit = {}; this.q = 1; this.count = 0; this.eating = false; this.ready = false; }
 
+  /** 색을 맞추는 표(32칸의 세제곱, 세 색). 길이가 다르면 한 번 더 받고, 그래도 다르면 서지 않는다 */
+  async lut(tries) { const url = `${this.base}/lut.bin`; for (let i = 0; ; i++) { const a = new Uint8Array(await this.get(url, 'arrayBuffer', tries)); if (a.length === 32 ** 3 * 3) return a; if (i) throw new Error('깨졌다: ' + url); spoil(url); } }
+
   /** 첫 그림에 드는 것만 싣는다: 구운 판과 빛, 처음부터 놓여 있는 손님(전화기). 셰이더부터 짓기 시작해 두고 그림을 받는다 */
   async load({ key, who = [], tries = 4 } = {}) {
     const b = this.base, st = this.st = new Stage(this.canvas, key[0] === 'w', this.get), { G } = st, early = who.length ? [...G.programs, guestProgram(G)] : [...G.programs]; this.full = false;
-    const [l] = await Promise.all([this.get(`${b}/lut.bin`, 'arrayBuffer', tries).then((a) => new Uint8Array(a)), st.load(key, b, tries), G.ready(early)]); st.post.tone(l); st.use(key); const { s } = st; this.models = new Models(G); this.skins = { eomuk: null }; this.props = new Props(G); this.air = new Air(st);
+    const [l] = await Promise.all([this.lut(tries), st.load(key, b, tries), G.ready(early)]); st.post.tone(l); st.use(key); const { s } = st; this.models = new Models(G); this.skins = { eomuk: null }; this.props = new Props(G); this.air = new Air(st);
     const P = s.pan; this.pot = new Pot(G, { x: P.x, y: P.y, floor: P.floor, base: P.base, top: P.top, h: P.h }, { size: 1024 }); this.heap = new Heap(this.pot, this.models, this.skins);
     const W = s.bowl; this.bowlAt = [W.x, W.y, W.z + 0.006]; this.dish = new Pot(G, { x: W.x, y: W.y, floor: this.bowlAt[2] + W.floor, base: W.base * 1.02, top: W.top, h: W.h }, { size: 512, sim: 128, dye: 128 }); this.dishHeap = new Heap(this.dish, this.models, this.skins, R, { f: 0.80, R: W.base * 1.32 });
     this.guests = {}; await this.more(who, tries); for (const w of who) if (!this.guests[w]) throw new Error(`첫 그림에 드는 ${w} 그림을 받지 못했다`);
@@ -72,7 +75,7 @@ export class Scene {
   async fill(who = []) {
     const b = this.base, { G } = this.st, need = [...Object.values(this.pot.S), this.props.pr, ...Object.values(this.air.pr), guestProgram(G)], food = () => this.get(`${b}/${FOOD[1]}`, 'arrayBuffer', ALWAYS);
     const [head, bin, skin] = await Promise.all([this.get(`${b}/${FOOD[0]}`, 'json', ALWAYS), food(), loadBitmap(`${b}/${FOOD[2]}`, this.get, ALWAYS), G.ready(need), this.more(who)]); if (this.gone) return;
-    try { this.models.fill(head, bin); } catch { const all = await food(); if (this.gone) return; this.models.fill(head, all); }          // 잘려서 온 모형은 한 번 더 받는다
+    try { this.models.fill(head, bin); } catch { spoil(`${b}/${FOOD[1]}`); const all = await food(); if (this.gone) return; this.models.fill(head, all); }          // 잘려서 온 모형은 한 번 더 받는다
     this.skins.eomuk = G.image(skin, { flip: false, mips: true }); skin.close?.(); await new Promise((ok) => setTimeout(ok)); if (this.gone) return; this.warm(); this.full = true; this.pot.fade = 0; this.tween(0.5, (t) => { this.pot.fade = t; });
   }
   /** 셰이더는 처음 그리는 순간에 마저 지어지며 화면을 붙든다. 그 순간이 놀이 도중에 오지 않게, 내보이지 않는 판에 하나씩 미리 그려 둔다 */
@@ -107,7 +110,7 @@ export class Scene {
   /** 문이 열리면 양은 주전자가 와서 맑은 육수를 붓는다. 손님은 물이 얼추 찬 뒤에 온다 */
   pourIn() {
     if (!this.empty) return; this.filling = true; if (!this.full) { this.after(0.05, () => this.pourIn()); return; }
-    const { pot } = this, P = this.st.s.pan, at = [P.x - 0.67, P.y + 0.19, 0.80], home = this.st.wide && this.st.s.spotS ? HOME : null, from = home ?? [at[0] - 1.2, at[1] + 0.2, at[2] + 0.4], K = this.kettle = { p: [...from], tilt: 0, yaw: home ? TURN : -0.30, home, k: home ? 0 : 1 }, seg = (t, a, b) => clamp((t - a) / (b - a)), T = home ? 2.42 : 2.05; let sent = false, beat = 1, down = false; this.empty = false; pot.clear(); pot.level = 0;
+    const { pot } = this, P = this.st.s.pan, at = [P.x - 0.67, P.y + 0.19, 0.80], home = this.st.wide && this.st.s.spotS ? HOME : null, from = home ?? [at[0] - 1.2 - (this.st.out - 1) * (this.st.wide ? 2.6 : 1.3), at[1] + 0.2, at[2] + 0.4], K = this.kettle = { p: [...from], tilt: 0, yaw: home ? TURN : -0.30, home, k: home ? 0 : 1 }, seg = (t, a, b) => clamp((t - a) / (b - a)), T = home ? 2.42 : 2.05; let sent = false, beat = 1, down = false; this.empty = false; pot.clear(); pot.level = 0;
     this.tween(T, (x) => {
       const t = x * T, go = home ? E.io(seg(t, 0.03, 0.50)) : E.out(seg(t, 0, 0.44)), away = home ? E.io(seg(t, 1.60, 2.28)) : E.in(seg(t, 1.62, T)), s = go - away, up = seg(t, 1.44, 1.72); K.p = [0, 1, 2].map((i) => mix(from[i], at[i], s)); K.p[2] += 0.06 * E.io(up) * s + (home ? 0.16 * Math.sin(PI * s) : 0); K.yaw = home ? mix(TURN, -0.30, s) : -0.30; K.k = home ? Math.min(seg(t, 0, 0.07), 1 - seg(t, 2.32, T)) : 1; if (home && !down && t > 2.25) { down = true; this.on('kettle', {}); } K.tilt = 0.20 * E.io(seg(t, 0.10, 0.40)) + (0.70 + 0.08 * seg(t, 0.62, 1.44)) * E.io(seg(t, 0.38, 0.64)) - 0.80 * E.io(up); K.wob = 0.018 * Math.sin(t * 17) * seg(t, 0.5, 0.7) * (1 - up);
       if (!sent && t > 0.54) { sent = true; this.on('pour', {}); this.stream({ clear: true, dur: 0.94, r: 0.031, wide: 1.15, tint: [0.80, 0.66, 0.42], from: () => { const m = this.kettleM(), p = M.point(m, [0.424, 0, 0.351]); return { p, v: [m[0] * 0.30 + 0.16, m[1] * 0.30 - 0.05, -0.16], side: [-m[1], m[0], 0] }; }, floor: () => P.floor + 0.004 + pot.level, land: (p) => { pot.ring(p[0] - P.x, p[1] - P.y, 0.45); this.air.splash([p[0], p[1], P.floor + 0.03], 3, CLEAR, 0.5, P.floor); }, wet: (p, dt) => { const x = p[0] - P.x, y = p[1] - P.y; if (R() < dt * 46) { const a = R() * 6.283, r = 0.02 + 0.13 * R(); pot.ripple(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.9, rnd(0.032, 0.062), (beat = -beat) * rnd(0.0012, 0.0022)); } if (R() < dt * 6) { const a = R() * 6.283; pot.bubble(x + Math.cos(a) * 0.09, y + Math.sin(a) * 0.08, rnd(0.016, 0.030), rnd(0.25, 0.5)); } if (R() < dt * 5) this.air.splash([p[0], p[1], P.floor + pot.level + 0.01], 1, CLEAR, 0.42, P.floor); pot.flow.push(x, y, rnd(-0.9, 0.9), rnd(-0.9, 0.9), 0.16); } }); }
@@ -119,7 +122,7 @@ export class Scene {
   /** 손님이 가면 냄비를 비운다: 큰 뚜껑이 옆에서 와 덮이고, 열리면 맑은 육수가 담겨 있다 */
   fresh() {
     const { pot } = this, P = this.st.s.pan; if (this.filling || (!this.heap.items.length && !this.spoons && this.cook < 0.05 && !this.out)) return; this.filling = true;
-    const side = -this.ladleSide(), far = side * (this.st.wide ? 2.9 : 1.62), z0 = P.floor + P.h + 0.012, L = this.cover = { p: [far, P.y, z0 + 0.4], r: [0, 0, 0] };
+    const side = -this.ladleSide(), far = side * (this.st.wide ? 2.9 : 1.62) * this.st.out, z0 = P.floor + P.h + 0.012, L = this.cover = { p: [far, P.y, z0 + 0.4], r: [0, 0, 0] };
     this.tween(0.40, (t) => { const e = E.out(clamp(t / 0.86)), d = clamp((t - 0.58) / 0.42); L.p = [P.x + far * (1 - e), P.y, z0 + 0.30 * (1 - d * d) + 0.10 * (1 - e)]; L.r = [0, side * 0.34 * (1 - e) * (1 - d), 0]; }, () => {
       this.on('cover', {}); this.tween(0.26, (t) => { L.p = [P.x, P.y, z0]; L.r = [0.020 * Math.sin(t * 24) * (1 - t) ** 2, 0.012 * Math.sin(t * 31 + 1) * (1 - t) ** 2, 0]; }, () => {
         this.reset(true); this.filling = true; this.on('uncover', {}); const p = this.st.toPlateOf([P.x, P.y + 0.10, z0 + 0.05]), u = this.st.cam.scaleAt([P.x, P.y, z0]); this.air.puff(p[0], p[1], u * 0.30, 0.24, 3); pot.ripple(side * 0.10, 0.02, 0.30, -0.006);
@@ -142,7 +145,7 @@ export class Scene {
   }
   /** 새 그릇이 옆에서 미끄러져 들어온다. 전화 주문이면 컵도 반대쪽에서 온다 */
   setOut(cup = false, quiet = false) {
-    this.pick.on = 0; const { bowl: b, cup: c } = this, w = this.st.wide, far = w ? 2.5 : 1.05, left = w ? -2.3 : -0.75; b.on = 1; b.o = [far, 0, 0]; if (cup) { c.on = 1; c.fill = 0; c.o = [left, 0, 0]; } if (!quiet) this.on('slide', {});
+    this.pick.on = 0; const { bowl: b, cup: c } = this, w = this.st.wide, more = (this.st.out - 1) * (this.st.wide ? 2.6 : 1.3), far = (w ? 2.5 : 1.05) + more, left = (w ? -2.3 : -0.75) - more; b.on = 1; b.o = [far, 0, 0]; if (cup) { c.on = 1; c.fill = 0; c.o = [left, 0, 0]; } if (!quiet) this.on('slide', {});
     this.tween(0.46, (t) => { const e = (1 - t) ** 3; b.o = [far * e, 0, 0]; if (cup) c.o = [left * e, 0, 0]; }, () => { b.o = [0, 0, 0]; if (cup) c.o = [0, 0, 0]; b.hop.kick(0.10); this.on('bowl', { empty: quiet }); });
   }
   /** 전화가 온다. 전화기는 늘 그 자리에 있고, 새 그릇과 컵이 나온다 */
@@ -152,7 +155,7 @@ export class Scene {
   }
   pickup() { const g = this.guest; g.ring(false); g.set('on', false); g.lift.to = 1; g.lift.kick(4); g.hop(0.35); }
   hangup() { const g = this.guest; if (!g) return; g.lift.to = 0; g.set('off', false); this.after(0.16, () => { g.squash.kick(-1.6); this.on('hangup', {}); }); }
-  go() { const g = this.guest; this.near.to = 1; if (g?.still) return this.hangup(); if (g?.sad) g.nod(0.8); else if (g) { g.arms('up', 'up'); g.wave = 1; g.set('joy'); g.hop(0.8); } this.after(0.62, () => g?.leave()); if (this.bowl.on) this.after(0.30, () => { const a = [...this.bowl.o], away = this.st.wide ? 2.4 : 1.1; this.on('slide', {}); this.tween(0.44, (t) => { this.bowl.o = [a[0] + away * E.in(t), a[1], a[2]]; }, () => { this.bowl.on = 0; this.bowl.o = [0, 0, 0]; this.dish.level = 0; this.dish.resid = 0; this.dishHeap.items.length = 0; }); }); }
+  go() { const g = this.guest; this.near.to = 1; if (g?.still) return this.hangup(); if (g?.sad) g.nod(0.8); else if (g) { g.arms('up', 'up'); g.wave = 1; g.set('joy'); g.hop(0.8); } this.after(0.62, () => g?.leave()); if (this.bowl.on) this.after(0.30, () => { const a = [...this.bowl.o], away = (this.st.wide ? 2.4 : 1.1) + (this.st.out - 1) * (this.st.wide ? 2.6 : 1.3); this.on('slide', {}); this.tween(0.44, (t) => { this.bowl.o = [a[0] + away * E.in(t), a[1], a[2]]; }, () => { this.bowl.on = 0; this.bowl.o = [0, 0, 0]; this.dish.level = 0; this.dish.resid = 0; this.dishHeap.items.length = 0; }); }); }
 
   // ───── 빛
   bulb(i, k = 1) { this.bulbTo[i] = k; this.bulbNow[i] = Math.max(this.bulbNow[i], k * 1.5); }
@@ -254,8 +257,8 @@ export class Scene {
   }
   showLadle(on) {
     const l = this.ladle, side = this.ladleSide(), yaw = this.restYaw(), H = on ? this.restAt(true) : [0.26 * side, -0.16], REST = [this.st.s.pan.x + H[0], this.st.s.pan.y + H[1], this.potTop() + 0.030]; if (!!l.on === on) return;
-    if (on) { l.on = 1; l.film = 0; l.tone = this.redNow(); l.st = null; l.rest = null; l.bye = false; l.sauce = 0; l.p = [1.35 * side, -0.45, 1.15]; l.yaw = yaw; l.roll = 0; l.pitch = LEAN; this.path([[0.42, [REST[0] + 0.06 * side, REST[1], REST[2] + 0.16], { yaw }], [0.26, REST, { yaw, hit: () => { this.pot.ring(H[0], H[1], 0.9); this.pot.ripple(H[0], H[1], 0.18, -0.028); this.pot.flow.push(H[0], H[1], -0.5 * side, 0.1, 0.2); this.on('dip', {}); l.sauce = 1; } }]], () => { if (this.lumps.length || (this.spoons && this.pot.mixed < 0.7)) this.swirl(); }); }
-    else this.path([[0.40, [1.35 * side, -0.35, 1.25], { yaw }]], () => { l.on = 0; });
+    if (on) { l.on = 1; l.film = 0; l.tone = this.redNow(); l.st = null; l.rest = null; l.bye = false; l.sauce = 0; l.p = [1.35 * side * this.st.out, -0.45, 1.15]; l.yaw = yaw; l.roll = 0; l.pitch = LEAN; this.path([[0.42, [REST[0] + 0.06 * side, REST[1], REST[2] + 0.16], { yaw }], [0.26, REST, { yaw, hit: () => { this.pot.ring(H[0], H[1], 0.9); this.pot.ripple(H[0], H[1], 0.18, -0.028); this.pot.flow.push(H[0], H[1], -0.5 * side, 0.1, 0.2); this.on('dip', {}); l.sauce = 1; } }]], () => { if (this.lumps.length || (this.spoons && this.pot.mixed < 0.7)) this.swirl(); }); }
+    else this.path([[0.40, [1.35 * side * this.st.out, -0.35, 1.25], { yaw }]], () => { l.on = 0; });
   }
   /** 냄비를 톡 치면 국자가 한 바퀴 젓는다 */
   swirl() { const l = this.ladle; if (!l.on || l.keys) return false; l.sw = this.t; this.on('stir', {}); this.after(rnd(0.34, 0.60), () => this.on('clink', { k: 0.55 })); return true; }
@@ -389,7 +392,7 @@ export class Scene {
   }
   /** 포장해서 보낸다: 컵이 그릇 곁으로 옮겨 앉고, 둘이 함께 오른쪽으로 나간다. 햇빛이 한 번 기울었다가 돌아온다 */
   send(done) {
-    const { cup: c, bowl: b } = this, W = this.st.s.bowl, C = this.st.s.cup, side = [W.x - C.x - 0.40, W.y - C.y - 0.04, 0], away = this.st.wide ? 2.6 : 1.25, full = c.fill > 0.05; this.on('slide', {});
+    const { cup: c, bowl: b } = this, W = this.st.s.bowl, C = this.st.s.cup, side = [W.x - C.x - 0.40, W.y - C.y - 0.04, 0], away = (this.st.wide ? 2.6 : 1.25) + (this.st.out - 1) * (this.st.wide ? 2.6 : 1.3), full = c.fill > 0.05; this.on('slide', {});
     if (full) this.tween(0.42, (t) => { const e = E.io(t); c.o = [side[0] * e, side[1] * e, Math.sin(PI * t) * 0.62]; }, () => { c.o = [...side]; this.on('bowl', {}); });
     this.after(full ? 0.55 : 0.1, () => { this.on('slide', {}); this.tween(0.62, (t) => { const e = E.in(t); b.o[0] = away * e; if (full) c.o[0] = side[0] + away * e; }, () => { b.on = 0; c.on = full ? 0 : 1; this.dish.level = 0; this.dish.resid = 0; this.dishHeap.items.length = 0; this.tween(1.25, (t) => { this.sun = 1 - 0.62 * Math.sin(PI * t); }, () => { this.sun = 1; done?.(); }); }); });
   }
@@ -493,7 +496,7 @@ export class Scene {
     const plate = st.panPlate(pot.bounds(cam)); st.begin(dt); st.drawBack(); if (!st.white) air.snow(this.calm ? 0.6 : 1); g?.drawBehind();
     st.drawFront(); if (this.kettle?.home && st.wide && s.spotS) st.sprite('spot', s.spotBox, s.spotS, { fade: this.kettle.k }); const top = this.fireK > 0.02 && g && !g.still ? g.crown() : null; if (top) { const [x, y, k] = top, w = 0.112 * k / cam.aspect; air.fire([x - w, y - 0.040 * k, x + w, y + (st.wide ? 0.195 : 0.132) * k], this.fireK, st.wide ? 1.15 : 1.55); }          // 불은 천막 앞으로 솟고, 세로 화면에서는 말 바로 밑까지만 솟는다. 머리는 뒤에 그려 불의 밑동을 가린다
     if (!st.white) for (const n in this.lit) if (this.lit[n].x > 0.01) { const box = this.boxOf(n); if (box) st.spot(box, this.lit[n].x * (0.95 + 0.38 * Math.sin(this.t * 3.4))); }
-    for (const t of s.trays) { const k = this.lids[t.name]; if (k < 1 && s.lidS?.[t.name]) { const e = E.in(k), side = Math.sign(t.x - s.pan.x) || 0, dx = side * (!st.wide ? 0.75 : 0.55) * e, dy = !st.wide && !side ? -0.42 * e : 0.012 * Math.sin(PI * Math.min(1, k * 3)); st.sprite('lid_' + t.name, s.lidBox[t.name], s.lidS[t.name], { shift: [dx, dy] }); } }
+    for (const t of s.trays) { const k = this.lids[t.name]; if (k < 1 && s.lidS?.[t.name]) { const e = E.in(k), side = Math.sign(t.x - s.pan.x) || 0, dx = side * ((!st.wide ? 0.75 : 0.55) + st.over) * e, dy = !st.wide && !side ? -0.42 * e : 0.012 * Math.sin(PI * Math.min(1, k * 3)); st.sprite('lid_' + t.name, s.lidBox[t.name], s.lidS[t.name], { shift: [dx, dy] }); } }
     { const k = clamp(this.lit.knob?.x ?? 0), p = st.wide ? [s.knob[0] + 0.185, s.knob[1] - 0.005, 0.002] : [s.knob[0] + 0.062, s.knob[1] + 0.236, 0.002]; st.icon(p, st.wide ? 0.043 : 0.047, st.white ? [mix(0.42, 1.30, k), mix(0.43, 1.02, k), mix(0.45, 0.18, k), 0.95] : [mix(0.004, 1.90, k), mix(0.006, 0.62, k), mix(0.010, 0.10, k), mix(0.74, 0.95, k)]); }
     st.knob(clamp(this.turn.x, 0, 90)); st.flames(Math.max(0, st.lights.k.flame));
     // 선반 위: 물컵, 손, 그릇
@@ -517,7 +520,7 @@ export class Scene {
     if (this.kettle) { const K = this.kettleM(), { p, k } = this.kettle, over = Math.hypot(p[0] + 0.30 - P.x, p[1] - P.y) < 0.9, h = clamp(p[2] / 0.8); st.shade([p[0] + mix(0.05, 0.16, h), p[1] - mix(0.02, 0.10, h), over ? P.floor + P.h : mix(0.002, 0.075, h)], mix(0.30, 0.44, h), mix(0.25, 0.36, h), mix(0.62, 0.30, h) * k, { soft: mix(0.05, 0.3, h) }); add('kettle', K, { uMetal: 1, uRough: 0.20, uBrush: 0, uBelow: STEEL, uTint: BRASS, uFade: k }); add('kettlek', K, { uRough: 0.3, uSss: 0, uFade: k }); }
     if (this.cover) { const { p, r } = this.cover, K = M.trs(p, r), { dome, knob } = this.lidMesh(), h = p[2] - P.floor - P.h, d = Math.hypot(p[0] - P.x, p[1] - P.y); if (d < 1.5) st.shade([mix(P.x, p[0], 0.9), p[1] - 0.02, P.floor + P.h * 0.9], 0.70 + 0.3 * h, 0.66 + 0.3 * h, 0.80 * Math.exp(-Math.max(0, h) * 1.6), { soft: 0.1 }); out.push({ mesh: dome, m: K, skin: null, u: st.white ? { uRough: 0.14, uSss: 0.1, uWet: 0.5 } : { uMetal: 1, uRough: 0.115, uBrush: 0, uBelow: STEEL } }, { mesh: knob, m: K, skin: null, u: { uRough: 0.24, uSss: 0 } }); }
     if (b.k.x > 0.005) {
-      const [bx, by] = s.board, k = b.k.x, box = s.boardBox, at = !st.wide ? [0, (k - 1) * (box[3] + 0.06)] : [(k - 1) * (box[2] + 0.06), 0]; if (s.boardS) st.sprite('board', box, s.boardS, { shift: at });
+      const [bx, by] = s.board, k = b.k.x, box = s.boardBox, at = !st.wide ? [0, (k - 1) * (box[3] + 0.06)] : [(k - 1) * (box[2] + 0.06 + st.over), 0]; if (s.boardS) st.sprite('board', box, s.boardS, { shift: at });
       { const z0 = 0.110, ox = bx, oy = by, f0 = st.fit, moved = st.fit = [f0[0], f0[1], f0[2] + 2 * at[0] * f0[0], f0[3] + 2 * at[1] * f0[1]]; ride = moved; b.leekY = 0.02; const cx = this.cutX(b.cut - (b.chopT < CHOP ? 2 : 0)) + 0.028, left = -0.595;
         if (!b.sweeping || b.cut < CUTS) { st.shade([ox + (left + cx) / 2, oy + b.leekY - 0.012, z0 + 0.001], (cx - left) / 2 + 0.03, 0.062, 0.55, { soft: 0.2 }); add('leek', M.trs([ox + left, oy + b.leekY, z0]), { uRough: 0.26, uSss: 0.5, uWet: 0.15, uClipB: cx - left, uClipK: SLOPE }); }
         for (const q of b.slices) { if (q.born < 0) continue; const push = (b.push ?? 0) * (b.sweeping ? 0.10 : 0); st.shade([ox + q.x, oy + q.y + push, z0 + 0.001], 0.050, 0.042, 0.45, { soft: 0.1 }); add('pa' + (q.vi % 4), M.mul(M.trs([ox + q.x, oy + q.y + push, q.z - 0.110 + z0], [0, q.a, q.yaw], q.s), M.trs([0, 0, 0], [0, 0, PI / 2])), { uInner: 1, uTint: q.tint, uRough: 0.3, uSss: 0.5, uWet: 0.35 }); }
