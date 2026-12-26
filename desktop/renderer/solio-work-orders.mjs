@@ -10,13 +10,15 @@ import { QUOTE_SOURCE as FORM, quoteActs, quoteEdit, quoteField, quoteMove, quot
 
 const isQuote = key => key === 'new' || FORM.test(key), baseOf = key => String(key).replace(FORM, '');
 /* 복사한 글이 아직 맞는지 보는 표식. 돈을 적어 글의 금액이 달라지면 앞에 복사한 글은 낡은 것이다 */
-const mark = r => `${r.key}:${r.version || 0}:${r.amend?.version || 0}:${r.step}:${r.draft || ''}`;
+const mark = r => [r.key, r.version || 0, r.amend?.version || 0, r.step, r.paid ?? '', r.claim?.amount ?? '', r.draft || ''].join(':');
 const still = r => w => { const x = rowOf(w, r.key); return !!x && mark(x) === mark(r); };
 const act = (b, r, extra) => ({ ...b, do: b.act, key: r.key, ...extra });
 const plan = (c, r) => orderPlan(r, c.w, { copied: c.s.copied === mark(r), made: !!r.amend && c.s.made === `${r.id}:${r.amend.version}` });
-const copyOf = d => ({ do: 'copyText', text: d.text, ok: '글을 복사했습니다. 손님께 보내 주세요.' });
+const SAID = '글을 복사했습니다. 손님께 보내 주세요.';
+/* 글을 그대로 든 복사 단추. 다른 주문의 메뉴에서 눌러도 그 주문을 고른 뒤에 복사한다 */
+const copyOf = (d, r) => ({ do: 'copyNote', key: r.key, text: d.text });
 /* 메뉴에 세울 때는 하는 일의 묶음이 바뀌는 자리에 줄을 긋는다 */
-const menuOf = (r, items) => items.map((b, i) => ({ label: b.label, act: b.text ? copyOf(b) : act(b, r), cut: i > 0 && b.g !== items[i - 1].g, bad: ['remove', 'cancel', 'decline', 'restOff'].includes(b.act) }));
+const menuOf = (r, items) => items.map((b, i) => ({ label: b.label, act: b.text ? copyOf(b, r) : act(b, r), cut: i > 0 && b.g !== items[i - 1].g, bad: ['remove', 'cancel', 'decline', 'restOff'].includes(b.act) }));
 /* 고른 주문이 접어 둔 지난 주문이면 모두 편다 */
 const shelves = c => { const { w, s } = c, on = baseOf(c.sel), g = orderGroups(w, { q: s.q, filter: s.filter, past: s.past }); return g.some(x => x.hide) && rowOf(w, on) && !g.some(x => x.rows.some(r => r.key === on)) ? orderGroups(w, { q: s.q, filter: s.filter, past: true }) : g; };
 
@@ -70,7 +72,7 @@ function orderView(c, r) {
     PANELS[open] ? h('section', { key: `p:${open}:${r.key}`, cls: 'pan', 'data-pan': open }, PANELS[open](c, r, p)) : null,
     p.change?.rows.length ? h('section', { key: 'chg', cls: 'evs' }, h('div', { cls: 'ln' }, sub('바꾸는 조건'), p.change.copy ? btn(p.change.copy.label, act(p.change.copy, r), { small: true, text: true, key: 'b:again' }) : null), rowTable(p.change.rows)) : null,
     p.answer.length && !PANELS[open] ? answers(p, r, p.go || p.side.length ? null : more) : null,
-    p.draft ? draftBox(p.draft, p.draft.side ? copyOf(p.draft) : null) : null,
+    p.draft ? draftBox(p.draft, p.draft.side ? copyOf(p.draft, r) : null) : null,
     afterBox(c, r),
     readyBox(c, r),
     p.change ? sub('지금 약속') : null,
@@ -151,7 +153,7 @@ const PANELS = {
       f.said ? para(f.said, 'tip bad') : !g ? para('뒤의 주문과 겹치는지 보고 있습니다.', 'tip') : [rowTable([['지금 약속', when(g.from)], ['늦어지면', when(g.to)], ...g.clashes.map(x => [x.item, `${when(x.at)}, ${x.why}`, 'bad'])]),
         g.options.length ? [h('h3', { key: 'alt', cls: 'sec' }, '대신 되는 시각'), h('div', { key: 'alts', cls: 'do' }, g.options.map(x => btn(when(x), { do: 'moveTo', key: r.key, at: x }, { off: wait, key: `m:${x}` }))), para(r.parts?.length?'시각을 누르면 남은 약속 바꾸기가 열립니다.':'손님이 고른 시각을 누르면 그 시각을 넣은 채로 조건 바꾸기가 열립니다.', 'tip')] : g.monthEnd ? para('이달 안에 대신 제안할 시간이 없습니다. 다음 달 주문은 별도로 확인해 주세요.', 'tip') : g.known ? para('사흘 안에는 대신 되는 시각이 없습니다.', 'tip') : para('영업시간과 준비시간을 적어 두면 대신 되는 시각도 찾아 드립니다. 새 견적의 「되는 시간 보기」에 적는 예가 있습니다.', 'tip'),
         draftBox({ label: '손님께 보낼 글', text: g.draft })],
-      h('div', { key: 'save', cls: 'do' }, btn('글 복사', copyOf({ text: g?.draft || '' }), { go: true, off: !g || wait || !!f.said, key: 'go:late' }), btn('닫기', { do: 'closePanel' }, { text: true, key: 'b:close' }))];
+      h('div', { key: 'save', cls: 'do' }, btn('글 복사', copyOf({ text: g?.draft || '' }, r), { go: true, off: !g || wait || !!f.said, key: 'go:late' }), btn('닫기', { do: 'closePanel' }, { text: true, key: 'b:close' }))];
   },
   bill: (c, r) => billBox(c, r.code),
   fix(c, r) {
@@ -230,7 +232,7 @@ const memoOf = (f, r) => { const fresh = f.who === '+' && !!f.code.trim(); retur
 
 /* ── 누른 일 ── */
 /* 본체가 써 둔 글(다시 연락할 글, 확인 글)을 복사한다 */
-const copyDraft = async (c, r) => { if (await c.copy(r.draft, still(r))) { c.s.copied = mark(r); c.toast(copyOf({}).ok); } };
+const copyDraft = async (c, r) => { if (await c.copy(r.draft, still(r))) { c.s.copied = mark(r); c.toast(SAID); } };
 const key = r => ({ id: r.id, version: r.version });
 /* 손님의 답과 주소는 손님이 보고 있는 견적의 판으로 주고받는다. 조건을 바꾸는 중이면 바꾼 견적의 것이다 */
 const ask = r => ({ id: r.id, version: r.amend?.version ?? r.version });
@@ -321,6 +323,7 @@ export const ordersActs = {
   }),
   copyFollow: with_(copyDraft),
   copyEve: with_(copyDraft),
+  copyNote: with_(async (c, r, a) => { if (await c.copy(a.text, still(r))) c.toast(SAID); }),
   sent: with_((c, r) => put(c, r, 'sent', {}, '보냈다고 적었습니다. 이틀 동안 답이 없으면 알려 드립니다.')),
   follow: with_((c, r, a) => put(c, r, 'follow', a, a.result === 'done' ? '다시 연락했다고 적었습니다.' : '이 견적은 더 재촉하지 않습니다.')),
   eve: with_((c, r) => put(c, r, 'eve', {}, '약속을 확인했다고 적었습니다.')),

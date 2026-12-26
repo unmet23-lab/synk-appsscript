@@ -629,7 +629,7 @@ test('일부만 건네면 남은 수량이 다음 약속으로 서고, 남은 �
   await v.click('일부만 건넸다고 적기');
   assert.match(v.toast(), /2개를 건넸다고 적었습니다\. 남은 3개는 내일 다시 알려 드립니다/);
   let r = await row();
-  assert.deepEqual([r.left, r.date, r.time, r.parts, r.step, r.paid], [3, '2026-12-23', '15:00', [{ date: '2026-12-22', qty: [2] }], 'booked', 15000]);
+  assert.deepEqual([r.left, r.date, r.time, r.parts.map(p => [p.date, p.qty]), r.step, r.paid], [3, '2026-12-23', '15:00', [['2026-12-22', [2]]], 'booked', 15000]);
   assert.match(v.text(), /앞서 2개를 건넸고 3개가 남았습니다/);
   assert.match(v.text(), /이미 건넨 수량의 가격은 그대로 두고, 남은 수량의 조건은 「남은 수량 변경 견적」/);
   assert.doesNotMatch(v.text(), /조건을 바꾸거나 취소할 수 없습니다/);
@@ -1633,6 +1633,30 @@ test('받는 날을 앞둔 낮에 확인 글이 서고, 복사하면 「확인�
   assert.deepEqual([v.kick(), group(), await eve()], ['내일 건넬 주문', '지금 할 일1', 'ask']);
 });
 
+test('복사가 막혔다는 답이 늦게 오면, 그사이 연 다른 주문에 앞 손님의 글을 내놓지 않고 다시 눌러 달라고 한다', async t => {
+  const s = shop('eve-late'), a = await booked(s), b = await booked(s, { item: '치즈 케이크 1호', price: 39000, time: '16:00' });
+  s.to(23, 13);
+  const wait = [], v = await mount(t, s, { copy: () => new Promise(done => { wait.push(done); }), target: { tab: 'orders', id: a.id, seq: 1 } }), hand = () => v.root.querySelector('[data-hand]')?.textContent || '';
+  await more(v, '확인 글 복사');
+  await v.click(v.row('치즈'));
+  assert.match(v.head(), /치즈/);
+  wait[0](false);
+  await pause(0);
+  assert.deepEqual([hand(), /앞에서 누르신 글을 복사하지 못했습니다\. 다시 눌러 주세요/.test(v.say())], ['', true]);
+  // 그 자리에 그대로 있으면 글을 띄워 손으로 복사하게 한다. 뒤늦은 앞 주문의 답은 그 글을 건드리지 않는다
+  await v.click(v.row('딸기'));
+  await more(v, '확인 글 복사');
+  await v.click(v.row('치즈'));
+  await more(v, '확인 글 복사');
+  wait[2](false);
+  await pause(0);
+  assert.match(hand(), /치즈 케이크 1호입니다/);
+  wait[1](true);
+  await pause(0);
+  assert.match(hand(), /치즈 케이크 1호입니다/);
+  assert.equal(b.item, '치즈 케이크 1호');
+});
+
 test('받은 돈을 적을 주문은 돈이 먼저이고 확인 글은 「더 하기」에 있다. 거기서 복사해도 복사했다고 말한다', async t => {
   const s = shop('eve-paid'), o = await booked(s);
   s.to(23, 13);
@@ -1647,7 +1671,8 @@ test('받은 돈을 적을 주문은 돈이 먼저이고 확인 글은 「더 �
 test('덜 받고 건넨 주문은 받을 날을 정하면 기다리는 중으로 가고, 그날이 되면 여쭐 글과 함께 다시 선다. 받으면 끝난다', async t => {
   const s = shop('owing'), o = await booked(s);
   s.to(24, 15);
-  const v = await mount(t, s, { target: { tab: 'orders', id: o.id, seq: 1 } }), group = () => v.row('딸기').closest('section').querySelector('h3').textContent;
+  let works = true;
+  const v = await mount(t, s, { copy: () => works, target: { tab: 'orders', id: o.id, seq: 1 } }), group = () => v.row('딸기').closest('section').querySelector('h3').textContent;
   await v.click('건네기만 했어요');
   assert.match(v.toast(), /받을 돈 42,000원은 계속 챙겨 드립니다/);
   await v.click('아직 못 받았어요');
@@ -1663,7 +1688,16 @@ test('덜 받고 건넨 주문은 받을 날을 정하면 기다리는 중으로
   assert.equal(group(), '지금 할 일1');
   await v.click('글 복사');
   assert.match(v.copied.at(-1), /남은 금액 42,000원/);
-  await v.click('42,000원 받았어요');
+  assert.match(v.toast(), /글을 복사했습니다\. 손님께 보내 주세요/);
+  // 손으로 복사하시라고 글을 띄운 사이 돈을 일부 적으면, 예전 금액을 여쭙는 글을 거둔다
+  works = false;
+  await v.click('글 복사');
+  assert.match(v.root.querySelector('[data-hand]').textContent, /남은 금액 42,000원/);
+  await v.click('일부만 받았어요');
+  await v.type(`pay:${o.id}|add`, '2,000원');
+  await v.click('이렇게 적기');
+  assert.equal(v.root.querySelector('[data-hand]'), null);
+  await v.click('40,000원 받았어요');
   assert.deepEqual([v.kick(), (await rowsOf(s))[0].step], ['건넨 주문', 'done']);
 });
 

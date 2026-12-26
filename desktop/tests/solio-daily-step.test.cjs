@@ -108,6 +108,9 @@ test('오늘 막 정한 약속은 오늘 다시 묻지 않고, 하루 앞이 쉬
   assert.deepEqual(shut('휴무일: 화요일, 2026-12-23'),['ask','ask','ask','ask']);
   assert.deepEqual(shut('휴무일: 연중무휴'),['','','','']);
   assert.deepEqual(shut('휴무일: 그때그때 다름'),['','','',''],'쉬는 날을 읽지 못하면 하루 앞만 본다');
+  // 제작 한도나 준비시간을 읽지 못해도 쉬는 날은 안다
+  for(const other of ['시간당 제작 한도: 3-4개','시간당 제작 한도: 3개;시간당 제작 한도: 4개','최소 준비시간: 입금 4시간 뒤','영업시간: 아침부터 저녁까지'])assert.deepEqual(shut('휴무일: 수요일;'+other),['','','ask','ask'],other);
+  assert.deepEqual([{unavailable:true},{planUnavailable:true}].map(orderRules=>eve({},{pricing:'휴무일: 수요일',orderRules},'2026-12-22','13:00')),['ask','ask']);
   // 보름 넘게 쉬어도 마지막으로 여는 날 낮부터 묻는다
   const long='휴무일: '+Array.from({length:16},(_,i)=>new Date(Date.UTC(2026,11,8+i)).toISOString().slice(0,10)).join(', ');
   assert.deepEqual(['2026-12-06 13:00','2026-12-07 11:00','2026-12-07 13:00','2026-12-08 09:00','2026-12-23 09:00'].map(s=>eve({confirmedAt:now-30*day},{pricing:long},...s.split(' '))),['','','ask','ask','ask']);

@@ -5,7 +5,7 @@ const cycle=require('./solio-daily-cycle.cjs');
 const {validDay}=require('./solio-order-shop.cjs');
 const {hash,localDay}=require('./solio-ops-sources.cjs');
 const {whenKo}=require('./solio-when-text.cjs');
-const {contact,payAsk,payFirst,settings,counter}=require('./solio-studio-orders.cjs');
+const {contact,payAsk,payFirst,closedDays,counter}=require('./solio-studio-orders.cjs');
 const {record,worth,archived,installments,replan,dueOf,goods,title}=require('./solio-studio-flow.cjs');
 const {hourly}=require('./solio-daily-advisor.cjs');
 const {makeLink}=require('./solio-studio-confirm.cjs');
@@ -39,7 +39,7 @@ const NOON='12:00',dayBefore=d=>new Date(Date.parse(d)-day).toISOString().slice(
 function shutDays(ctx){
   let days=[];
   // 쉬는 날을 적지 않았거나 읽지 못하면 하루 앞만 본다
-  try{days=settings(ctx).days;}catch{}
+  try{days=closedDays(ctx);}catch{}
   return d=>days.includes(d)||days.includes('일월화수목금토'[new Date(d).getUTCDay()]+'요일');
 }
 // 지금 약속을 정한 때. 예약을 확정했거나, 조건을 바꿔 다시 확정했거나, 일부를 건네며 남은 것을 건넬 날을 정했거나, 그 날을 옮긴 때 가운데 마지막이다.

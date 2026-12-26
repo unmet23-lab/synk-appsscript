@@ -295,9 +295,10 @@ function parse(ctx,raw,previous,cycleDate){
     date:noted||(validDay(iso)?iso:''),
     time:clock(info?.time)?info.time:time}};
 }
-function settings(ctx){
+// 가게가 적어 둔 규칙을 이름으로 하나씩 읽는다
+function ruleReader(ctx){
   const rows=[ctx.canon.products,ctx.canon.pricing,ctx.canon.oneLiner].join(';').normalize('NFKC').split(/[;\n]/).map(s=>s.trim().replace(/\s+:/,':'));
-  function read(name,regex){
+  return (name,regex)=>{
     const own=savedRule(ctx.canon,name),set=new Set(own?[own]:rows.filter(r=>r.startsWith(name+':')).map(r=>r.slice(name.length+1).trim()));
     if(!own&&ctx.facts?.get(name)?.value)set.add(ctx.facts.get(name).value.trim());
     if(!set.size)return null;
@@ -306,12 +307,18 @@ function settings(ctx){
       ['영업시간','휴무일','최소 준비시간','하루 제작 한도'].includes(name)?'가게 정보에 적은 「'+name+'」 줄이 두 곳에 다르게 적혀 있거나 읽을 수 없습니다. 가게 업무의 자료 탭에서 「영업시간」을 한 번 저장하면 그 값만 봅니다.':
       name+' 설정이 모호합니다. 사업계획서와 가게 정보를 확인하세요.');
     return m;
-  }
-  const hours=read('영업시간',/^(\d\d:\d\d)\s*[~-]\s*(\d\d:\d\d)$/);
-  if(hours&&(!clock(hours[1])||!clock(hours[2])||hours[1]>=hours[2]))fail('영업시간을 확인하세요.');
+  };
+}
+// 쉬는 날. 준비시간이나 제작 한도를 읽지 못해도 이것만 따로 읽을 수 있다(받는 날을 앞둔 확인 글)
+function closedDays(ctx,read=ruleReader(ctx)){
   const days=read('휴무일',/^(.+)$/)?.[1].split(/[,/\s]+/).filter(Boolean)||[];
   if(days.some(s=>!validDay(s)&&!/^([일월화수목금토]요일|없음|연중무휴)$/.test(s)))fail('휴무일을 확인하세요.');
-  const prep=read('최소 준비시간',/^(\d{1,3})\s*시간$/);
+  return days;
+}
+function settings(ctx){
+  const read=ruleReader(ctx),hours=read('영업시간',/^(\d\d:\d\d)\s*[~-]\s*(\d\d:\d\d)$/);
+  if(hours&&(!clock(hours[1])||!clock(hours[2])||hours[1]>=hours[2]))fail('영업시간을 확인하세요.');
+  const days=closedDays(ctx,read),prep=read('최소 준비시간',/^(\d{1,3})\s*시간$/);
   const rule=ctx.canon.orderRules;
   if(rule?.unavailable||rule?.planUnavailable||rule?.leadHours!=null&&
     (!number(rule.leadHours,999)||prep&&+prep[1]!==rule.leadHours))fail('공방의 준비시간과 사업계획서를 확인하세요.');
@@ -601,4 +608,4 @@ function modify(ctx,store,action,v,now,proposal=false){
   }
   return {reply};
 }
-module.exports={parse,preview,modify,proposals,catalog,offers,units,charges,counter,unitOf,calls,availability,settings,contact,payAsk,payFirst};
+module.exports={parse,preview,modify,proposals,catalog,offers,units,charges,counter,unitOf,calls,availability,settings,closedDays,contact,payAsk,payFirst};

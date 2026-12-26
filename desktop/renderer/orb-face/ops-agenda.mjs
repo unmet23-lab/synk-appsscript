@@ -8,6 +8,8 @@ export function installOpsAgenda(core) {
   // idle, loading, ready, error(읽지 못함), off(이 계정이나 이 판에 없음)
   core.opsStatus = 'idle';
   const OPS_NONE = Object.freeze(['LAUNCHER_ONLY', 'NOT_AVAILABLE', 'UNAVAILABLE', 'NOT_ALLOWED']);
+  // 로그인이 풀렸거나 계정이 바뀌었다는 답이면 서 있던 목록도 앞 계정의 것이라 거둔다
+  const OPS_OUT = Object.freeze([...OPS_NONE, 'SIGN_IN_REQUIRED', 'AUTH_CHANGED']);
   let opsKey = null;
   core.opsGen = 0;
   /* 가게의 카드는 날과 낮 12시에 맞춰 선다(오늘 건네기, 받는 날을 앞둔 확인 글). 앱을 켜 둔 채 그때를 지나면 저절로 한 번 다시 읽는다.
@@ -53,11 +55,14 @@ export function installOpsAgenda(core) {
       .then(() => (opsOk() ? api.snapshot() : opsSkip))
       .then((res) => {
         if (res === opsSkip || !opsOk()) return;
-        if (res && res.ok && res.data && typeof res.data === 'object') {
-          core.opsData = res.data;
+        const got = res && res.ok && res.data && typeof res.data === 'object' ? res.data : null;
+        // 업무 폴더가 잠시 끊기면 본체는 가게의 주문을 뺀 답을 준다(orders가 비어 있다). 저절로 읽은 것이면 읽지 못한 것과 같이 보고 서 있던 목록을 지킨다
+        const lost = turn && !!got && got.orders == null && core.opsData?.orders != null;
+        if (got && !lost) {
+          core.opsData = got;
           core.opsStatus = 'ready';
           half = at;
-        } else if (turn && core.opsData && !OPS_NONE.includes(res?.code)) {
+        } else if (turn && core.opsData && !OPS_OUT.includes(res?.code)) {
           core.opsStatus = 'ready';
         } else {
           // 이 계정이나 이 판에 없다는 답이면 쓰지 않는 원천이고, 그 밖의 실패는 읽지 못한 원천이다(한 목록 설계 3-3)

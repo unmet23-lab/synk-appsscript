@@ -91,13 +91,16 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
   /* 복사가 막히면 복사하려던 글 전체를 그 자리에 보이고 미리 골라 둔다. 견적 글은 손님이 답할 주소까지 들어 있어야 쓸 수 있다.
      still(w)은 그 글이 아직 맞는지다. 그사이 금액이나 조건이 바뀌면 낡은 글을 거둔다 */
   async function copyText(text, still = null) {
-    const mine = s;
+    const mine = s, at = here();
     let ok = false;
     try { ok = copy ? await copy(text) !== false : (await win.navigator.clipboard.writeText(text), true); } catch { ok = false; }
     if (dead || mine !== s) return false;
-    s.hand = ok ? null : { at: here(), text, still };
+    // 답을 기다리는 사이 다른 주문을 여셨거나 글이 달라졌으면 그 글을 지금 화면에 내놓지 않는다
+    const fits = at === here() && !(still && !still(w));
+    if (at === here()) s.hand = ok || !fits ? null : { at, text, still };
     draw();
     if (ok) return true;
+    if (!fits) { say('앞에서 누르신 글을 복사하지 못했습니다. 다시 눌러 주세요.', 'bad'); return false; }
     const box = root.querySelector('[data-hand] [data-draft]');
     box?.scrollIntoView?.({ block: 'nearest' });
     try { const range = doc.createRange(), pick = win.getSelection(); range.selectNodeContents(box); pick.removeAllRanges(); pick.addRange(range); } catch {}

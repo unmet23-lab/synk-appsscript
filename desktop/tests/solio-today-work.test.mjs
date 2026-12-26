@@ -171,6 +171,15 @@ test('받는 날 하루 앞 낮이면 몇 분께 확인 글을 보낼지 한 줄
   assert.deepEqual([h.copied, asks().length], [[text], 2], '복사만으로는 끝나지 않는다');
   h.s.clock.at = new Date(h.s.clock.at.getTime() + 1000); h.draw();
   assert.deepEqual(h.acts(), ['확인 글 복사', '확인했어요!', '바꾸거나 취소한대요', '오늘은 넘기기']);
+  // 보내기 전에 돈을 더 받은 것으로 적으면 남은 금액이 달라진다. 앞에 복사한 글은 낡았으니 새 글을 다시 복사하게 한다
+  const reread = async () => { h.data = (await h.s.api.snapshot()).data; h.draw(); }, first = h.data.cards.find(c => c.id.startsWith('day-eve-')).jobs[0];
+  assert.equal(h.scene.detail.note, SAID.copied);
+  await h.edit(first, { op: 'deposit', amount: 2000, due: '' });
+  await reread();
+  assert.deepEqual([h.acts().slice(0, 2), h.scene.detail.note, /남은 금액은 20,000원입니다/.test(h.scene.detail.draft.text)], [['확인 글 복사!', '이미 확인했어요'], '', true]);
+  await h.press('확인 글 복사');
+  h.s.clock.at = new Date(h.s.clock.at.getTime() + 1000); await reread();
+  assert.deepEqual([/20,000원/.test(h.copied.at(-1)), h.acts()[1], h.scene.detail.note], [true, '확인했어요!', SAID.copied], '글이 그대로면 다시 읽어도 복사한 것으로 남는다');
   await h.press('확인했어요');
   assert.deepEqual([h.scene.toast.text, h.finished.at(-1).how, h.row('day-eve').title], ['약속을 확인했다고 적었습니다.', 'eve', '치즈 케이크 1호 확인 글 보내기']);
   h.ctl.handle({ act: 'c', id: 'undo' });
