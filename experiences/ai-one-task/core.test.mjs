@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { ROLES, TASKS } from './data.mjs';
 import {
   tasksFor, examplesFor, fillPrompt, parseMinutes, compare, formatMinutes, minutesSince,
-  emptyState, setDraft, addRun, lastRunOf, totals, streak, makeStore, pickFromSearch, openTaskState, fromSheet,
+  emptyState, setDraft, addRun, lastRunOf, totals, streak, makeStore, pickFromSearch, openTaskState, fromSheet, ownValues,
 } from './core.mjs';
 
 const 아직안돌림 = new Set(['adCopy']);
@@ -339,4 +339,15 @@ test('가게 한 장이 있으면 사장님 일의 가게 칸을 채우고, 없�
   assert.deepEqual(fillPrompt('reply', fromSheet('reply', put())).missing, ['question'], '손님 질문 한 칸만 남는다');
   assert.deepEqual(fromSheet('report', put()), {}, '가게 칸이 없는 일은 건드리지 않는다');
   for (const get of [put({ v: 2 }), put({ sheet: {} }), box('깨진 글'), box(null), () => { throw new Error('저장이 막힌 브라우저'); }]) assert.deepEqual(fromSheet('reply', get), {});
+  // 한 줄 칸으로 가는 글은 줄을 나눠 적었어도 낱말이 붙지 않는다
+  for (const [적은글, 바람] of [['최고\n100%', '최고, 100%'], ['다정하게\n짧게\n광고 티 나지 않게', '다정하게, 짧게, 광고 티 나지 않게'], ['존댓말로 짧게.\n이모지는 쓰지 않는다', '존댓말로 짧게. 이모지는 쓰지 않는다'], ['치료,\n\n 완치 ', '치료, 완치'], ['\n', undefined]]) assert.equal(fromSheet('adCopy', put({ sheet: { avoid: 적은글 } })).avoid, 바람);
+  assert.equal(fromSheet('reply', put({ sheet: { name: '달빛 케이크\n성수점', price: '1호 42,000원\n2호 48,000원' } })).facts, '값: 1호 42,000원\n2호 48,000원', '여러 줄 칸은 적은 그대로');
+});
+
+test('한 장에서 옮겨 온 칸은 고치기 전까지 실습에 저장하지 않는다', () => {
+  const took = { shop: '연두지붕', facts: '값: 42,000원' };
+  assert.deepEqual(ownValues({ ...took, question: '토요일에 되나요?' }, took), { question: '토요일에 되나요?' });
+  assert.deepEqual(ownValues({ ...took, facts: '값: 45,000원' }, took), { facts: '값: 45,000원' }, '고친 칸은 내 글이다');
+  const s = addRun(emptyState(), { date: '2026-12-26', role: 'shop', task: 'reply', before: 20, after: 5, values: ownValues({ ...took, question: '되나요?' }, took) });
+  assert.deepEqual(s.kept, {}, '다음에 열면 그때의 한 장을 다시 읽는다');
 });

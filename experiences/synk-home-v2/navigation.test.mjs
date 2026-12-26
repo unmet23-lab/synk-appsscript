@@ -10,6 +10,21 @@ const root = new URL('./public/', import.meta.url);
 const source = name => fs.readFileSync(new URL(name, root), 'utf8');
 const origin = 'https://synk.test';
 
+test('「SYNK LEVEL」 단추는 한국어 앱(/level/)을 열고, 드라마로 말하는 체험(/world/)은 앱 이름으로 부르지 않는다', () => {
+  const 말 = html => html.replace(/<i\b[^>]*>.*?<\/i>/gs, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const 어긋남 = [];
+  let 본것 = 0;
+  for (const 쪽 of fs.readdirSync(root, { recursive: true }).map(f => f.replaceAll('\\', '/')).filter(f => f.endsWith('index.html'))) {
+    for (const [, 곳, 안] of source(쪽).matchAll(/<a\b[^>]*href="(?:https:\/\/synk\.im)?(\/(?:level|world)\/[^"]*)"[^>]*>(.*?)<\/a>/gs)) {
+      const 이름 = 말(안);
+      본것++;
+      if (이름 === 'SYNK LEVEL' ? !곳.startsWith('/level/') : /^(?:Try )?SYNK LEVEL (?:말하기|회화 체험|speaking)$/.test(이름)) 어긋남.push(`${쪽}: ${이름} → ${곳}`);
+    }
+  }
+  assert.ok(본것 > 10, `단추를 ${본것}개만 찾았다`);
+  assert.deepEqual(어긋남, []);
+});
+
 test('홈페이지 이동 준비', async t => {
   let browser;
   try { browser = await chromium.launch({ channel: 'chrome' }); }

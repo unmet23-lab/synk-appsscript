@@ -107,6 +107,8 @@ export function formatMinutes(n) {
 /* 사장님이 /ai/owners/sheet/에 적어 둔 「우리 가게 한 장」. 같은 기기에 있으면 가게 이야기를 다시 묻지 않는다(docs/가게한장.md).
  * 공개 사본은 이 폴더 밖의 파일을 싣지 못해, 저장된 글만 읽는다. 저장 이름과 꼴은 그 화면의 store.mjs가 정한다. */
 const lines = (...rows) => rows.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n');
+/** 한 줄 칸에 줄을 나눠 적은 글을 그대로 넣으면 줄과 줄의 낱말이 붙는다. 쉼표로 잇고, 문장이 끝난 줄은 띄어 쓰기만 한다 */
+const oneLine = (v) => clean(v).split('\n').map((x) => x.trim()).filter(Boolean).reduce((a, b) => (a ? `${a}${/[.,!?]$/.test(a) ? '' : ','} ${b}` : b), '');
 const FROM_SHEET = {
   reply: { shop: (s) => [s.name, s.line || s.type].filter(Boolean).join(', '), facts: (s) => lines(['파는 것', s.goods], ['값', s.price], ['운영 조건', s.terms]) },
   promo: { voice: (s) => s.tone },
@@ -116,9 +118,12 @@ export function fromSheet(taskId, getStorage) {
   try {
     const raw = JSON.parse(getStorage().getItem('synk_shop_sheet_v1'));
     if (raw?.v !== 1 || !ownTask(taskId)) return {};
-    return Object.fromEntries(Object.entries(FROM_SHEET[taskId] || {}).map(([k, pick]) => [k, clean(pick(raw.sheet))]).filter(([, v]) => v));
+    const long = new Set(TASKS[taskId].fields.filter((f) => f.long).map((f) => f.key));
+    return Object.fromEntries(Object.entries(FROM_SHEET[taskId] || {}).map(([k, pick]) => [k, (long.has(k) ? clean : oneLine)(pick(raw.sheet))]).filter(([, v]) => v));
   } catch { return {}; }
 }
+/** 이 실습에 적은 글만. 한 장에서 옮겨 와 손대지 않은 칸까지 저장하면, 한 장을 고치거나 지운 뒤에도 옛 글이 나온다 */
+export const ownValues = (values, took = {}) => Object.fromEntries(Object.entries(values).filter(([k, v]) => v !== took[k]));
 
 export function emptyState() {
   return { v: 1, runs: [], kept: {}, last: null };
