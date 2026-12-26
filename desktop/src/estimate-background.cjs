@@ -124,6 +124,7 @@ function createBackgroundEstimateService({ root, owner, safe, isCurrent, readCon
     opened: () => { opened = true; return call('opened', []); },
     action: (name, input) => call('action', [name, input]),
     snapshot: selection => call('snapshot', [selection]),
+    reply: (op, input) => call('reply', [op, input]),
     close,
   };
 }

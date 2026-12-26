@@ -57,7 +57,7 @@ async function prepare(configPath,out,{includePlatform=false,platformSourceRoot=
  const clean=value=>Buffer.from(value).toString('utf8').replace(/\/\/[^\n]*\n/g,'');if(clean(built.outputFiles[0].contents)!==clean(discovered.outputFiles[0].contents))throw Error('FROZEN_REBUILD_MISMATCH');
  await output('dist/'+entry+'.js',built.outputFiles[0].contents);
  }
- await bundle('client');
+ await bundle('client');await bundle('early');
  if(includePlatform)await bundle('platform');
  const manifest=JSON.parse(await fs.readFile(path.join(ROOT,SOURCE,'build-manifest.json'),'utf8'));
  for(const name of ['client.html','client.css','style.css','world-classroom.css','wardrobe.css','world.webmanifest','dist/wardrobe-three.js',...Object.keys(manifest.sha256).filter(name=>name.startsWith('assets/'))])await output(name,await capture(path.join(ROOT,SOURCE,name)));

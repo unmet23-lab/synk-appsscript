@@ -1,4 +1,4 @@
-import { sheetTo } from '../sheet/shop-sheet.mjs';
+import { cleanSheet, sheetTo, sureSheet, openNames, namesIn } from '../sheet/shop-sheet.mjs?v=20261226a';
 import { deskTerms, loadSheet } from '../sheet/store.mjs';
 
 const TASKS = {
@@ -960,7 +960,7 @@ function detectInquiryTopics(inquiry) {
   const s = String(inquiry || '').trim();
   if (!s) return [];
   const topics = [];
-  if (/가격|얼마|비용|금액|단가|할인|추가|원|결제|카드|계좌|입금/.test(s)) topics.push('가격');
+  if (/가격|값|얼마|비용|금액|단가|할인|추가|원|결제|카드|계좌|입금/.test(s)) topics.push('가격');
   if (/시간|언제|몇\s*시|영업|휴무|오픈|마감|오늘|내일|주말|평일|일요일|토요일|오전|오후/.test(s)) topics.push('시간');
   if (/메뉴|상품|종류|가능|제작|주문|예약|포장|구성|사이즈|추천|있나요|되나요/.test(s)) topics.push('서비스');
   if (/배송|배달|택배|수령|픽업|취소|환불|변경|교환|주차|보관|알레르기|당일|규정|규칙|최소/.test(s)) topics.push('규칙');
@@ -999,7 +999,7 @@ function checkProfileGaps(prof, topics) {
   return gaps;
 }
 
-function buildFaqDraft(prof, inquiry, topics) {
+function buildFaqDraft(prof, inquiry, topics, later = false) {
   const name = prof.shop || '저희 매장';
   const tone = prof.tone || TONE_OPTIONS[0];
   const isConcise = tone.includes('간결');
@@ -1061,6 +1061,7 @@ function buildFaqDraft(prof, inquiry, topics) {
         : '방문하실 매장 주소와 찾아오시는 길은 확인 후 바로 함께 안내해 드리겠습니다.'
     );
   }
+  if (later) lines.push('문의하신 나머지 부분은 확인한 뒤 마저 안내해 드리겠습니다.');
 
   if (isFormal) {
     lines.push('원하시는 일정이나 세부 내용을 남겨 주시면 확인 후 정성껏 도와드리겠습니다. 감사합니다.');
@@ -1197,21 +1198,49 @@ function splitHours(row) {
 /** 한 줄 칸으로 가는 글은 줄바꿈이 사라져 앞뒤 낱말이 붙는다. 쉼표로 잇는다 */
 const oneRow = (s) => String(s || '').split('\n').map((r) => r.replace(/^\s*[-•*·]\s+/, '').replace(/[\s,，、/]+$/, '').trim()).filter(Boolean)
   .reduce((a, r) => (a ? a + (/[.!?]$/.test(a) ? ' ' : ', ') + r : r), '');
-export function profileFromSheet(sheet) {
-  const prof = sheetTo('desk', sheet);
+/** 운영 조건을 영업시간, 위치, 규칙으로 나눈다 */
+function splitTerms(terms) {
   const hours = [], region = [];
-  let rows = (prof.rules || '').split('\n');
+  let rows = (terms || '').split('\n');
   // 그 이름으로 시작하는 줄을 제 칸으로 보낸다
   const pick = (name, to) => { rows = rows.filter((row) => { const m = name.exec(row); if (m) to.push(m[1]); return !m; }); };
   pick(/^영업\s*시간\s*[:：]\s*(\S.*)$/u, hours);
   pick(/^위치\s*[:：]\s*(\S.*)$/u, region);
   if (hours.length) pick(/^((?:쉬는\s*날|휴무일?|영업일)\s*[:：]\s*\S.*)$/u, hours);
   else rows = rows.map((row) => { const [open, rest] = splitHours(row); if (open) hours.push(open); return rest; });
-  prof.rules = rows.filter(Boolean).join('\n');
-  prof.hours = hours.join(', ');
-  prof.region = region.join(', ');
+  return { rules: rows.filter(Boolean).join('\n'), hours: hours.join(', '), region: region.join(', ') };
+}
+export function profileFromSheet(sheet) {
+  const prof = sheetTo('desk', sheet), terms = prof.rules || '', sure = (s) => sureSheet({ terms: s }).terms || '';
+  Object.assign(prof, splitTerms(terms));
+  // 「9시~19시, 확인 필요」를 나누면 표시가 규칙 칸으로 떨어져 9시~19시가 아는 시간처럼 선다. 나눈 칸이 확인이 끝난 말만 나눈 것과 다르면 나누지 않는다
+  if (sure(terms) !== terms) { const known = splitTerms(sure(terms)); if (['hours', 'region', 'rules'].some((k) => sure(prof[k]) !== known[k])) Object.assign(prof, { hours: '', region: '', rules: terms }); }
   for (const k of ['shop', 'service']) if (prof[k]) prof[k] = oneRow(prof[k]);
   return prof;
+}
+/* 아직 모르는 것은 「지퍼 갈기 확인 필요」처럼 적어 둔다. 칸에는 적은 그대로 두고, 손님께 드리는 글과 파일에는 확인이 끝난 말만 쓴다 */
+const SURE_AS = { shop: 'name', region: 'way', hours: 'terms', service: 'goods', price: 'price', rules: 'terms' };
+// 상품 칸에 「펌(값 확인 필요)」이라고 적으셨으면 값 칸의 이름 없는 값도 펌의 값이 아니니 값은 상품과 함께 본다
+const asSheet = (prof, k) => ({ [SURE_AS[k]]: prof[k], ...(k === 'price' && { goods: prof.service }) });
+export function sureProfile(prof) {
+  const out = { ...prof };
+  for (const [k, id] of Object.entries(SURE_AS)) {
+    const said = asSheet(prof, k), sure = sureSheet(said)[id];
+    if (sure !== cleanSheet(said)[id]) out[k] = sure || '';
+  }
+  return out;
+}
+// 「주말」을 모르는데 토요일을 물으셨다면 모르는 것을 물으신 것이다
+const KIN = [['주말', /토요일|일요일|토욜|일욜/], ['평일', /[월화수목금]요일/], ['공휴일', /휴일|명절|연휴|설날|추석/]];
+/** 손님이 물은 것 가운데 아직 모른다고 적은 것이 있는가. 띄어쓰기는 보지 않고, 「펌」 같은 한 글자는 낱말이 똑같을 때만 본다 */
+export function askedUnsure(prof, sure, inquiry) {
+  const said = inquiry.replace(/\s+/g, ''), asked = namesIn(inquiry);
+  const about = (w) => (w.length < 2 ? asked.includes(w) : /^\d/.test(w) ? new RegExp(`(?:^|\\D)${w.replace(/\s/g, '')}`).test(said)
+    : said.includes(w) || asked.some((a) => a.length > 1 && w.startsWith(a)) || KIN.some(([all, one]) => (w === all && one.test(said)) || (one.test(w) && said.includes(all))));
+  return Object.entries(SURE_AS).some(([k, id]) => {
+    const known = namesIn(sure[k]);
+    return (openNames(asSheet(prof, k))[id] || []).some((w) => !known.includes(w) && about(w));
+  });
 }
 
 export function profile(ctx) {
@@ -1286,6 +1315,7 @@ export function profile(ctx) {
           <div class="actions">
             <button type="button" id="prof-save">가게 정보 저장</button>
           </div>
+          <p id="prof-unsure" class="muted" role="status" hidden></p>
           <div class="item stack">
             <strong>실제 문의 넣어 맞춤 답장 만들기</strong>
             <p class="muted">손님 이름이나 연락처 같은 고객정보를 제외하고 별칭과 업무용 문의 요약만 입력해 주세요. 파일을 내려받으면 안내된 기록 항목이 기기에 파일로 저장됩니다.</p>
@@ -1318,6 +1348,7 @@ export function profile(ctx) {
   const sampleNote = root.querySelector('#prof-sample-note');
   const restoreBtn = root.querySelector('#prof-restore');
   const errEl = root.querySelector('#prof-err');
+  const unsureEl = root.querySelector('#prof-unsure');
   const staleEl = root.querySelector('#prof-stale');
   const outEl = root.querySelector('#prof-out');
   const aiEl = root.querySelector('#prof-ai');
@@ -1373,6 +1404,7 @@ export function profile(ctx) {
     fields.price.value = p.price || '';
     fields.rules.value = p.rules || '';
     applyPlaceholders(fields.industry.value);
+    showMsg(unsureEl, '');
   };
 
   // 빈 칸만 채운다. 다르게 적힌 칸은 한 장의 글을 보여 주고 사장님이 고른다. 저장도 사장님이 누른다
@@ -1413,6 +1445,7 @@ export function profile(ctx) {
     const key = e.target.closest('[data-from-sheet]')?.dataset.fromSheet;
     if (!key) return;
     fields[key].value = sheetProf[key];
+    showMsg(unsureEl, '');
     takeSheet();
     clearGenerated('가져온 글로 바꿨습니다. 답장 초안과 파일 준비 버튼을 눌러 최신 결과를 확인해 주세요.');
     fields[key].focus();
@@ -1438,18 +1471,24 @@ export function profile(ctx) {
     el.addEventListener(ev, () => {
       showMsg(errEl, '');
       if (key === 'industry') applyPlaceholders(fields.industry.value);
+      if (SHEET_FIELDS[key]) showMsg(unsureEl, '');
       drawSheetBtn();
       clearGenerated('입력 내용이 바뀌었습니다. 답장 초안과 파일 준비 버튼을 눌러 최신 결과를 확인해 주세요.');
     });
   });
 
+  // 「확인 필요」라고 적어 손님 글에서 빠지는 칸의 이름
+  const unsureFields = (prof, sure) => Object.keys(SHEET_FIELDS).filter((k) => sure[k] !== prof[k]).map((k) => SHEET_FIELDS[k]).join(', ');
+
   function renderProfileResult() {
     showMsg(errEl, '');
     const prof = readProfileInputs();
+    const sure = sureProfile(prof);
+    const unsure = unsureFields(prof, sure);
     const alias = fields.alias.value.trim() || '연습가';
     const inquiry = fields.inquiry.value.trim();
     const todayStr = ctx.today();
-    const storeRows = buildSolioStoreRows(prof, todayStr);
+    const storeRows = buildSolioStoreRows(sure, todayStr);
     const hasProfInfo = Boolean(
       prof.shop || prof.industry || prof.region || prof.hours || prof.service || prof.price || prof.rules
     );
@@ -1464,7 +1503,8 @@ export function profile(ctx) {
 
     const topics = detectInquiryTopics(inquiry);
     const gaps = checkProfileGaps(prof, topics);
-    const draft = inquiry ? buildFaqDraft(prof, inquiry, topics) : '';
+    if (unsure) gaps.unshift(`${unsure} 칸에 「확인 필요」라고 적어 둔 내용은 손님 답장에서 빼 두었습니다. 확인한 값으로 고쳐 적으면 답장에 들어갑니다.`);
+    const draft = inquiry ? buildFaqDraft(sure, inquiry, topics, askedUnsure(prof, sure, inquiry)) : '';
 
     staleEl.hidden = true;
     outEl.hidden = false;
@@ -1558,7 +1598,7 @@ export function profile(ctx) {
     aiEl.replaceChildren();
     if (inquiry) {
       try {
-        const promptText = buildProfileAiPrompt(prof, alias, inquiry, topics, draft, gaps);
+        const promptText = buildProfileAiPrompt(sure, alias, inquiry, topics, draft, gaps);
         ctx.ai(aiEl, promptText);
       } catch {
         showMsg(dlErr, 'AI 다듬기 도구를 불러오지 못했습니다. 위의 답장 초안은 바로 복사해 쓸 수 있습니다.');
@@ -1585,6 +1625,9 @@ export function profile(ctx) {
     }
     syncUi();
     hideSheet();
+    const unsure = unsureFields(prof, sureProfile(prof));
+    showMsg(unsureEl, unsure && `${unsure} 칸에 「확인 필요」라고 적어 둔 내용은 그대로 저장하고 답장, 견적서, 홍보글에서는 빼 두었습니다. 확인한 값으로 고쳐 적으면 들어갑니다.`);
+    if (unsure) unsureEl.scrollIntoView({ block: 'nearest' });
     ctx.toast('가게 정보를 저장했습니다.');
   });
 

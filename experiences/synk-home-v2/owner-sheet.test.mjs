@@ -9,7 +9,7 @@ import { FORM } from './public/shift/solio/ask.mjs';
 import { LINES, packSheet, unpackSheet } from './public/ai/owners/sheet/shop-sheet.mjs';
 import { MARKER, bodyOf, check, fromKey, payloadOf, send } from './public/ai/owners/sheet/send.mjs';
 import { KEY, canKeep, deskTerms, forgetSheet, fromDesk, heldSheet, holdSheet, loadSheet, mergeSheet, putSheet, saveSheet, wiped } from './public/ai/owners/sheet/store.mjs';
-import { profileFromSheet } from './public/ai/owners/desk/start.js';
+import { askedUnsure, profileFromSheet, sureProfile } from './public/ai/owners/desk/start.js';
 
 const EMAIL = 'nobody@mock.demo';
 const SHOP = {
@@ -111,6 +111,41 @@ test('사장님 업무실의 가게 비서와 한 장은 서로의 글을 읽는
   assert.equal(profileFromSheet({ goods: '- 꽃다발\n- 화분, \n드라이플라워' }).service, '꽃다발, 화분, 드라이플라워');
   const memo = profileFromSheet({ terms: '영업시간: 11시부터 19시\n쉬는 날: 일요일\n배달: 하지 않는다' });
   assert.deepEqual([memo.hours, memo.rules], ['11시부터 19시, 쉬는 날: 일요일', '배달: 하지 않는다']);
+});
+
+test('업무실은 「확인 필요」라고 적은 말을 칸에는 그대로 두고, 손님께 드리는 글에는 확인이 끝난 말만 쓴다', () => {
+  const prof = { industry: '기타', tone: '', ...profileFromSheet({ name: '한올 수선', goods: '바지 기장, 지퍼 갈기(값 확인 필요)', price: '기장 5,000원, 지퍼 확인 필요', terms: '9시~19시, 일요일 쉼\n주차: 확인 필요\n환불: 확인 필요, 장부에서 찾기\n맡긴 옷은 한 달 안에 찾아 주세요' }) };
+  assert.equal(prof.price, '기장 5,000원, 지퍼 확인 필요'); assert.match(prof.rules, /^주차: 확인 필요\n환불: 확인 필요/);
+  const sure = sureProfile(prof);
+  assert.deepEqual([sure.shop, sure.service, sure.price, sure.hours, sure.rules, sure.industry], ['한올 수선', '바지 기장, 지퍼 갈기', '기장 5,000원', '9시~19시, 일요일 쉼', '맡긴 옷은 한 달 안에 찾아 주세요', '기타']);
+  assert.equal(sureProfile({ ...prof, price: '확인 필요, 장부에서 찾기' }).price, '', '모르는 것뿐이면 빈칸으로 읽는다');
+  // 표시만 따로 적으면 바로 앞의 말이 모르는 것이다. 시간과 규칙으로 나누면서 표시와 떨어지지 않는다
+  for (const [terms, hours, rules, knownHours, knownRules] of [
+    ['9시~19시, 확인 필요\n예약 필수', '', '9시~19시, 확인 필요\n예약 필수', '', '예약 필수'], ['9시~19시\n확인 필요', '', '9시~19시\n확인 필요', '', ''], ['확인 필요, 사장님께 묻기\n9시~19시', '', '확인 필요, 사장님께 묻기\n9시~19시', '', ''],
+    ['9시~19시, 일요일은 확인 필요', '9시~19시', '일요일은 확인 필요', '9시~19시', ''], ['영업시간: 9시~19시\n쉬는 날: 확인 필요\n주차: 2대', '9시~19시, 쉬는 날: 확인 필요', '주차: 2대', '9시~19시', '주차: 2대'],
+    ['영업시간: 확인 필요\n사장님께 묻기', '', '영업시간: 확인 필요\n사장님께 묻기', '', ''],
+  ]) { const cut = profileFromSheet({ terms }), seen = sureProfile(cut); assert.deepEqual([cut.hours, cut.rules, seen.hours, seen.rules], [hours, rules, knownHours, knownRules], terms); }
+  // 모두 아는 가게의 글은 빈칸과 줄바꿈까지 한 글자도 달라지지 않는다
+  const known = { ...prof, service: ' 꽃다발,  화분 ', price: '꽃다발 45,000원\n', rules: '확인 필요 없음\n\n당일 수령은 세 시간 전 예약 ' };
+  assert.deepEqual(sureProfile(known), known);
+  // 모르는 것을 물으셨을 때만 확인해서 알려 드린다고 답한다
+  for (const [q, yes] of [['지퍼 가는 값이 얼마예요?', true], ['환불 되나요?', true], ['주차할 수 있나요?', true], ['기장 얼마예요?', false], ['몇 시까지 하세요?', false], ['확인 부탁드려요', false], ['', false]])
+    assert.equal(askedUnsure(prof, sure, q), yes, q);
+  assert.equal(askedUnsure(known, sureProfile(known), '꽃다발 얼마예요?'), false);
+  // 어디에나 쓰는 말로는 모르는 것을 물었다고 여기지 않고, 한 글자 품목은 알아본다
+  const hair = { ...prof, service: '커트, 펌(가격 확인 필요)', price: '커트 15,000원, 펌 확인 필요' };
+  for (const [q, yes] of [['커트 가격이 얼마예요?', false], ['펌 얼마예요?', true], ['펌은 되나요?', true], ['대표 번호가 뭐예요?', false]]) assert.equal(askedUnsure(hair, sureProfile(hair), q), yes, q);
+  // 띄어쓰기, 말끝, 주말과 토요일처럼 사장님과 손님이 달리 부르는 말도 알아본다. 옆에 적은 할 일의 낱말은 보지 않는다
+  for (const [k, v, q, yes] of [
+    ['hours', '9시~19시, 일요일은 확인 필요', '일요일에도 하세요?', true], ['hours', '평일 9시~19시, 주말은 확인 필요', '토요일에도 하세요?', true], ['hours', '평일 9시~19시, 토요일과 일요일은 확인 필요', '토요일에도 하세요?', true],
+    ['price', '2호 58,000원, 3호 확인 필요', '3호 케이크 얼마예요?', true], ['price', '2호 58,000원, 3호 확인 필요', '2호 얼마예요?', false], ['price', '컷 15,000원, 뿌리염색 확인 필요', '뿌리 염색 얼마예요?', true], ['rules', '맡긴 옷은 한 달 안에 찾아 주세요\n주차장: 확인 필요', '주차 되나요?', true], ['price', '기장 5,000원, 지퍼 확인 필요, 장부에서 바지 수 세기', '바지 기장 얼마예요?', false],
+    ['price', '기장 5,000원, 지퍼 확인 필요, 장부에서 바지 수 세기\n허리 확인 필요', '바지 기장 얼마예요?', false], ['price', '기장 5,000원, 지퍼 확인 필요, 장부에서 바지 수 세기\n허리 확인 필요', '지퍼 얼마예요?', true],
+    ['price', '10개 8,000원, 20개 확인 필요', '20개 얼마예요?', true], ['price', '10개 8,000원, 20개 확인 필요', '10개 얼마예요?', false], ['price', '10개 8,000원, 20개 확인 필요', '120개 얼마예요?', false],
+  ]) { const one = { ...prof, price: '', rules: '', hours: '', service: '', [k]: v }; assert.equal(askedUnsure(one, sureProfile(one), q), yes, `${v} | ${q}`); }
+  // 무엇의 값인지 모르게 된 숫자를 건네면 홈페이지와 홍보글이 모든 품목의 값으로 적는다
+  assert.equal(sureProfile({ ...prof, price: '5,000원, 나머지는 확인 필요' }).price, '');
+  // 상품 칸에 「펌(가격 확인 필요)」이라고 적으셨으면 값 칸의 이름 없는 값도 펌의 값이 아니다
+  for (const [service, price, left] of [['커트, 펌(가격 확인 필요)', '15,000원', ''], ['커트, 펌(가격 확인 필요)', '커트 15,000원', '커트 15,000원'], ['커트, 펌', '15,000원', '15,000원']]) assert.equal(sureProfile({ ...prof, service, price }).price, left, `${service} | ${price}`);
 });
 
 test('화면', { timeout: 600000 }, async t => {

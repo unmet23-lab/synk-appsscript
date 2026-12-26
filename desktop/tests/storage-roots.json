@@ -585,6 +585,9 @@
     "pc-profile.cjs": [
       "solio"
     ],
+    "solio-copy-catch.cjs": [
+      "solio"
+    ],
     "product-main.cjs": [
       "Session"
     ],
@@ -691,6 +694,7 @@
   },
   "guarded": "회원 자료에 쓰는 모듈: write-guard.cjs의 fs를 쓴다",
   "raw": {
+    "solio-copy-catch.cjs": "이 PC에서 마지막으로 로그인한 회원의 지문만 적는다",
     "agy-file-login.cjs": "구독과 로그인 자료",
     "ai-subscriptions.cjs": "구독과 로그인 자료",
     "auth-store.cjs": "구독과 로그인 자료",

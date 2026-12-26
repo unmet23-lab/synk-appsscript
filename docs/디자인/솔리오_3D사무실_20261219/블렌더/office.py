@@ -1414,6 +1414,8 @@ L.reset()
 L.setup_render(RES, SAMPLES, look='AgX - ' + opt('--look', 'Medium High Contrast'), exposure=float(opt('--ev', '0.28')))
 if opt('--view'):
     L.scene().view_settings.view_transform = opt('--view')
+if '--linear' in A:                                 # 화면 색으로 바꾸기 전의 밝기를 EXR로. 그림자가 화면에서 얼마나 어두워야 하는지 셈하는 데 쓴다(굽기.sh의 shade)
+    L.scene().render.image_settings.file_format, L.scene().render.image_settings.color_depth = 'OPEN_EXR', '16'
 if DO == 'cards':
     L.setup_render((480, 480), SAMPLES, transparent=True, exposure=0.10)
     lights()

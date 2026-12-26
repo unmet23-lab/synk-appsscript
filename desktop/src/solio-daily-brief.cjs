@@ -30,7 +30,7 @@ function purse({ledger,finance}){
 // 오늘 카드에서 바로 끝낼 수 있게 그 주문을 함께 싣는다(2026-12-23). 무엇을 누를 수 있는지는 화면이 가게 업무 방과 같은 규칙으로 정한다.
 // 견적 비서와 가져온 예약은 여기서 적지 않으므로 누를 것이 없다(can이 비었다)
 const FIELDS=['id','version','item','count','kinds','date','time','amount','paid','due','payments','claim','step','money','can','done','left','parts','delivered','confirmed','sentAt','mail','draft'];
-// 카드에 따라 더 싣는 것은 남은 돈을 여쭐 글(note)과, 견적 글에 드는 조건(terms, rush, rate, lines, tier)뿐이다
+// 카드에 따라 더 싣는 것은 남은 돈을 여쭐 글(note)과, 몇 분께 보낼지 셀 손님 이름(code), 견적 글에 드는 조건(terms, rush, rate, lines, tier)뿐이다
 const LINE=['item','price','count','fee'],only=(o,keys)=>Object.fromEntries(keys.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]));
 const jobOf=(o,more,per)=>o.can?{...only(o,FIELDS),...per(o),...more}:{id:o.id,item:o.item,date:o.date,time:o.time,amount:o.amount,step:o.step,can:[],out:true};
 const table=(rows,what)=>[...rows.slice(0,LIST_MAX).map(o=>o.item+'  '+what(o)),
@@ -56,6 +56,9 @@ function brief({ledger,finance,routine,growth,orders:quotes=[],unit=()=>'개'}){
       const past=rows.filter(o=>o.date<today).length,first=rows.find(o=>o.date===today);
       return [first?'오늘 '+first.time+'에 '+(rows.length-past>1?'첫 주문을':'주문을')+' 건넵니다.':'',past?'날짜가 지난 '+past+'건은 건넸는지 적어 주세요.':''].filter(Boolean).join(' ');
     },o=>(o.date<today?o.date+' ':'')+o.time+', '+money(o),()=>({}));
+  // 받는 날을 앞두고 손님께 보낼 확인 글(solio-daily-ledger.cjs의 eveOf). 돈을 적을 주문도 전날이면 함께 선다
+  orders('eve','delivery',ledger.rows.filter(o=>o.eve==='ask'),o=>o.item+' 확인 글 보내기',n=>'곧 건넬 주문 '+n+'건 확인 글 보내기',
+    ()=>'약속을 잊지 않으시도록 받는 날 전에 보내는 글입니다.',when,o=>o.code?{code:o.code}:{});
   // 확정한 뒤 바꾸는 중인 조건(amend)은 메일로 답이 왔으면 「답 보기」에, 아니면 「조건 바꾸기」에 함께 선다
   const told=own('amend').filter(o=>o.shared),open=own('amend').filter(o=>!o.shared),asks=o=>o.step==='change'||o.amend.change;
   orders('change','lead',[...own('change'),...open],o=>o.item+(asks(o)?' 조건 바꿔 답하기':' 바꾼 조건 정하기'),

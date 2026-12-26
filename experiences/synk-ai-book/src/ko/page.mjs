@@ -325,6 +325,8 @@ function trySolio(T, asset) {
 /* ---------- 한 쪽 전체 ---------- */
 /** 사이트 공용 방문 기록. 공개하는 판에만 싣고 고르기 전의 후보 판은 세지 않는다. 태그의 꼴은 tools/공개.js가 검사하니 속성을 더하지 않는다. */
 const VISIT = '<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>';
+/** 휴대폰 글자 크기 설정이 키운 배율을 재어 --tz에 적는 공용 파일. 너비에 맞춘 큰 글자가 잘리지 않는다 */
+const TEXTSCALE = '<script defer src="/assets/v13/textscale.js?v=24a023ffd161"></script>';
 export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, tocData, notes, kitFiles, channels, asset, sheet, jsonld, title, description, YEAR = null, preview = false }) {
   const route = saleRoute(channels);
   const cta = (route.first === 'direct' ? T.cta_direct : T.cta_kmong) || UI.barBuy[route.first];
@@ -343,7 +345,7 @@ export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, toc
 <meta name="description" content="${esc(description)}">
 <meta name="theme-color" content="#d9d8d5">
 <meta name="referrer" content="no-referrer">
-${preview ? '<meta name="synk-visit-scope" content="excluded">\n<meta name="robots" content="noindex,nofollow">' : VISIT}
+${preview ? '<meta name="synk-visit-scope" content="excluded">\n<meta name="robots" content="noindex,nofollow">' : `${TEXTSCALE}\n${VISIT}`}
 <link rel="canonical" href="https://synk.im/ai/book/">
 <link rel="alternate" hreflang="ko" href="https://synk.im/ai/book/">
 <link rel="alternate" hreflang="en" href="https://synk.im/ai/book/en/">

@@ -105,7 +105,7 @@ export function createTodayDeckView(host, send, doc, { reduced = () => false } =
   more.append(mk('span', '', '더 하기'), icon('down'));
   const askCard = createTodayAskView(body, send, doc, { mk, num, icon, reduced, reveal });
 
-  let room = null, deck = null, sc = null, gen = 0, cheerAt = 0, cheerKey = 0, cardAt = 0, cardId = '', cardNo = 0, opened = false, failed = '', raf = 0, slipKey = '', endKey = '', linesKey = '', ghost = null, lost = false, owed = false, held = '', mainKey = '';
+  let room = null, deck = null, sc = null, gen = 0, cheerAt = 0, cheerKey = 0, cardAt = 0, cardId = '', cardNo = 0, askKey = '', opened = false, failed = '', heard = '', dressed = null, raf = 0, slipKey = '', endKey = '', linesKey = '', ghost = null, lost = false, owed = false, held = '', mainKey = '';
   const phaseOf = () => deck?.phase || '';
   /* 방이 위의 띠가 되고 카드가 그 아래에 서는 판인지. 좁아도 가로로 긴 창(화면 크기를 키운 노트북)에서는 카드가 그대로 방의 오른쪽에 뜬다(solio-today-deck.css의 좁고 세로로 긴 판과 같은 셈) */
   const stacked = () => { const w = root.clientWidth || 0, h = root.clientHeight || 0; return !!sc?.narrow && (!w || !h || w <= h); };
@@ -212,6 +212,17 @@ export function createTodayDeckView(host, send, doc, { reduced = () => false } =
     }));
   }
 
+  /* 목록에서 따로 세운 단추(.d-aside)도 카드에서는 한 줄에 모은다. 목록으로 바꾸면 제자리로 돌려보낸다. 자리를 옮겨도 초점은 그 단추에 남는다 */
+  let apart = null;
+  function gather(wrap, btns) {
+    const box = wrap?.querySelector('.d-aside'), list = box && btns && box !== btns ? [...box.children] : [], a = doc.activeElement;
+    if (!list.length) return;
+    btns.append(...list);
+    apart = { box, list };
+    if (list.includes(a)) a.focus({ preventScroll: true });
+  }
+  function scatter() { if (apart) apart.box.append(...apart.list); apart = null; }
+
   /* ── 카드: 목록 뷰가 방금 그린 자세히에서 큰 단추 하나를 고르고 나머지를 접는다. 목록 뷰가 다시 그리면 다시 입힌다 ── */
   function dressCard() {
     const c = deck.card, d = sc.detail;
@@ -220,10 +231,16 @@ export function createTodayDeckView(host, send, doc, { reduced = () => false } =
     const pos = `${c.at} / ${c.total}`;
     if (at.dataset.n !== pos) { at.dataset.n = pos; num(at, pos); at.setAttribute('aria-label', `${c.total}가지 가운데 ${c.at}번째`); }
     prev.disabled = !c.prev; next.disabled = !c.next;
+    // 한 장뿐이면 차례를 세지 않는다. 문의 묶음은 여러 건이어도 카드 한 장이라 「1 / 1」이 한 건으로 읽힌다
+    at.hidden = c.total < 2;
     prev.hidden = next.hidden = !c.prev && !c.next;
     pane.dataset.left = String(Math.min(2, c.left));
+    const cur = d?.kind === 'reply' ? d.cur : '', fresh = cardId !== c.id || cur !== askKey;
     if (cardId !== c.id) { handOver(pane, !!cardId && c.at < cardNo); cardId = c.id; cardNo = c.at; opened = false; cardAt = clock(); }
+    // 문의 묶음에서 다른 손님의 문의로 옮겨 가면 펼쳤던 것을 접는다. 펼친 단추 줄이 새로 온 글을 가리지 않는다
+    if (cur !== askKey) { askKey = cur; opened = false; }
     const wrap = pane.querySelector('.d-wrap'), btns = wrap && [...wrap.querySelectorAll('.d-btns')].find(n => !n.closest('.d-consent'));
+    gather(wrap, btns);
     const kinds = new Map((d?.acts || []).map(a => [`act:${a.id}`, a.kind]));
     const all = btns ? [...btns.querySelectorAll('.btn')] : [], consent = wrap?.querySelector('.d-consent') || null;
     // 답을 하나씩 고르는 카드(모르는 거래)는 고르는 것이 할 일이다. 다 고르기 전에는 다른 단추를 키우지 않는다
@@ -236,6 +253,10 @@ export function createTodayDeckView(host, send, doc, { reduced = () => false } =
     const no = d?.fail ? `${c.id}|${d.note}` : '', stuck = !!no && no !== failed;
     if (stuck) opened = true;
     failed = no;
+    // 잘된 답(복사했습니다)도 낮은 창에서는 단추 뒤에 선다. 넘겨 본 카드에 남아 있던 답으로는 굴리지 않는다
+    // 0.6초 뒤 단추가 「보냈어요」로 바뀔 때 목록 뷰가 카드를 새로 놓아 굴린 자리가 풀린다. 그때 한 번 더 데려온다
+    const said = d?.told ? d.note : '', told = !fresh && !!said && (said !== heard || wrap !== dressed);
+    heard = said; dressed = wrap;
     const extra = all.length > (big ? 1 : 0) || !!wrap?.querySelector('.d-facts, .d-q, .d-note.tip');
     // 동의를 여쭙는 카드와 단추가 없는 카드에는 「더 하기」가 서지 않는다. 그때는 다 펴 둔다
     const wide = extra && (opened || !btns || !!consent);
@@ -247,7 +268,7 @@ export function createTodayDeckView(host, send, doc, { reduced = () => false } =
     if (main !== mainKey) { if (mainKey) cardAt = clock(); mainKey = main; }
     // 자판으로 옮긴 초점이 펴진 단추 줄 뒤에 가리지 않게, 그 줄의 높이를 카드에 알려 둔다
     if (btns?.offsetHeight) pane.style.setProperty('--dk-foot', `${btns.offsetHeight}px`);
-    if (stuck) reveal(pane, cardTop, btns, wrap?.querySelector('.d-note.fail'));
+    if (stuck || told) reveal(pane, cardTop, btns, wrap?.querySelector(stuck ? '.d-note.fail' : '.d-note'));
     return big;
   }
 
@@ -293,7 +314,7 @@ export function createTodayDeckView(host, send, doc, { reduced = () => false } =
       deck = null; sc = null;
       delete root.dataset.deck;
       root.removeAttribute('data-more'); root.removeAttribute('data-foot');
-      cardTop.remove(); more.remove(); ghost?.remove(); ghost = null; askCard.render(null);
+      cardTop.remove(); more.remove(); scatter(); ghost?.remove(); ghost = null; askCard.render(null);
       if (had) { room?.run(); if (nextDeck && el.contains(doc.activeElement) || (nextDeck && doc.activeElement === doc.body)) pickList.focus(); }
       return;
     }
@@ -351,7 +372,12 @@ export function createTodayDeckView(host, send, doc, { reduced = () => false } =
     if (b.disabled) return;
     const did = b.dataset.dk;
     if (did === 'friend') tap(b.dataset.id);
-    else if (did === 'more') { opened = !opened; dressCard(); }
+    else if (did === 'more') {
+      opened = !opened; dressCard();
+      // 펴면 다음 문의의 줄이 단추 줄 위로 올라온다. 접힌 자리에 있어 보이지 않던 것이다
+      const rows = opened ? pane.querySelectorAll('.d-qi') : [], bar = pane.querySelector('.dk-bar');
+      for (const row of [rows[rows.length - 1], rows[0]]) reveal(pane, cardTop, bar, row);
+    }
     else if (did === 'sweep') send({ act: 'c', id: 'sweep' });
     else ask(did, b.dataset.id || '');
   };

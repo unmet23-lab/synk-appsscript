@@ -9,11 +9,21 @@ const {readClientConfig,configPath}=require('./estimate-auth.cjs');
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const hash=value=>digest(JSON.stringify(value));
 const hex=/^[0-9a-f]{64}$/;
-function signature(owner,boxes,shop,client){
-  if(!shop||!Array.isArray(boxes)||!boxes.length||boxes.some(b=>!b.id||!b.label||!b.provider))return '';
-  const accounts=boxes.map(b=>[b.provider,b.id,b.label,client?.[b.provider]?.clientId||'']).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
-  return hash([owner,accounts,Object.keys(shop).sort().map(k=>[k,shop[k]])]);
+function accountsOf(boxes,client){
+  if(!Array.isArray(boxes)||!boxes.length||boxes.some(b=>!b.id||!b.label||!b.provider))return null;
+  return boxes.map(b=>[b.provider,b.id,b.label,client?.[b.provider]?.clientId||'']).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
 }
+// 12-24 전에 받은 동의. 가게 설정까지 묶여 있어 그 조건 그대로일 때만 쓴다. 새로 적지는 않는다
+function signature(owner,boxes,shop,client){
+  const accounts=accountsOf(boxes,client);
+  return shop&&accounts?hash([owner,accounts,Object.keys(shop).sort().map(k=>[k,shop[k]])]):'';
+}
+// 메일 문의를 먼저 읽어 두겠다는 동의는 회원과 이은 메일함에만 묶인다. 가게 이름이나 가격을 고쳐도 이어지고, 메일함이 하나라도 바뀌면 다시 받는다
+function mailSignature(owner,boxes,client){
+  const accounts=accountsOf(boxes,client);
+  return accounts?hash(['mail',owner,accounts]):'';
+}
+const agreed=(doc,owner,boxes,shop,client)=>[mailSignature(owner,boxes,client),signature(owner,boxes,shop,client)].some(id=>id&&id===doc?.id);
 function parseClient(raw){
   const obj=JSON.parse(raw.replace(/^\uFEFF/,''));
   if(!obj||typeof obj!=='object'||Array.isArray(obj)||obj.web||obj.refresh_token||obj.access_token||obj.type||
@@ -131,4 +141,4 @@ function deviceStore({userData,owner,safe,env=process.env}){
     officeKey:async()=>{const candidate=await office();return candidate?hash(candidate):'';}};
 
 }
-module.exports={deviceStore,signature,hash,parseClient};
+module.exports={deviceStore,signature,mailSignature,agreed,hash,parseClient};

@@ -442,6 +442,14 @@ function decodeBytes(bytes, charset, clipped = false) {
 
 function headerBytes(latin1) { return Buffer.from(latin1, 'latin1'); }
 
+/* 머리글에 적힌 사람 이름. 부호화된 이름은 풀고, 분명하지 않거나 주소로 보일 글자가 섞였으면 비운다.
+   known이면 메일함이 글자로 풀어서 준 머리글이다(Gmail). 이미 풀린 이름은 그대로 쓴다 */
+function nameIn(field, known = false) {
+  const part = headerDisplayName(field);
+  if (!part) return '';
+  const name = known && /[^\x00-\x7f]/.test(part) ? { text: part, doubtful: false } : decodeHeader(part);
+  return name.doubtful || /[<>"\u0000-\u001f]/u.test(name.text) ? '' : name.text;
+}
 const WORD = /=\?([^?\s]+)\?([BbQq])\?([^?\s]*)\?=/g;
 function decodeHeader(latin1) {
   const raw = decodeBytes(headerBytes(latin1), '');
@@ -919,9 +927,8 @@ function naverMessage({ boxId, folder, uidvalidity, uid, record, me }) {
   if (!split) return { ...base, unreadable: true, uncertain: '메일 형식을 읽지 못해 직접 확인이 필요해요.' };
   const one = name => split.fields.get(name)?.[0] || '';
   const fromFields = split.fields.get('from') || [];
-  const namePart = fromFields.length === 1 ? headerDisplayName(fromFields[0]) : '';
-  const from = namePart ? decodeHeader(namePart) : null;
-  const senderName = from && !from.doubtful && !/[<>"\u0000-\u001f]/u.test(from.text) ? from.text : '';
+  const senderName = fromFields.length === 1 ? nameIn(fromFields[0]) : '';
+  const replyTo = (split.fields.get('reply-to') || []).join(', ');
   const subject = decodeHeader(one('subject')), to = decodeHeader(split.fields.get('to')?.join(', ') || ''), cc = decodeHeader(split.fields.get('cc')?.join(', ') || '');
   const senders=fromFields.length===1 ? headerAddresses(fromFields[0]) : [];
   const fromSelf=senders.length===1 && senders[0]===me;
@@ -940,7 +947,7 @@ function naverMessage({ boxId, folder, uidvalidity, uid, record, me }) {
   const message = {
     ...base,
     customerStableId:own?hash(boxId,'naver-customer-message',own,one('from')):null,
-    messageId:own,from:one('from'),to:to.text,
+    messageId:own,from:one('from'),to:to.text,replyTo,replyName:nameIn(replyTo),parents:related.filter(ref=>ref!==own),
     evidenceId:own?hash(boxId,'naver-message',own,one('from'),one('date'),subject.text,text):id,
     threadLinks:related.map(ref=>hash(boxId,'naver-thread',ref)), hasAttachments:found.hasAttachments===true,
     threadId: root ? hash(boxId, 'naver-thread', root) : base.threadId,
@@ -1202,5 +1209,5 @@ async function scanNaver({ box, credential, signal, commit, commitPages, connect
 module.exports = {
   HOST, PORT, PREVIEW, verifyNaver, scanNaver, readOriginal,
   // 시험과 다른 공급자가 쓰는 도우미
-  createReader, tokenize, decodeFolder, decodeHeader, decodeBytes, findText, htmlText, unresolvedQuotes, isImageWarning, internalTime, naverMessage, naverAccount,
+  createReader, tokenize, decodeFolder, decodeHeader, nameIn, decodeBytes, findText, htmlText, unresolvedQuotes, isImageWarning, internalTime, naverMessage, naverAccount,
 };
