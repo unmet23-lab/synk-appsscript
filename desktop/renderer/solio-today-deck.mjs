@@ -187,7 +187,8 @@ export function helloHead(kind, n, now = Date.now()) {
   return { l1: h >= 5 && h < 11 ? '좋은 아침입니다.' : h >= 11 && h < 17 ? '안녕하세요.' : '좋은 저녁입니다.', l2: `${N}를 준비해 뒀습니다.` };
 }
 
-const lined = sc => { const b = sc?.bands || {}; return [...(b.now?.rows || []), ...(b.setup?.rows || [])]; };
+/* 직접 하실 일이 먼저고 처음 한 번 할 일이 그다음이다. 누구에게나 서는 「처음 넣기」 줄(starting)은 맨 뒤에 선다: 처음 켠 날에는 가게 정보부터 채우신다 */
+const lined = (sc, starting = null) => { const b = sc?.bands || {}, now = b.now?.rows || [], first = r => starting?.has(r.id) === true; return [...now.filter(r => !first(r)), ...(b.setup?.rows || []), ...now.filter(first)]; };
 const botOfRow = r => (isBot(r?.friend?.bot) ? r.friend.bot : 'guard');
 /* 품목이나 손님을 아는 일을 끝냈을 때 그 일의 이름. how는 누른 단추나 가게 장부가 말한, 실제로 한 일이다 */
 const DID = Object.freeze({ sent: ' 견적 보내기', again: ' 다시 연락하기', hand: ' 건네기', paid: ' 받은 돈 적기', book: ' 예약 확정하기', left: ' 그대로 두기' });
@@ -361,14 +362,14 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
 
   /* 장면. today는 오늘 목록의 장면이고 again(id)은 그 카드를 고른 장면을 다시 짓는 길이다. 돌려주는 것은 { today, deck }.
      extra: { office: 사무실 장면, got: 이번 달 받은 돈, firsts: 처음 해낸 날들, checked: 끝까지 돈 점검의 때, loading, halted, ranOnce, next: 다음 점검 때,
-       off: 오늘은 넘겨 내일 다시 설 일의 수, askable: 첫 문의를 받을 가게 본체가 섰는지, web: 웹에서 넘어온 가게 정보가 있는지,
+       off: 오늘은 넘겨 내일 다시 설 일의 수, starting: 가게를 처음 켠 사람 누구에게나 서는 줄의 열쇠, askable: 첫 문의를 받을 가게 본체가 섰는지, web: 웹에서 넘어온 가게 정보가 있는지,
        put: 친구마다 오늘 목록에 올린 줄({ [봇]: { ids: [{ id, title }] } }), inside(id): 그 줄이 든 묶음의 열쇠(문의나 계정이나 주문이 모여 한 줄이 됐을 때),
        shop: 지금 카드에 선 가게 일과 장부의 셈(solio-today-done.mjs의 판), row(id): 그 줄을 세운 점검의 열쇠, cleared(id, row): 가게 일이 아닌 그 줄이 할 일을 마쳐서 없어진 것인지 } */
   function scene(today, extra = {}, again = null) {
     sync();
     if (disposed || !st.account || !today) return { today, deck: null };
     for (const x of st.settled.splice(0)) if (dayOf(x.at) === dayOf(now())) finish({ item: x.item });
-    const rows = lined(today), was = st.order, ids = pile(was, rows.map(r => r.id)), n = rows.length;
+    const rows = lined(today, extra.starting), was = st.order, ids = pile(was, rows.map(r => r.id)), n = rows.length;
     const got = Number.isSafeInteger(extra.got) ? extra.got : null, loading = extra.loading === true, failed = (today.foot?.failed || 0) > 0;
     // 끝까지 돈 점검이 있으면 그날로 자물쇠가 놓인다
     if (Number.isFinite(extra.checked) && extra.checked > 0 && !keeps().at.safe) { keeps().at.safe = dayOf(extra.checked); saveKeeps(); }
@@ -419,8 +420,8 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
 
     const running = today.phase === 'running', idle = !n && !st.cheer, boot = st.mode === 'boot';
     // 앱을 막 켰다. 여러 곳을 다 읽을 때까지 잠깐 기다렸다가 함께 인사한다
-    // 처음 켠 날: 가게 정보가 비어 있고 직접 하실 일도 해낸 일도 없다. 가게 정보부터 적는 대신 받은 문의 하나를 먼저 넣어 보게 한다
-    const newcomer = (boot || st.late) && !!ask && !extra.web && !today.bands.now?.rows?.length && rows.some(r => r.id === 'setup:canon') && ask.due(extra.firsts);
+    // 처음 켠 날: 가게 정보가 비어 있고 직접 하실 일도 해낸 일도 없다(누구에게나 서는 「처음 넣기」는 세지 않는다). 가게 정보부터 적는 대신 받은 문의 하나를 먼저 넣어 보게 한다
+    const newcomer = (boot || st.late) && !!ask && !extra.web && !today.bands.now?.rows?.some(r => !extra.starting?.has(r.id)) && rows.some(r => r.id === 'setup:canon') && ask.due(extra.firsts);
     const limit = boot && newcomer && !st.askable ? BOOT_FIRST_MS : BOOT_MS, first = newcomer && st.askable, early = loading && boot && (!n || now() - st.since < limit);
     let phase;
     // 저절로 도는 점검은 준비된 카드를 기다리게 하지 않는다. 카드는 바로 내밀고 점검은 아래 상태줄이 말한다.

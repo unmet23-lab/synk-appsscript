@@ -199,14 +199,50 @@ test('동의 창을 띄운 사이 다른 놓기로 목록이 바뀌면 옛 지�
   assert.match(lastPrompts(t),/300만 원/);
 });
 
-test('실제 IPC 길: main.cjs의 solioBizplanArgs가 동의 지문(dataSignature)을 건네고, 틀린 꼴은 막는다(3차 검수 CB2)', () => {
+// 본체의 거름(main.cjs solioBizplanArgs). 함수 본문을 중괄호 깊이로 끝까지 잘라 그대로 돌린다(본뜬 사본이 아니라 실제 배선을 시험한다)
+function argsOfMain(){
   const src=require('node:fs').readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8');
   const from=src.indexOf('const SOLIO_BIZPLAN_ACTIONS='),fnAt=src.indexOf('function solioBizplanArgs(',from);
   assert.ok(from>=0&&fnAt>from,'main.cjs에서 solioBizplanArgs를 찾았다');
-  // 함수 본문을 중괄호 깊이로 끝까지 잘라 그대로 돌린다(본뜬 사본이 아니라 실제 배선을 시험한다)
   let depth=0,i=src.indexOf('{',fnAt);
   for(;i<src.length;i++){if(src[i]==='{')depth++;else if(src[i]==='}'&&--depth===0)break;}
-  const solioBizplanArgs=new Function('path',src.slice(from,i+1)+'\nreturn solioBizplanArgs;')(path);
+  return new Function('path',src.slice(from,i+1)+'\nreturn solioBizplanArgs;')(path);
+}
+/* 화면이 쥐는 진짜 다리(preload.cjs)를 진짜 거름을 거쳐 이 시험의 본체에 잇는다. contextBridge는 배열과 평범한 객체, 파일만 그대로 건네고
+   FileList 같은 다른 것은 빈 객체로 만든다(Electron 44.10.0에서 잰 것). 시험의 다리도 똑같이 한다 */
+class DroppedFile{constructor(p){this.at=p;this.name=path.basename(p);}}
+class FileList{constructor(files){this.length=files.length;files.forEach((f,i)=>{this[i]=f;});}item(i){return this[i]||null;}[Symbol.iterator](){return Array.prototype[Symbol.iterator].call(this);}}
+const across=v=>Array.isArray(v)?v.map(across):v instanceof DroppedFile||!v||typeof v!=='object'?v:Object.getPrototypeOf(v)===Object.prototype?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,across(x)])):{};
+function bridgeOf(t){
+  const solioBizplanArgs=argsOfMain(),out={},heard=new Set();
+  const invoke=async(ch,action,args)=>{
+    if(ch==='synk:solio-bizplan-snapshot')return t.s.snapshot(t.a);
+    if(ch!=='synk:solio-bizplan-action')return null;
+    const value=solioBizplanArgs(action,args===undefined?undefined:JSON.parse(JSON.stringify(args)));
+    return value?t.s.act(t.a,action,value):{ok:false,code:'VALUE'};
+  };
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{process:{argv:[]},require:()=>({contextBridge:{exposeInMainWorld:(k,v)=>{out[k]=v;}},
+    ipcRenderer:{invoke,send(){},on(){},removeListener(){}},webUtils:{getPathForFile:f=>{if(!(f instanceof DroppedFile))throw new TypeError('파일이 아니다');return f.at;}}})});
+  const real=out.synkDesktop.solioBizplan;
+  return {snapshot:()=>real.snapshot(),act:(...a)=>real.act(...a.map(across)),dropFiles:files=>real.dropFiles(across(files)),onChanged:fn=>{heard.add(fn);return()=>heard.delete(fn);}};
+}
+test('실제 길: 계획서를 끌어 놓고 「동의하고 심사받기」를 누르면 방과 다리, 본체를 거쳐 심사가 시작된다(2026-12-26)', async () => {
+  const {createSolioBizplanRoom}=await import('../renderer/solio-bizplan-room.mjs');
+  const t=await setup(),room=createSolioBizplanRoom({api:bridgeOf(t),setTimer:()=>0,clearTimer:()=>{}});
+  room.open();await room.refresh();
+  // 화면이 놓은 파일을 받는 꼴은 배열이 아니라 FileList다
+  await room.drop(new FileList([new DroppedFile(t.plan),new DroppedFile(t.ledger)]));
+  assert.deepEqual(room.scene().consent?.files.map(f=>f.name),['계획서.md','매출장부.csv'],'놓은 파일이 본체까지 간다');
+  await room.act('consent');
+  await t.idle();await room.refresh();
+  assert.equal(starts(t),1,'심사가 시작된다');
+  assert.equal(room.scene().kind,'result');
+  assert.equal(JSON.parse(await fs.readFile(await t.consentFile(),'utf8')).dataSignature.length,64);
+  room.close();
+});
+
+test('실제 IPC 길: main.cjs의 solioBizplanArgs가 동의 지문(dataSignature)을 건네고, 틀린 꼴은 막는다(3차 검수 CB2)', () => {
+  const solioBizplanArgs=argsOfMain();
   const sig='a'.repeat(64);
   assert.deepEqual(solioBizplanArgs('consent',{dataSignature:sig}),{dataSignature:sig},'지문이 본체까지 건너간다');
   assert.deepEqual(solioBizplanArgs('consent',{dataSignature:'none',extra:1}),{dataSignature:'none'},'다른 칸은 떨어진다');

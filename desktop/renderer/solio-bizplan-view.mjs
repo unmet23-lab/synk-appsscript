@@ -115,6 +115,7 @@ function simpleBody(doc, sc) {
 function consentOf(doc, c) {
   return h(doc, 'div', { class: 'sbz-veil', tabindex: '-1' }, h(doc, 'div', { class: 'sbz-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sbz-consent-t' },
     h(doc, 'h2', { id: 'sbz-consent-t', class: 'sbz-dh' }, c.title),
+    noticeOf(doc, c.why),
     h(doc, 'p', { class: 'sbz-path' }, ...c.path.flatMap((p, i) => (i ? [h(doc, 'span', { class: 'sbz-arrow', 'aria-hidden': 'true' }, '›'), p] : [p]))),
     h(doc, 'div', { class: 'sbz-sends' }, ...c.files.map(f => h(doc, 'div', { class: 'sbz-send' }, h(doc, 'span', { class: 'sbz-role' }, f.role), h(doc, 'div', {}, h(doc, 'b', {}, f.name), h(doc, 'small', {}, f.what))))),
     c.again ? h(doc, 'p', { class: 'sbz-detail', role: 'status' }, c.again) : null,

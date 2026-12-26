@@ -741,12 +741,14 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     onChanged:callback=>subscribe('synk:solio-backup-changed',callback),
   }),
   // 솔리오 「사업계획서 원클릭」(12-01): 화면은 경로를 보내지 않는다. 끌어 놓은 파일은 여기서 그 파일의 경로를 읽어 건넨다(만든 File에는 경로가 없다).
-  // 그 밖의 동작은 정해진 낱말과 메모 열쇠 · 고름만 건너간다
+  // 그 밖의 동작은 정해진 낱말과 메모 열쇠 · 고름, 동의가 가리키는 목록의 지문만 건너간다
   solioBizplan:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:solio-bizplan-snapshot'),
     act:(action,args)=>{
       if(!['pick','consent','cancel','dismiss','stop','revoke','save','choose','reveal','open','rescore','refresh'].includes(action))return Promise.resolve({ok:false,code:'VALUE'});
       if(action==='choose')return typeof args?.key==='string'&&/^n\d{1,3}$/.test(args.key)&&['keep','undo','fix'].includes(args?.kind)?ipcRenderer.invoke('synk:solio-bizplan-action','choose',{key:args.key,kind:args.kind}):Promise.resolve({ok:false,code:'VALUE'});
+      // 동의는 화면이 띄운 목록의 지문과 함께 간다. 떨어뜨리면 본체가 늘 거절해 심사가 시작되지 않는다(2026-12-26)
+      if(action==='consent')return typeof args?.dataSignature==='string'&&/^(none|[0-9a-f]{64})$/.test(args.dataSignature)?ipcRenderer.invoke('synk:solio-bizplan-action','consent',{dataSignature:args.dataSignature}):Promise.resolve({ok:false,code:'VALUE'});
       return ipcRenderer.invoke('synk:solio-bizplan-action',action,{});
     },
     dropFiles:files=>{

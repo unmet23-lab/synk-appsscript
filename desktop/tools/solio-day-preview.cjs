@@ -67,7 +67,7 @@ async function usual(s) {
 const DAYS = {
   usual: { title: '보통 날 아침', args: ['--orb-qa-work', '--orb-qa-bots'], firstrun: true, build: usual, mail: MAILS, notices: NOTICES, clean: true, site: 'ok' },
   busy: { title: '일이 많이 쌓인 날', args: ['--orb-qa-work', '--orb-qa-bots'], firstrun: true, site: 'busy', build: async s => { await seed(s); } },
-  first: { title: '가게를 처음 켠 날', args: ['--orb-qa-work'], firstrun: false, empty: true, site: 'none', build: async () => {} },
+  first: { title: '가게를 처음 켠 날', args: ['--orb-qa-work', '--orb-qa-tax'], firstrun: false, empty: true, site: 'none', build: async () => {} },
   // 폴더는 이어 두었고 끝난 주문만 있다. 챙길 일이 하나도 없는 낮이다
   quiet: { title: '할 일이 없는 날', args: ['--orb-qa-work'], firstrun: true, clean: true, site: 'ok', folder: { 주문: '주문번호,거래처,품목,수량,단위,상태\n03,꽃집,미니 케이크,4,개,완료\n' }, build: async s => { s.on('2026-12-21'); await s.run({ action: 'connect' }); await s.studio('open'); s.to(22, 9); } },
 };
@@ -123,9 +123,21 @@ async function build(day) {
 async function host(day, fresh = false) {
   const had = open.get(day);
   if (had && !fresh) return had;
+  void books.get(day)?.close(); books.delete(day);
   const made = (had || Promise.resolve()).catch(() => null).then(() => build(day));
   open.set(day, made);
   return made;
+}
+
+/* 가게 장부의 진짜 본체(src/solio-tax-desktop.cjs). 처음 켠 날에는 앱처럼 빈 장부가 첫 파일을 기다린다. 파일을 고르거나 바깥을 여는 일은 하지 않는다(2026-12-26) */
+const books = new Map();
+function book(day, s) {
+  if (!books.has(day)) {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'synk-tax-day-')), none = async () => {};
+    process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+    books.set(day, require('../src/solio-tax-desktop.cjs').createSolioTax({ userData: dir, getAuthState: () => ({ signedIn: true, account: { synk_user_id: ACCOUNT }, sessionGeneration: 1 }), clock: () => new Date(s.clock.at), chooseFiles: async () => [], openPath: async () => '', showFile: none, openExternal: none, copy() {}, downloads: () => dir, readProducts: async () => [], talkReady: () => true, openTalk: none, onChanged() {} }));
+  }
+  return books.get(day);
 }
 
 /* 날마다 솔리오 표준 하나. 시각은 그날 가게의 시계를 따라가고, 바뀐 것은 열어 둔 화면에 바로 알린다 */
@@ -161,7 +173,7 @@ function before(day, at) {
   const passed=new Set(),bots=(what,p)=>{if(what!=='snapshot'){if(p&&p.type==='skip')passed.add(p.no);if(p&&p.type==='unskip')passed.delete(p.no);return {ok:true};}
     return {ok:true,key:'day-bots',open:true,on:true,consent:9,consentNow:9,known:true,want:2,top:3,place:{sido:'서울특별시',sigungu:''},ready:true,level:2,next:new Date(${at + 14 * 36e5}).toISOString(),running:false,later:'',failed:false,
       lastAt:new Date(${at - 10 * 36e5}).toISOString(),posted:2,rows:${JSON.stringify(D0.notices || [])}.filter(r=>!passed.has(r.no))};};
-  const invoke=async(ch,...a)=>{if(ch==='orb-qa-moon'){const {pcm,...v}=a[1]||{};let b='';if(pcm){const u=new Uint8Array(pcm);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode(...u.subarray(i,i+32768));}return ask('moon',{to:a[0],v,pcm:btoa(b)});}if(ch==='orb-qa-work')return ask(a[0],a[1]);if(ch==='orb-qa-bots')return bots(a[0],a[1]);if(ch==='orb-qa-std')return std('call',a);if(ch==='orb-qa-std-set')return std('set',a);return {ok:false};};
+  const invoke=async(ch,...a)=>{if(ch==='orb-qa-moon'){const {pcm,...v}=a[1]||{};let b='';if(pcm){const u=new Uint8Array(pcm);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode(...u.subarray(i,i+32768));}return ask('moon',{to:a[0],v,pcm:btoa(b)});}if(ch==='orb-qa-work')return ask(a[0],a[1]);if(ch==='orb-qa-tax')return ask('tax',{to:a[0],v:a[1]});if(ch==='orb-qa-bots')return bots(a[0],a[1]);if(ch==='orb-qa-std')return std('call',a);if(ch==='orb-qa-std-set')return std('set',a);return {ok:false};};
   window.__dayArgv=${JSON.stringify(['--orb-qa-deck', '--orb-qa-moon', ...D0.args])};
   window.__dayRequire=name=>{if(name==='electron')return {contextBridge:{exposeInMainWorld:(k,v)=>{window[k]=v;}},ipcRenderer:{invoke,on:hear,removeListener(_ch,fn){heard.delete(fn);},send(){}}};throw Error(name);};
 })();`;
@@ -195,7 +207,7 @@ http.createServer(async (req, res) => {
       if (what === 'moon') { const h = await moonHost(); return send(200, 'application/json; charset=utf-8', JSON.stringify(await h[input.to === 'moon' ? 'moon' : 'agenda'].invoke({ ...input.v, ...(typeof input.pcm === 'string' && input.pcm ? { pcm: Buffer.from(input.pcm, 'base64') } : {}) }))); }
       if (!DAYS[day]) return send(404, 'application/json', '{"ok":false}');
       const s = await host(day);
-      return send(200, 'application/json; charset=utf-8', JSON.stringify(await (what === 'run' ? s.api.run(input) : s.api.snapshot())));
+      return send(200, 'application/json; charset=utf-8', JSON.stringify(await (what === 'tax' ? (['snapshot', 'ledger', 'act'].includes(input.to) ? book(day, s)[input.to](input.v) : { ok: false }) : what === 'run' ? s.api.run(input) : s.api.snapshot())));
     }
     if (req.method === 'POST' && u.pathname === '/__day/std') {
       const { day, what, asked } = JSON.parse(await body(req)), d = desk(day);

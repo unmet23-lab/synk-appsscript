@@ -615,6 +615,22 @@ test('해낸 일이 있거나 직접 하실 일이 있으면 첫인사가 아니
   assert.equal(rig().do('ask'), false, '본체가 서지 않았으면 열지 않는다');
 });
 
+/* 가게를 처음 켠 사람 누구에게나 서는 「처음 넣기」 카드(장부의 첫 파일)가 있다. 그 카드 하나 때문에 첫인사가 사라지면 안 된다(2026-12-26) */
+test('누구에게나 서는 「처음 넣기」 카드만 있으면 첫인사를 하고, 그 카드는 첫 문의 뒤에 선다. 다른 할 일이 하나라도 있으면 보통 날의 인사다', () => {
+  const FILES = row('ops:tax-files', 'money', '홈택스와 통장 파일 넣기'), starting = new Set([FILES.id]);
+  const h = rig({ now: [FILES], setup: [CANON], ask: askCtl(), starting });
+  assert.deepEqual([h.deck.hello.go, h.deck.head.l1], ['첫 문의 넣어 보기', '반갑습니다.']);
+  h.do('start');
+  assert.equal(h.deck.phase, 'ask');
+  h.ctl.askLater(); h.draw();
+  const seen = [h.deck.card.id]; h.do('next'); seen.push(h.deck.card.id);
+  assert.deepEqual([h.deck.phase, seen.sort()], ['card', [FILES.id, CANON.id].sort()], '그 카드도 빠지지 않는다');
+  assert.equal(rig({ now: [FILES, HAND], setup: [CANON], ask: askCtl(), starting }).deck.hello.go, '하나씩 보기');
+  // 다달이 넣는 파일은 쓰던 분의 할 일이다. 이미 답장을 보내 본 분께도 첫인사를 하지 않는다
+  assert.equal(rig({ now: [FILES], setup: [CANON], ask: askCtl() }).deck.hello.go, '하나씩 보기');
+  assert.equal(rig({ now: [FILES], setup: [CANON], ask: askCtl(), starting, firsts: { quote: '2026-12-08' } }).deck.hello.go, '하나씩 보기');
+});
+
 /* ── 보기와 기억 ── */
 test('보기는 한 장씩이 처음이고 계정마다 기억한다. 이번 주 할 일은 목록에서 펼친다', () => {
   const store = memStore(), h = rig({ now: [HAND], store });

@@ -595,3 +595,14 @@ test('솔리오 수집은 네 동작과 계정 열쇠, 나라 코드만 보내�
   }
   assert.equal(calls.length,8);
 });
+
+/* 사업계획서 동의(2026-12-26): 화면이 띄운 목록의 지문만 건너간다. 이것을 떨어뜨리면 본체가 늘 거절해 심사가 시작되지 않는다 */
+test('the consent signature reaches the main process alone, and a malformed one never leaves the page', async () => {
+  const {exposed, calls} = load(), act = exposed[0][1].solioBizplan.act, at = calls.length, sig = 'a'.repeat(64);
+  await act('consent', {dataSignature: sig, path: 'C:/x'});
+  await act('consent', {dataSignature: 'none'});
+  await act('cancel', {dataSignature: sig});
+  assert.deepEqual(plain(calls.slice(at)), [['synk:solio-bizplan-action', 'consent', {dataSignature: sig}], ['synk:solio-bizplan-action', 'consent', {dataSignature: 'none'}], ['synk:solio-bizplan-action', 'cancel', {}]]);
+  for (const bad of [undefined, {}, {dataSignature: 'A'.repeat(64)}, {dataSignature: ['none']}, {dataSignature: 'a'.repeat(63)}]) assert.deepEqual(plain(await act('consent', bad)), {ok: false, code: 'VALUE'});
+  assert.equal(calls.length, at + 3);
+});

@@ -271,6 +271,41 @@ test('방: 동의하고 심사받기와 끌어 놓기는 본체 동작으로 간
   room.close();
 });
 
+/* 본체가 까닭을 남기지 않고 돌려보낸 누름도 조용히 지나가지 않는다(2026-12-26). 동의 창이 알림 줄을 덮으므로 동의의 까닭은 그 창 안에 선다 */
+test('방: 동의나 놓기가 까닭 없이 막히면 그 자리에서 말하고, 본체가 까닭을 남겼으면 그 까닭을 둔다', async () => {
+  const pending = { plan: { name: '계획.md', size: 1, chars: 10 }, data: [], dataSignature: 'none', reconsent: false };
+  const box = { snap: { ok: true, free: null, consent: null, view: {}, pending }, code: 'VALUE' };
+  const api = { snapshot: async () => box.snap, act: async () => ({ ok: false, code: box.code }), dropFiles: async () => ({ ok: false, code: box.code }) };
+  const room = createSolioBizplanRoom({ api, setTimer: () => 0, clearTimer: () => {} });
+  room.open(); await room.refresh();
+  assert.equal(room.scene().consent.why, '', '누르기 전에는 말하지 않는다');
+  await room.act('consent');
+  assert.equal(room.scene().consent.why, '심사를 시작하지 못했습니다. 계획서를 다시 놓아 주세요. 보낸 것은 없습니다.');
+  assert.equal(room.scene().live, room.scene().consent.why, '화면을 읽어 주는 이에게도 간다');
+  await room.act('cancel');
+  assert.equal(room.scene().consent.why, '', '다른 것을 누르면 걷힌다');
+  // 놓은 파일을 다리가 읽지 못했다: 본체는 모르는 일이라 알림이 없다
+  box.snap = { ok: true, free: null, view: {} }; box.code = 'PLAN_FORMAT';
+  await room.drop(['x']);
+  assert.match(room.scene().notice, /^계획서는 Word\(\.docx\), 한글/);
+  // 결과를 보던 때도 같다
+  box.snap = { ok: true, free: null, view: view() };
+  await room.drop(['x']);
+  assert.deepEqual([room.scene().kind, /^계획서는 Word/.test(room.scene().notice)], ['result', true]);
+  // 본체가 까닭을 남겼으면(파일 이름이 든다) 그 말을 그대로 둔다. 그만둔 것은 말하지 않는다
+  box.snap = { ok: true, free: null, view: {}, notice: { code: 'PLAN_EMPTY', names: ['빈 글.md'] } }; box.code = 'PLAN_EMPTY';
+  await room.drop(['x']);
+  assert.match(room.scene().notice, /^「빈 글\.md」 본문에서/);
+  box.snap = { ok: true, free: null, view: {} }; box.code = 'CANCELLED';
+  await room.act('pick');
+  assert.equal(room.scene().notice, '');
+  // 무료를 다 쓴 화면은 제 머리글로 말한다
+  box.snap = { ok: true, free: { limit: 3, used: 3, left: 0 }, view: {}, notice: { code: 'FREE_USED_UP' } }; box.code = 'FREE_USED_UP';
+  await room.drop(['x']);
+  assert.deepEqual([room.scene().kind, room.scene().notice], ['used-up', '']);
+  room.close();
+});
+
 test('방: 동의하는 사이 목록이 바뀌어 STALE_CONSENT가 오면 새 목록으로 다시 묻고 까닭을 알림 줄에 둔다(2차 검수 GB1)', async () => {
   const plan = { name: '계획.md', size: 1, chars: 10 };
   let pending = { plan, data: [], dataSignature: 'none', reconsent: false };
@@ -290,5 +325,6 @@ test('방: 동의하는 사이 목록이 바뀌어 STALE_CONSENT가 오면 새 �
   const sc = room.scene();
   assert.deepEqual(sc.consent.files.map(f => f.name), ['계획.md', '매출장부.csv'], '새 목록 전부를 다시 보인다');
   assert.match(sc.notice, /놓은 파일이 바뀌었습니다/);
+  assert.equal(sc.consent.why, sc.notice, '알림 줄은 동의 창에 덮이므로 창 안에서도 말한다');
   room.close();
 });

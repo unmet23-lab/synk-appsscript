@@ -51,6 +51,10 @@ function worldNotificationAllowed({clientId,permission,url,entry,isMainFrame=tru
 function moonMicAllowed({clientId,permission,url,isMainFrame=true,media=[],armed=false}={}) {
   return clientId==='platform'&&permission==='media'&&armed===true&&isMainFrame!==false&&isNativeEntry(url)&&media.length>0&&media.every(kind=>kind==='audio');
 }
+// 「복사」는 앱의 첫 화면이 글을 쓰는 것만 연다(2026-12-26). 화면의 복사 단추는 모두 navigator.clipboard.writeText이고, 누를 때마다 이 허락을 묻는다. 클립보드를 읽는 것(clipboard-read)은 열지 않는다.
+function copyAllowed({clientId,permission,url,isMainFrame=true}={}) {
+  return clientId==='platform'&&permission==='clipboard-sanitized-write'&&isMainFrame!==false&&isNativeEntry(url);
+}
 function assertSender(event,window,entry,clientId) {
   if(!window||window.isDestroyed()||event.sender!==window.webContents||event.senderFrame!==window.webContents.mainFrame||!trustedEntry(event.senderFrame?.url,entry,clientId))throw new Error('UNTRUSTED_SENDER');
 }
@@ -99,4 +103,4 @@ function downloadSpec({url,mime,filename,size,sourceUrl,entry,clientId}) {
 function allowedDownload(request){return !!downloadSpec(request);}
 function inside(root,target,pathApi=path) {const relative=pathApi.relative(root,target);return relative!==''&&!relative.startsWith('..'+pathApi.sep)&&relative!=='..'&&!pathApi.isAbsolute(relative);}
 function preferences(preload,partition) {return {preload,partition,sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInWorker:false,nodeIntegrationInSubFrames:false,webviewTag:false,webSecurity:true,allowRunningInsecureContent:false,experimentalFeatures:false,devTools:false};}
-module.exports={allowedUrl,safeEntry,assertSender,trustedEntry,worldNotificationAllowed,moonMicAllowed,inside,preferences,allowedNavigation,externalDestination,allowedDownload,downloadSpec,contentSecurityPolicy,nativeContentSecurityPolicy,isNativeEntry};
+module.exports={allowedUrl,safeEntry,assertSender,trustedEntry,worldNotificationAllowed,moonMicAllowed,copyAllowed,inside,preferences,allowedNavigation,externalDestination,allowedDownload,downloadSpec,contentSecurityPolicy,nativeContentSecurityPolicy,isNativeEntry};
