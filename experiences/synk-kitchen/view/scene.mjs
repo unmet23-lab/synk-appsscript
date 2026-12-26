@@ -50,6 +50,9 @@ const WATER = 0.046, CHOP = 0.042;
 const LEAVES = [[-0.255, 0.004, 0.045, 0.18], [0.012, 0.185, 0.010, 0.165]];
 const CUTS = 24, SLOPE = 1.2, SLANT = Math.atan(SLOPE);
 
+/** 재료의 모형과 어묵 껍질. 첫 그림이 선 뒤에 싣는다 */
+export const FOOD = ['food.json', 'food.bin', 'eomuk_skin.webp'];
+
 export class Scene {
   constructor(canvas, { calm = false, on = () => {}, base = 'assets', get = grab } = {}) { this.canvas = canvas; this.get = get; this.calm = calm; this.on = on; this.base = base; this.t = 0; this.jobs = []; this.fly = []; this.hold = new Map(); this.lit = {}; this.q = 1; this.count = 0; this.eating = false; this.ready = false; }
 
@@ -67,9 +70,10 @@ export class Scene {
 
   /** 첫 그림이 보인 뒤에 마저 갖춘다: 국물과 재료와 김. 다 되면 full이 참이 되고, 빈 냄비에 육수가 차오른다 */
   async fill(who = []) {
-    const b = this.base, { G } = this.st, need = [...Object.values(this.pot.S), this.props.pr, ...Object.values(this.air.pr), guestProgram(G)];
-    const [head, bin, skin] = await Promise.all([this.get(`${b}/food.json`, 'json', ALWAYS), this.get(`${b}/food.bin`, 'arrayBuffer', ALWAYS), loadBitmap(`${b}/eomuk_skin.webp`, this.get, ALWAYS), G.ready(need), this.more(who)]); if (this.gone) return;
-    this.models.fill(head, bin); this.skins.eomuk = G.image(skin, { flip: false, mips: true }); skin.close?.(); await new Promise((ok) => setTimeout(ok)); if (this.gone) return; this.warm(); this.full = true; this.pot.fade = 0; this.tween(0.5, (t) => { this.pot.fade = t; });
+    const b = this.base, { G } = this.st, need = [...Object.values(this.pot.S), this.props.pr, ...Object.values(this.air.pr), guestProgram(G)], food = () => this.get(`${b}/${FOOD[1]}`, 'arrayBuffer', ALWAYS);
+    const [head, bin, skin] = await Promise.all([this.get(`${b}/${FOOD[0]}`, 'json', ALWAYS), food(), loadBitmap(`${b}/${FOOD[2]}`, this.get, ALWAYS), G.ready(need), this.more(who)]); if (this.gone) return;
+    try { this.models.fill(head, bin); } catch { const all = await food(); if (this.gone) return; this.models.fill(head, all); }          // 잘려서 온 모형은 한 번 더 받는다
+    this.skins.eomuk = G.image(skin, { flip: false, mips: true }); skin.close?.(); await new Promise((ok) => setTimeout(ok)); if (this.gone) return; this.warm(); this.full = true; this.pot.fade = 0; this.tween(0.5, (t) => { this.pot.fade = t; });
   }
   /** 셰이더는 처음 그리는 순간에 마저 지어지며 화면을 붙든다. 그 순간이 놀이 도중에 오지 않게, 내보이지 않는 판에 하나씩 미리 그려 둔다 */
   warm() {

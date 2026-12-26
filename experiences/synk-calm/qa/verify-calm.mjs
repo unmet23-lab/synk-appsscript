@@ -6,6 +6,7 @@
 // 숨의 셈과 소리 엔진, 기록은 브라우저 없이 tests/synk-calm-core.test.mjs가 본다
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,10 +50,10 @@ const ok = (name, pass, more = '') => { if (!pass) bad += 1; console.log(`${pass
   for (const m of css.matchAll(/url\(['"]?\.\.\/([^'")]+)/g)) refs.add(m[1]);
   for (const m of read('manifest.webmanifest').matchAll(/"src"\s*:\s*"\.\/([^"]+)"/g)) refs.add(m[1]);
   for (const n of ['dark', 'white']) refs.add(`assets/brand/synk-master-${n}.svg`);
-  // 첫 화면: 방에 놓인 셋의 영상과 그 첫 장, 고른 자리에서 자라는 그림(화면 비율마다 하나)
+  // 첫 화면: 방에 놓인 셋의 영상과 그 첫 장, 고른 자리에서 자라는 온 그림(세로와 가로)
   for (const id of ['curtain', 'strings', 'noya']) {
     for (const wide of ['', '-w']) for (const ext of ['mp4', 'webp']) refs.add(`assets/home/room-${id}${wide}.${ext}`);
-    for (const shape of ['', '-pc', '-pc20', '-pc43']) refs.add(`assets/home/${id}${shape}.webp`);
+    for (const shape of ['', '-pc']) refs.add(`assets/home/${id}${shape}.webp`);
   }
   // 세 방: 세로 그림(ph)과 가로 그림(pc)
   for (const p of ['ph', 'pc']) {
@@ -74,9 +75,10 @@ const ok = (name, pass, more = '') => { if (!pass) bad += 1; console.log(`${pass
 }
 
 // ---------------------------------------------------------------- 크롬에서
+const parts = (name) => createRequire(import.meta.url)(`./${name}.cjs`).parts.map((part) => [name, part]);
 const JOBS = [
-  ...['curtain', 'strings', 'noya', 'curtainPhone', 'stringsPhone', 'noyaPhone', 'keys', 'sheets', 'saved', 'end', 'back', 'outside', 'apple', 'flat', 'late', 'reduce', 'words'].map((p) => ['hands', p]),
-  ...(quick ? [] : [...['home', 'curtain', 'strings', 'noya', 'sheets'].map((p) => ['layout', p]), ...['pc', 'ph', 'flat', 'tab'].flatMap((s) => ['home', 'curtain', 'strings', 'noya'].map((r) => ['contrast', `${s}-${r}`]))]),
+  ...parts('hands'),
+  ...(quick ? [] : [...parts('layout'), ...['pc', 'ph', 'flat', 'tab'].flatMap((s) => ['home', 'curtain', 'strings', 'noya'].map((r) => ['contrast', `${s}-${r}`]))]),
 ];
 if (process.argv.includes('--원천')) process.exit(bad ? 1 : 0);
 const run = (args) => new Promise((done) => {

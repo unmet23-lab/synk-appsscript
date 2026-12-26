@@ -103,8 +103,8 @@
     {"path": "desktop/assets/office3d/yuzu_work.webm", "sha256": "c787e534b16bf6c00b281d69e769cde369fff6645887a609a6532fa6c87ac8e2", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
     {"path": "experiences/synk-calm/assets/home/room-curtain-w.mp4", "sha256": "6710ca2149198d789eaf1f122e92e4354bced57d115218b2743a823420fc9e36", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
     {"path": "experiences/synk-calm/assets/home/room-curtain.mp4", "sha256": "e98746bc2ab6e645385d46f97a6b2a6ca3ec0506acc492be89955b9dccedf005", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
-    {"path": "experiences/synk-calm/assets/home/room-noya-w.mp4", "sha256": "100ea169b691dcec4d2dead5150d69b5f6abfc2d9d3ccbb71de8568db100829d", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
-    {"path": "experiences/synk-calm/assets/home/room-noya.mp4", "sha256": "d08cd233ffabd882edfa7c4645d027544beaacbc58268c0679bba37ad4300e3f", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
+    {"path": "experiences/synk-calm/assets/home/room-noya-w.mp4", "sha256": "64bb89a694a77459c8d5b1713f0dcda7e0b1c9c55f315811950801d78b226515", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
+    {"path": "experiences/synk-calm/assets/home/room-noya.mp4", "sha256": "e5f3ca6433a2493184b2f275ae839ca91d2fccd81bee0ca3fac4fa5665fc33f3", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
     {"path": "experiences/synk-calm/assets/home/room-strings-w.mp4", "sha256": "c8ec42b1b46f399ca60a33f4e932923a346c7f66d72fe17e8ad41b7fb31283df", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
     {"path": "experiences/synk-calm/assets/home/room-strings.mp4", "sha256": "41d3536a821453f212037fe2427825eee969a5f2a27d13d16725f8c90474b7e8", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"}
   ]

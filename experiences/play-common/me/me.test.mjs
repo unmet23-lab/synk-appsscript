@@ -261,11 +261,11 @@ test('카드의 글이 자리마다 세 말로 다 있다', () => {
     for (const n of needs) if (tables.axes.find((a) => a.id === n.axis).cross === 'open' && !(lang === 'mn' && n.app === 'path')) assert.ok(WHY[lang][`${n.app}|${n.slot}`] ?? WHY[lang][n.axis], `${lang} ${n.app} ${n.slot}`); // 유학 앱에는 몽골어가 없다
   }
   assert.deepEqual(texts('ko', { axis: 'grade', from: 'cost' }), { lang: 'ko', lead: '유학 비용 확인에서 알려 주신 급수를', ask: '여기서도 쓸까요?', why: SAY.ko.why.page, yes: SAY.ko.yes, no: SAY.ko.no });
-  assert.equal(texts('mn', { axis: 'exam', from: null, foot: 'menu', named: true }).lead, 'Шалгалтын өдөр тань');
+  assert.equal(texts('mn', { axis: 'exam', from: null, foot: 'menu', named: true }).lead, 'Сонгосон шалгалтын өдрөө');
   for (const lang of ['ko', 'en', 'mn']) assert.equal(new Set(['page', 'menu', 'set', 'mine'].map((foot) => texts(lang, { axis: 'exam', from: 'level', foot }).why)).size, 4, lang); // 끄는 자리를 저마다 바르게 말한다
   const seat = { app: 'level', slot: '시작 자리', axis: 'grade' };
-  assert.deepEqual(['ko', 'en', 'mn'].map((lang) => because(lang, { ...seat, from: ['cost'] })), ['유학 비용 확인에서 알려 주신 급수에 맞춰 골라 두었어요', 'Picked to match your TOPIK level from the cost check', 'Зардлын тооцоо дахь TOPIK түвшинд тань тааруулж сонголоо']);
-  assert.deepEqual([because('ko', { ...seat, from: [] }), because('mn', { app: 'cost', slot: '어떤 과정', axis: 'aim', from: ['cost', 'path'] })], ['알려 주신 급수에 맞춰 골라 두었어요', 'Зорилго тань']);
+  assert.deepEqual(['ko', 'en', 'mn'].map((lang) => because(lang, { ...seat, from: ['cost'] })), ['유학 비용 확인에서 알려 주신 급수에 맞춰 골라 두었어요', 'Picked to match your TOPIK level from the cost check', 'Зардлын тооцоон дээр оруулсан TOPIK түвшинд тань тааруулж сонголоо']);
+  assert.deepEqual([because('ko', { ...seat, from: [] }), because('mn', { app: 'cost', slot: '어떤 과정', axis: 'aim', from: ['cost', 'path'] })], ['알려 주신 급수에 맞춰 골라 두었어요', 'Сонгосон зорилго тань']);
 });
 
 const baker = spawnSync('python', ['-c', 'import fontTools, brotli']).status === 0;

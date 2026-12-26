@@ -110,7 +110,7 @@ function make(host) {
     },
     step(dt) { press = mix(press, finger.down ? 1 : 0, near(dt, finger.down ? 0.06 : 0.1)); },
 
-    draw(time, dt) {
+    draw(dt) {
       const L = engine.look;
       const to = TIME[host.scene];
       const m = near(dt, host.dawn ? 1.1 : 0.55);
@@ -120,13 +120,13 @@ function make(host) {
       tone.haze = mix(tone.haze, S.step === 'end' ? 1 : 0, near(dt, 0.9));
       const { still } = host;
       const { w, h, phone } = view;
-      engine.step(Math.min(0.034, dt), S.t, {
-        swell: S.breath,
+      engine.step(Math.min(0.034, dt), S.air, {
+        swell: S.seen,
         gust: still ? 0.1 : 0.34 + 0.55 * S.flow,
         tips: press > 0.01 ? [[finger.x, finger.y, press, finger.vx, finger.vy]] : [],
       });
       Object.assign(L, {
-        swell: S.breath,
+        swell: S.seen,
         wind: still ? 0.1 : 0.3 + 0.75 * S.flow,
         sharp: tone.sharp, shade: tone.shade, sun: tone.sun, ink: tone.ink, dim: tone.dim, lamp: tone.lamp, haze: tone.haze,
         bright: tone.bright.map((v) => v * smooth(S.rise)),
@@ -136,7 +136,7 @@ function make(host) {
           : S.step === 'pick' ? [300, 290, w * 0.48] : [330, S.step === 'end' ? 330 : 130, w * 0.48],
       });
       host.voice?.rub(finger.down ? Math.hypot(finger.vx, finger.vy) : 0, finger.x / w);
-      engine.render(time);
+      engine.render(S.air);
     },
 
     destroy() { engine?.destroy(); engine = null; },

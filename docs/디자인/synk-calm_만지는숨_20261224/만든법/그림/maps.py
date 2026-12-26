@@ -2,13 +2,13 @@
 import sys,json,numpy as np,cv2
 from PIL import Image
 n,out=sys.argv[1],sys.argv[2]
-META={'ph':dict(center=(700,1560),ears=dict(L=dict(pivot=(140,1190),tip=(28,985)),R=dict(pivot=(450,1150),tip=(465,868)))),'pc':dict(center=(1200,890),ears=dict(L=dict(pivot=(552,630),tip=(470,466)),R=dict(pivot=(775,590),tip=(785,385))))}
+META={'ph':dict(center=(700,1560),ears=dict(L=dict(pivot=(120,1230),tip=(11,1113)),R=dict(pivot=(415,1075),tip=(426,907)))),'pc':dict(center=(1240,860),ears=dict(L=dict(pivot=(610,600),tip=(471,509)),R=dict(pivot=(870,485),tip=(876,336))))}
 sm=lambda x:np.clip(x,0,1)**2*(3-2*np.clip(x,0,1)); G=lambda a,s:cv2.GaussianBlur(a.astype(np.float32),(0,0),s)
 def nblur(a,m,s): return G(a*m,s)/np.maximum(G(m,s),1e-4)
 def near(src): # src가 참인 가장 가까운 픽셀의 자리
     d,l=cv2.distanceTransformWithLabels((~src).astype('uint8'),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL); ys,xs=np.nonzero(src); idx=np.zeros(l.max()+1,np.int64); lab=l[ys,xs]; idx[lab]=np.arange(len(ys)); k=idx[l]; return d,ys[k],xs[k]
 for k,M in META.items():
-    pt=np.load(f'{n}/geo/{k}_part.npy'); h,w=pt.shape; s=w/852 if k=='ph' else w/1536*1.0; m=cv2.resize(np.load(f'{n}/geo/{k}_normal.npy'),(w,h),interpolation=cv2.INTER_CUBIC); d=cv2.resize(np.load(f'{n}/geo/{k}_depth.npy')[...,0],(w,h),interpolation=cv2.INTER_CUBIC)
+    pt=np.load(f'{n}/geo/{k}_part.npy'); h,w=pt.shape; s=w/852 if k=='ph' else w/1586*1.0; m=cv2.resize(np.load(f'{n}/geo/{k}_normal.npy'),(w,h),interpolation=cv2.INTER_CUBIC); d=cv2.resize(np.load(f'{n}/geo/{k}_depth.npy')[...,0],(w,h),interpolation=cv2.INTER_CUBIC)
     U=90 if k=='ph' else 84                                             # 번지는 거리의 단위(그림 픽셀)
     soft=(pt==2)|(pt==3); head=(pt==4)|(pt==5)|(pt==6); tail=(pt==7)|(pt==8); body=pt>1; rigid=head|tail
     W=np.where(pt==2,1.,np.where(pt==3,.62,0)).astype(np.float32); W=nblur(W,soft.astype(np.float32),U*.32); W*=soft

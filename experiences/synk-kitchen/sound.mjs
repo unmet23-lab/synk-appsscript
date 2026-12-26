@@ -4,7 +4,7 @@ import { ALWAYS, grab } from './net.mjs';
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export class Sound {
-  constructor({ base = 'assets', mute = false, phone = false, get = grab } = {}) { this.base = base; this.get = get; this.phone = phone; this.mute = mute; this.buf = new Map(); this.loops = {}; this.map = {}; this.vo = {}; this.none = new Map([['map', 'snd/snd.json'], ['vo', 'vo.json']]); this.last = {}; this.raw = new Map(); this.got = new Set(); this.now = null; }
+  constructor({ base = 'assets', mute = false, phone = false, get = grab } = {}) { this.base = base; this.get = get; this.phone = phone; this.mute = mute; this.buf = new Map(); this.loops = {}; this.map = {}; this.vo = {}; this.none = new Map([['map', 'snd/snd.json'], ['vo', 'vo.json']]); this.last = {}; this.raw = new Map(); this.got = new Set(); this.torn = new Set(); this.now = null; }
 
   /** 소리의 목록과 급한 소리(first)를 받는다. 나머지는 rest가, 손님의 목소리는 more가 받는다. 풀기는 첫 손길 뒤에 한다 */
   async load(first = []) { await this.list(); await this.rest(first); }
@@ -30,7 +30,9 @@ export class Sound {
   /** 목소리는 지금 손님 것만 풀어 둔다. 모두 풀면 휴대폰에서 백 MB가 넘는다 */
   voices(who) { if (who === this.now) return; this.now = who; for (const f of [...this.buf.keys()]) if (!this.mine(f)) this.buf.delete(f); if (this.ctx) this.decode(); }
   mine(f) { return !f.startsWith('vo/') || f.startsWith(`vo/${this.now}-`); }
-  decode() { for (const [f, a] of this.raw) if (a && !this.buf.has(f) && this.mine(f)) { this.buf.set(f, null); this.ctx.decodeAudioData(a.slice(0)).then((b) => { if (this.mine(f)) this.buf.set(f, b); else this.buf.delete(f); }, () => {}); } }
+  decode() { for (const [f, a] of this.raw) if (a && !this.buf.has(f) && this.mine(f)) { this.buf.set(f, null); this.ctx.decodeAudioData(a.slice(0)).then((b) => { if (this.mine(f)) this.buf.set(f, b); else this.buf.delete(f); }, () => this.again(f)); } }
+  /** 풀리지 않는 소리는 깨져서 온 것이니 한 번만 새로 받는다 */
+  again(f) { if (!this.ctx || this.torn.has(f)) return; this.torn.add(f); this.raw.delete(f); this.buf.delete(f); this.fetch([f]); }
 
   setMute(m) { this.mute = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.03); }
 
@@ -57,7 +59,7 @@ export class Sound {
   }
   /** 손님의 말 */
   say(who, line) {
-    const c = this.ctx, f = `vo/${who}-${line}.mp3`, b = this.buf.get(f), a = this.raw.get(f), n = this.asked = {}; if (!c || (!b && !a)) return 0; if (b) this.speak(b); else c.decodeAudioData(a.slice(0)).then((x) => { if (this.asked === n && this.ctx) this.speak(x); }, () => {});          // 벽의 사진처럼 풀어 두지 않은 말은 그때 푼다
+    const c = this.ctx, f = `vo/${who}-${line}.mp3`, b = this.buf.get(f), a = this.raw.get(f), n = this.asked = {}; if (!c || (!b && !a)) return 0; if (b) this.speak(b); else c.decodeAudioData(a.slice(0)).then((x) => { if (this.asked === n && this.ctx) this.speak(x); }, () => this.again(f));          // 벽의 사진처럼 풀어 두지 않은 말은 그때 푼다
     return b?.duration ?? this.seconds(who, line) ?? 0;
   }
   speak(b) {
