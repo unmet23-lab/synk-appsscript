@@ -26,7 +26,7 @@ const classroomPublic={
   'synk-town':new Set(['linked.html','app.mjs','style.css','linked-client.mjs','understanding.mjs','understanding-ui.mjs'])
 };
 const accountPublic = new Set(['index.html', 'client.html', 'teacher.html', 'teacher.css', 'preview.html', 'platform.html', 'platform.css', 'config.json', 'style.css',
-  'id.css', 'portal-entry.css', 'src/platform-library.css', 'theme.js',
+  'id.css', 'client.css', 'portal-entry.css', 'src/platform-library.css', 'theme.js',
   'assets/SYNKSans-rest.woff2', 'assets/SYNKSans-ui.woff2', ...['Latin-Regular', 'Latin-SemiBold', 'Cyrillic-Regular', 'Cyrillic-SemiBold'].map(name => `assets/SYNK${name}.woff2`), 'assets/SYNKArrow.woff2', 'assets/DMMono-Medium.woff2',
   'assets/InterTight-Regular.woff2', 'assets/InterTight-Medium.woff2', 'assets/InterTight-SemiBold.woff2',
   'assets/NotoSerifDisplay-Light-latin.woff2',

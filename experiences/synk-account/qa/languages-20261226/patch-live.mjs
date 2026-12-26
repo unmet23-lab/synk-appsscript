@@ -33,7 +33,7 @@ const words = buildSync({ stdin: { resolveDir: path.join(HERE, 'src'), contents:
 // 바꿀 자리는 본선의 src/app.mjs, portal.mjs, google-auth.mjs, client.mjs, core.mjs에서 바꾼 것과 하나씩 짝이 맞는다
 const js = {
   'id/dist/app.js': words + patch('id/dist/app.js', [
-    ['if(accountLanguage()==="en")startEnglishOverlay();', 'signInWords.speakSignIn({sorry:"요청을 마치지 못했어요. 입력 내용을 확인하고 다시 시도해 주세요."});'],
+    ['if(accountLanguage()==="en")startEnglishOverlay();', 'signInWords.speakSignIn({sorry:"요청을 마치지 못했어요. 입력 내용을 확인하고 다시 시도해 주세요.",accountEnglish:true});'],
     ['const setText=(node,text)=>{if(node.textContent!==text)', 'const setText=(node,text)=>{if(signInWords.written(node)!==text)'],
     ['const page=$2("notice"),text=page.textContent;', 'const page=$2("notice"),text=signInWords.written(page);'],
     ['&&node.textContent===text)||null:null', '&&signInWords.written(node)===text)||null:null'],
@@ -44,7 +44,7 @@ const js = {
       '{for(const[code,name]of signInWords.countryNames(COUNTRY_CODES,document.documentElement?.lang)){const option=document.createElement("option");option.value=code;option.textContent=name;countries.append(option)}}'],
   ]),
   // 요청을 지우기 전에 말을 읽어야 하므로 맨 앞에서 부른다
-  'account/dist/client.js': `${words}signInWords.speakSignIn({sorry:"계정 연결을 확인하지 못했어요. 다시 시도해 주세요."});\n${patch('account/dist/client.js', [
+  'account/dist/client.js': `${words}signInWords.speakSignIn({sorry:"계정 연결을 확인하지 못했어요. 다시 시도해 주세요.",accountEnglish:(new URLSearchParams(location.search).get("product")||"platform")==="platform"});\n${patch('account/dist/client.js', [
     ['if(typeof location!=="undefined"&&(new URLSearchParams(location.search).get("product")||"platform")==="platform"&&accountLanguage()==="en")startEnglishOverlay();', '/* 말은 맨 앞에서 고른다 */'],
     ['redirectUri:client.redirectUri,createdAt:now};storage.setItem(`synk.oauth.pending.${product}`', 'redirectUri:client.redirectUri,createdAt:now,...(lang=>["ko","en","mn"].includes(lang)?{lang}:{})(document.documentElement.lang)};storage.setItem(`synk.oauth.pending.${product}`'],
   ])}`,

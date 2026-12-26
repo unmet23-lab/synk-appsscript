@@ -13,7 +13,7 @@ import { run } from '../../../synk-level/qa/kit.mjs';
 import { NOW, at, btn, giveSound, walker } from '../../../synk-level/qa/walk.mjs';
 import { buildBank } from '../../../synk-level/tools/build-teacher-bank.mjs';
 import { packUnit } from '../../../synk-level/tools/pack-units.mjs';
-import { CONFIG, PC, PEOPLE, RESET, SITE, serve } from './server.mjs';
+import { CONFIG, NAME, PC, PEOPLE, RESET, SITE, serve } from './server.mjs';
 import desktop from '../../../../desktop/src/auth-service.cjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../../../..'), LEVEL = path.join(ROOT, 'experiences/synk-level'), OUT = '.tmp/synk-id-languages-qa';
@@ -141,9 +141,9 @@ for (const lang of ['mn', 'en']) for (const size of [[390, 844], [1440, 900]]) {
     }
     t.server.down = true; await page.goto(`${SITE}/id/`); await page.waitForSelector('#notice.error'); await see(t, '48-로그인뒤끊김');
     // 다시 이어져 내 계정이 열리면, 거기서 여는 확인 창은 한 가지 말로만 보인다(내 계정은 아직 한국어라 단추까지 한국어다)
-    t.server.down = false; await page.goto(home); await page.locator('.wp-tabs button').last().click(); await page.locator('#account button', { hasText: /계정 삭제|[Dd]elete/ }).first().click(); await page.waitForSelector('dialog[open]');
+    t.server.down = false; await page.goto(home); await page.locator('.wp-tabs button').last().click(); assert.equal(await page.textContent('.wp-idcard h3'), NAME, '회원 이름은 옮기지 않는다'); await page.locator('#account button', { hasText: /계정 삭제|[Dd]elete/ }).first().click(); await page.waitForSelector('dialog[open]');
     const asked = await page.textContent('dialog[open]'), buttons = await page.locator('dialog[open] button').allTextContents(); assert.ok(!/[а-яөүё]/i.test(asked) && buttons.length > 1 && buttons.every((text) => /[가-힣]/.test(text)), `확인 창에 두 말이 섞였다: ${asked}`);
-    if (lang === 'mn') assert.equal(await page.getAttribute('dialog[open]', 'lang'), 'ko');
+    assert.equal(await page.getAttribute('dialog[open]', 'lang'), 'ko');
     return done(t);
   });
   scene('PC앱창', async () => {

@@ -24,7 +24,8 @@ import { createPortalOrb } from '../../../desktop/renderer/portal-orb.mjs';
 export { PLATFORM_LOGIN_NOTICE, takePlatformLoginNotice };
 const isClientDocument = typeof window !== 'undefined' && typeof document?.getElementById === 'function' && !!document.getElementById('connect') && !!document.getElementById('notice');
 // 로그인 요청(consumeCallback이 지운다)에 적힌 말을 읽어야 하므로 다른 일보다 먼저 부른다
-if (isClientDocument) speakSignIn({ sorry: '계정 연결을 확인하지 못했어요. 다시 시도해 주세요.' });
+// 내 계정은 전처럼 플랫폼 연결에서만 영어 사전을 쓴다. SYNK LEVEL의 내 계정에는 회원 이름이 서 있어, 사전에 같은 낱말이 있으면 이름까지 바뀐다
+if (isClientDocument) speakSignIn({ sorry: '계정 연결을 확인하지 못했어요. 다시 시도해 주세요.', accountEnglish: (new URLSearchParams(location.search).get('product') || 'platform') === 'platform' });
 if (isClientDocument) rememberWorldPlayEntry();
 const $ = id => document.getElementById(id);
 let platformBootOrb = null;

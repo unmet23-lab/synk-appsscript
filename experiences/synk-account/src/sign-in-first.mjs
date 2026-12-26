@@ -18,5 +18,5 @@ export const FIRST = [
   ['로그인과 학습 기록 연결은 따로 정해요.', 'Signing in and linking your learning records are separate choices.', 'Нэвтрэх эсэх болон сургалтын мэдээллээ холбох эсэхээ тус тусад нь сонгоно.'],
 ];
 
-// 로그인한 뒤의 내 계정과 거기에 딸린 것(보기 단추, 내 반 연결, 확인 창). 이 표에 없는 화면이라 조각만 바뀌지 않게 이 표를 쓰지 않는다. 몽골어에서는 통째로 한국어로 두고, 영어에서는 전부터 바뀌던 글(english-overlay.mjs의 플랫폼 사전)만 바뀐다
+// 로그인한 뒤의 내 계정과 거기에 딸린 것(보기 단추, 내 반 연결, 확인 창). 이 표에 없는 화면이라 조각만 바뀌지 않게 통째로 한국어로 둔다. 전부터 영어 사전을 쓰던 /id/와 플랫폼 연결에서만, 영어일 때 그 사전(english-overlay.mjs)에 있는 글이 전처럼 바뀐다
 export const ACCOUNT = '#account-profile,#account-security,#account,#world-games,#account-next,.wp-tabs,.classroom-connection,dialog';

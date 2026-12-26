@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as acorn from 'acorn';
 import { accountLanguage, englishFor } from '../src/english-overlay.mjs';
-import { signInLanguage } from '../src/account-language.mjs';
+import { pageLanguage, signInLanguage } from '../src/account-language.mjs';
 import { ROWS, speakSignIn, wordsIn } from '../src/sign-in-words.mjs';
 import { FIRST, ACCOUNT } from '../src/sign-in-first.mjs';
 import { startOverlay, written } from '../src/overlay.mjs';
@@ -13,7 +13,7 @@ import { COUNTRY_CODES } from '../src/google-auth.mjs';
 import { passwordProblem } from '../src/portal-security.mjs';
 import { authErrorMessage } from '../src/portal.mjs';
 import { createAccountClient } from '../src/generated/account-client.cjs';
-import { beginOAuth, readConfig } from '../src/core.mjs';
+import { beginOAuth, PRODUCTS, readConfig } from '../src/core.mjs';
 import { SmallDocument, watchWrites } from './small-document.mjs';
 
 const win = ({ search = '', referrer = '', saved = null, origin = 'https://synk.im' } = {}) => {
@@ -53,7 +53,7 @@ test('words: only known screen text changes; names and unknown text stay as writ
 // ── SYNK ID 로그인 화면(index.html)과 돌아오는 화면(client.html): 한국어, 영어, 몽골어
 const HANGUL = /[가-힣]/, en = wordsIn('en'), mn = wordsIn('mn'), root = path.resolve(import.meta.dirname, '..'), read = name => fs.readFileSync(path.join(root, name), 'utf8');
 // 표에 없는 오류를 덮는 글. 화면이 실제로 넘기는 것을 읽는다
-const sorryOf = name => read(`src/${name}.mjs`).match(/speakSignIn\(\{ sorry: '([^']+)' \}\)/)[1];
+const sorryOf = name => read(`src/${name}.mjs`).match(/speakSignIn\(\{ sorry: '([^']+)'/)[1];
 
 test('sign-in words: the SYNK HANGUL 365 return lines and the portal reauth lines, whichever service asked', () => {
   assert.equal(en('로그인을 마치면 SYNK HANGUL 365로 돌아가요.'), 'When you finish signing in, you will go back to SYNK HANGUL 365.');
@@ -90,17 +90,18 @@ test('sign-in words: every row has all three languages, the same slots, and the 
 
 test('sign-in screens: no Korean is left in English or Mongolian, and every element stays where the code expects it', () => {
   watchWrites();
-  for (const [page, sorry] of [['index.html', sorryOf('app')], ['client.html', sorryOf('client')]]) for (const lang of ['en', 'mn']) {
+  for (const [page, sorry, accountEnglish] of [['index.html', sorryOf('app'), true], ['client.html', sorryOf('client'), true], ['client.html', sorryOf('client'), false]]) for (const lang of ['en', 'mn']) {
     const doc = new SmallDocument(read(page)), ids = () => doc.querySelectorAll('[id]').map(el => `${el.tagName}#${el.getAttribute('id')}<${el.parentElement.getAttribute('id') || el.parentElement.tagName}`).sort(), before = ids();
-    speakSignIn({ doc, win: { location: { search: `?lang=${lang}` } }, sorry });
+    speakSignIn({ doc, win: { location: { search: `?lang=${lang}` } }, sorry, accountEnglish });
     assert.equal(doc.documentElement.lang, lang);
     assert.ok(ids().join() === before.join(), '요소가 사라지거나 다른 자리로 갔다');
     const left = doc.texts().filter(node => HANGUL.test(node.nodeValue) && !node.parentElement.closest(`head,script,style,#preview-banner,${ACCOUNT}`)).map(node => node.nodeValue.trim());
     const attrs = doc.querySelectorAll('[aria-label],[placeholder],[title],[alt]').filter(el => !el.closest(ACCOUNT)).flatMap(el => ['aria-label', 'placeholder', 'title', 'alt'].map(name => el.getAttribute(name) || '')).filter(text => HANGUL.test(text));
     assert.deepEqual([...left, ...attrs], [], `${page} ${lang}`);
-    if (lang === 'mn') for (const section of doc.querySelectorAll(ACCOUNT)) assert.equal(section.lang, 'ko', '몽골어 화면에서 한국어로 둔 구역은 한국어라고 적어 둔다(읽어 주는 기기)');
-    // 내 계정 구역에는 이 표를 쓰지 않는다. 영어는 전부터 바뀌던 글(플랫폼 사전)만 바뀐다
-    for (const node of doc.texts().filter(node => node.parentElement.closest(ACCOUNT))) assert.equal(node.nodeValue.trim(), (lang === 'en' && englishFor(written(node))) || written(node).trim());
+    // 내 계정 구역은 통째로 한국어다. 전부터 영어 사전을 쓰던 화면에서만 그 사전에 있는 글이 전처럼 바뀐다
+    const mixed = lang === 'en' && accountEnglish;
+    if (!mixed) for (const section of doc.querySelectorAll(ACCOUNT)) assert.equal(section.lang, 'ko', '한국어로 둔 구역은 한국어라고 적어 둔다(읽어 주는 기기)');
+    for (const node of doc.texts().filter(node => node.parentElement.closest(ACCOUNT))) assert.equal(node.nodeValue.trim(), (mixed && englishFor(written(node))) || written(node).trim());
   }
 });
 
@@ -191,11 +192,12 @@ test('sign-in notices: every reason the PC app hands over keeps its meaning in E
 test('signed in: an error of the account screen is not told as a failed sign-in, and its confirm window stays in one language', () => {
   watchWrites();
   const sorry = sorryOf('client'), raw = '삭제를 이미 처리하고 있어서 취소할 수 없어요.';
-  for (const [lang, words, spoken] of [['en', en, ''], ['mn', mn, 'ko']]) for (const open of [false, true]) {
-    const doc = new SmallDocument(`<p id="notice" class="notice error">${raw}</p><section id="account"${open ? '' : ' hidden'}></section><dialog><h2>맞춤 기록을 모두 비울까요?</h2><button id="no">취소</button></dialog>`);
+  for (const [lang, words] of [['en', en], ['mn', mn]]) for (const open of [false, true]) {
+    const doc = new SmallDocument(`<p id="notice" class="notice error">${raw}</p><section id="account"${open ? '' : ' hidden'}></section><div class="wp-tabs"><h3 id="name">솔리오</h3></div><dialog><h2>맞춤 기록을 모두 비울까요?</h2><button id="no">취소</button></dialog>`);
     speakSignIn({ doc, win: { location: { search: `?lang=${lang}` } }, sorry });
     assert.equal(doc.getElementById('notice').textContent, open ? raw : words(sorry), `${lang} ${open ? '로그인한 뒤' : '로그인하는 동안'}`);
-    assert.equal(doc.getElementById('no').textContent, '취소');assert.equal(doc.querySelectorAll('dialog')[0].lang, spoken);
+    assert.equal(doc.getElementById('no').textContent, '취소');assert.equal(doc.querySelectorAll('dialog')[0].lang, 'ko');
+    assert.equal(doc.getElementById('name').textContent, '솔리오', '회원 이름이 사전의 낱말과 같아도 옮기지 않는다');
   }
   // 로그인은 됐는데 표에 없는 오류로 내 계정을 못 연 때. 로그인 실패라고 하지 않고 화면에 있는 단추를 말한다
   const kept = '로그인 정보는 유지했으니 「연결 다시 확인」을 눌러 주세요.';assert.ok(read('src/client.mjs').includes(`' ${kept}'`), 'client.mjs가 붙이는 말과 같아야 한다');
@@ -204,7 +206,10 @@ test('signed in: an error of the account screen is not told as a failed sign-in,
     speakSignIn({ doc, win: { location: { search: `?lang=${lang}` } }, sorry });
     assert.equal(doc.getElementById('notice').textContent, `${words('계정 연결을 확인하지 못했어요.')} ${words(kept)}`);
     // 이름이 들어가는 자리는 앞 문장을 삼키지 않는다. 삼키면 옮긴 글에 한국어가 남는다
-    assert.equal(words('반 목록을 읽지 못했어요. SYNK LEVEL에 로그인했어요.'), null);assert.equal(HANGUL.test(words('SYNK LEVEL에 로그인했어요.')), false);
+    assert.equal(words('반 목록을 읽지 못했어요. SYNK LEVEL에 로그인했어요.'), null);
+    // 이름 자리에는 우리 서비스의 이름만 온다. 처음 보는 문장의 앞부분을 이름으로 받으면 거절이 「로그인했어요」로 뒤집힌다
+    for (const name of [...Object.values(PRODUCTS), 'SYNK 서비스', 'SYNK HANGUL 365']) assert.equal(HANGUL.test(words(`${name}에 로그인했어요.`) ?? '없음'), false, name);
+    for (const text of ['이미 다른 기기에 로그인했어요.', '3-4분 전에 다른 기기에 로그인했어요.', '다른 계정으로 이 기기에 로그인했어요.', '다른 서비스에서 다시 확인을 요청했어요.', '이 계정의 새 비밀번호예요.']) assert.equal(words(text), null, text);
   }
 });
 
@@ -225,6 +230,16 @@ test('first paint: early.mjs knows every line the two pages show before their bu
   const doc = new SmallDocument(read('index.html'));
   startOverlay({ doc, lang: 'mn', keep: ACCOUNT, find: text => FIRST.find(([ko]) => ko === text.trim())?.[2] ?? null });assert.equal(watch.count(), 1);
   speakSignIn({ doc, win: { location: { search: '?lang=mn' } }, sorry: '다시 시작해 주세요.' });assert.equal(watch.count(), 1, '먼저 뜬 판이 물러났다');
+});
+
+test('first paint: a page keeps the language it opened in, even when another tab changes it before the bundle arrives', () => {
+  watchWrites();
+  for (const [first, later] of [['en', 'ko'], ['ko', 'en']]) {
+    const page = win({ saved: first }), doc = new SmallDocument(read('index.html'));
+    assert.equal(pageLanguage(page), first);page.store.set('synk.account.lang', later); // early.mjs가 정한 뒤에 다른 탭에서 바꾸셨다
+    speakSignIn({ doc, win: page, sorry: sorryOf('app') });assert.equal(doc.documentElement.lang, first);
+    assert.equal(pageLanguage(win({ saved: later })), later, '다시 연 화면은 바꾸신 말로 열린다');
+  }
 });
 
 // ── 말을 정하는 차례

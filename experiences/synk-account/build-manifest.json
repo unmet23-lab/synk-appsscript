@@ -73,14 +73,14 @@
     "assets/InterTight-Medium.ttf": "04a8f56b61c7c10447693b50074c1e55290069c00509b3656ba9f91f527e36b1",
     "assets/DMMono-Medium.ttf": "fd327daf461db87b44a87def475d251bf03b997f7c07d9680592d75dbbfaad0b",
     "dist/wardrobe-three.js": "dba92d5835477d89a68c90dc6bcc1026d78c8bfa1b3aaa0c8dd47d9b83aa7e9a",
-    "dist/app.js": "3bc984090acd1d1afa6c075b432d0f36305fd2c511109a63d4efeff18b47d8da",
-    "dist/client.js": "74f83bcc6856e70b4ad73c70a191248cb82da405720b63db03bf366c441f4364",
-    "dist/preview.js": "f2e83520dddc110da7446c37028bf79daffaaa868bc4d6120c36131b4c9c482c",
+    "dist/app.js": "39ecba458e713da2593f4d9cb28acf4b2fe7bd2f080644db0b18aa8231eebb0b",
+    "dist/client.js": "6305e86232e72aff000069ff28193ca7b97a3ebc3144f7a67edcc22682b9b3ad",
+    "dist/preview.js": "8241a6b19fd4be381471dc78ae9438081ede558df6624f29475656df4760b2e4",
     "dist/platform.js": "8f06b8b8adabc3d252b06fccac253702a35a62a012388e7c03b5e7ba287befa8",
     "dist/local-world.js": "2d04e5ba3f361a6be228657713cc2f3e6060cba536856ddbc7306dc5e7e9078f",
     "dist/teacher.js": "5f62304d565a6361cc27dad6b3e717a9d598b67a79c96bb40551e11101e40156",
     "dist/mongle.js": "0d7cd6eafb83ed69778b90fb07c485978e8c7882c94579cc4feeb940a0e63584",
-    "dist/early.js": "be68fbff0da752aaf026de0f76b9250eda1b2867329c54844af6e71abb8807b0",
+    "dist/early.js": "bba2822195e039540e6685a876659c8c2ace3d3db480b6add9cd214ba35c2691",
     "preview.html": "fb2cc9563e935c6e2a35b0943a62041d6ff82e72ba286f0d5b3865d417f9ac03"
   }
 }

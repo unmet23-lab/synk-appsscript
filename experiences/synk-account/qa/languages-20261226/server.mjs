@@ -16,6 +16,8 @@ export const PEOPLE = {
   u: { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', email: 'not.yet@example.com', password: 'example-pass-4', way: 'email', waiting: true },
   o: { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email: 'new.member@example.com', password: 'example-pass-3', way: 'google', joining: true },
 };
+/** 회원 이름. 플랫폼의 영어 사전에 있는 낱말과 일부러 같게 두었다. 화면의 말이 무엇이든 이름은 적으신 그대로여야 한다 */
+export const NAME = '솔리오';
 const ACCOUNT = path.join(import.meta.dirname, '../..'), GIVEN = process.argv.find((x) => x.startsWith('--site='))?.slice(7); // 공개 후보(patch-live.mjs가 지은 id/와 account/)를 먼저 내주고, 거기 없는 것은 이 작업본의 것이다
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/json' };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': '*' };
@@ -96,7 +98,7 @@ export async function serve(context, { now, teacher = null, world = null }) {
     if (view === 'registration') return json(200, { ok: true, registration: p.joining && !joined.has(p.id) ? { required: true, completed: false, phoneVerificationRequired: true } : { required: false, completed: true, phoneVerificationRequired: false } });
     if (data.action === 'complete-google-registration') { joined.add(p.id); return json(200, { ok: true }); }
     if (data.action === 'abandon-google-signup') { session.live = false; return json(200, { ok: true, abandoned: true }); }
-    if (at.endsWith('/synk-account') && request.method() === 'GET') return json(200, { ok: true, account: { synk_user_id: p.id, status: 'active', profile: {}, profile_revision: 1, providers: [p.way] }, memberships: [], entitlements: [], learning: { enabled: false, revision: 1 }, capabilities: { learningSync: true },
+    if (at.endsWith('/synk-account') && request.method() === 'GET') return json(200, { ok: true, account: { synk_user_id: p.id, status: 'active', profile: { display_name: NAME }, profile_revision: 1, providers: [p.way] }, memberships: [], entitlements: [], learning: { enabled: false, revision: 1 }, capabilities: { learningSync: true },
       sessions: [{ id: 'here', product: 'world', label: '', current: true, revoked: false, last_seen: new Date(now).toISOString() }], dataRequests: [] });
     return json(200, { ok: true });
   });

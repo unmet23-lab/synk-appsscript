@@ -40,6 +40,10 @@ export function signInLanguage(win = globalThis, now = Date.now()) {
   } catch { return 'ko'; }
 }
 
+// 한 화면의 말은 한 번만 정한다. 먼저 뜨는 작은 판(early.mjs)과 전체 묶음이 따로 정하면, 그사이 다른 탭에서 말을 바꾸셨을 때 한 화면에 두 말이 섞인다.
+const SET = Symbol.for('synk.id.lang');
+export const pageLanguage = (win = globalThis) => win[SET] ??= signInLanguage(win);
+
 const known = lang => SIGN_IN.includes(lang) ? lang : null;
 const recent = (at, now) => Number.isFinite(at) && at <= now && now - at < DAY;
 const opened = (win, name) => { try { return win[name] ?? null; } catch { return null; } }; // 저장을 막은 브라우저는 저장소를 열기만 해도 던진다

@@ -5,7 +5,7 @@
 //   {n} {email} {name} {action} {button}   그때그때 값이 들어가는 자리(SLOTS)
 //   {0} {1} {2}                            문장 안의 링크나 굵은 글이 놓이는 자리. 말마다 어순이 달라 그 요소를 옮겨 놓는다(overlay.mjs의 frames)
 //   「단추」                                 영어는 “ ”, 몽골어는 « »로 감싸고 그 단추의 옮긴 이름과 똑같이 적는다
-import { signInLanguage } from './account-language.mjs';
+import { pageLanguage } from './account-language.mjs';
 import { startOverlay } from './overlay.mjs';
 import { englishFor } from './english-overlay.mjs';
 import { FIRST, ACCOUNT } from './sign-in-first.mjs';
@@ -346,8 +346,8 @@ const ONLY_HERE = {
   action: { 로그인: ['sign-in', 'Нэвтрэх'], '가입 메일': ['sign-up email', 'Бүртгэлийн имэйлийн'], '비밀번호 재설정 메일': ['password reset email', 'Нууц үг сэргээх имэйлийн'], '비밀번호 변경': ['password change', 'Нууц үг солих'],
     '이메일 변경 확인': ['email change', 'Имэйл солихыг баталгаажуулах'], '계정 연결': ['account connection', 'Бүртгэл холбох'], '확인 메일': ['confirmation email', 'Баталгаажуулах имэйлийн'] },
 };
-const SLOTS = { n: '(\\d+)', email: '(\\S+)', name: '([^.?!…]+?)', button: '「(.+?)」[을를]', action: `(${Object.keys(ONLY_HERE.action).join('|')})` };
-const SLOT = /\{([a-z]+)\}/g;
+const SLOTS = { n: '(\\d+)', email: '(\\S+)', name: '([^.?!…]+?)', button: '「([^」]+)」[을를]', action: `(${Object.keys(ONLY_HERE.action).join('|')})` };
+const SLOT = /\{([a-z]+)\}/g, HANGUL = /[가-힣]/;
 
 // 한국어 글을 받아 그 말로 옮긴 글을 돌려준다. 모르는 글이면 null
 export function wordsIn(lang) {
@@ -360,8 +360,10 @@ export function wordsIn(lang) {
   const known = text => {
     if (whole.has(text)) return whole.get(text);
     for (const { slots, shape, pattern } of shapes) {
-      const hit = pattern.exec(text);
-      if (hit) return shape.replace(SLOT, (_, slot) => { const value = hit[slots.indexOf(slot) + 1];return ONLY_HERE[slot]?.[value]?.[at - 1] ?? whole.get(value) ?? value; });
+      const hit = pattern.exec(text); if (!hit) continue;
+      const values = slots.map((slot, i) => ONLY_HERE[slot]?.[hit[i + 1]]?.[at - 1] ?? whole.get(hit[i + 1]) ?? hit[i + 1]);
+      // 빈자리에 모르는 한국어가 왔으면 그 문장이 아니다(「이미 다른 기기에 로그인했어요.」의 앞부분은 제품 이름이 아니다). 손님의 이메일은 한글이어도 그대로 둔다
+      if (!values.some(value => HANGUL.test(value) && !value.includes('@'))) return shape.replace(SLOT, (_, slot) => values[slots.indexOf(slot)]);
     }
     return null;
   };
@@ -381,12 +383,13 @@ const KEPT = '로그인 정보는 유지했으니 「연결 다시 확인」을 
 
 /** 로그인 화면을 고르신 말로 보인다. sorry는 서버가 준 한국어 오류처럼 표에 없는 오류가 떴을 때 대신 보이는 글(표에 있는 한국어)이다. 까닭을 모르고 쓰는 글이라 까닭을 단정하지 않는다.
  *  로그인이 된 뒤의 오류는 로그인 실패로 덮지 않는다. 뒤에 KEPT가 붙었으면 계정 연결의 오류로 보이고, 내 계정이 이미 열렸으면 앱이 적은 그대로 둔다.
- *  내 계정 구역(ACCOUNT)에는 이 표를 쓰지 않는다. 물음은 한국어인데 「취소」만 영어가 되는 것처럼 겹치는 낱말만 바뀌기 때문이다 */
-export function speakSignIn({ doc = globalThis.document, win = globalThis, sorry }) {
-  const lang = signInLanguage(win); if (lang === 'ko') return;
+ *  내 계정 구역(ACCOUNT)에는 이 표를 쓰지 않는다. 물음은 한국어인데 「취소」만 영어가 되는 것처럼 겹치는 낱말만 바뀌기 때문이다. 그래서 통째로 한국어로 둔다.
+ *  accountEnglish는 전부터 영어 사전을 쓰던 화면(/id/와 플랫폼 연결)만 켠다. 거기서는 영어일 때 그 사전에 있는 글이 전처럼 바뀐다 */
+export function speakSignIn({ doc = globalThis.document, win = globalThis, sorry, accountEnglish = false }) {
+  const lang = pageLanguage(win); if (lang === 'ko') return;
   const words = wordsIn(lang), platform = lang === 'en' ? englishFor : () => null;
   const signedIn = () => doc.getElementById('account')?.getAttribute('hidden') === null;
   const lost = element => !!element?.closest('.notice.error') && !signedIn();
-  startOverlay({ doc, lang, frames: true, keep: lang === 'mn' ? ACCOUNT : '',
+  startOverlay({ doc, lang, frames: true, keep: lang === 'en' && accountEnglish ? '' : ACCOUNT,
     find: (text, element) => element?.closest(ACCOUNT) ? platform(text) : words(text) ?? platform(text) ?? (lost(element) ? words(text.trim().endsWith(KEPT) ? `계정 연결을 확인하지 못했어요. ${KEPT}` : sorry) : null) });
 }
