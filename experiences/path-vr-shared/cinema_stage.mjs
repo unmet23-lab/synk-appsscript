@@ -76,6 +76,14 @@ export function planPosterSwap({ a, b, target }, key) {
   return { a: key, b, target: 0, changed: true };
 }
 
+/** Chrome takes a fast swipe on the canvas for a page still gliding, even with touch-action: none, and swallows the taps of
+ *  the next second (no click ever comes). Stopping the move ends the glide. touchstart is never stopped, and an iPhone gets
+ *  nothing at all: there a stopped touch would kill the swipe back from the left edge of the screen. */
+export function holdSwipe(canvas) {
+  if (globalThis.CSS?.supports?.('-webkit-touch-callout', 'none')) return;
+  canvas.addEventListener('touchmove', (event) => { if (event.cancelable) event.preventDefault(); }, { passive: false });
+}
+
 const FRONT_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -519,6 +527,7 @@ export function defineCinemaStage(THREE, theme) {
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('pointerleave', () => { hoverProp = null; });
+    holdSwipe(canvas);
     canvas.style.cursor = 'grab';
 
     // ---------- Video playback ----------

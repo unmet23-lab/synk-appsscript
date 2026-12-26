@@ -5,7 +5,7 @@
  * full-view fade driven by the page; the camera is never moved by the program.
  * It plugs into the interview room's createStrictVR as its `createStage` dependency, so session
  * entry, seated anchoring and exit stay the reviewed interview code. */
-import { seatedAnchorFromPose, previewLookAfter, PREVIEW_COMFORT } from '../../interview/film/strict-vr.mjs';
+import { seatedAnchorFromPose, previewLookAfter, holdSwipe, PREVIEW_COMFORT } from '../../interview/film/strict-vr.mjs';
 import { HUD, CANVAS_FONT, paintHud, pickHudButton, hudKey } from './hud.mjs';
 
 export const STAGE = Object.freeze({
@@ -309,6 +309,7 @@ export async function buildWorkdayStage({ mount, getFrameState = () => [], getSt
     if (event.key === 'Home') resetLook(); else turn(event.key === 'ArrowLeft' ? 1 : -1);
   };
   renderer.domElement.style.touchAction = 'none';
+  holdSwipe(renderer.domElement);
   renderer.domElement.addEventListener('pointerdown', down); renderer.domElement.addEventListener('pointermove', move); renderer.domElement.addEventListener('pointerup', up); renderer.domElement.addEventListener('pointercancel', cancel);
   globalThis.addEventListener('resize', resize); globalThis.addEventListener('keydown', keydown);
 
