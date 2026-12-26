@@ -14,7 +14,7 @@ const 오늘 = '2026-12-26';
 
 const 위비티줄 = (번호, 제목, 분야 = '영상/UCC/사진', 남은 = 'D-30') => `<li><div class="tit">\n <a href="?c=find&s=1&mode=ing&gub=2&cidx=32&gbn=view&gp=1&ix=${번호}">${제목} <span class="stat new">신규</span></a>\n <div class="sub-tit">분야 : ${분야}</div>\n </div>\n <div class="organ">가상전자</div>\n <div class="day">\n ${남은}\t<span class="dday ing">접수중</span></div></li>`;
 const 토막 = {
-  wevity: [위비티줄(113091, '가상전자 AI 영상 공모전'), { id: '113091', title: '가상전자 AI 영상 공모전', host: '가상전자', cats: ['영상/UCC/사진'], end: '2027-01-24', url: 'https://www.wevity.com/?c=find&s=1&gbn=view&ix=113091' }],
+  wevity: [위비티줄(113091, '가상전자 AI 영상 공모전'), { id: '113091', title: '가상전자 AI 영상 공모전', host: '가상전자', cats: ['영상/UCC/사진'], end: '2027-01-25', url: 'https://www.wevity.com/?c=find&s=1&gbn=view&ix=113091' }],
   contestkorea: ['<a class="title">메뉴</a><div class="list_style_2"><ul><li><div class="title"><a href="view.php?int_gbn=1&Txt_bcode=031210001&str_no=202612160009"><span class="category">사진•영상•영화제</span><span class="txt">창립 50주년 기념 가족사랑 공모전</span></a></div>'
     + '<ul class="host"><li class="icon_1"><strong>주최</strong> . 가상회사 </li><li class="icon_2"><strong>대상</strong> .\n 일반인 , 해당자 ▶ </li></ul><div class="date"><span class="step-1"><em>접수</em>\n 12.14~01.03 </span></div></li></ul><div class="pagination">1</div>',
   { id: '202612160009', title: '창립 50주년 기념 가족사랑 공모전', host: '가상회사', target: ['일반인', '해당자'], cats: ['사진•영상•영화제'], end: '2027-01-03', posted: '2026-12-16', url: 'https://www.contestkorea.com/sub/view.php?int_gbn=1&Txt_bcode=031210001&str_no=202612160009' }],
@@ -41,12 +41,14 @@ const 토막 = {
 };
 
 test('목록 꼴: 열두 곳마다 번호, 제목, 주최, 마감, 올린 날, 글 주소를 읽는다', async () => {
-  const { 곳들 } = await 부르기('lib/목록보기.mjs');
+  const { 곳들 } = await 부르기('lib/목록보기.mjs'), 밤 = (await 부르기('lib/바탕.mjs')).서울에서(오늘, '22:30');
   assert.deepEqual(곳들.map((c) => c.id).sort(), Object.keys(토막).sort());
-  for (const 곳 of 곳들) assert.deepEqual(곳.읽기(토막[곳.id][0], 오늘), [토막[곳.id][1]], 곳.이름);
+  for (const 곳 of 곳들) assert.deepEqual(곳.읽기(토막[곳.id][0], 밤), [토막[곳.id][1]], 곳.이름);
   for (const 곳 of 곳들) for (const 쪽 of 곳.쪽들) assert.match(쪽, /^https:\/\//, '목록은 모두 https로 연다');
   const 영화 = 곳들.find((c) => c.id === 'aifilmcontests');
   assert.equal(영화.읽기(토막.aifilmcontests[0].replace('0.9<', '0.35<'))[0].shut, true, 'AI 영화제 모음은 끝난 대회의 무게를 0.35로 적는다');
+  const 위비티 = 곳들.find((c) => c.id === 'wevity');
+  assert.equal(위비티.읽기(위비티줄(1, '공모', '아이디어', 'D-31'), 밤 - 14 * 3600_000)[0].end, '2027-01-25', '남은 날은 아침에 하루 많게 적힌다');
   const 콘코 = 곳들.find((c) => c.id === 'contestkorea');
   assert.equal(콘코.읽기(토막.contestkorea[0].replace('01.03', '07.31'))[0].end, '2027-07-31', '해가 없는 마감은 올린 날 뒤로 처음 오는 날이다');
 });
@@ -90,7 +92,7 @@ test('첫날은 걸린 번호를 모두 본 것으로 적고 번호가 큰 여�
   const r = await p.보기();
   assert.deepEqual([r.sites[0].fresh, r.담음, r.뺌], [2, 1, { '안 보는 갈래': 1 }]);
   const x = p.글들().items.find((y) => y.id === 'wevity-200');
-  assert.deepEqual([x.site, x.title, x.end, x.official, x.url], ['위비티', '가상전자 AI 영상 공모전', '2027-01-25', 'https://gasang.example/contest?a=1&b=2', 글주소(200)]);
+  assert.deepEqual([x.site, x.title, x.end, x.official, x.url], ['위비티', '가상전자 AI 영상 공모전', '2027-01-26', 'https://gasang.example/contest?a=1&b=2', 글주소(200)]);
   assert.match(x.body, /AI로 만든 영상을 받는다\.\n마감 1월 24일/);
   assert.doesNotMatch(x.body, /버릴 글|gasang@/, '스크립트와 연락처는 담지 않는다');
   assert.match(x.officialBody, /^가상전자 AI 영상 공모전\n공식 요강\./, '공식 쪽은 메뉴를 건너뛰고 공고 이름부터 담는다');
@@ -105,6 +107,16 @@ test('우리 분야만 모으는 목록은 처음 여는 밤에도 열린 대회
   p.사이트[영화.쪽들[0]] = [...Array.from({ length: 12 }, (_, i) => 줄(`gasang-${i}-ai-awards`, '0.9')), 줄('gasang-old-awards', '0.35')].join('');
   const r = await p.보기({ 곳목록: [영화] });
   assert.deepEqual([r.sites[0].rows, r.sites[0].fresh, r.담음], [13, 12, 12]);
+});
+
+test('처음 여는 밤에는 오래 걸려 있던 공모도 제목이 우리 말이면 담고, 글 쪽의 마감이 목록의 셈을 이긴다', async (t) => {
+  const p = await 판(t);
+  p.목록([위비티줄(9, '우리가 놓친 AI 영상 공모전'), 위비티줄(8, '오래된 사진 공모전'), 위비티줄(7, '이미 끝난 영상 공모전'), ...옛줄]);
+  p.사이트[글주소(9)] = '<input name="during" value="2026-11-01 ~ 2027-03-10"><p>본문</p>';
+  p.사이트[글주소(7)] = '<input name="during" value="2026-11-01 ~ 2026-12-26"><p>본문</p>';
+  const r = await p.보기();
+  assert.deepEqual(p.글들().items.filter((x) => /^wevity-[789]$/.test(x.id)).map((x) => [x.id, x.end]), [['wevity-9', '2027-03-10']]);
+  assert.equal(r.뺌['끝난 글'], 1);
 });
 
 test('이미 카드에 있는 공고와 마감이 지난 글은 빼고, 제목이 같아도 마감, 회차, 주최가 다르면 다른 공고라 담는다', async (t) => {

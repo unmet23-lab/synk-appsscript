@@ -23,7 +23,7 @@ const 본문한도 = 4000, 공식한도 = 3000, 붙임한도 = 130_000;
 
 /* ── 글 다루기 ────────────────────────────────────────────── */
 
-const 이름표 = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', middot: '·', bull: '•', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', copy: '©' };
+const 이름표 = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', middot: '·', bull: '•', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', copy: '©', times: '×', rarr: '→', raquo: '»' };
 const 풀기 = (s) => String(s ?? '').replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (m, d, x, n) => {
   if (n) return 이름표[n.toLowerCase()] ?? m;
   const c = d ? Number(d) : parseInt(x, 16);
@@ -37,10 +37,10 @@ const 두 = (n) => String(n).padStart(2, '0');
 const 날짜 = (s) => { const m = /(?<!\d)(?:20)?(\d\d)\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?!\d)/.exec(s || ''); return m ? `20${m[1]}-${두(m[2])}-${두(m[3])}` : null; };
 const 날더하기 = (날, n) => new Date(Date.parse(날) + n * 하루).toISOString().slice(0, 10);
 const 때의날 = (s) => { const t = Date.parse(s || ''); return Number.isFinite(t) ? 서울날(t) : null; };
-/** 해가 없는 마감 「01.29」에 해를 붙인다. 마감은 올린 날보다 앞설 수 없으니 올린 날 뒤로 처음 오는 그 날이다. */
-function 해붙이기(월일, 올린날) {
-  const m = /(\d{1,2})\s*\.\s*(\d{1,2})/.exec(월일 || ''), 해 = Number(올린날.slice(0, 4));
-  return (m && [해, 해 + 1].map((y) => `${y}-${두(m[1])}-${두(m[2])}`).find((d) => Number.isFinite(Date.parse(d)) && d >= 올린날)) || null;
+/** 해가 없는 마감 「01.29」에 해를 붙인다: 이 날(마감보다 앞서는 것이 분명한 날) 뒤로 처음 오는 그 날이다. */
+function 해붙이기(월일, 이날) {
+  const m = /(\d{1,2})\s*\.\s*(\d{1,2})/.exec(월일 || ''), 해 = Number(이날.slice(0, 4));
+  return (m && [해, 해 + 1].map((y) => `${y}-${두(m[1])}-${두(m[2])}`).find((d) => Number.isFinite(Date.parse(d)) && d >= 이날)) || null;
 }
 
 /** 쪽(HTML) → 화면에 보이는 글 줄들. */
@@ -70,7 +70,8 @@ function 메뉴빼기(줄, 메뉴) {
 }
 
 /* ── 목록 열두 곳 ─────────────────────────────────────────── */
-// 읽기(글, 오늘) → [{ id, title, host, end, posted, url, target, cats, shut, soft }]. 없는 칸은 비운다.
+// 읽기(글, now) → [{ id, title, host, end, posted, url, target, cats, shut, soft }]. 없는 칸은 비운다.
+// 공식과 마감은 글 쪽(HTML)에서 공식 주소와 마감 날을 찾는 식이다. 글 쪽의 마감이 목록의 셈을 이긴다.
 // 메뉴는 글 쪽에서 뺄 메뉴 줄을 아는 곳이다: true면 그 목록 쪽, 주소면 그 쪽을 한 번 더 연다.
 // 첫날은 처음 여는 밤에 담을 글 수(없으면 여덟)다. 우리 분야만 모으는 작은 목록은 걸린 것을 다 담는다.
 // posted는 사이트가 적은 올린 날, shut은 목록이 이미 끝났다고 하거나 우리가 볼 꼴이 아닌 글, soft는 주소로 어림한 제목(진짜 제목은 글 쪽에서 읽는다)이다.
@@ -86,19 +87,20 @@ const 자격말 = /^(?:제한없음|누구나|일반인|외국인|직장인|청�
 const 대회말 = /대회|해커톤|공모|챌린지|경진|hackathon|challenge|competition|contest/i;
 
 export const 곳들 = Object.freeze([
-  { id: 'wevity', 이름: '위비티', 메뉴: true, 공식: /name=["']homepage["'][^>]*value=["']([^"']+)/,
+  { id: 'wevity', 이름: '위비티', 메뉴: true, 공식: /name=["']homepage["'][^>]*value=["']([^"']+)/, 마감: /name=["']during["'][^>]*value=["'][^"']*?~\s*(20\d\d\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2})/,
     쪽들: [32, 4, 90].flatMap((c) => [위비티쪽(c, 'ing', 1), 위비티쪽(c, 'ing', 2), 위비티쪽(c, 'soon', 1), 위비티쪽(c, 'soon', 2), 위비티쪽(c, 'future', 1)]),
-    읽기: (글, 오늘) => [...글.matchAll(/<div class="tit">\s*<a href="[^"]*?[?&]ix=(\d+)[^"]*">([\s\S]*?)<\/a>\s*<div class="sub-tit">\s*분야\s*:\s*([^<]*)<\/div>\s*<\/div>\s*<div class="organ">([\s\S]*?)<\/div>\s*<div class="day">\s*([^<]*)/g)]
+    // 남은 날(D-n)은 반올림이다: 아침에는 마감까지 날수에 하루를 더해, 밤에는 날수 그대로 적힌다.
+    읽기: (글, now) => [...글.matchAll(/<div class="tit">\s*<a href="[^"]*?[?&]ix=(\d+)[^"]*">([\s\S]*?)<\/a>\s*<div class="sub-tit">\s*분야\s*:\s*([^<]*)<\/div>\s*<\/div>\s*<div class="organ">([\s\S]*?)<\/div>\s*<div class="day">\s*([^<]*)/g)]
       .map(([, id, 제목, 분야, 주최, 남은]) => ({ id, title: 글자(제목.replace(/<span class=['"]stat[^>]*>[^<]*<\/span>/g, ' ')), host: 글자(주최), cats: 나누기(글자(분야)),
-        end: /D-(\d+)/.test(남은) ? 날더하기(오늘, Number(/D-(\d+)/.exec(남은)[1]) - 1) : null, url: `https://www.wevity.com/?c=find&s=1&gbn=view&ix=${id}` })) },
+        end: /D-(\d+)/.test(남은) ? 서울날(now + (Number(/D-(\d+)/.exec(남은)[1]) - 0.5) * 하루) : null, url: `https://www.wevity.com/?c=find&s=1&gbn=view&ix=${id}` })) },
   { id: 'contestkorea', 이름: '콘테스트코리아', 메뉴: true, 공식: /btn_Homelink[^>]*?val2="([^"]+)"|val2="([^"]+)"[^>]*btn_Homelink/,
     쪽들: 콘코분야.map((b) => `https://www.contestkorea.com/sub/list.php?displayrow=100&int_gbn=1&Txt_bcode=${b}&page=1`),
-    읽기: (글) => (글.split('class="list_style_2"')[1] || '').split('class="pagination')[0].split('<div class="title">').slice(1).flatMap((c) => {
+    읽기: (글, now) => (글.split('class="list_style_2"')[1] || '').split('class="pagination')[0].split('<div class="title">').slice(1).flatMap((c) => {
       const n = /Txt_bcode=(\d+)&(?:amp;)?str_no=((\d{4})(\d\d)(\d\d)\d+)/.exec(c), 잡 = (꼴) => 글자(꼴.exec(c)?.[1]);
       if (!n) return [];
-      const posted = `${n[3]}-${n[4]}-${n[5]}`;
+      const posted = `${n[3]}-${n[4]}-${n[5]}`, 남은 = Number(/<span class="day"[^>]*>\s*D-(\d+)/.exec(c)?.[1] || 0); // 한 해 넘게 남은 글(D-370)은 남은 날로만 해를 안다
       return [{ id: n[2], title: 잡(/<span class="txt">([\s\S]*?)<\/span>/), host: 잡(/<strong>주최<\/strong>\s*\.?\s*([\s\S]*?)<\/li>/), target: 나누기(잡(/<strong>대상<\/strong>\s*\.?\s*([\s\S]*?)<\/li>/).replace(/▶/g, '')),
-        cats: [잡(/<span class="category">([\s\S]*?)<\/span>/)], end: 해붙이기(잡(/<em>접수<\/em>\s*([\s\S]*?)<\/span>/).split('~').at(-1), posted), posted,
+        cats: [잡(/<span class="category">([\s\S]*?)<\/span>/)], end: 해붙이기(잡(/<em>접수<\/em>\s*([\s\S]*?)<\/span>/).split('~').at(-1), 남은 > 3 ? 서울날(now + (남은 - 3) * 하루) : posted), posted,
         url: `https://www.contestkorea.com/sub/view.php?int_gbn=1&Txt_bcode=${n[1]}&str_no=${n[2]}` }];
     }) },
   { id: 'thinkyou', 이름: '씽유', 메뉴: true, 공식: /<a href="([^"]+)"[^>]*data-contest-click="homepage"/,
@@ -112,22 +114,22 @@ export const 곳들 = Object.freeze([
       return { id: String(r.cl_srl), title: 글자(r.cl_title), host: 글자(r.cl_host), end: 날짜(String(r.cl_date).split('~')[1]),
         cats: 배지.filter((b) => !자격말.test(b)), target: 배지.filter((b) => 자격말.test(b)), url: `https://www.all-con.co.kr/view/contest/${r.cl_srl}` };
     }) },
-  { id: 'aigongmomoa', 이름: 'AI공모모아', 메뉴: 'https://www.aigongmomoa.com/', 공식: /<a class="cta" href="([^"]+)"/,
+  { id: 'aigongmomoa', 이름: 'AI공모모아', 메뉴: 'https://www.aigongmomoa.com/', 공식: /<a class="cta" href="([^"]+)"/, 마감: /<dt>마감<\/dt>\s*<dd>[^<]*?(20\d\d\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2})/,
     쪽들: ['https://www.aigongmomoa.com/sitemap.xml'], 읽기: 사이트맵(/\/p\/([^/]+)\.html$/, { 날믿기: true }) },
-  { id: 'studio486', 이름: '486스튜디오', 메뉴: 'https://contest.486studio.com/', 공식: /<a class="btn official-button" href="([^"]+)"/,
+  { id: 'studio486', 이름: '486스튜디오', 메뉴: 'https://contest.486studio.com/', 공식: /<a class="btn official-button" href="([^"]+)"/, 마감: /<dt>접수 마감[^<]*<\/dt>\s*<dd>\s*<time datetime="(20\d\d-\d\d-\d\d)/,
     쪽들: ['https://contest.486studio.com/sitemap.xml'], 읽기: 사이트맵(/\/contests\/(\d{4}\/([^/]+))$/, { 날믿기: true }) },
-  { id: 'hackable', 이름: '해커블', 메뉴: 'https://hackable.co.kr/', 공식: /<a href="(https?:\/\/[^"]+)"[^>]*>(?:(?!<\/a>)[\s\S])*?참여하기/,
+  { id: 'hackable', 이름: '해커블', 메뉴: 'https://hackable.co.kr/', 공식: /<a href="(https?:\/\/[^"]+)"[^>]*>(?:(?!<\/a>)[\s\S])*?참여하기/, 마감: /<header[\s\S]*?<span[^>]*>[^<]*~\s*(20\d\d\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2})/,
     쪽들: ['https://hackable.co.kr/sitemap.xml'], 읽기: 사이트맵(/\/project\/[a-z-]+\/(\d+)-([^/]+)$/) },
-  { id: 'aifilmcontests', 이름: 'AI 영화제 모음', 첫날: 100, 메뉴: 'https://aifilmcontests.com/', 공식: /"@type":\s*"Event"[\s\S]{0,1500}?"url":\s*"(https?:[^"]+)"/,
+  { id: 'aifilmcontests', 이름: 'AI 영화제 모음', 첫날: 100, 메뉴: 'https://aifilmcontests.com/', 공식: /"@type":\s*"Event"[\s\S]{0,1500}?"url":\s*"(https?:[^"]+)"/, 마감: /"validThrough":\s*"(20\d\d-\d\d-\d\d)/,
     쪽들: ['https://aifilmcontests.com/sitemap.xml'], 읽기: 사이트맵(/\/contests\/((?!(?:closing-soon|free|cash-prizes|new|student)$)([^/]+))$/, { 끝무게: '0.35' }) },
-  { id: 'kstartup', 이름: 'K-Startup', 메뉴: 'https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do', 공식: /신청방법<\/p>[\s\S]{0,1500}?(https?:\/\/[^'"\s)<]+)/,
+  { id: 'kstartup', 이름: 'K-Startup', 메뉴: 'https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do', 공식: /신청방법<\/p>[\s\S]{0,1500}?(https?:\/\/[^'"\s)<]+)/, 마감: /id="(?:aplyPeriod|rcptPeriod)"[^>]*>[^<]*?~\s*(20\d\d\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2})/,
     쪽들: ['https://www.k-startup.go.kr/web/contents/rss/bizpbanc-ongoing.do'],
     읽기: (글) => [...글.matchAll(/<item>([\s\S]*?)<\/item>/g)].flatMap(([, c]) => {
       const 잡 = (t) => c.split(`<${t}>`)[1]?.split(`</${t}>`)[0], id = /[?&]id=(\d+)/.exec(풀기(잡('link')))?.[1];
       return id ? [{ id, title: 풀기(풀기(잡('title'))).replace(/\s+/g, ' ').trim(), posted: 때의날(잡('pubDate')), url: `https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&id=${id}` }] : [];
     }) },
   { id: 'devpost', 이름: '데브포스트', 글쪽: false,
-    쪽들: [1, 2, 3, 4, 5].map((n) => `https://devpost.com/api/hackathons?search=ai&status[]=open&page=${n}`),
+    쪽들: [1, 2, 3, 4, 5, 6, 7].map((n) => `https://devpost.com/api/hackathons?search=ai&status[]=open&page=${n}`),
     읽기: (글) => JSON.parse(글).hackathons.map((h) => ({ id: String(h.id), title: 글자(h.title), host: 글자(h.organization_name), shut: h.invite_only === true, url: h.url,
       end: (([, 달, 날, 해]) => (해 ? `${해}-${두('JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(달) / 3 + 1)}-${날}` : null))(/([A-Z][a-z]{2}) (?:\d\d - )?(\d\d), (\d{4})$/.exec(h.submission_period_dates || '') || []),
       note: [`기간 ${h.submission_period_dates}`, `상금 ${글자(h.prize_amount)}`, `자리 ${h.displayed_location?.location}`, `주제 ${(h.themes || []).map((x) => x.name).join(', ')}`].join(', ') })) },
@@ -143,6 +145,9 @@ export const 곳들 = Object.freeze([
     }) },
 ]);
 
+/** 공식 쪽으로 적혀 있어도 코드가 열지 않는 곳: 자동 읽기를 받지 않는 접수 대행 사이트다. 주소는 남긴다. */
+const 안여는곳 = /(?:^|\.)(?:linkareer|filmfreeway)\.com$/;
+
 /* ── 새 글 고르기 ─────────────────────────────────────────── */
 
 const 아이들 = new Set(['유치원', '유아', '어린이', '초등학생', '중학생', '고등학생', '청소년']);
@@ -150,7 +155,7 @@ const 안보는갈래 = /콩쿠르|스포츠|요리|오디션|서포터즈|봉�
 const 먼저볼말 = /AI|인공지능|영상|UCC|숏폼|콘텐츠|영화|크리에이터|해커톤|에이전트|에세이|수기|기획|아이디어|창업/i;
 /** 뚜렷이 우리 것이 아닌 글만 뺀다. 애매한 글은 GPT가 읽고 가른다. */
 function 뺄까닭(r, 오늘) {
-  if (r.shut || (r.end && r.end < 오늘)) return '끝난 글';
+  if (r.shut || (r.end && r.end <= 오늘)) return '끝난 글'; // 밤에 열어 오늘 끝나는 글은 낼 수 없다
   if (r.target?.length && r.target.every((t) => 아이들.has(t))) return '어린이와 청소년만';
   if (r.cats?.length && r.cats.every((c) => 안보는갈래.test(c)) && !/AI|인공지능|영상|UCC|숏폼|콘텐츠|크리에이터/i.test(r.title || '')) return '안 보는 갈래';
   return null;
@@ -201,7 +206,7 @@ const 아는칸 = (c) => (c ? { title: c.title, officialUrl: c.officialUrl || nu
 /* ── 밤마다 한 바퀴 ───────────────────────────────────────── */
 
 /** 목록 보기 한 바퀴 → { sites, 담음, 남음 }. 옵션은 시험이 갈아 끼우는 자리(지금 · 읽기 · 곳목록 · 간격ms). */
-export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now, 읽기 = 공개쪽.읽기, 곳목록 = 곳들, 간격ms = 1100, 글한도 = 120 } = {}) {
+export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now, 읽기 = 공개쪽.읽기, 곳목록 = 곳들, 간격ms = 1100, 글한도 = 250 } = {}) {
   const now = 지금(), 오늘 = 서울날(now);
   // 있는 파일을 읽지 못하면 던지고 끝낸다(다음 밤에 다시 돈다) — 아직 안 읽은 글을 빈 목록으로 덮지 않게.
   const 장부 = { titles: [], ...읽기JSON(장부파일(뿌리), {}) };
@@ -233,7 +238,7 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
     await Promise.all(곳.쪽들.map(async (쪽) => {
       try {
         const 글 = await 묻기(쪽);
-        for (const r of 곳.읽기(글, 오늘)) if (!/^(?:undefined|null|\s*)$/.test(r.id) && !글줄.has(r.id)) 글줄.set(r.id, r);
+        for (const r of 곳.읽기(글, now)) if (!/^(?:undefined|null|\s*)$/.test(r.id) && !글줄.has(r.id)) 글줄.set(r.id, r);
         if (곳.메뉴 === true) 메뉴 ??= new Set(펴기(글));
       } catch (e) { 탈.push(한줄(e.message, 80)); }
     }));
@@ -247,9 +252,10 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
       return { 곳, 메뉴, 새글: [], 칸: { ...칸, badDay: 오늘, fails: (앞.fails || 0) + 또, ...(이상 && { odd: (앞.odd || 0) + 또 }) }, 표: { ok: false, rows: 모두.length, why } };
     }
     // 처음 여는 곳은 요 사흘 안에 올라온 글만(올린 날을 모르면 번호가 큰 차례로, 번호가 숫자가 아니면 적힌 차례로 첫날 몫만) 새 글로 본다.
+    // 다만 마감을 아는 목록에서 제목이 우리 말인 공모는 오래 걸려 있었어도 담는다(이미 아는 공고는 아래에서 빠진다).
     const 산것 = 새것.filter((r) => !r.shut), 수번호 = 산것.filter((r) => /^\d+$/.test(r.id)).sort((a, b) => b.id - a.id);
     const 첫몫 = new Set((수번호.length ? 수번호 : 산것).slice(0, 곳.첫날 || 8));
-    const 새글 = 처음 || 이상 ? 새것.filter((r) => (r.posted ? r.posted >= 날더하기(오늘, -3) : 첫몫.has(r))) : 새것;
+    const 새글 = 처음 || 이상 ? 새것.filter((r) => (r.posted ? r.posted >= 날더하기(오늘, -3) : 첫몫.has(r)) || (r.end && 먼저볼말.test(r.title || ''))) : 새것;
     return { 곳, 메뉴, 모두, 새글, 칸: { okAt: iso(now), fails: 0, seen: { ...칸.seen } }, 표: { ok: true, rows: 모두.length, ...(탈.length && { why: `${곳.쪽들.length}쪽 가운데 ${탈.length}쪽을 못 열었다(${탈[0]})` }) } };
   }));
 
@@ -274,16 +280,18 @@ export async function 목록보기({ 뿌리 = 기본뿌리(), 지금 = Date.now,
       const html = await 묻기(r.url);
       x.body = 담을글(메뉴빼기(펴기(html), 메뉴), 본문한도);
       if (!r.title || r.soft) x.title = 한줄(글자(/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1]), 200) || r.title;
+      if (곳.마감) x.end = 날짜(곳.마감.exec(html.replace(/<!--[\s\S]*?-->/g, ' '))?.[1]) || x.end;
       const 공식 = 곳.공식?.exec(html)?.slice(1).find(Boolean);
       if (공식) x.official = new URL(풀기(공식), r.url).href;
     } catch (e) { x.why = 한줄(e.message, 80); if (막힘.has(사이트(r.url))) x.blocked = true; }
+    if (x.end && x.end <= 오늘) { 셈['끝난 글'] = (셈['끝난 글'] || 0) + 1; return null; }
     if ((!r.title || r.soft) && x.title) { // 제목을 이제야 안 글은 여기서 한 번 더 견준다
       const 같은 = 아는.견주기(x);
       if (같은 === true) { 셈['이미 아는 공고'] = (셈['이미 아는 공고'] || 0) + 1; return null; }
       x.known ??= 아는칸(같은);
       아는.넣기(x);
     }
-    if (x.official && /^https?:/.test(x.official) && 사이트(x.official) !== 사이트(x.url) && !여럿이쓰는곳인가(x.official)) {
+    if (x.official && /^https?:/.test(x.official) && 사이트(x.official) !== 사이트(x.url) && !안여는곳.test(사이트(x.official)) && !여럿이쓰는곳인가(x.official)) {
       const 글 = await 묻기(x.official, { 시한: 10000, 전체시한: 15000 }).then((h) => 담을글(이름부터(펴기(h), x.title), 공식한도), () => '');
       if (글.length >= 300) x.officialBody = 글; // 글이 거의 없는 쪽은 화면을 스크립트나 그림으로 그리는 곳이다
     }
