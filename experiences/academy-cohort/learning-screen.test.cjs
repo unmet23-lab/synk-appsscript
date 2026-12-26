@@ -3,8 +3,7 @@ const test=require('node:test'),eq=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),{chromium}=require('playwright');
 const root=path.resolve(__dirname,'../synk-home-v2/public'),base='https://synk.im/ai/owners/';
 const cand=process.env.LEARN_CAND,out=process.env.LEARN_CAPTURE,live=process.env.COACH_LIVE==='1';
-const R=require('../../tools/academy-cohort/recruit.cjs'),A=require('./core.js');
-test('모집과 수업 코치. 외부 접수 없이 새 신청 항목과 달력 복귀, 날짜별 기록 병합과 충돌 보존, 추천, 보충, 돌발 상황을 확인한다',async t=>{
+test('수업 코치. 외부 접수 없이 달력 복귀, 날짜별 기록 병합과 충돌 보존, 추천, 보충, 돌발 상황을 확인한다',async t=>{
  const missing=e=>/not found|doesn.t exist|not installed/i.test(e.message);
  let browser;
  try{browser=await chromium.launch({channel:'chrome'});}
@@ -53,27 +52,13 @@ test('모집과 수업 코치. 외부 접수 없이 새 신청 항목과 달력 
   const first=base+'first/?course=instructor&via=ig#apply-start',coach=base+'coach/?topic=3&date=2026-12-02&day=14#impact';
   if(out&&cand&&!live&&width!==320){
     before=true;
-    await p.goto(first);await shot('진단','#inst-target');await shot('조건','#inst-confirm');
     await p.goto(coach);await shot('점검','#i-save');await shot('보충','#i-day');
     await p.click('a[href="#teacher"]');await shot('훈련','#t-start');
     await p.click('a[href="#owner"]');await shot('추천','#o-text');
     before=false;
   }
-  await p.goto(first);eq.equal(await p.inputValue('#source-pick'),'인스타그램');
-  eq.match(await p.innerText('#source-hint'),/선택하지 않음/);
-  await p.click('#readiness summary');await p.check('#pre-1');await p.click('#preflight');
-  eq.ok((await p.innerText('#pre-result')).length>10);await shot('진단','#preflight');
-  await p.selectOption('#source-pick','지인 소개');
-  for(const k of ['target','result','dates','fix','guide'])await p.fill('#inst-'+k,'가상 업무 예시로 분류 오류를 해결했습니다');
-  for(const k of ['inst-confirm','clean-check','consent'])await p.check('#'+k);
-  await shot('조건','#inst-confirm');await p.fill('#email','learning@example.invalid');
-  const post=p.waitForRequest(q=>q.method()==='POST');await p.click('#submit-btn');await post;
-  eq.equal(sent.length,1);eq.equal(sent[0].length,4);
-  const msg=sent[0].find(s=>s.startsWith('[강사1기 사전 신청]'));
-  eq.ok(msg);eq.doesNotMatch(msg,/자가 진단|pre-|동의합니다/);
-  eq.deepEqual(R.details({kind:A.kinds[0],f9:'',f10:''},msg,at),{source:'지인 소개',options:[]});
-  await p.goto(base+'first/?course=owner1&via=yt&via=ig#apply-start');
-  eq.equal(await p.inputValue('#source-pick'),'미선택');eq.ok(await p.isDisabled('#pre-1'));
+  // 옛 신청 주소로 와도 가입 없는 체험이 열린다. 신청서는 2026-12-26에 걷었다.
+  await p.goto(first);eq.equal(await p.locator('form,#source-pick').count(),0);eq.ok(await p.isVisible('#trial-first'));
   await p.goto(base+'coach/?topic=3&date=2026-12-15&day=30#impact');
   eq.equal(await p.inputValue('#i-date'),'2026-12-15');eq.equal(await p.inputValue('#i-day'),'');
   eq.ok(await p.isDisabled('#i-save'));eq.match(await p.innerText('#i-status'),/2027-01-14/);
@@ -121,7 +106,7 @@ test('모집과 수업 코치. 외부 접수 없이 새 신청 항목과 달력 
   await p.click('a[href="#owner"]');eq.equal(await p.locator('#g-need option').count(),11);
   await p.click('#g-diag summary');for(let n=0;n<10;n++){await p.selectOption('#g-need',String(n));await p.click('#g-suggest');eq.ok(await p.isVisible('#g-advice'));}
   eq.ok(!await p.isVisible('#g-tip'));await shot('추천','#g-advice');await p.click('#g-start');eq.ok(await p.isVisible('#o-text'));
-  eq.deepEqual(errors,[]);eq.equal(sent.length,1);
+  eq.deepEqual(errors,[]);eq.equal(sent.length,0);
   await ctx.close();
  });
 });

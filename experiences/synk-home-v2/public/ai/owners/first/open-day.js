@@ -120,6 +120,8 @@
         b.setAttribute('data-state', 'wrong');
         result.replaceChildren(el('p', { class: 'od-verdict' }, '다시 골라 보세요'), el('p', { class: 'od-text' }, k.retry));
       }
+      // 휴대폰에서는 답이 화면 아래에 나오니 보이는 데까지만 올린다
+      after.scrollIntoView({ block: 'nearest' });
     });
 
     again.addEventListener('click', function () {

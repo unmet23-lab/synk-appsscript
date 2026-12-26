@@ -403,6 +403,25 @@ test('사장님 수업 신청', async t => {
       assert.ok(await p.locator('#form-error').isVisible());
     }
   });
+  await t.test('접수 화면에서 뒤로 돌아와도 적던 방문 지역이 남는다',async t=>{
+    const {page:p,posts}=await visit(t);
+    await p.fill('#day','2027-02-24');
+    await p.fill('#people','3');
+    await p.selectOption('#mode','visit');
+    await p.fill('#area','서울 마포구');
+    await task(p);
+    await p.fill('#email',email);
+    await p.check('#consent');
+    assert.match(await submit(p,posts),/서울 마포구/);
+    await p.goBack();
+    await p.locator('#submit-btn:enabled').waitFor();
+    assert.equal(await p.inputValue('#mode'),'visit');
+    assert.ok(await p.isVisible('#area') && await p.isEnabled('#area'));
+    assert.equal(await p.inputValue('#area'),'서울 마포구');
+    await p.selectOption('#mode','online');
+    assert.ok(await p.isHidden('#area') && await p.isDisabled('#area'));
+    assert.equal(await p.inputValue('#area'),'');
+  });
   await t.test('키보드로 선택하고 제출을 두 번 눌러도 한 건만 보낸다',async t=>{
     const {page:p,posts}=await visit(t,opening,390);
     await p.locator('#pick-custom').focus();

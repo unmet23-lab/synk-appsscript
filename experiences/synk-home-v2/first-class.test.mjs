@@ -22,9 +22,10 @@ test('가입 없이 혼자 해 보는 체험',async t=>{
     throw e;
   }}
   t.after(()=>browser.close());
-  async function visit(t,{width=390,js=true,url=entry}={}){
+  async function visit(t,{width=390,js=true,url=entry,slow=false}={}){
     const p=await browser.newPage({viewport:{width,height:width<=480?844:1000},locale:'ko-KR',serviceWorkers:'block',javaScriptEnabled:js});
     const errors=[],asked=[],scripts=[];
+    let free;const freed=new Promise(done=>{free=done});
     p.setDefaultTimeout(8500);
     p.on('pageerror',e=>errors.push(e.message));
     p.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,125))});
@@ -33,7 +34,7 @@ test('가입 없이 혼자 해 보는 체험',async t=>{
     await p.route('**/*',async route=>{
       const req=route.request(),at=new URL(req.url());
       if(req.method()!=='GET'||at.origin!==base){errors.push(req.method()+' '+req.url());return route.abort();}
-      if(at.pathname===visitAsset)scripts.push(at.pathname);
+      if(at.pathname===visitAsset){scripts.push(at.pathname);if(slow)await freed;}
       // 다음 화면은 다른 시험이 본다. 여기서는 그리로 갔는지만 확인한다.
       if(req.isNavigationRequest()&&at.pathname!=='/ai/owners/first/')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<title>'+at.pathname+'</title>'});
       if(live)return route.continue();
@@ -42,9 +43,10 @@ test('가입 없이 혼자 해 보는 체험',async t=>{
       if(!fs.existsSync(file)){errors.push('없는 파일 '+at.pathname);return route.fulfill({status:404});}
       return route.fulfill({path:file});
     });
-    await p.goto(url);
-    if(js)await p.evaluate(()=>document.fonts.ready);
-    return {p,asked,scripts};
+    await p.goto(url,{waitUntil:slow?'commit':'load'});
+    if(slow)await p.waitForSelector('#try-shop h2');
+    else if(js)await p.evaluate(()=>document.fonts.ready);
+    return {p,asked,scripts,free};
   }
   async function fits(p,label){
     const seen=await p.evaluate(()=>({
@@ -93,6 +95,7 @@ test('가입 없이 혼자 해 보는 체험',async t=>{
       assert.ok(await p.isHidden('#try-shop .od-link'));
       await options.nth(right).click();
       assert.match(await p.innerText('#shop-result'),/맞았어요\s+\S/);
+      assert.ok(await p.locator('#try-shop .od-link').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),'답과 다음 단추가 화면 안에 있다');
       assert.equal(await p.getAttribute('#try-shop .od-link','href'),'#trial');
       await fits(p,'업종 '+i);
     }
@@ -129,6 +132,26 @@ test('가입 없이 혼자 해 보는 체험',async t=>{
       await p.waitForURL(base+to);
       assert.deepEqual(asked,['beforeunload']);
     }
+  });
+  await t.test('다음 화면을 새 탭으로 열었거나 방문 집계 파일이 늦어도 적던 글을 지킨다',async t=>{
+    const {p,asked}=await visit(t,{width:1440});
+    await p.locator('#trial-first').click();
+    await p.keyboard.type('새 탭으로 열어도 남을 글');
+    const other=p.context().waitForEvent('page');
+    await p.locator('.trial-links a').first().click({modifiers:['ControlOrMeta']});
+    await (await other).close();
+    assert.equal(p.url(),entry);
+    await p.locator('.site-header a[href="/ai/owners/"]').click();
+    await p.waitForTimeout(300);
+    assert.deepEqual(asked,['beforeunload']);
+    assert.equal(await p.inputValue('#trial-first'),'새 탭으로 열어도 남을 글');
+    const late=(await visit(t,{slow:true}));
+    await late.p.locator('#trial-first').click();
+    await late.p.keyboard.type('집계보다 먼저 쓴 글');
+    await late.p.locator('.site-header a[href="/ai/owners/"]').click({noWaitAfter:true});
+    await late.p.waitForTimeout(300);
+    assert.deepEqual(late.asked,['beforeunload']);
+    late.free();
   });
   await t.test('예전 신청 주소로 와도 체험이 열린다',async t=>{
     for(const tail of ['?course=owner3#apply-start','?course=instructor#apply-start','#mentor']){

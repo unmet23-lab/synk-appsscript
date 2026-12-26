@@ -12,8 +12,11 @@
     e.preventDefault();
     e.returnValue = "";
   });
+  // 새 탭으로 열면 이 화면은 그대로 남으므로 계속 지킨다. 같은 탭에서 떠나려다 멈춘 뒤에도 다시 지킨다
   if (next) next.addEventListener("click", function (e) {
-    goingNext = !!e.target.closest("a") && !e.defaultPrevented;
+    if (!e.target.closest("a") || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    goingNext = true;
+    window.setTimeout(function () { goingNext = false; }, 1000);
   });
   window.addEventListener("pageshow", function () { goingNext = false; });
 

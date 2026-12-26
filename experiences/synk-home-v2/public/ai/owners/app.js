@@ -493,8 +493,10 @@
   function syncModeArea() {
     var isVisit = modeSelect.value === 'visit';
     areaWrap.hidden = !isVisit;
-    areaInput.disabled = !(isVisit && getKstToday() >= OPEN_DATE);
-    if (!isVisit) {
+    // 뒤로 돌아왔을 때 브라우저가 적던 지역을 되살리도록, 화면이 다 뜨기 전에는 지역 칸을 잠그거나 비우지 않는다
+    var isOpen = getKstToday() >= OPEN_DATE;
+    areaInput.disabled = pageReady ? !(isVisit && isOpen) : !isOpen;
+    if (!isVisit && pageReady) {
       areaInput.value = '';
       areaInput.removeAttribute('aria-invalid');
     }
