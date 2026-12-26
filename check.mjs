@@ -262,7 +262,7 @@ await step('묻고 짜기', async () => {
     if (s.scene === 'ask') {
       const area = s.q === 'area', sel = area ? '.town.show' : '.pane:not(.gone)';
       await until(async () => { const p = await at(sel); return p && p[1] > 70; }, 8000 * slowly); await sleep(900);
-      if (area || s.panes > 1) { await press(sel); await sleep(700); }
+      if (area || s.panes > 1) { await press(sel); await sleep(700); if (s.q === 'who') { await sleep(600 * slowly); if ((await see()).scene === 'day') break; } /* 누구와는 고르면 저절로 넘어간다 */ }
       if (area) await layout('동네 고르기'); else if (s.q === 'do') await layout('사진에서 고르기');
       await shot(`04-ask-${i}-${s.q}`);
     }

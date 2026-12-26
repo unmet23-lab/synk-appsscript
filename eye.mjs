@@ -1,5 +1,6 @@
 // 시험용. 앱의 무대를 그대로 불러 지금 모습을 읽기만 한다. 앱이 하는 일은 바꾸지 않는다
-import { S, city, app, form } from '/try/travel/day/r1/stage.mjs';
+while (!window.__stage) await new Promise(r => setTimeout(r, 20)); // 공개본은 한 묶음이라, 시험용 묶음의 main.mjs 끝에 무대를 내놓는 두 줄을 더한다(README)
+const { S, city, app, form } = window.__stage;
 const V = document.querySelector('#table canvas'), t0 = performance.now(), box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
 let paints = 0, slow = 0, busy = 0, opened = 0;
 const paint = city.paint;
