@@ -44,6 +44,8 @@ function createAgenda({userData,getAuthState,safeStorage,openExternal,now=Date.n
     check(s,c);
     demand(d.v===1&&Number.isSafeInteger(d.revision)&&Array.isArray(d.events)&&d.attempts&&typeof d.attempts==='object','BROKEN');
     M.preferences(d.settings);
+    // 0.6.42까지는 치과와 배달에도 상담 준비가 붙었다. 앞서 적은 약속에서도 뗀다
+    for(const e of d.events)if(e.steps?.length&&!M.talks(e))e.steps=[];
     if(c==='company'&&d.events.some(e=>!e.cancelled&&e.steps.length)){
       let intervals=null;
       try{intervals=M.blocks((await load(s,'personal')).events);}
@@ -85,7 +87,7 @@ function createAgenda({userData,getAuthState,safeStorage,openExternal,now=Date.n
     const proposal=clock.options(args);
     const allowOverlap=proposal.conflict&&!clock.options({...args,busy:hard}).conflict;
     const prep={...args,busy:[...busy,...M.blocks(data.events,event.id)]};
-    const steps=c==='company'&&(!proposal.conflict||allowOverlap)?M.tasks(event,clock.prepare(prep),[],await material(s,c)):[];
+    const steps=c==='company'&&M.talks(event)&&(!proposal.conflict||allowOverlap)?M.tasks(event,clock.prepare(prep),[],await material(s,c)):[];
     check(s,c);
     return {preview:{...proposal,steps,allowOverlap},external};
   }
@@ -164,7 +166,7 @@ function createAgenda({userData,getAuthState,safeStorage,openExternal,now=Date.n
     const t=now(),action=input.action,c=action==='today'?'company':input.compartment;
     demand(COMP.includes(c));check(s,c);
     const d=await load(s,c),company=c==='company';
-    if(action==='today')return {ok:true,row:M.summary(d,t,zone,true).row};
+    if(action==='today'){const {row,rows}=M.summary(d,t,zone,true);return {ok:true,row,rows};}
     const other=company?'personal':'company';
     if(action!=='list')demand(input.revision===d.revision&&input.session===s.token,'STALE');
     let status=company?await calendar.status(s.account):NONE;

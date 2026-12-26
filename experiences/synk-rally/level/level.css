@@ -1,0 +1,135 @@
+/* 말이 켜는 길. 색을 걷은 서울의 밤 위에 흰 글자. 상자와 알약과 밑줄은 없다. 노랑은 켜진 불과, 방금 알아들은 내 말에만 있다. */
+/* 글꼴은 view/art.mjs가 그림과 함께 먼저 부른다. */
+
+.press { --ink: #0a0a0a; --soft: #c9c9c6; --lamp: #fed027; --side: 26px; --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); position: absolute; inset: 0; overflow: hidden; background: #0b0b0b; color: #fff; font-family: "Inter Level", "SUIT Level", system-ui, sans-serif; font-weight: 400; letter-spacing: -.01em; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.press > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.press button { all: unset; box-sizing: border-box; cursor: pointer; color: inherit; font: inherit; letter-spacing: inherit; }
+.press button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 6px; }
+.press [hidden] { display: none !important; }
+.press *, .press *::before { box-sizing: border-box; }
+.press p { margin: 0; }
+.press :is([lang="ko"], .l-ko) { font-family: "SUIT Level", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; letter-spacing: -.04em; word-break: keep-all; }
+.l-hud { position: absolute; inset: 0; pointer-events: none; }
+.l-hud button, .l-menu, .l-end button { pointer-events: auto; }
+
+/* 첫 장면. 글자가 얹히는 위아래만 밤을 한 겹 더 짙게 한다 */
+.press .l-start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; padding: calc(var(--safe-t) + 11vh) var(--side) calc(var(--safe-b) + 34px); background: linear-gradient(rgb(6 6 6 / .62), rgb(6 6 6 / .28) 24%, transparent 40%, transparent 72%, rgb(6 6 6 / .66)); }
+.press .l-start:focus-visible { outline: none; }
+.press .l-start:focus-visible .l-press b { outline: 2px solid #fff; outline-offset: 6px; border-radius: 4px; }
+.l-title { font-size: clamp(48px, 14.6vw, 66px); line-height: 1.04; font-weight: 300; }
+.l-title b { font-weight: 800; }
+.l-sub { margin-top: 14px; font-size: 17px; font-weight: 400; color: var(--soft); }
+.l-press { margin-top: auto; display: grid; gap: 6px; }
+.l-press b { justify-self: start; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.l-press small { font-size: 15px; font-weight: 400; color: var(--soft); }
+.l-hud:not([data-phase="ready"]) .l-start { display: none; }
+
+/* 달리는 동안. 등과 간판이 글자 뒤로 지나가니, 위쪽 하늘을 늘 한 겹 눌러 둔다 */
+.l-hud[data-phase="run"]::before { content: ""; position: absolute; inset: 0 0 auto; height: 30vh; background: linear-gradient(rgb(6 6 6 / .74), rgb(6 6 6 / .46) 42%, transparent); }
+.l-hud:not([data-phase="run"]) :is(.l-pause, .l-way, .l-say, .l-thumb) { display: none; }
+.press .l-wait { position: absolute; left: var(--side); top: calc(var(--safe-t) + 86px); font-size: 17px; color: var(--soft); }
+.l-thumb { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 9vh); width: 74px; transform: translateX(-50%); opacity: 0; will-change: transform, opacity; }
+.l-thumb img { display: block; width: 100%; }
+.press .l-pause { position: absolute; left: calc(var(--side) - 16px); top: calc(var(--safe-t) + 6px); width: 48px; height: 48px; display: grid; grid-auto-flow: column; place-content: center; gap: 5px; }
+.l-pause i { width: 3px; height: 16px; background: currentColor; }
+.l-way { position: absolute; left: var(--side); right: var(--side); top: calc(var(--safe-t) + 20px); }
+.l-way p { display: flex; justify-content: flex-end; gap: 8px; font-size: 15px; line-height: 20px; font-feature-settings: "tnum"; }
+.l-way p b { font-weight: 800; }
+.l-way p span { min-width: 4.1em; text-align: right; color: var(--soft); }
+.l-way > div { position: relative; height: 7px; margin-top: 13px; }
+.l-way svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-linejoin: round; }
+.l-way i { position: absolute; top: 2px; height: 3px; transform: scaleX(0); transform-origin: 0 50%; background: var(--lamp); transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
+.l-way i.on { transform: none; }
+.l-way u { position: absolute; top: 0; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: currentColor; }
+.l-say { position: absolute; left: var(--side); right: var(--side); top: calc(var(--safe-t) + 82px); isolation: isolate; }          /* 앞으로 나온 문형도 쉬는 화면 밑에 깔린다 */
+.l-say::before { content: ""; position: absolute; z-index: -1; inset: -18px calc(var(--side) * -1) -64px; background: linear-gradient(transparent, rgb(6 6 6 / .6) 16%, rgb(6 6 6 / .6) 60%, transparent); }          /* 글이 떠 있는 동안만 뒤를 가라앉힌다. 굴 어귀의 밝은 돌과 현판이 글 뒤로 지나가도 읽힌다 */
+.l-who { min-height: 0; font-size: 15px; line-height: 20px; font-weight: 700; margin-bottom: 6px !important; }
+.l-who:empty { display: none; }
+.l-ko { font-size: clamp(27px, 7.9vw, 34px); line-height: 1.3; font-weight: 300; text-wrap: balance; }
+.l-ko :is(span, b) { display: inline-block; will-change: transform, opacity; }
+.l-knot { white-space: nowrap; }          /* 여러 낱말로 된 문형은 줄 끝에서 갈라지지 않는다 */
+.l-ko .l-knot { will-change: auto; }
+.l-ko b { position: relative; z-index: 1; }
+.l-ko b { font-weight: 800; }
+.l-ko b i { position: absolute; left: 0; top: 0; font-style: normal; white-space: nowrap; will-change: transform, opacity; color: var(--lamp); text-shadow: 0 0 3px var(--ink), 0 0 5px var(--ink), 0 0 9px var(--ink); }          /* 알아들은 말은 노란 불이 되어 젤리로 날아간다. 둘레의 어둠까지 함께 가져가 아래 글과 겹쳐도 읽힌다 */
+.l-say.dim .l-ko { color: var(--soft); }
+.l-say.dim .l-ko b { color: #fff; }
+.l-mean { margin-top: 12px !important; display: flex; flex-wrap: wrap; gap: 0 9px; font-size: 16px; line-height: 1.4; color: var(--soft); }
+.l-mean b { font-weight: 800; color: #fff; }
+.l-easy { margin-top: 16px !important; display: flex; align-items: center; gap: 12px; font-size: 25px; line-height: 1.2; }
+.l-easy b { font-weight: 800; }
+.l-easy svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 5; }
+
+/* 쉬는 화면. 거리는 불이 켜진 채 뒤에 어렴풋이 남는다 */
+.l-menu { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 var(--side); background: rgb(8 8 8 / .9); }
+.l-hud:has(> .l-menu:not([hidden])) .l-say { visibility: hidden; }          /* 쉬는 화면 뒤로 하던 말이 비치지 않는다 */
+.l-menu h2 { margin: 0 0 18px; font-size: 16px; font-weight: 400; color: var(--soft); }
+.l-list { display: grid; max-width: 420px; }
+.l-list > button { min-height: 60px; display: flex; align-items: center; font-size: 24px; font-weight: 300; letter-spacing: -.03em; }
+.l-list > button.main { font-size: clamp(30px, 10.6vw, 40px); font-weight: 800; min-height: 78px; letter-spacing: -.04em; }
+.l-set { min-height: 62px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid rgb(255 255 255 / .16); }
+.l-set > span { font-size: 16px; color: var(--soft); }
+.l-set > div { display: flex; gap: 4px; }
+.press .l-set button { min-width: 46px; min-height: 46px; padding: 0 8px; display: grid; place-content: center; font-size: 17px; color: #94948f; }
+.press .l-set button[aria-pressed="true"] { color: #fff; font-weight: 800; }
+.l-list > .rest { border-top: 1px solid rgb(255 255 255 / .16); }
+
+/* 끝 장면: 위에는 내가 켠 서울의 지도, 가운데에는 고른 등의 문장, 아래에는 젤리 차가 단추로 선다 */
+.l-end { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(var(--safe-t) + 20px) 0 calc(27vh + 8px); opacity: 0; pointer-events: none; }
+.l-end > * { position: relative; }
+.l-veil { position: absolute !important; inset: 0; background: linear-gradient(#0b0b0b 63%, rgb(11 11 11 / .84) 69%, transparent 77%); }
+.l-head { display: flex; align-items: baseline; gap: 10px; padding: 0 var(--side); font-size: 27px; line-height: 1.15; font-weight: 300; letter-spacing: -.04em; }
+.l-head b { font-weight: 800; font-feature-settings: "tnum"; }
+.l-head small { margin-left: auto; font-size: 15px; font-weight: 400; letter-spacing: -.01em; color: var(--soft); font-feature-settings: "tnum"; }
+.l-map { flex: 1; min-height: 0; margin: 12px 14px 0; display: grid; place-items: center; }
+.l-board { position: relative; }
+.l-board canvas { display: block; touch-action: manipulation; pointer-events: auto; }
+.l-end[data-done="1"] .l-board canvas { cursor: pointer; }
+.l-pins { position: absolute; inset: 0; pointer-events: none; }
+.press .l-pin { position: absolute; width: 11%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; }
+.press .l-pin:focus-visible { outline-offset: 0; }
+.l-tell { height: 102px; padding: 12px var(--side) 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #6a6a66 transparent; touch-action: pan-y; pointer-events: auto; }
+.l-tell .l-ko { font-size: 21px; line-height: 1.32; }
+.l-tell .l-mean { margin-top: 5px !important; font-size: 15px; }
+.l-tell.line .l-ko :is(span, b):not(.l-knot) { color: #8b8b87; transition: color .18s; }
+.l-tell.line .l-ko :is(span, b).in { color: #fff; }
+.l-tell.flash .l-ko { font-size: 25px; font-weight: 800; color: var(--lamp); }
+.l-tell.flash.off .l-ko { color: #8b8b87; }
+.l-tell.note .l-ko { font-family: inherit; font-size: 17px; font-weight: 400; color: var(--soft); letter-spacing: -.02em; }
+.press .l-again { position: absolute; left: 14%; right: 14%; bottom: calc(var(--safe-b) + 34px); height: calc(22% - var(--safe-b)); }
+.press .l-out { position: absolute; left: calc(var(--side) - 12px); bottom: calc(var(--safe-b) + 4px); min-height: 48px; padding: 0 12px; display: grid; place-content: center; font-size: 16px; color: var(--soft); }
+
+@media (max-width: 340px) { .press { --side: 18px; } .press .l-set button { min-width: 40px; padding: 0 6px; font-size: 16px; } }
+
+/* 큰 세로 화면(태블릿) */
+@media (max-aspect-ratio: 105/100) and (min-width: 600px) {
+  .press { --side: 52px; } .l-title { font-size: 100px; } .l-sub { margin-top: 20px; font-size: 25px; } .l-press b { font-size: 34px; } .l-press small { font-size: 21px; }
+  .l-way p { font-size: 19px; line-height: 26px; } .l-say { top: calc(var(--safe-t) + 100px); } .l-who { font-size: 20px; line-height: 27px; } .l-ko { font-size: 48px; } .l-mean { margin-top: 18px !important; font-size: 23px; } .l-easy { margin-top: 24px !important; font-size: 38px; } .l-easy svg { width: 62px; height: 62px; } .l-thumb { width: 100px; } .press .l-wait { font-size: 23px; }
+  .l-list { max-width: 560px; } .l-list > button.main { font-size: 58px; min-height: 104px; }
+  .l-end { padding-top: calc(var(--safe-t) + 36px); } .l-head { font-size: 44px; } .l-head small { font-size: 20px; } .l-tell { height: 140px; padding-top: 18px; } .l-tell .l-ko { font-size: 31px; } .l-tell .l-mean { font-size: 21px; } .l-tell.flash .l-ko { font-size: 36px; } .l-tell.note .l-ko { font-size: 23px; } .press .l-out { font-size: 21px; }
+}
+
+/* 넓은 화면 */
+@media (min-aspect-ratio: 105/100) {
+  .press { --side: clamp(32px, 6vw, 108px); }
+  .press .l-start { padding: 0 var(--side) calc(var(--safe-b) + 8vh); justify-content: flex-end; }
+  .l-title { position: absolute; top: 15vh; font-size: clamp(56px, 7.4vw, 132px); }
+  .l-sub { position: absolute; top: calc(15vh + clamp(56px, 7.4vw, 132px) * 1.24); margin: 0; font-size: clamp(17px, 1.45vw, 24px); }
+  .l-press b { font-size: clamp(22px, 1.9vw, 32px); } .l-press small { font-size: clamp(15px, 1.15vw, 19px); }
+  .l-way { left: auto; width: min(34vw, 460px); top: calc(var(--safe-t) + 28px); } .press .l-pause { top: calc(var(--safe-t) + 14px); }
+  .l-thumb { bottom: calc(var(--safe-b) + 2.4vh); } .l-say { top: 12vh; right: auto; width: 34vw; } .l-say::before { right: calc(var(--side) * -1 - 14vw); background: linear-gradient(transparent, rgb(6 6 6 / .7) 16%, rgb(6 6 6 / .7) 74%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 56%, transparent); mask-image: linear-gradient(90deg, #000 56%, transparent); }          /* 글이 끝나는 데서부터 옆으로도 스러져, 끊긴 자리가 세로줄로 보이지 않는다. 글 바로 뒤가 시내의 간판과 흰 차양이라 세로 화면보다 짙게, 뜻 줄까지 덮는다 */
+  .l-ko { font-size: clamp(28px, 2.8vw, 50px); line-height: 1.26; } .l-mean { font-size: clamp(16px, 1.3vw, 22px); } .l-easy { font-size: clamp(25px, 2.3vw, 38px); } .l-easy svg { width: 56px; height: 56px; }
+  .l-list > button.main { font-size: 56px; min-height: 100px; }
+  .l-end { display: grid; grid: auto auto 1fr / 48% 1fr; padding: 0; } .l-veil { background: linear-gradient(90deg, #0b0b0b 44%, rgb(11 11 11 / .8) 52%, transparent 66%), linear-gradient(rgb(8 8 8 / .94) 20%, rgb(8 8 8 / .55) 38%, transparent 56%); }
+  .l-map { grid-area: 1 / 1 / 4 / 2; margin: 5vh 1vw 5vh clamp(20px, 4vw, 72px); }
+  .l-head { grid-area: 1 / 2; padding: 9vh var(--side) 0 clamp(20px, 3vw, 60px); font-size: clamp(27px, 2.7vw, 46px); } .l-tell { grid-area: 2 / 2; height: auto; padding: 3vh var(--side) 0 clamp(20px, 3vw, 60px); } .l-tell .l-ko { font-size: clamp(21px, 1.9vw, 34px); } .l-tell .l-mean { margin-top: 10px !important; font-size: clamp(15px, 1.15vw, 20px); } .l-tell.flash .l-ko { font-size: clamp(25px, 2.4vw, 42px); } .l-tell.note .l-ko { font-size: clamp(16px, 1.25vw, 21px); }
+  .press .l-again { left: 60%; right: 6%; bottom: 12%; height: 42%; } .press .l-out { left: auto; right: 24px; }
+}
+@media (min-aspect-ratio: 105/100) and (max-height: 480px) {
+  .press .l-start { padding-left: calc(var(--side) + 54px); }          /* 길 가장자리의 흰 줄을 비켜 선다 */
+  .l-title { font-size: 44px; top: 34px; } .l-sub { top: 92px; font-size: 15px; } .l-thumb { width: 50px; } .l-ko { font-size: 25px; } .l-say { top: 64px; width: 40vw; } .l-mean { margin-top: 6px !important; font-size: 15px; } .l-easy { margin-top: 6px !important; font-size: 20px; } .l-easy svg { width: 34px; height: 34px; }
+  .l-list > button, .l-set { min-height: 48px; } .l-list > button.main { font-size: 32px; min-height: 58px; } .l-menu h2 { margin-bottom: 4px; }
+  .l-head { padding-top: 18px; } .l-tell { padding-top: 8px; } .l-tell .l-ko { font-size: 18px; } .press .l-again { height: 40%; bottom: 8%; }
+}
+@media (max-aspect-ratio: 105/100) and (max-height: 700px) { .l-ko { font-size: 25px; } .l-end { padding-top: calc(var(--safe-t) + 14px); } .l-tell { height: 88px; padding-top: 8px; } .l-tell .l-ko { font-size: 18px; } .press .l-again { height: calc(18% - var(--safe-b)); } }
+.press { --whole: 1; }          /* 글이 끝까지 왔다는 표시(view/art.mjs의 look). 늘 맨 끝에 둔다 */

@@ -162,3 +162,12 @@ test('끝나지 않는 정리는 제품마다의 상한에서 넘어간다', {ti
   await quit;  // 상한이 없으면 여기서 시험 시간이 다한다
   assert.equal(quits, 1);
 });
+
+test('꼭 끝내야 하는 정리는 자기 상한까지 먼저 기다리고, 그 시간을 나머지 정리에서 빼지 않는다', async () => {
+  const waits = [], ran = []; let ended; const quit = new Promise(r => { ended = r; }), slow = name => new Promise(r => setTimeout(() => { ran.push(name); r(); }, 30));
+  const seq = createQuitSequence({quit: () => ended(), stepMs: 1000, totalMs: 20, log: () => {}, setTimer: (fire, ms) => { waits.push(ms); return setTimeout(fire, ms); }, steps: () => [
+    {key: 'rest', stage: 0, run: () => { ran.push('rest'); return Promise.resolve(); }}, {key: 'reply', stage: -1, ms: 15000, run: () => slow('reply')}]});
+  seq.hold(event());
+  await quit;
+  assert.deepEqual([ran, waits], [['reply', 'rest'], [15000, 20]]);
+});

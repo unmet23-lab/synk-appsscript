@@ -6,6 +6,7 @@ import { PLATES } from './noya-gl.mjs';
 
 export const WIDE = '(min-aspect-ratio: 4/5)'; // 이보다 넓으면 가로 그림을 쓴다. 모양 규칙(styles/*.css)도 같은 금으로 가른다
 const SIZE = { ph: [852, 1846], pc: [1586, 992] };
+const NIGHT = { ph: [852, 1846, 0.5, 0.42], pc: [1585, 992, 0.7, 0.8] }; // 창밖의 밤. 너비와 높이, 넘치는 가로와 세로를 앞쪽에서 덜어 내는 몫
 export const artOf = (view) => (view.phone ? 'ph' : 'pc');
 
 /** 지금 창. phone은 세로 그림을 쓰는 창인지, sb는 화면 아래의 안전한 자리다 */
@@ -18,6 +19,11 @@ export function readView(root) {
   };
 }
 
+/** 그림이 화면을 다 덮게 놓는다. 넘치는 만큼은 x와 y의 몫대로 앞쪽에서 덜어 낸다. CSS의 object-fit: cover, object-position과 같은 셈이다 */
+export function fillOut(w, h, [a, b, x, y]) {
+  const s = Math.max(w / a, h / b);
+  return [(w - a * s) * x, (h - b * s) * y, s];
+}
 /** 천은 창을 다 덮는다 */
 export function drape(w, h, [a, b]) {
   const s = Math.max(w / a, h / b);
@@ -26,6 +32,12 @@ export function drape(w, h, [a, b]) {
 
 export const seats = {
   curtain: ({ w, h, phone }) => drape(w, h, phone ? [852, 1847] : SIZE.pc),
+
+  /** 눕힌 휴대폰처럼 납작한 창에서는 처마 끝 풍경(그림의 323픽셀째)과 불 켜진 창(760픽셀째까지)이 함께 보이는 데까지만 위를 덜어 낸다 */
+  window(view) {
+    const [x, y, s] = fillOut(view.w, view.h, NIGHT[artOf(view)]);
+    return [x, view.phone ? y : Math.max(y, Math.min(0, 60 - 323 * s, view.h - 760 * s)), s];
+  },
 
   /** 줄은 늘 화면 양끝을 지나고, 글과 단추는 그 위와 아래의 검은 자리에 놓인다. crest는 맨 위 줄이 지나는 높이(그림 픽셀) */
   strings(view, step = 'pick', [wide] = SIZE[artOf(view)], crest = 330) {
@@ -75,6 +87,7 @@ export const seats = {
 // 가야금은 위아래로 나무가 어둠에 잠기는 데까지, 눕힌 휴대폰에서 줄이 물러서는 만큼 오른쪽으로도 더 담았다
 const SHOT = {
   curtain: { ph: [0, 0, 852, 1847], pc: [0, 0, 1586, 992] },
+  window: { ph: [0, 0, 852, 1846], pc: [0, 0, 1585, 992] },
   strings: { ph: [0, -300, 852, 2406], pc: [0, -300, 1912, 1552] },
   noya: { ph: [0, 0, 852, 1846], pc: [0, 0, 1586, 992] },
 };

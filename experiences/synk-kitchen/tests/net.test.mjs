@@ -5,7 +5,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { drop, grab, stock, take } from '../net.mjs';
 import { Sound } from '../sound.mjs';
 import { Heap } from '../view/food.mjs';
-import { loadBitmap } from '../view/stage.mjs';
+import { Scene } from '../view/scene.mjs';
+import { DEEP, loadBitmap, Stage } from '../view/stage.mjs';
+import { Camera } from '../view/gl.mjs';
+import { Hud } from '../view/hud.mjs';
+import { isWide } from '../view/wide.mjs';
 import { mount, warm, wordIn } from '../game.mjs';
 import { CALL_LINES } from '../core/calls.mjs';
 import { finder } from '../core/words.mjs';
@@ -26,8 +30,10 @@ test('게임을 나가면 다시 받기를 그만둔다', async () => {
 test('소리 하나를 끝내 못 받아도 자리를 비워 두어 다음에 다시 받는다', async () => {
   try { weak(0, {}); const s = new Sound({ base: 'http://x' }); await s.fetch(['snd/a.mp3']); assert.equal(s.raw.has('snd/a.mp3'), false); weak(0, { 'snd/a.mp3': 'x' }); await s.fetch(['snd/a.mp3']); assert.equal(s.raw.get('snd/a.mp3').byteLength, 1); } finally { globalThis.fetch = real; }
 });
-test('서버가 받고도 못 주는 파일은 열두 번까지만 묻는다', async () => {
-  const later = globalThis.setTimeout; let n = 0; try { globalThis.setTimeout = (f) => { queueMicrotask(f); return 0; }; globalThis.fetch = async () => { n++; return { ok: false, status: 503 }; }; await assert.rejects(grab('http://x/a.json', 'json', 99), (e) => e.status === 503); assert.equal(n, 12); } finally { globalThis.setTimeout = later; globalThis.fetch = real; }
+test('서버가 받고도 못 주거나 파일이 아닌 것만 주면 열두 번까지만 묻는다', async () => {
+  const later = globalThis.setTimeout; try { globalThis.setTimeout = (f) => { queueMicrotask(f); return 0; };
+    for (const [name, make] of [['503', () => new Response('', { status: 503 })], ['429', () => new Response('', { status: 429 })], ['쪽', () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })], ['까닭', () => new Response('{"error":"Sign in required"}')], ['반쪽 글', () => new Response('{"a":')]]) { let n = 0; globalThis.fetch = async () => { n++; return make(); }; await assert.rejects(grab('http://x/a.json', 'json', 99), (e) => e.status === make().status, name); assert.equal(n, 12, name); }
+  } finally { globalThis.setTimeout = later; globalThis.fetch = real; }
 });
 test('소리의 목록을 못 받았으면 소리 없이 가고, 나중에 못 받은 것만 다시 받는다', async () => {
   try {
@@ -99,3 +105,63 @@ test('풀리지 않는 소리는 한 번만 새로 받는다', async () => {
   } finally { tidy(); }
 });
 test('흰 부엌은 낱말 묶음이 없어도 전화기를 미리 받는다', async () => { try { screen(390, 844); const n = disk('warm-bare'); await warm({ skin: 'level', base: n.base }); assert.ok(n.asks.includes('phone.webp')); assert.ok(!n.asks.includes('yuzu.webp')); } finally { tidy(); } });
+
+/** 실패한 답이나 깨진 답까지 간직해 두는 브라우저. 간직한 것이 있으면 서버에 묻지 않고 그것을 다시 준다. bad는 서버가 처음에 주는 답 */
+const keeper = (bad, good) => { const kept = new Map(), n = {}; globalThis.fetch = async (url, o) => { const u = String(url); if (kept.has(u) && o?.cache !== 'reload') return kept.get(u)(); n[u] = (n[u] ?? 0) + 1; kept.set(u, n[u] === 1 ? bad(u) : () => good(u)); return kept.get(u)(); }; return n; };
+/** 모두 끝나기를 기다렸다가 틀린 것을 한꺼번에 말한다. 하나가 먼저 틀렸다고 가짜 줄을 걷으면 나머지가 진짜 망으로 샌다 */
+const every = async (jobs) => { const bad = (await Promise.allSettled(jobs)).filter((r) => r.status === 'rejected').map((r) => r.reason.message.split('\n')[0]); assert.deepEqual(bad, []); };
+const PAGE = { 'content-type': 'text/html; charset=utf-8' }, JSON_ = { 'content-type': 'application/json' }, BAD = { 503: () => new Response('', { status: 503 }), 204: () => new Response(null, { status: 204 }), page: () => new Response('<!doctype html>', { headers: PAGE }), empty: () => new Response(''), torn: () => new Response('{"ok":'), none: () => new Response('null'), login: () => new Response('{"error":"Sign in required"}') };
+test('브라우저가 간직한 실패나 깨진 답을 건너뛰고 서버에 다시 묻는다', async () => {
+  try {
+    const n = keeper((u) => BAD[/(\w+)\.json/.exec(u)[1]] ?? (() => new Response('', { status: 404 })), () => new Response('{"ok":1}')), names = Object.keys(BAD);
+    for (const k of [...names, 'gone']) { const u = `http://early/${k}.json`; await stock(u); assert.deepEqual(await take(u), { ok: 1 }, '미리 받은 뒤 ' + k); assert.equal(n[u], 2, k); }
+    await every(names.map(async (k) => { const u = `http://late/${k}.json`; assert.deepEqual(await grab(u), { ok: 1 }, '곧바로 ' + k); assert.equal(n[u], 2, k); }));
+  } finally { tidy(); }
+});
+test('그림, 글꼴, 표 자리에 다른 글이나 잘린 것이 오면 새로 받는다', async () => {
+  const made = (n, sign, at, little, have = n) => { const b = new Uint8Array(Math.max(n, have)), v = new DataView(b.buffer); v.setUint32(0, sign); v.setUint32(at, little ? n - 8 : n, little); return new Response(b.slice(0, have)); }, GOOD = { webp: (k) => made(64, 0x52494646, 4, true, k), woff2: (k) => made(64, 0x774F4632, 8, false, k), bin: () => new Response(new Uint8Array(64)) }, ext = (u) => u.split('.').pop();
+  const HOW = { short: (u) => () => GOOD[ext(u)](40), login: () => () => new Response('{"error":"Sign in required"}', { headers: JSON_ }), none: () => () => new Response('null', { headers: JSON_ }), page: () => BAD.page, empty: () => BAD.empty, 503: () => BAD[503] };
+  try {
+    const n = keeper((u) => HOW[/(\w+)\.\w+$/.exec(u)[1]](u), (u) => GOOD[ext(u)]()), all = Object.keys(GOOD).flatMap((e) => Object.keys(HOW).filter((k) => e !== 'bin' || k !== 'short').flatMap((k) => ['blob', 'arrayBuffer'].flatMap((as) => [true, false].map((early) => [`http://${as}-${early}/${k}.${e}`, as, early]))));
+    await every(all.map(async ([u, as, early]) => { if (early) await stock(u); const v = await take(u, as); assert.equal(v.size ?? v.byteLength, 64, u); assert.equal(n[u], 2, u); }));
+    // 글꼴은 머리말이 꼴에 맞아도 첫 몇 글자만 왔거나 글이 오면 새로 받는다
+    const odd = [1, 4, 8, 11, 12, 'null', '502 Bad Gateway'], m = keeper((u) => { const k = odd[Number(/(\d+)\.woff2$/.exec(u)[1])]; return () => (typeof k === 'number' ? GOOD.woff2(k) : new Response(k, { headers: { 'content-type': 'font/woff2' } })); }, () => GOOD.woff2()); await every(odd.map(async (_, i) => { const u = `http://odd/${i}.woff2`, v = await take(u, 'arrayBuffer'); assert.equal(v.byteLength, 64, String(odd[i])); assert.equal(m[u], 2); }));
+  } finally { tidy(); }
+});
+test('색을 맞추는 표는 길이까지 맞아야 쓴다', async () => {
+  const lut = (sizes) => { let n = 0; return [Scene.prototype.lut.call({ base: 'http://lut', get: async () => new ArrayBuffer(sizes[n++]) }, 4), () => n]; };
+  let [job, n] = lut([98304]); assert.equal((await job).length, 98304); assert.equal(n(), 1); [job, n] = lut([49152, 98304]); assert.equal((await job).length, 98304); assert.equal(n(), 2); [job, n] = lut([4, 4]); await assert.rejects(job, /깨졌다/); assert.equal(n(), 2);
+});
+test('깨진 그림과 소리도 간직한 것을 건너뛰고 새로 받는다', async () => {
+  try {
+    let n = keeper(() => () => new Response('깨진 그림'), () => new Response('그림')); globalThis.createImageBitmap = async (b) => { const t = await b.text(); if (t !== '그림') throw new DOMException('The source image could not be decoded.', 'InvalidStateError'); return t; }; assert.equal(await loadBitmap('http://kept/a.webp'), '그림'); assert.equal(n['http://kept/a.webp'], 2);
+    n = keeper(() => () => new Response('잘린 소리'), () => new Response('소리')); const s = new Sound({ base: 'http://kept' }); s.ctx = { decodeAudioData: async (a) => { if (new TextDecoder().decode(a) !== '소리') throw new DOMException('Unable to decode audio data', 'EncodingError'); return { 소리: 1 }; } }; await s.fetch(['snd/a.mp3']); for (let i = 0; i < 40 && !s.buf.get('snd/a.mp3'); i++) await new Promise((ok) => setTimeout(ok, 5)); assert.ok(s.buf.get('snd/a.mp3')); assert.equal(n['http://kept/snd/a.mp3'], 2);
+  } finally { tidy(); delete globalThis.createImageBitmap; }
+});
+test('정사각형에 가까운 창에는 세로 그림을 세우고, 그림판과 글과 벽이 같은 셈을 본다', () => {
+  for (const [w, h, wide] of [[390, 844, false], [768, 954, false], [853, 930, false], [960, 937, false], [1024, 698, true], [1440, 900, true], [844, 390, true]]) assert.equal(isWide(w, h), wide, `${w}x${h}`);
+  for (const f of ['game.mjs', 'view/hud.mjs', 'view/wall.mjs']) { const t = readFileSync(new URL('../' + f, import.meta.url), 'utf8'); assert.match(t, /isWide\(/, f); assert.doesNotMatch(t, /\b[wW] \/ [hH] [<>]/, f); }
+});
+test('판 밖에 비치는 것은 통과 냄비가 서기 전까지라, 새 그림이 오는 동안에도 가짜 통이 서지 않는다', () => {
+  for (const k of ['p', 'wp', 'l', 'wl']) {
+    const s = JSON.parse(readFileSync(new URL(`../assets/${k}.json`, import.meta.url), 'utf8')), cam = new Camera(s), P = s.pan, edge = (x, y, z, w, d) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => cam.project([x + a * w / 2, y + b * d / 2, z]));
+    const all = [...s.trays.flatMap((t) => edge(t.x, t.y, 0.05, t.w, t.d)), ...edge(P.x, P.y, P.floor + P.h, P.top * 2, P.top * 2)]; assert.ok(all.length === 28);
+    for (const [x, y] of all) assert.ok(x > DEEP[0] + 0.03 && x < 1 - DEEP[0] - 0.03 && y > DEEP[1] + 0.015, `${k} ${x.toFixed(3)} ${y.toFixed(3)}`);
+  }
+});
+test('글자리는 창이 아니라 지금 서 있는 그림을 따른다', () => {
+  const at = (w, h, o) => { const on = [], s = { words: [], root: { style: { setProperty() {} }, classList: { toggle: (n, v) => on.push(v) } } }; Hud.prototype.size.call(s, w, h, o); assert.deepEqual(on, [s.wide]); return s.wide; };
+  assert.equal(at(844, 390, { wide: false }), false); assert.equal(at(390, 844, { wide: true }), true); assert.equal(at(844, 390), true); assert.equal(at(390, 844), false);
+  assert.match(readFileSync(new URL('../game.mjs', import.meta.url), 'utf8'), /wide = k\.endsWith\('l'\);[\s\S]{0,300}?hud\.size\(w, h, \{ wide, seat,/);
+});
+test('가로와 세로 그림을 바꿔 세워도 켜져 있던 불은 그대로다', () => {
+  const plate = () => ({ cam: { pos: [0, -2, 2], r: [1, 0, 0], u: [0, 0, 1], f: [0, 1, 0], aspect: 1, k: 1 }, pan: { x: 0, y: 0, floor: 0, h: 0.2, top: 0.5 }, lights: { k: { night: 1, bulbs: 0, flame: 0, fire: 0 }, bulbK: [1, 1, 1] } }), s = { sets: { p: plate(), l: plate() } }, use = (k) => { Stage.prototype.use.call(s, k); assert.ok(s.lights === s.sets[k].lights); return s.lights; };
+  Object.assign(use('p').k, { night: 0.45, bulbs: 1.42, flame: 0.4 }); s.lights.bulbK = [1.2, 0.9, 0.9]; for (const k of ['l', 'p', 'l']) { assert.deepEqual(use(k).k, { night: 0.45, bulbs: 1.42, flame: 0.4, fire: 0 }, k); assert.deepEqual(s.lights.bulbK, [1.2, 0.9, 0.9]); }
+});
+test('어떤 창에서도 지킬 자리는 창 안에 들고, 배경은 창 끝까지 그린다', () => {
+  const fit = (w, h) => { const wide = isWide(w, h), keep = wide ? [0.10, 0.02, 0.90, 0.98] : [0.125, 0, 0.875, 1], s = { canvas: {}, G: { freeTarget() {}, target: () => ({}) }, post: { size() {} }, cam: { aspect: wide ? 2 : 1560 / 2532 } }; Stage.prototype.resize.call(s, w, h, 1, keep); return { s, keep, reach: Stage.prototype.reach.call(s) }; };
+  for (const [w, h] of [[320, 568], [390, 844], [768, 954], [820, 1106], [960, 937], [1030, 900], [1040, 900], [1280, 600], [1707, 930], [844, 390], [2560, 1080]]) {
+    const { s, keep, reach } = fit(w, h), [l, b, r, t] = s.edge, e = 1e-6; assert.ok(l <= keep[0] + e && b <= keep[1] + e && r >= keep[2] - e && t >= keep[3] - e, `${w}x${h} 잘림 ${s.edge}`); assert.ok(reach[0] <= l && reach[1] <= b && reach[2] >= r && reach[3] >= t, `${w}x${h} 빈 자리 ${reach}`);
+  }
+  assert.equal(fit(390, 844).s.out, 1); assert.ok(fit(960, 937).s.out > 1.6); assert.ok(fit(2560, 1080).s.out > 1.1);
+});

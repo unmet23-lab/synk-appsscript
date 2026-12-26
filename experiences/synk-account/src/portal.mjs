@@ -6,6 +6,7 @@ import { createGoogleAccess } from './google-auth.mjs';
 import { createSignupConversion } from './social-signup-conversion.mjs';
 import { createPortalSecurity, passwordProblem, signInMethods } from './portal-security.mjs';
 import { readRecentLogin, writeRecentLogin, forgetRecentLogin, recentMethodName } from './recent-login.mjs';
+import { written } from './overlay.mjs';
 import {
   PLATFORM_LOGIN_INTENT,
   PLATFORM_LOGIN_TTL_MS,
@@ -232,7 +233,7 @@ export async function mountPortal({ config, sdk, accountFactory = createAccountC
   cooldownClock = { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) } }) {
   let noticeScope = null;
   const signupConversion = preview ? null : createSignupConversion();
-  const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  const setText = (node, text) => { if (written(node) !== text) node.textContent = text; };
   // The page line (#notice) and the copy beside a button (feedback) may say the same thing. While that copy shows, the page
   // line is folded (data-folded="true": kept for screen readers, not drawn) and the keyboard goes to the copy — one message, once.
   let renderCopies = () => null;
@@ -390,9 +391,9 @@ export async function mountPortal({ config, sdk, accountFactory = createAccountC
       const record = cooldowns.get(scope), feedback = feedbacks.get(scope);node.hidden = !(record || feedback) || !scopeVisible(scope);
       if (record || feedback) { setText(node, record ? cooldownMessage(scope) : feedback.text);node.setAttribute('data-kind', record ? 'error' : feedback.kind);node.className = `notice${record || feedback.kind === 'error' ? ' error' : ''}`; }
     }
-    const page = $('notice'), text = page.textContent;
+    const page = $('notice'), text = written(page);
     // A copy inside a folded part of the page (the e-mail fields while Google is the way) is not seen, so it does not count.
-    const copy = text ? [authFeedback, consentFeedback].find(node => !node.hidden && !node.parentElement?.closest?.('[hidden]') && node.textContent === text) || null : null;
+    const copy = text ? [authFeedback, consentFeedback].find(node => !node.hidden && !node.parentElement?.closest?.('[hidden]') && written(node) === text) || null : null;
     page.setAttribute('data-folded', String(!!copy));
     return copy;
   };
@@ -539,7 +540,7 @@ export async function mountPortal({ config, sdk, accountFactory = createAccountC
   // says — the step that held it is gone (Fable 11-12). Another account or a newer sign-in owns its own notice, so only this one is revealed.
   async function leaveSignUp(text) {
     await logout(text, {}, guarded(generation));
-    if (!closed && $('notice').textContent === text) notice(text, false, true);
+    if (!closed && written($('notice')) === text) notice(text, false, true);
   }
   const security = createPortalSecurity({ config, sdk, bounded, notice, preview, errorMessage: authErrorMessage, rateLimit: authRateLimit,
     setBusy: value => { authOperation = value;renderControls(); }, hostBusy: () => authOperation || hadCallback && !initializationFinished,
@@ -856,7 +857,7 @@ export async function mountPortal({ config, sdk, accountFactory = createAccountC
     const showConsentSwitch = nextStage === 'consent';
     if ($('consent-switch')) $('consent-switch').hidden = !showConsentSwitch;
     if ($('consent-switch-note')) $('consent-switch-note').hidden = !showConsentSwitch;
-    if (!showConsentSwitch && !consentNode?.hidden && !$('consent-native')?.hidden && $('consent-native')?.textContent === WEB_PLATFORM_CONSENT_NOTE) {
+    if (!showConsentSwitch && !consentNode?.hidden && !$('consent-native')?.hidden && written($('consent-native')) === WEB_PLATFORM_CONSENT_NOTE) {
       setText($('consent-native'), WEB_PLATFORM_FALLBACK_NOTE);
     }
     if (nextStage !== 'auth') authNode?.removeAttribute?.('data-platform-motion');

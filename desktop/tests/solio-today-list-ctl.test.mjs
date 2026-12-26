@@ -143,7 +143,7 @@ test('계정이 바뀐 뒤 늦게 온 답은 버린다: 처리기는 still로 �
 test('복사한 지 0.6초 동안 보냈어요는 흐리고 누름도 받지 않으며, 지나면 화면이 저절로 풀린다', async () => {
   const h = rig({ cards: [quote('q1', '한가람'), quote('q2', '정다온')], run: { queue: () => ({ ok: true, copied: true, note: '초안을 복사했습니다.' }) } });
   h.c('act:queue:quote:q1:copy'); await tick();
-  assert.deepEqual([h.scene.detail.note, h.acts().at(-2)], ['초안을 복사했습니다.', 'queue:quote:q1:sent:off']);
+  assert.deepEqual([h.scene.detail.note, h.scene.detail.told, h.acts().at(-2)], ['초안을 복사했습니다.', true, 'queue:quote:q1:sent:off']);
   h.now += 200; h.c('act:queue:quote:q1:sent');
   assert.deepEqual([h.scene.detail.cur, h.done], ['queue:quote:q1', {}]);
   const before = h.renders;
@@ -187,7 +187,7 @@ test('끝냈다는 소식에는 누른 단추가 실제로 한 일이 함께 간
   assert.deepEqual([none.finished, none.calls.filter(([n]) => n === 'passed').length, none.scene.toast.text], [0, 1, '계획서 없이 시작합니다.']);
   // 가게 장부에 적는 일과 매출 장부의 돈
   const book = input => howOf({ label: '', run: { ops: { work: { section: 'ledger', input } } } });
-  assert.deepEqual([{ op: 'sent' }, { op: 'deliver', rest: true }, { op: 'deposit' }, { op: 'payment' }, { op: 'follow', result: 'done' }, { op: 'follow', result: 'skip' }, { op: 'complete' }].map(book), ['sent', 'hand', 'paid', 'paid', 'again', 'left', '']);
+  assert.deepEqual([{ op: 'sent' }, { op: 'deliver', rest: true }, { op: 'deposit' }, { op: 'payment' }, { op: 'follow', result: 'done' }, { op: 'follow', result: 'skip' }, { op: 'eve' }, { op: 'complete' }].map(book), ['sent', 'hand', 'paid', 'paid', 'again', 'left', 'eve', '']);
   assert.deepEqual([{ label: '받았어요', run: { ops: { money: {} } } }, { label: '이대로 두기', run: { ops: { money: {} } } }, { run: { ops: { mark: 'seen' } } }, { run: { fix: {} } }, {}, null].map(howOf), ['paid', '', 'seen', '', '', '']);
 });
 
@@ -412,6 +412,12 @@ test('오른쪽 클릭 메뉴는 그 줄에 서고 같은 동작을 부르며, E
   assert.equal(h.key('menu', 'row:setup:none'), false);
   h.key('menu', 'row:setup:firstrun'); h.c('menu-skip');
   assert.deepEqual([h.rows(), h.scene.menu], [['setup:ops-folder'], null]);
+  // 다른 줄을 보면서 메뉴로 넘기셔도 보던 줄에 그대로 있는다. 보던 줄을 넘기셨을 때만 옆 줄로 간다
+  const g = rig({ cards: [1, 2, 3, 4].map(n => work(`task:t${n}:failed`, `일 ${n}`)) }), row = n => `queue:task:t${n}:failed`;
+  for (const [cur, gone, next] of [[3, 4, 3], [3, 1, 3], [3, 3, 2]]) {
+    g.c('row:' + row(cur)); g.key('menu', 'row:' + row(gone)); g.c('menu-skip');
+    assert.deepEqual([g.scene.sel, g.rows().includes(row(gone))], [row(next), false]);
+  }
 });
 
 test('창 폭은 로그인하지 않은 동안 받은 것도 지킨다. 보기는 같은 폭을 다시 보내지 않는다(카본 화면 검수 D4)', () => {

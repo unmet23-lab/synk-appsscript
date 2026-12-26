@@ -6,7 +6,8 @@
   const loops = all('video[data-src]'), buttons = all('.pause');
   const near = new Set(), seen = new Set();
   // 움직임 줄이기나 데이터 절약을 켠 손님에게는 그림만 보이고, 단추를 누르면 그때 받는다
-  let stopped = matchMedia('(prefers-reduced-motion:reduce)').matches || !!(navigator.connection && navigator.connection.saveData);
+  const calm = matchMedia('(prefers-reduced-motion:reduce)');
+  let stopped = calm.matches || !!(navigator.connection && navigator.connection.saveData);
   let watching = false, moved = false;
 
   /* ── 저절로 도는 영상 ── */
@@ -46,6 +47,8 @@
   addEventListener('scroll', () => { moved = true; loops.forEach(ahead); }, { once: true, passive: true });
   buttons.forEach((b) => { b.hidden = false; b.addEventListener('click', () => stop(!stopped)); });
   if (stopped) stop(true);
+  // 쪽을 연 뒤에 움직임 줄이기를 켜도 바로 멈춘다. 다시 켜는 것은 손님이 단추로 한다
+  calm.addEventListener('change', () => { if (calm.matches && !stopped) stop(true); });
   // 화면을 돌리면 보이거나 곧 보일 영상만 그 크기에 맞는 판으로 바꾼다. 멈춰 둔 화면은 그대로 둔다
   phone.addEventListener('change', () => loops.forEach((v) => { if (!watching) ahead(v); run(v); }));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loops.forEach(run); });

@@ -183,7 +183,7 @@ function deckApp(id) {
 }
 function deckSolio() {
  return deckCard({id:'solio',word:SOLIO.menu,name:SOLIO.menu,line:'업무',place:'PC 앱 · 웹',
-  body:`<a class="deck-pic" href="#solio" aria-label="${SOLIO.menu} 소개"><img src="./assets/${DECK_ART.solio}" alt=""></a><div class="deck-txt"><p class="deck-st">${SOLIO.tagline}</p><h2>${SOLIO.menu}</h2><p class="deck-desc">${SOLIO.homeLine}</p><div class="go"><a class="go-link" href="#solio">솔리오 보기 →</a></div></div>`});
+  body:`<a class="deck-pic" href="https://synk.im/shift/solio/" aria-label="${SOLIO.menu} 소개"><img src="./assets/${DECK_ART.solio}" alt=""></a><div class="deck-txt"><p class="deck-st">${SOLIO.tagline}</p><h2>${SOLIO.menu}</h2><p class="deck-desc">${SOLIO.homeLine}</p><div class="go"><a class="go-link" href="https://synk.im/shift/solio/">솔리오 보기 →</a></div></div>`});
 }
 function homePage() {
  // WORLD는 앱 목록에 두지 않고(이 기기에 남은 최근 · 즐겨찾기 기록도) 휴대폰으로 넘어가는 한 장으로 둔다(2026-11-11).

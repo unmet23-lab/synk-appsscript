@@ -326,8 +326,15 @@ export function installNativeViews(core) {
   /* 본체가 웹에서 넣은 견적 한 건을 넘겼다. 들어오기 전이면 들어온 뒤에 오늘을 열고 첫 할 일의 빈 칸에 미리 적는다. 저장은 사람이 누른다 */
   function fillStoreFromMain(quote) {
     const values = core.disposed ? null : canonFillOf(quote);
-    if (!values) return;
-    core.pendingFill = { values, at: now() };
+    if (values) toToday(() => core.listCtl.prefill(values));
+  }
+  /* 견적 비서에서 「오늘에서 보내기」를 눌렀다. 그 문의의 답장을 펼친다 */
+  function openReplyFromMain(card) {
+    if (core.disposed || typeof card !== 'string' || !/^inbox-[0-9a-f]{24}$/.test(card)) return;
+    toToday(() => { core.listCtl.select('queue:replies', 'ops:' + card); core.deckCtl.pick('queue:replies'); });
+  }
+  function toToday(run) {
+    core.pendingFill = { run, at: now() };
     if (core.legacyKind && core.clientMode() === 'legacy') core.closeLegacy({ silent: true });
     drainStoreFill();
     core.render();
@@ -339,8 +346,9 @@ export function installNativeViews(core) {
     if (!core.pendingFill || core.disposed || core.clientMode() !== 'app' || core.orbTarget === 'inside' || !state.accountKey || !core.memberShown(state) || core.busyAction !== null) return false;
     if (core.space !== 'solio') { core.enterSpace('solio', { fromSwitch: true }); return true; }
     if (!core.roomGo('oneclick')) return false;
-    core.listCtl.prefill(core.pendingFill.values);
+    const { run } = core.pendingFill;
     core.pendingFill = null;
+    run();
     return true;
   }
   /* 방이 없는 계정의 줄: 그 줄을 세운 계정이 지금 들어와 있고, 그 계정의 지금 답도 방이 없다고 할 때만(30분) */
@@ -437,7 +445,7 @@ export function installNativeViews(core) {
   Object.assign(core, {
     bandOn, embedVisible, syncEmbed, revealSpace, openFromMain, sayInSwitch, onEmbedEvent, onEmbedChange, onShareAsk, shareRoomShown,
     dropShare, answerShare, closeSpace, syncOffice, syncBackupPoll, backupAction, rsiUi, rsiResetUi, rsiAction, backupAlone,
-    openBackupFromMain, fillStoreFromMain, drainStoreFill, aloneAppShown, drainBackupTopic, syncBackupDoor, syncWorkflowBoardDoor,
+    openBackupFromMain, fillStoreFromMain, openReplyFromMain, toToday, drainStoreFill, aloneAppShown, drainBackupTopic, syncBackupDoor, syncWorkflowBoardDoor,
     onPhaseChange,
   });
 }

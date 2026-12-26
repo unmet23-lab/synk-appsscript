@@ -414,7 +414,7 @@ export function installViewInput(core) {
     onAction('visible');
   };
   const onPageShow = event => { onAction('pageshow', event?.persisted === true); };
-  const onPageHide = () => { if (ask.input) ask.input.value = ''; core.stage.pause(); };
+  const onPageHide = () => { if (ask.input) ask.input.value = ''; onAction('pagehide'); core.stage.pause(); };
   const onQaGuest = () => { onAction('qa-guest'); };
   // 크기가 바뀌면 잰 자리를 버리고 작은 구를 단추의 새 자리로 옮긴다
   const onWinResize = () => { core.sizeGen++; core.dragGapKey = ''; core.invalidateRectCache(); core.stage.refreshHome(); if (core.scene?.mode === 'app' || core.scene?.mode === 'legacy') core.syncDragGap(core.scene.mode === 'legacy'); };

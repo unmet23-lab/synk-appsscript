@@ -124,7 +124,7 @@
 }
 /* 아주 좁은 휴대폰: 가장 긴 이름 ORIGINALS가 줄 안에 들도록 한 단계 줄인다 */
 @media (max-width:360px){
-  .dp-artist .d-rows .name{font-size:12.6vw}
+  .dp-artist .d-rows .name{font-size:calc(12.6vw/var(--tz,1))}
 }
 /* 영문 쪽: 본문 칸의 라틴 글자는 Inter Tight로 그린다(DESIGN.md 글자 역할). 굵은 큰 제목은 낱말 사이를 조금 띄운다 */
 :lang(en) main{--kr:var(--mix);font-family:var(--mix)}

@@ -12,6 +12,7 @@ import { collectSourceArgs } from './solio-collect-model.mjs';
 import { dayWords, opsTask, opsDataError, readOps, OPS_DRAFT } from './solio-today-ops.mjs';
 import { readMoney, trimDues } from './solio-today-money.mjs';
 import { readBots } from './solio-bots-model.mjs';
+import { replyAsk, replyKey, replyOrder, replyTally } from './solio-today-reply.mjs';
 import { callsTodayRow, CALLS_TEXT } from './solio-calls-model.mjs';
 import { readStandard } from './solio-std-view.mjs';
 import { clockKo, workPack } from './solio-today-work.mjs';
@@ -383,33 +384,47 @@ function agendaClockWords(at, now = Date.now()) {
   const yr = Number.isFinite(n.getTime()) && d.getFullYear() !== n.getFullYear() ? `${d.getFullYear()}년 ` : '';
   return `${yr}${d.getMonth() + 1}월 ${d.getDate()}일 ${clock}`;
 }
-function fromAgendaRow(raw, now = Date.now()) {
+/* 일정에서 오는 줄. 말과 종류는 본체가 정한다(src/solio-agenda-model.cjs summary). 오늘 약속(go)은 알고 있으면 되는 일이라 「확인했어요」로 끝나고,
+   준비(prep), 결과(result), 보낼 글(reply)은 방을 열지 않고 카드에서 답한다. 답은 일정에 적히고(orb-face/ops-agenda.mjs agendaAct) 되돌릴 수 있다 */
+const AGENDA_TODO = Object.freeze({ prep: ' 준비하기', result: ' 결과 적기', reply: ' 자료 보내기' });
+/* 준비는 셋까지 잇달아 선다. 이름이 같으면 방금 끝낸 카드가 되돌아온 것으로 보인다 */
+const AGENDA_STEP = Object.freeze({ quote: ' 견적 준비하기', review: ' 자료 확인하기' });
+/* 일정 줄은 셋까지만 세운다. 본체는 넉넉히 보내고 넘긴 줄을 거른 뒤에 자르므로, 하나를 넘기면 뒤에 있던 일이 선다. 오늘 약속(go)은 급한 일이 쌓여도 잘리지 않는다 */
+const AGENDA_SHOWN = 3, isAgenda = i => i.id.startsWith('queue:agenda-');
+const agendaCut = items => { const top = new Set(items.filter(isAgenda).sort((x, y) => !!y.go - !!x.go || x.rank - y.rank).slice(0, AGENDA_SHOWN)); return items.filter(i => !isAgenda(i) || top.has(i)); };
+function agendaActs(raw, id) {
+  const end = (name, label, said, input, back, more) => act(name, label, 'mark', { ends: true, undo: true, run: { agenda: { ...input, id, say: said, back: { ...back, id }, ...more } } });
+  const result = (name, label, said, to, from = { action: 'result', result: 'pending' }, more) => end(name, label, said, { action: 'result', result: to }, from, more);
+  const open = act('open', raw.kind === 'prep' ? '준비할 것 보기' : '일정 보기', 'open', { run: { open: { kind: 'room', key: 'chief', agenda: true, agendaId: id } } });
+  if (raw.kind === 'go') return goOne([act('seen', '확인했어요', 'skip', { ends: true, undo: true, said: '확인한 것으로 적었습니다.', run: { ledger: 'known' } }), open], a => a.id === 'seen');
+  if (raw.kind === 'prep' && raw.step) return goOne([end('ready', '챙겼어요', '챙긴 것으로 적었습니다.', { action: 'step', key: raw.step, done: true }, { action: 'step', key: raw.step, done: false }), open], a => a.id === 'ready');
+  if (raw.kind === 'result') return goOne([result('done', '잘 마쳤어요', '잘 마친 것으로 적었습니다.', 'completed'), result('asked', '자료를 보내기로 했어요', '보낼 글을 써 두었습니다.', 'requested'),
+    result('no', '거절하셨어요', '거절하신 것으로 적었습니다.', 'declined', { action: 'allow' }, { pass: true }), open], a => a.id === 'done');
+  if (raw.kind === 'reply' && raw.draft) return goOne([act('copy', '보낼 글 복사', 'copy', { run: { agenda: { copy: raw.draft } } }), result('sent', '보냈어요', '보낸 것으로 적었습니다.', 'completed', { action: 'result', result: 'requested' }), open]);
+  return goOne([open]);
+}
+function fromAgendaRow(raw, now, i) {
   if (!isObj(raw)) return null;
-  const rawTitle = flat(raw.title), rawDetail = flat(raw.detail);
-  if (!rawTitle && !rawDetail) return null;
-  const rawId = flat(raw.id) || 'today';
-  const id = 'queue:agenda-' + safeKey(rawId).slice(0, 96);
-  const title = cutTitle(rawTitle || '업무 일정 확인하기') || '업무 일정 확인하기';
-  const at = typeof raw.at === 'number' && Number.isFinite(raw.at) && raw.at > 0 ? raw.at : null;
-  const whenText = at ? agendaClockWords(at, now) : '';
-  const urgent = raw.urgent === true;
-  const meta = urgent && whenText ? `곧, ${whenText}` : urgent ? '곧 시작' : whenText;
-  const lead = rawDetail || '등록된 업무 일정과 준비 사항을 솔리오 치프에서 확인합니다.';
-  const table = [...(whenText ? [['예정 시각', whenText]] : []), ...(urgent ? [['우선순위', '먼저 확인할 일정']] : [])];
-  const acts = goOne([act('open', '솔리오 치프에서 보기', 'open', { run: { open: { kind: 'room', key: 'chief', agenda: true, agendaId: str(raw.id) } } })]);
+  const rawTitle = flat(raw.title), lead = flat(raw.detail) || '적어 둔 일정을 확인해 주세요.';
+  if (!rawTitle && !flat(raw.detail)) return null;
+  const rawId = flat(raw.id) || 'today', kind = /^[a-z]{1,8}$/.test(raw.kind) ? raw.kind : '', go = kind === 'go', urgent = raw.urgent === true, todo = (kind === 'prep' && AGENDA_STEP[raw.step]) || AGENDA_TODO[kind] || '';
+  const at = [raw.start, raw.at].find(v => typeof v === 'number' && Number.isFinite(v) && v > 0) || 0;
+  const title = cutTitle(rawTitle || '일정 확인하기', TITLE_MAX - todo.length) + todo;
+  const then = (Array.isArray(raw.then) ? raw.then : []).filter(x => isObj(x) && flat(x.title) && Number.isFinite(x.start));
   return {
-    id, src: 'queue', band: 'now', rank: urgent ? 108 : 180,
-    title, line: firstSay(rawDetail), meta, fp: fpOf('agenda', rawId, title, rawDetail, at || '', urgent ? '1' : '0'),
-    group: null, row: null, bot: queueBot('agenda-'),
-    detail: { kind: 'card', head: title, lead, table, draft: null, facts: [], note: '', acts },
+    id: 'queue:agenda-' + safeKey(rawId).slice(0, 96) + (kind && !go ? '-' + kind : ''), src: 'queue', band: 'now', rank: (urgent ? 108 : 180) - (go ? 1 : 0) + i / 1000,
+    title, line: firstSay(lead), meta: !go || !urgent || at <= now ? '' : at - now <= 18e5 ? '곧 시작' : raw.leave > now ? '곧 출발' : '',
+    // 확인한 약속은 시작이 가까워지면 한 번 다시 선다. 뒤의 약속이 늘거나 준비를 마친 것으로는 다시 서지 않는다
+    fp: go ? fpOf('agenda', rawId, title, at, urgent ? '1' : '0') : fpOf('agenda', rawId, kind, title, lead),
+    group: null, row: null, bot: queueBot('agenda-'), ...(go ? { go } : {}),
+    detail: { kind: 'card', head: title, lead, draft: str(raw.draft) ? { label: '보낼 글', text: raw.draft } : null, facts: [], note: '',
+      table: then.length ? [['그다음', `${agendaClockWords(then[0].start, now)} ${flat(then[0].title)}${then.length > 1 ? ` 외 ${then.length - 1}건` : ''}`]] : [],
+      acts: agendaActs({ ...raw, kind }, str(raw.id)) },
   };
 }
 export function fromQueue(queue, now = Date.now()) {
   const out = [];
-  if (isObj(queue?.agenda)) {
-    const ag = fromAgendaRow(queue.agenda, now);
-    if (ag) out.push(ag);
-  }
+  [queue?.agenda].flat().forEach((raw, i) => { const ag = fromAgendaRow(raw, now, i); if (ag) out.push(ag); });
   (Array.isArray(queue?.queue) ? queue.queue : []).forEach((card, i) => {
     if (!isObj(card) || typeof card.key !== 'string' || !card.key) return;
     const setup = card.key.startsWith('firstrun:');
@@ -449,15 +464,19 @@ export function opsFp(card) {
 const ESTIMATE = '견적 비서에서 보기';
 /* 이미 끝낸 것을 되돌리는 고르기(준비 표시 취소, 접수처 선택 해제, 새 메일 확인 중지, 처리 표시 지우기, 제안에서 빼기).
    목록에 두지 않는다. 되돌릴 때는 가게 업무에서 한다 */
-const OPS_UNDO = /(?:취소|해제|중지|지우기|빼기)$/;
-/* 그날 볼 것을 한 장으로 묶은 카드. 목록이 곧 그 묶음이라 줄로 세우지 않는다 */
-const OPS_DIGEST = Object.freeze(['order-day']);
+const OPS_UNDO = /(?:취소|해제|중지|지우기|빼기|끄기)$/;
+/* 그날 볼 것을 한 장으로 묶은 카드와, 메일 문의를 먼저 읽어 두는 일을 켜고 끄는 카드. 앞의 것은 목록이 곧 그 묶음이고,
+   뒤의 것은 꺼져 있을 때만 처음 할 일로 선다(mailOff). 둘 다 업무 줄로 세우지 않는다 */
+const OPS_DIGEST = Object.freeze(['order-day', 'order-watch']);
+/* 메일 문의를 먼저 읽어 두는 일이 꺼져 있고 이 PC에서 켤 수 있는가. 이번에만 켜 두신 것도 켜진 것이다 */
+export const mailOff = data => isObj(data) && data.mail?.on !== true && (Array.isArray(data.cards) ? data.cards : [])
+  .some(c => c?.id === 'order-watch' && Array.isArray(c.choices) && c.choices.some(x => x?.id === 'on'));
 /* 문의 묶음 안에서 쓸 이름: 「김서연님 문의에 답하기」의 뒷말을 뺀다(묶음 제목이 이미 답하기다) */
 const askName = title => title.replace(/(문의|연락)에 (?:답하기|답변이 필요합니다\.?)$/, '$1').replace(/^(.+)님께 다시 연락하기$/, '$1님께 다시 연락');
 /* 가게 업무의 줄(2026-12-22): 본체(src/solio-daily-brief.cjs)가 종류마다 하나씩 낸 카드이고, 여는 자리(open)가 있는 것이 이것이다. 첫 줄은 설명, 나머지 줄은 「이름  값」이다.
    끝내는 일은 그 방에서 하고, 끝나면 카드가 없어져 줄도 빠진다. 넘긴 줄은 카드 번호에 날짜가 있어 다음 날 남아 있으면 다시 선다.
    주문의 줄은 넘긴 날에도 새 주문이나 새 답이 더해지면 다시 선다(지문 뒤에 붙는 주문 번호) */
-const WORK_RANK = Object.freeze({ hand: 107, change: 118, reply: 119, money: 205, quiet: 206, send: 207, cash: 208, job: 209, people: 390 });
+const WORK_RANK = Object.freeze({ hand: 107, change: 118, reply: 119, eve: 204, money: 205, quiet: 206, send: 207, cash: 208, job: 209, people: 390 });
 function fromWork(c, at) {
   // 손님께 먼저 연락하는 일은 오늘이 아니라 이번 주의 일이다. 넘기면 그 주에는 다시 서지 않는다(번호가 주마다 바뀐다)
   const name = /^day-([a-z]+)-/.exec(c.id)?.[1], week = name === 'people';
@@ -483,22 +502,30 @@ function fromWorkPack(c, today, at) {
 function packItem(p, jobs, ui) {
   const base = { ...p.row }, one = jobs.length === 1 ? jobs[0] : null, cur = jobs.find(j => j.key === ui.ask || j.key === ui.sel) || jobs[0];
   if (one) return { ...base, owner: one.key, title: one.title, line: one.lead, fp: one.fp, detail: { kind: 'card', head: one.title, lead: one.lead, table: one.table, draft: one.draft, facts: [], note: '', acts: one.acts } };
-  const title = cutTitle(p.many(jobs.length));
+  const title = cutTitle(p.many(jobs.length, jobs));
   return { ...base, title, line: jobs.map(j => j.who).slice(0, 2).join(', '), fp: fpOf(...jobs.map(j => j.fp)),
     detail: { kind: 'reply', head: title, lead: p.lead, cur: cur.key, more: p.more, unit: p.unit,
       asks: jobs.map(j => ({ id: j.key, key: j.key, who: j.who, title: j.title, when: j.when, said: '', lead: j.lead, table: j.table, facts: [], draft: j.draft?.text || '', label: j.draft?.label || '', note: '', fail: false, fp: j.fp, acts: j.acts })) } };
 }
 /* 단추의 임자. 묶음이 하나로 줄어든 가게 일은 줄 열쇠와 임자가 다르다 */
 const ownerOf = i => i.owner || i.id;
-export function fromOps(data, at = Date.now()) {
+/* kept는 답장 조정기가 문의마다 쥔 것이다(적던 글과 값, 막 누른 것) */
+export function fromOps(data, at = Date.now(), kept = null) {
   const items = [], asks = [], packs = [];
   for (const c of Array.isArray(data?.cards) ? data.cards : []) {
+    // 본체가 답장까지 써 준 메일 문의. 글과 단추는 답장 모듈이 정하고 여기서는 줄 계약의 꼴로만 세운다. 보내는 중이면 세우지 않는다
+    if (isObj(c) && isObj(c.reply)) {
+      const p = replyAsk(c, kept?.get(replyKey(c)) || null, at);
+      if (p) asks.push({ ...p, fp: fpOf(...p.fp), acts: goOne(p.acts.map(({ id, label, kind, ...more }) => act(id, label, kind, more)), a => a.id === p.go) });
+      continue;
+    }
     if (isObj(c) && isObj(c.open) && typeof c.id === 'string' && c.id) { const p = fromWorkPack(c, data.asOf, at); if (p) packs.push(p); else items.push(fromWork(c, at)); continue; }
     // 「찾은 것이 없다」, 「자료를 채워 달라」 같은 결과는 할 일이 아니다. 가게 업무에 그대로 있다
     if (!isObj(c) || typeof c.id !== 'string' || !c.id || OPS_DIGEST.includes(c.id) || !opsTask(c)) continue;
     const r = readOps(c, at);
     const id = 'ops:' + safeKey(c.id), title = cutTitle(r.title || '확인할 일') || '확인할 일', draft = flat(c.draft) && c.blocked !== true ? str(c.draft) : '';
-    const fp = opsFp(c), kind = str(c.kind), lead = kind === 'lead', now = (lead || OPS_NOW.includes(kind)) && !opsDataError(c);
+    // 끊긴 메일함을 그대로 두면 문의가 없는 줄 아시게 된다. 지금 하실 일로 세우고, 단추는 다시 잇는 자리를 연다
+    const fp = opsFp(c), kind = str(c.kind), lead = kind === 'lead', cut = c.id === 'order-mail-lost', now = cut || ((lead || OPS_NOW.includes(kind)) && !opsDataError(c));
     const run = more => ({ ops: { id: c.id, ...more } });
     const choices = (Array.isArray(c.choices) ? c.choices : []).filter(x => isObj(x) && typeof x.id === 'string' && x.id && flat(x.label));
     const forward = choices.filter(x => !OPS_UNDO.test(flat(x.label)));
@@ -514,7 +541,8 @@ export function fromOps(data, at = Date.now()) {
     const make = c.canExport === true && flat(c.label) && kind !== 'shop' && (!draft || kind === 'delivery') ? [act('make', flat(c.label), 'do', { run: run({ make: true }) })] : [];
     let acts;
     // 견적 비서에서 온 문의(열쇠가 inbox-)는 가게 업무가 끝냄을 모른다. 주문처럼 고르기가 달린 문의는 아래 길로 간다
-    if (lead && c.id.startsWith('inbox-') && !choices.length) acts = draft ? [copy, estimate, mark('sent', '보냈어요')] : c.blocked === true ? [estimate] : [estimate, mark('seen', '확인했어요')];
+    if (cut) acts = [act('estimate', '다시 잇기', 'open', { run: run({ estimate: true }) })];
+    else if (lead && c.id.startsWith('inbox-') && !choices.length) acts = draft ? [copy, estimate, mark('sent', '보냈어요')] : c.blocked === true ? [estimate] : [estimate, mark('seen', '확인했어요')];
     // 초안이 있는 손님 일: 복사해 보내고 끝낸다. 문의와 빈자리의 고르기(이 연락은 처리했어요, 직접 연락했어요)는 가게 업무가 끝냄을 아는 길이라 보냈어요를 대신한다.
     // 파일을 함께 보내는 납품은 파일부터 만든다
     else if (now && draft) acts = (lead || kind === 'wait') && forward.length ? [copy, ...picks(2), panel] : [...make, copy, mark('sent', '보냈어요'), ...picks(1), panel];
@@ -665,7 +693,7 @@ function canonPreview(values) {
 /* said: 넘길 때 서는 되돌리기 알림의 글. 다시 할 자리가 처음 할 일 밖에만 있는 줄이 그 자리를 말한다(처음 안내는 설정 방, 3-3 ⑤) */
 const later = (said = '') => act('later', '나중에 하기', 'skip', { ends: true, undo: true, run: { ledger: 'skip' }, ...(said ? { said } : {}) });
 /* planHeld: 사업계획서 심사는 처음 안내가 물었거나 물을 일이다(안내가 남았다, 「계획서가 없어요」를 골랐다, 그 일감 카드가 이미 있다). 같은 일을 두 줄로 세우지 않는다 */
-export function fromSetup({ setups = [], fixes = null, canon = null, form = null, opsNoFolder = false, firstrunDue = false, firstrunOpen = false, planHeld = false } = {}) {
+export function fromSetup({ setups = [], fixes = null, canon = null, form = null, mailOff = false, copyOff = false, opsNoFolder = false, firstrunDue = false, firstrunOpen = false, planHeld = false } = {}) {
   const out = [];
   // short는 줄에 설 짧은 글, line은 자세히에서 읽을 글이다. 짧은 글이 없으면 같은 글을 쓴다
   const card = (key, row, rank, title, short, line, acts, note = '', fail = false, said = '') => ({ id: 'setup:' + key, src: 'setup', band: 'setup', rank, title: cutTitle(title), line: stop(short || line), meta: '',
@@ -693,6 +721,12 @@ export function fromSetup({ setups = [], fixes = null, canon = null, form = null
   }
   // 적기 시작한 폼은 서는 조건이 풀려도 저장하거나 칸을 모두 비울 때까지 남는다(3-3 ⑤)
   if (typing && !out.some(i => i.id === 'setup:canon') && isObj(canon) && canon.ok === true) out.push(canonItem(canon, form));
+  // 이은 메일함이 있으면 누른 자리에서 켜지고, 없으면 본체가 메일을 잇는 화면을 연다
+  if (mailOff) out.push(card('mail', null, 110, '메일 문의 먼저 읽어 두기', '답장과 견적을 써 둡니다.', '켜 두시면 솔리오를 켤 때마다 문의 메일을 먼저 읽고 답장과 견적을 써 둡니다. 보내는 것은 사장님이 누르실 때만 합니다.',
+    [act('on', '켜 두기', 'do', { run: { ops: { id: 'order-watch', choose: 'on', mail: true } } })], '', false, '가게 업무의 자료에서 언제든 켤 수 있습니다.'));
+  // 문의를 손으로 넣어 답장까지 써 보신 뒤에 권한다. 메일을 먼저 권하는 동안에는 기다린다
+  if (copyOff && !mailOff) out.push(card('copy', null, 115, '복사한 글 알아서 넣기', '복사만 해 오시면 답장을 써 둡니다.', '켜 두시면 카톡이나 문자에서 손님 글을 복사하고 솔리오를 앞으로 꺼내실 때 답장과 견적을 바로 써 둡니다. 솔리오가 앞으로 나온 그때 한 번만 보고, 문의가 아닌 글은 버립니다.',
+    [act('on', '켜 두기', 'do', { run: { ops: { catch: true } } })], '', false, '설정에서 언제든 켤 수 있습니다.'));
   if (opsNoFolder) out.push(card('ops-folder', null, 120, '업무 폴더 고르기', '문의와 견적, 정산이 있는 폴더입니다.', '문의, 견적, 정산 자료가 있는 폴더를 고르면 솔리오가 매일 맞춰 봅니다.',
     [act('connect', '폴더 고르기', 'do', { run: { ops: { connect: true } } }), act('create', '새 폴더 만들기', 'do', { run: { ops: { create: true } } })]));
   if (firstrunDue === true && firstrunOpen !== true) out.push(card('firstrun', null, 160, '처음 안내 시작하기', 'AI 팀과 일하는 순서를 맞춥니다.', 'AI 팀과 일하는 순서를 한 번 맞춰 두면 매일 점검이 그대로 돕니다.',
@@ -717,7 +751,9 @@ function canonItem(canon, form) {
       note: flat(form?.msg), fail: form?.fail === true, acts: goOne([save, later()], a => a.id === 'save') } };
 }
 
-/* ── 장부(3-4): 원천이 끝냄을 모르는 줄의 끝냄과 넘김 표시 ── */
+/* ── 장부(3-4): 원천이 끝냄을 모르는 줄의 끝냄과 넘김 표시 ──
+   today: 오늘은 넘긴 것. known: 확인한 오늘 약속. 둘 다 그날만 숨지만, 확인한 것은 넘긴 수에 들지 않는다 */
+const DAY_MARKS = Object.freeze(['today', 'known']);
 export function ledgerOf(raw) {
   const rows = {};
   if (isObj(raw) && raw.v === 1 && isObj(raw.rows)) {
@@ -739,7 +775,7 @@ const partsOfFp = fp => { const m = /^(.*?)(?:~s([a-z0-9.]+))?(?:~w(\d+))?$/.exe
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const ledgerHides = (ledger, id, fp, at) => {
   const r = ledger?.rows?.[id];
-  if (!isObj(r) || (r.how === 'today' && !sameDay(r.at, at))) return false;
+  if (!isObj(r) || (DAY_MARKS.includes(r.how) && !sameDay(r.at, at))) return false;
   const was = partsOfFp(r.fp), now = partsOfFp(fp);
   return was.head === now.head && now.week <= was.week && now.ids.every(x => was.ids.includes(x));
 };
@@ -793,10 +829,10 @@ const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => str(v[k]));
 
 /* ── 목록 장면 ──
    check: { checkup, office, run, fixes, memory, officeTrust, unread, state }   queue: { queue, later, state }   ops: { data, money, state }(money는 매출 장부의 오늘 요약)
-   collect: { snap, state }   setup: { canon, form, opsNoFolder, firstrunDue, firstrunOpen, state }
+   collect: { snap, state }   setup: { canon, form, mailOff, opsNoFolder, firstrunDue, firstrunOpen, state }
    bots: { snap, values }(정해진 때에 스스로 한 일의 판과 켜기 칸에 고른 값. 다섯 원천에 넣지 않으므로 읽지 못해도 「읽지 못한 곳」으로 세지 않는다)
    ledger: 목록 장부. sched: { ask, askSay, line, lineKind, ranOnce, first, next }(조정기가 매일 점검 모듈의 scheduleLine, askWords, nextSlotWords로 채운다)
-   ui: { sel, week, open, narrow, menu, ask, toast: { text, undo }, busy: { '<임자>#<동작>': true }, notes: { '<임자>': { text, fail } }, copied: { '<임자>': 때 }, next: { '<임자>': { id: '<동작 id>', fp, run } }, storeNote }
+   ui: { sel, week, open, narrow, menu, ask, toast: { text, undo }, busy: { '<임자>#<동작>': true }, notes: { '<임자>': { text, fail, copied } }, copied: { '<임자>': 때 }, wrote: { '<임자>': { id: '<동작 id>', text: textKey } }, next: { '<임자>': { id: '<동작 id>', fp, run } }, storeNote }
    임자는 줄 열쇠이고, 문의 묶음 안에서는 문의 열쇠다.
    std는 솔리오 표준의 판({ snap, ask, state }, fromStandard)이다. 점검 원천의 줄로 선다.
    state는 원천마다 ready, loading, failed, partial(일부만 읽음: 읽은 줄은 서고 읽지 못한 곳으로 센다), none(이 계정이 쓰지 않는 원천, 읽은 것으로 친다)
@@ -808,6 +844,8 @@ const ACCOUNTS = 'queue:accounts';
 const openAsk = (asks, u) => asks.find(a => a.key === u.sel) || asks.find(a => a.key === u.ask) || asks[0];
 const BAND_K = Object.freeze({ setup: '처음 할 일', now: '직접 하실 일', week: '이번 주 안에' });
 export const busyKey = (owner, actId) => `${owner}#${actId}`;
+/* 복사하는 글의 지문. 견적 글은 날이 바뀌어도 같은 글이라 오늘(today)은 보지 않는다 */
+export const textKey = a => JSON.stringify(a?.run ?? null, (k, v) => (k === 'today' ? undefined : v));
 const ASK_SAY = '매일 점검을 밤 11시로 옮길까요? 아침에 열면 목록이 정리돼 있습니다.';
 const HALTED_SAY = '점검이 중간에 멈췄습니다. 다시 점검하면 남은 것을 확인합니다.';
 /* 켜기 전에 보이는 동의 글. 수집기가 준 모양(collectConsent: again, head, listTitle, list, market, confirm, cancel)을 자세히의 글 하나와 줄 목록으로 옮긴다 */
@@ -818,7 +856,7 @@ function consentOf(c, label) {
     confirm: flat(c.confirm) || label, cancel: flat(c.cancel) || '닫기' };
 }
 
-export function buildTodayModel({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, calls = null, std = null, plan = null, ledger = null, sched = null, ui = null, now = Date.now(), note = '' } = {}) {
+export function buildTodayModel({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, calls = null, std = null, plan = null, reply = null, ledger = null, sched = null, ui = null, now = Date.now(), note = '' } = {}) {
   const u = isObj(ui) ? ui : {};
   const src = { check, queue, ops, collect, setup };
   const running = isObj(check?.run) && (check.run.stage === 'checkup' || check.run.stage === 'office');
@@ -838,7 +876,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const kLive = k.filter(i => !hides(i.id, i.fp)).length;
   const c = ok('check') ? fromCheck({ ...(check || {}), running, queue, collectRows: { live: kLive, skipped: k.length - kLive, state: states.collect } }) : { items: [], setups: [], rows: [] };
   const q = ok('queue') ? fromQueue(queue, now) : [];
-  const o = ok('ops') && isObj(ops?.data) ? fromOps(ops.data, now) : { items: [], asks: [] };
+  const o = ok('ops') && isObj(ops?.data) ? fromOps(ops.data, now, reply) : { items: [], asks: [] };
   const m = fromMoney(ok('ops') ? ops?.money : null, { cards: ops?.data?.cards, shop: shopName(setup?.canon), items: o.items });
   // 처음 할 일 원천(정본, 업무 폴더, 처음 안내)을 읽지 못하면 그 줄은 빠지고, 점검 줄이 넘긴 설정은 점검 원천의 것이라 남는다
   const planHeld = setup?.planHeld === true || [...(Array.isArray(queue?.queue) ? queue.queue : []), ...(Array.isArray(queue?.later) ? queue.later : [])].some(x => x?.key === FIRSTRUN_PLAN_KEY || x?.key === FIRSTRUN_ASK_KEY);
@@ -849,9 +887,9 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   // 문의 묶음(3-3): 일감의 답장 초안과 견적 비서 문의를 한 줄로. 같은 원천 안에서는 열쇠로 겹침을 지운다
   const replyAsks = [...all.filter(i => i.group === 'reply').map(i => ({ id: i.id, key: i.id, who: i.ask?.who || i.title, when: '', said: i.ask?.said || i.line, lead: i.ask?.lead || '', draft: i.detail.draft?.text || '', note: i.detail.note, fp: i.fp, acts: i.detail.acts })), ...o.asks]
     .filter((a, i, arr) => arr.findIndex(b => b.id === a.id) === i)
-    .filter(a => !hides(a.id, a.fp)).map(a => ({ ...a, acts: canPass(a.acts) }));
+    .filter(a => !hides(a.id, a.fp)).sort(replyOrder).map(a => ({ ...a, acts: canPass(a.acts) }));
   const checked = [], put = i => { const it = validateItem(i).length ? degradeItem(i) : i; checked.push(it.band === 'week' ? it : { ...it, detail: it.detail.kind === 'reply' ? { ...it.detail, asks: it.detail.asks.map(a => ({ ...a, acts: canPass(a.acts) })) } : { ...it.detail, acts: it.stay === true ? it.detail.acts : canPass(it.detail.acts) } }); };
-  for (const it of trimDues(all.filter(i => i.group !== 'reply').filter(i => !hides(i.id, i.fp)), Number(ops?.money?.dueMore) || 0)) put(it);
+  for (const it of trimDues(agendaCut(all.filter(i => i.group !== 'reply').filter(i => !hides(i.id, i.fp))), Number(ops?.money?.dueMore) || 0)) put(it);
   // 묶음 안에 든 줄 → 그 묶음. 알림함이나 다른 방이 그 줄의 열쇠로 찾아와도 묶음에서 그것을 펼친다
   const inside = new Map(replyAsks.map(a => [a.id, 'queue:replies']));
   for (const p of o.packs || []) {
@@ -861,10 +899,10 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
     put(packItem(p, jobs, u));
   }
   if (replyAsks.length) {
-    const cur = openAsk(replyAsks, u);
+    const cur = openAsk(replyAsks, u), how = { send: '답장을 보내면', tell: '갔는지 알려 주시면' }[cur.way] || '초안을 보낸 뒤 끝냈다고 표시하면';
     checked.push({ id: 'queue:replies', src: 'queue', band: 'now', rank: 100, title: `문의 ${replyAsks.length}건에 답하기`, line: replyAsks.map(a => a.who).slice(0, 2).join(', '),
       meta: '', fp: fpOf(...replyAsks.map(a => a.fp)), group: null, row: null, bot: 'guest',
-      detail: { kind: 'reply', head: `문의 ${replyAsks.length}건에 답하기`, lead: replyAsks.length > 1 ? '초안을 보낸 뒤 끝냈다고 표시하면 다음 문의가 펼쳐집니다.' : '초안을 보낸 뒤 끝냈다고 표시하면 목록에서 빠집니다.', cur: cur.key, asks: replyAsks, more: '다음 문의', unit: '건' } });
+      detail: { kind: 'reply', head: `문의 ${replyAsks.length}건에 답하기`, lead: `${how} ${replyAsks.length > 1 ? '다음 문의가 펼쳐집니다.' : '목록에서 빠집니다.'}`, cur: cur.key, asks: replyAsks, more: '다음 문의', unit: '건' } });
   }
   // AI 계정 묶음(2026-12-22 정리): 다시 로그인할 계정, 연결을 볼 계정, 곧 바닥나는 계정, 쓸 곳이 빈 단계는 모두 계정 관리 한 곳에서 끝난다. 줄 넷이 가게 일을 밀어내지 않게 둘부터 한 줄로 묶는다
   const accounts = checked.filter(i => i.acct === true && i.band === 'now').sort((x, y) => x.rank - y.rank);
@@ -923,7 +961,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
 
   const head = listHead({ running, loading, failed, halted, n, setupOnly: n > 0 && bands.now.length === 0, fresh: setup?.firstrunDue === true || sched?.ranOnce === false,
     w, ranOnce: sched?.ranOnce !== false, first: sched?.first || null, next: sched?.next || null });
-  const busy = isObj(u.busy) ? u.busy : {}, notes = isObj(u.notes) ? u.notes : {}, copied = isObj(u.copied) ? u.copied : {}, nexts = isObj(u.next) ? u.next : {};
+  const busy = isObj(u.busy) ? u.busy : {}, notes = isObj(u.notes) ? u.notes : {}, copied = isObj(u.copied) ? u.copied : {}, wrote = isObj(u.wrote) ? u.wrote : {}, nexts = isObj(u.next) ? u.next : {};
   const busyOf = id => Object.keys(busy).some(b => busy[b] === true && b.startsWith(id + '#'));
   let no = 0;
   // 하는 중은 조정기가 쥔 것(busy)과 원천이 동작에 달아 준 것(점검 줄의 다시 읽기, 내 가게 정보 저장) 둘이다
@@ -934,21 +972,26 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   // 자세히. 동작은 장면에 run 없이 싣고, 원래 동작은 단추 열쇠 표(found)로만 쥔다
   let detail = null;
   const inner = [];
+  // 복사한 뒤에 그 글이 달라졌다. 복사했다는 표시와 말은 앞 글의 것이라 거두고, 새 글을 다시 복사하시게 한다
+  const rewrote = (acts, owner) => isObj(wrote[owner]) && acts.some(a => a.id === wrote[owner].id && textKey(a) !== wrote[owner].text);
+  const noteAt = (acts, owner) => { const n = notes[owner]; return isObj(n) && !(n.copied === true && rewrote(acts, owner)) ? n : null; };
+  // 방금 누르신 일의 답(복사했습니다)인지. 카드는 이 말이 단추에 가리면 보이는 데까지 데려온다(solio-today-deck-view.mjs)
+  const answered = n => isObj(n) && n.fail !== true;
   // fp: 그 임자의 지문. 조정기가 끝냄과 넘기기를 장부에 적을 때 resolve가 함께 준다(3-4)
   const putActs = (acts, owner, fp) => {
     const consentOn = acts.some(a => isObj(a.consent));
     // 초안을 복사했거나 메일에 넣었으면 다음에 누를 것은 끝냄(보냈어요)이다. 단추 자리는 그대로 두고 노란색만 옮긴다(시안 그대로)
-    const sentNext = Number.isFinite(copied[owner]) && now - copied[owner] >= COPY_GUARD_MS ? acts.find(a => a.ends === true && a.kind === 'mark') || acts.find(a => a.ends === true && a.kind === 'do') || null : null;
+    const at = Number.isFinite(copied[owner]) && !rewrote(acts, owner) ? copied[owner] : null;
+    const sentNext = at != null && now - at >= COPY_GUARD_MS ? acts.find(a => a.ends === true && a.kind === 'mark') || acts.find(a => a.ends === true && a.kind === 'do') || null : null;
     // 한 일을 마친 줄은 다음 단추로 노란색을 옮긴다(부가세 파일을 만든 뒤의 글 복사). 복사한 뒤의 보냈어요가 먼저다
     const nx = isObj(nexts[owner]) ? nexts[owner] : null;
     const goNext = !sentNext && nx && nx.fp === JSON.stringify(fp ?? null) ? acts.find(a => a.id === nx.id && JSON.stringify(a.run ?? null) === nx.run) || null : null;
     for (const a of acts) {
       const b = a.busy === true || busy[busyKey(owner, a.id)] === true;
-      const at = Number.isFinite(copied[owner]) ? copied[owner] : null;
       const off = b || a.disabled === true || (a.kind === 'mark' && at != null && now - at >= 0 && now - at < COPY_GUARD_MS);
       const cs = consentOf(a.consent, a.label);
       // 복사한 바로 뒤에는 방금 보낸 것이다. 가게 업무 방처럼 「이미」를 뗀다(solio-work-model.mjs)
-      inner.push({ id: `${owner}:${a.id}`, label: a === sentNext ? a.label.replace(/^이미 /, '') : a.label, kind: a.kind, go: !consentOn && (sentNext ? a === sentNext : goNext ? a === goNext : a.go === true), off, busy: b, consent: cs, ...(a.block === true ? { block: true, on: a.on === true } : {}), owner, fp, src: a });
+      inner.push({ id: `${owner}:${a.id}`, label: a === sentNext ? a.label.replace(/^이미 /, '') : a.label, kind: a.kind, go: !consentOn && (sentNext ? a === sentNext : goNext ? a === goNext : a.go === true), off, busy: b, consent: cs, ...(a.block === true ? { block: true, on: a.on === true } : {}), ...(a.aside === true ? { aside: true } : {}), owner, fp, src: a });
     }
   };
   if (showDetail && sel === 'fine') {
@@ -958,24 +1001,27 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   } else if (showDetail && items.has(sel)) {
     const it = items.get(sel);
     const pos = visible.findIndex(i => i.id === it.id), inBand = bands[it.band].findIndex(i => i.id === it.id);
-    const nt = notes[ownerOf(it)];
+    const nt = noteAt(it.detail.acts || [], ownerOf(it));
     detail = { id: it.id, kind: it.detail.kind, k: BAND_K[it.band], kn: !open && it.band !== 'week' && inBand >= 0 ? `${inBand + 1} / ${bands[it.band].length}` : '',
       pos: pos >= 0 ? pos + 1 : 0, of: visible.length, head: it.detail.head, lead: it.detail.lead || '', table: it.detail.table || [],
       draft: it.detail.draft?.text ? { text: it.detail.draft.text, label: it.detail.draft.label || '초안' } : null,
       facts: Array.isArray(it.detail.facts) ? it.detail.facts : [], show: it.detail.kind === 'card' && it.detail.preview ? it.detail.preview : null,
-      note: isObj(nt) ? flat(nt.text) : it.detail.note || '', fail: isObj(nt) ? nt.fail === true : it.detail.fail === true,
+      note: isObj(nt) ? flat(nt.text) : it.detail.note || '', fail: isObj(nt) ? nt.fail === true : it.detail.fail === true, ...(answered(nt) ? { told: true } : {}),
       fields: it.detail.fields || null, preview: it.detail.kind === 'form' ? it.detail.preview || null : null, acts: [], asks: null, cur: null, ...(it.detail.kind === 'work' ? { blocks: it.detail.blocks } : {}) };
     if (it.detail.kind === 'reply') {
       const cur = it.detail.asks.find(a => a.key === it.detail.cur) || it.detail.asks[0];
-      const cn = notes[cur.key];
+      const cn = noteAt(cur.acts, cur.key);
       detail.cur = cur.key;
       detail.asks = it.detail.asks.map(a => ({ key: a.key, who: a.who, title: a.title || '', said: a.said, draft: a.draft, when: a.when, lead: a.lead || '', table: a.table || [], facts: a.facts || [] }));
       detail.draft = cur.draft ? { text: cur.draft, label: cur.label || '답장 초안' } : null;
+      // 고쳐 적는 답장(solio-today-reply.mjs). 보내거나 새로 쓰는 동안에는 글 칸을 잠근다
+      if (cur.write) detail.write = { ...cur.write, lock: cur.write.lock || cur.acts.some(a => a.kind === 'do' && busy[busyKey(cur.key, a.id)] === true) };
       detail.more = it.detail.more;
       detail.unit = it.detail.unit;
       // 누르기 전에는 나가는 것 한 줄(받는 사람과 첨부), 누른 뒤에는 그 결과다
       detail.note = isObj(cn) ? flat(cn.text) : cur.note || '';
       detail.fail = isObj(cn) ? cn.fail === true : cur.fail === true;
+      if (answered(cn)) detail.told = true; else delete detail.told;
       putActs(cur.acts, cur.key, cur.fp);
     } else putActs(it.detail.acts, ownerOf(it), it.fp);
     detail.acts = inner.map(({ owner, fp: _fp, src: _src, ...rest }) => rest);
@@ -1056,7 +1102,8 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
     toast, menu, open, narrow, count: n, controls,
   };
   // 한 장씩 보기는 줄이 없어졌을 때 그 점검이 괜찮다고 했는지(fine)로 정말 끝낸 것인지 안다
-  return { scene, resolve: id => (typeof id === 'string' && found.has(id) ? found.get(id) : null), tally, moved, inside,
+  // 첫인사는 문의가 몇 건이고 그 가운데 답장과 견적을 써 둔 것이 몇인지 mail로 읽는다
+  return { scene, mail: replyTally(replyAsks, now), resolve: id => (typeof id === 'string' && found.has(id) ? found.get(id) : null), tally, moved, inside,
     rowOf: new Map(visible.map(i => [i.id, i.row || ''])), fine: new Set([...fineRows.filter(r => r.state === 'ok').map(r => r.key), ...z.well]) };
 }
 export const buildTodayList = args => buildTodayModel(args).scene;

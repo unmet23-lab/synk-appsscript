@@ -186,7 +186,8 @@ export function installState(core) {
    * pendingBackupTopic은 synk-solio 낱말로 연 방의 낱말이다(들어온 뒤, 방을 볼 계정인지 읽힌 뒤에 연다).
    * 그 방을 열 수 없을 때의 「백업 창 따로 열기」 한 줄은 둘이다. aloneAskAt은 로그아웃 화면 위의 줄을 세운 때이고, aloneApp은 방이 없는 계정의 줄이다({ at, account }).
    * 둘을 따로 두어 앞 로그아웃의 줄이 들어온 계정에, 앞 계정의 줄이 다른 계정에 번지지 않게 한다(카본 workbackup-solio-one-ui-20261127 A2). doorSent는 마지막으로 보낸 자리다 */
-  // pendingFill은 웹에서 넣은 견적 한 건으로 첫 할 일에 미리 적을 값이다(2026-12-23). 들어와 솔리오에 서면 오늘을 열고 넘긴다. 백업 낱말처럼 30분만 든다
+  // pendingFill은 본체가 「오늘」에서 하라고 넘긴 일 하나다({ run, at }). 웹에서 넣은 견적으로 첫 할 일에 미리 적기(2026-12-23)와, 견적 비서에서 고른 문의의 답장 펼치기(12-24)다.
+  // 들어와 솔리오에 서면 오늘을 열고 한다. 백업 낱말처럼 30분만 든다
   core.pendingFill = null; core.fillDrain = null;
   core.pendingBackupTopic = null; core.aloneAskAt = 0; core.aloneApp = null; core.doorSent = ''; core.backupDrain = null; core.drainReadAt = -Infinity;
   /* 「한 번에 처리」 카드에서 「보호 시작」 · 「이 PC로 옮겨 오기」를 누른 표시 { account, at }. 본체가 방 안 첫 시작 화면을 연 뒤 그 방으로 데려가고 지운다(Fable -r2 FA1 · FA3) */
@@ -240,8 +241,8 @@ export function installState(core) {
       store: { get: key => readStorage(storage, key), set: (key, value) => writeStorage(storage, key, value) },
       run: {
         queue: (key, id, still) => core.queueAct(key, id, still), queueDone: (key, on) => core.listQueueDone(key, on), finished: rec => { core.todo.flash += 1; core.deckCtl.finished(rec); }, passed: () => core.deckCtl.passed(), undone: rec => core.deckCtl.undone(rec), shown: id => core.deckCtl.pick(id),
-        fix: (p, tell) => core.todayFixAct(p, tell), open: run => core.todayRunAct(run), ops: (run, still) => core.opsListAct(run, still), collect: (args, still) => core.collectSourceAct(args, still),
-        bot: (p, still) => core.botAct(p, still), std: (p, still) => core.stdAct(p, still),
+        fix: (p, tell) => core.todayFixAct(p, tell), open: run => core.todayRunAct(run), ops: (run, still) => core.opsListAct(run, still), collect: (args, still) => core.collectSourceAct(args, still), agenda: (p, still) => core.agendaAct(p, still),
+        bot: (p, still) => core.botAct(p, still), std: (p, still) => core.stdAct(p, still), reply: p => core.replyCtl.local(p), replyField: (name, value) => core.replyCtl.field(name, value),
         canonSave: (p, still) => core.canonSaveAct(p, still), firstrun: () => core.firstrunShow(), sweep: () => core.runTodaySweep(),
         tax: (p, still) => core.taxCtl.act(p, still), field: (key, value) => core.taxCtl.field(key, value), drop: files => core.taxCtl.drop(files),
         reread: () => core.listReread(), time: () => core.oneclickRun({ kind: 'aside', key: 'settings', focus: 'today' }), ask: choice => core.todaySchedule.ask(choice),
@@ -292,7 +293,7 @@ export function installState(core) {
     core.embed = embeds.pulse?.embed || null;
     // 본체의 단축 동작. 지금은 트레이 줄이 보내는 {type:'open-space', space:'workspace'} 하나만 받는다(4단계 구현 설계 3.5)
     if (typeof options.onDesktopAction === 'function') {
-      try { const off = options.onDesktopAction(action => { if (action && typeof action === 'object' && action.type === 'open-space' && slotOf(action.space)) core.openFromMain(action.space); else if (action && typeof action === 'object' && action.type === 'open-backup') core.openBackupFromMain(action.topic); else if (action && typeof action === 'object' && action.type === 'fill-store') core.fillStoreFromMain(action.quote); else if (action && typeof action === 'object' && action.type === 'command-menu') core.openPaletteFromMain(); }); if (typeof off === 'function') embedOff.push(off); } catch { /* 본체 알림 없이도 연다 */ }
+      try { const off = options.onDesktopAction(action => { if (action && typeof action === 'object' && action.type === 'open-space' && slotOf(action.space)) core.openFromMain(action.space); else if (action && typeof action === 'object' && action.type === 'open-backup') core.openBackupFromMain(action.topic); else if (action && typeof action === 'object' && action.type === 'fill-store') core.fillStoreFromMain(action.quote); else if (action && typeof action === 'object' && action.type === 'open-reply') core.openReplyFromMain(action.card); else if (action && typeof action === 'object' && action.type === 'command-menu') core.openPaletteFromMain(); }); if (typeof off === 'function') embedOff.push(off); } catch { /* 본체 알림 없이도 연다 */ }
     }
     if (typeof options.solioBackup?.onChanged === 'function') {
       try {
@@ -334,6 +335,8 @@ export function installState(core) {
         solioPrefs: core.prefsApi,
         // 설정 방의 「오늘 점검」 줄(매일 정한 시각 점검, 메뉴 정리 2단계 2절). 그릴 때마다 부르므로 늦게 묶는다
         todaySchedule: { read: () => core.todaySchedule.read(), set: patch => core.todaySchedule.set(patch) },
+        // 설정 방의 「복사한 글 알아서 넣기」 줄(solio-copy-turn.mjs). 가게 업무를 쓸 수 없는 계정에는 서지 않는다
+        copyAsk: { read: () => (core.getOpsApi() && core.opsStatus !== 'off' ? { on: core.copyTurn.on } : null), set: on => core.copyTurn.set(on) },
         desktop: roomPart('desktop', ['get', 'update']),
         drafts: roomPart('drafts', ['status', 'set']),
         chatgpt: roomPart('chatgpt', ['status', 'connect', 'cancel', 'disconnect']),

@@ -17,6 +17,7 @@ import { SOLIO_TODAY_NAMES, josa, joinNames, whenWords, korDate, benefitInfo } f
 import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, appSessionRows, signInMethods } from './account-page.mjs';
 import { pcSettingsRow } from './pc-fit-model.mjs';
 import { timeWords } from './solio-today-schedule.mjs';
+import { copySaid } from './solio-copy-turn.mjs';
 import { REPORT_STYLES, PERMISSION_MODES, REPORT_EXAMPLES, PERMISSION_NOTES, TOUR_FEATURES, reportWord, permissionWord, isReportStyle, isPermissionMode, PREFS_DEFAULT } from './solio-feature-tour.mjs';
 
 /* ── 오류 코드의 글. 옛 구독 판의 CODE_TEXT를 합니다체로 다시 썼다. 표에 없으면 DEFAULT_SAY다 ── */
@@ -1212,7 +1213,7 @@ export function settingsRoom(s = {}, st = {}, now = Date.now()) {
   // 한 번에 업데이트가 도는 동안의 판(orb-rooms.mjs unified). 설정 방을 닫았다 열어도 그대로 이어진다(2026-12-07)
   const unified = s.unified && typeof s.unified === 'object' && s.unified.active === true ? s.unified : null;
   const partialBkFail = s.partialBkFail === true;
-  const rows = [loading ? null : updateRow(u, env, st, bk, unified, partialBkFail), s.pc === undefined ? null : pcSettingsRow(s.pc, st, s.pcFeatures), todayRow(s, st), ...(s.solioPrefs === undefined ? [] : solioPrefsRows(s.solioPrefs, st)),
+  const rows = [loading ? null : updateRow(u, env, st, bk, unified, partialBkFail), s.pc === undefined ? null : pcSettingsRow(s.pc, st, s.pcFeatures), todayRow(s, st), copyRow(s, st), ...(s.solioPrefs === undefined ? [] : solioPrefsRows(s.solioPrefs, st)),
     startRow(p, cap, st), keyRow(desk, env, st), viewRow(desk, st), noticeRow(s, st, now), chatgptRow(s, st, now), draftRow(s, st)].filter(Boolean);
   // 둘째 줄은 켜지는 방식이다(시안 세 갈래). 자동 시작을 바꿀 수 없는 판이면 비운다
   const then = cap.launchAtLogin ? (!p.launchAtLogin ? '컴퓨터를 켤 때 함께 켜지 않습니다.' : p.startHidden && cap.tray ? '컴퓨터를 켜면 창 없이 함께 켜집니다.' : '컴퓨터를 켜면 창과 함께 켜집니다.') : '';
@@ -1634,6 +1635,14 @@ function todayRow(s, st) {
   const mid = on ? `매일 ${timeWords(t.time)}` : '꺼짐';
   const when = typeof t.last === 'string' ? t.last : '';
   return { key: 'today', nm: '오늘 점검', mid, val: '', when, now: false, label: rowLabel(['오늘 점검', mid, when]), more };
+}
+/* 복사한 글 알아서 넣기(2026-12-24, solio-copy-turn.mjs). 켜고 끄기 하나이고 처음에는 꺼져 있다. s.copyAsk: { on }. 회원이고 가게 업무를 쓸 수 있을 때만 선다 */
+export const COPY_ROW_SAY = '카톡이나 문자에서 손님 글을 복사하고 솔리오를 앞으로 꺼내시면 답장과 견적을 바로 써 둡니다. 솔리오가 앞으로 나온 그때 한 번만 보고, 문의가 아닌 글은 버립니다';
+function copyRow(s, st) {
+  const c = s.copyAsk, nm = '복사한 글 알아서 넣기';
+  if (!c || typeof c !== 'object' || s.member !== true) return null;
+  const mid = c.on === true ? '켜짐' : '꺼짐';
+  return { key: 'copy-ask', nm, mid, val: '', when: '', now: false, label: rowLabel([nm, mid]), more: [['tog', nm, COPY_ROW_SAY, c.on === true, 'copy-ask'], ['live', copySaid(st.notes?.get?.('copy-ask') || '', c.on === true)]] };
 }
 function noticeRow(s, st, now) {
   const n = s.notices;

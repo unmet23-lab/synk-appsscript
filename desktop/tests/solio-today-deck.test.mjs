@@ -27,7 +27,7 @@ function rig({ now = [], setup = [], week = [], store = memStore(), reduced = fa
     now: () => h.at, store, reduced: () => reduced, ask, account: () => h.account,
     setTimer: (fn, ms) => { const id = ++h.seq; h.timers.set(id, { fn, at: h.at + ms }); return id; }, clearTimer: id => { h.timers.delete(id); },
     render: () => h.draw(),
-    run: { list: () => h.calls.push('list'), week: () => h.calls.push('week') },
+    run: { list: () => h.calls.push('list'), week: () => h.calls.push('week'), next: () => h.next?.() === true },
   });
   h.draw = () => { const out = h.ctl.scene(today(all()[0]?.id || null), h.extra, id => today(id)); h.today = out.today; h.deck = out.deck; return h.deck; };
   h.do = (what, id) => h.ctl.handle({ act: 'deck', do: what, ...(id === undefined ? {} : { id }) });
@@ -615,6 +615,84 @@ test('해낸 일이 있거나 직접 하실 일이 있으면 첫인사가 아니
   assert.equal(rig().do('ask'), false, '본체가 서지 않았으면 열지 않는다');
 });
 
+/* ── 복사해 오신 문의(solio-copy-turn.mjs) ── */
+test('복사해 오신 문의는 하시던 자리를 두고 먼저 내민다. 나중에 하면 보시던 카드로 돌아간다', () => {
+  const ask = askCtl(), h = rig({ now: [HAND, MONEY, JOB], ask });
+  h.skipHello(); h.do('next');
+  assert.equal(h.deck.card.id, MONEY.id);
+  assert.equal(h.ctl.caught(), true); h.draw();
+  assert.deepEqual([h.deck.phase, h.deck.look, h.ctl.asking, ask.opened], ['ask', 'deck', true, 0], '써 온 카드를 비우지 않고 그대로 연다');
+  h.ctl.askLater(); h.draw();
+  assert.deepEqual([h.deck.phase, h.deck.card.id, h.ctl.asking], ['card', MONEY.id, false]);
+  // 답장을 보냈으면 끝낸 순간을 보이고 그 카드로 돌아간다. 끝낸 일에도 하나로 적힌다
+  h.ctl.caught(); h.draw();
+  h.ctl.asked({ item: 'ask:1', title: '받은 문의에 답장 보내기' }); h.draw();
+  assert.deepEqual([h.deck.phase, h.deck.cheer.title, h.ctl.cheering], ['cheer', '받은 문의에 답장 보내기', true]);
+  h.pass(CHEER_MS + KEEP_MS);
+  assert.deepEqual([h.deck.phase, h.deck.card.id, h.deck.card.at, h.deck.card.total, h.ctl.cheering], ['card', MONEY.id, 3, 4, false]);
+  assert.equal(rig({ now: [HAND] }).ctl.caught(), false, '가게 본체가 없으면 열지 않는다');
+  const out = rig({ now: [HAND], ask: askCtl() }); out.account = null;
+  assert.equal(out.ctl.caught(), false, '로그인하지 않았으면 열지 않는다');
+});
+
+test('인사를 듣다가 복사해 온 문의를 먼저 보셨으면, 마친 뒤 처음부터 다시 인사한다', () => {
+  const h = rig({ now: [HAND, MONEY], ask: askCtl() });
+  h.pass(HELLO_FIRST_MS);
+  assert.deepEqual([h.deck.phase, h.deck.hello.lines.length], ['hello', 1]);
+  h.ctl.caught(); h.draw();
+  h.pass(HELLO_BEAT_MS * 4);
+  assert.equal(h.deck.phase, 'ask');
+  h.ctl.askLater(); h.draw();
+  assert.deepEqual([h.deck.phase, h.deck.head.l1, h.deck.hello.lines.length], ['hello', '좋은 아침입니다.', 0]);
+});
+
+test('목록으로 보시던 분께는 이번만 카드로 보이고, 마치면 목록으로 돌아간다. 다른 방에 다녀와도 마치지 않은 카드는 그대로 있다', () => {
+  const store = memStore(); store.set(LOOK_KEY + 'a1', 'list');
+  const h = rig({ now: [HAND], ask: askCtl(), store });
+  assert.equal(h.deck.phase, 'list');
+  h.ctl.caught(); h.draw();
+  assert.deepEqual([h.deck.phase, h.deck.look, store.m.get(LOOK_KEY + 'a1')], ['ask', 'deck', 'list']);
+  h.ctl.leave(); h.draw();
+  assert.equal(h.deck.phase, 'ask', '답장을 복사하고 가게 업무에 다녀오셨다');
+  h.ctl.askLater(); h.draw();
+  assert.deepEqual([h.deck.phase, h.deck.look], ['list', 'list']);
+  h.ctl.caught(); h.draw();
+  h.ctl.asked({ item: 'ask:1', title: '받은 문의에 답장 보내기' }); h.draw(); h.pass(CHEER_MS + KEEP_MS);
+  assert.equal(h.deck.phase, 'list');
+});
+
+test('복사해 오신 문의가 더 있으면 마치자마자 이어서 열고, 모두 마친 뒤에 처음 자리로 돌아간다. 다른 카드를 고르시면 그 카드에 머문다', () => {
+  const h = rig({ now: [HAND, MONEY, JOB], ask: askCtl() }); let more = 2;
+  h.next = () => { if (!more) return false; more--; h.ctl.caught(); return true; };
+  h.skipHello(); h.do('next');
+  h.ctl.caught(); h.draw();
+  h.ctl.askLater(); h.draw();
+  assert.deepEqual([h.deck.phase, more], ['ask', 1]);
+  h.ctl.asked({ item: 'ask:1', title: '받은 문의에 답장 보내기' }); h.draw(); h.pass(CHEER_MS + KEEP_MS);
+  assert.deepEqual([h.deck.phase, more], ['ask', 0]);
+  h.ctl.askLater(); h.draw();
+  assert.deepEqual([h.deck.phase, h.deck.card.id], ['card', MONEY.id]);
+  h.ctl.caught(); h.draw(); h.ctl.pick(JOB.id); h.draw();
+  assert.deepEqual([h.deck.phase, h.deck.card.id, h.ctl.asking], ['card', JOB.id, false]);
+});
+
+test('문의를 마치고 기뻐하는 사이 다른 방으로 가셔도, 돌아오시면 하시던 카드이고 다음 카드를 끝내도 옛 자리로 뛰지 않는다', () => {
+  const h = rig({ now: [HAND, MONEY, JOB], ask: askCtl() });
+  h.skipHello(); h.do('next');
+  h.ctl.caught(); h.draw();
+  h.ctl.asked({ item: 'ask:1', title: '받은 문의에 답장 보내기' }); h.draw();
+  assert.equal(h.deck.phase, 'cheer');
+  h.ctl.leave(); h.draw(); h.pass(CHEER_MS + KEEP_MS);
+  assert.deepEqual([h.deck.phase, h.deck.card.id, h.ctl.peek().from], ['card', MONEY.id, null]);
+});
+
+test('써 온 답장을 보일 때는 머리 글도 다 썼다고 말한다. 예시에서는 말하지 않는다', () => {
+  const ask = askCtl(), h = rig({ now: [HAND], ask }), at = more => { ask.scene = () => ({ key: 1, clip: 'joy', work: false, say: '', sample: false, ...more }); h.draw(); return h.deck.head?.l2 || ''; };
+  h.skipHello(); h.ctl.caught();
+  assert.deepEqual([at({ step: 'ready' }), at({ step: 'made' })], ['답장을 써 두었습니다.', '답장을 써 두었습니다.']);
+  for (const x of [{ step: 'paste' }, { step: 'fill' }, { step: 'made', sample: true }]) assert.equal(at(x), '', JSON.stringify(x));
+});
+
 /* ── 보기와 기억 ── */
 test('보기는 한 장씩이 처음이고 계정마다 기억한다. 이번 주 할 일은 목록에서 펼친다', () => {
   const store = memStore(), h = rig({ now: [HAND], store });
@@ -667,6 +745,36 @@ test('세로로 긴 창에서도 선반의 물건을 누르면 가까이 보고 
   assert.deepEqual([s.q('.or-ov').hidden, s.q('.or-note').classList.contains('on')], [true, false]);
 });
 
+test('카드가 한 장뿐이면 차례를 세지 않고, 두 장부터 센다', t => {
+  const r = rig({ now: [HAND], reduced: true }), s = stand(t, 1440, 940);
+  r.skipHello(); s.view.render(r.deck, r.today);
+  assert.deepEqual([r.deck.card.total, s.q('.dk-at').hidden], [1, true]);
+  const two = { ...r.deck, card: { ...r.deck.card, total: 2, left: 1, next: true } };
+  s.view.render(two, r.today);
+  assert.deepEqual([s.q('.dk-at').hidden, s.q('.dk-at').textContent], [false, '1 / 2']);
+});
+
+test('문의 묶음에서 다른 손님의 문의로 가면 펼친 것을 접고, 「더 하기」를 펴면 다음 문의가 단추 위로 올라온다. 따로 선 단추는 한 줄에 모았다가 목록에서는 제자리로 돌려보낸다', t => {
+  const r = rig({ now: [HAND], reduced: true }), s = stand(t, 1440, 940), pane = s.q('.tl-detail'), doc = pane.ownerDocument;
+  const box = (top, bottom) => () => ({ top, bottom, height: bottom - top, left: 0, right: 0, width: 300 });
+  r.skipHello();
+  const acts = [{ id: 'a:send', kind: 'do' }, { id: 'a:mail', kind: 'open' }, { id: 'a:seen', kind: 'mark', aside: true }];
+  const draw = (cur, look = r.deck) => s.view.render(look, { ...r.today, detail: { kind: 'reply', cur, acts } }), names = q => [...pane.querySelectorAll(`${q} .btn`)].map(b => b.textContent);
+  s.q('.d-wrap').innerHTML = '<div class="d-end"><div class="d-btns"><button class="btn go" data-c="act:a:send">보내기</button><button class="btn" data-c="act:a:mail">메일함 열기</button></div></div><div class="d-btns d-aside"><button class="btn" data-c="act:a:seen">답하지 않고 끝내기</button></div><section class="d-sec"><div class="d-q"><button class="d-qi">이민준님</button><button class="d-qi">박지우님</button></div></section>';
+  s.q('.d-aside .btn').focus();
+  draw('a');
+  assert.deepEqual([names('.dk-bar'), names('.d-aside'), doc.activeElement.textContent], [['보내기', '메일함 열기', '답하지 않고 끝내기'], [], '답하지 않고 끝내기']);
+  s.q('.dk-top').getBoundingClientRect = box(100, 146); s.q('.dk-bar').getBoundingClientRect = box(400, 700);
+  const [one, two] = pane.querySelectorAll('.d-qi'); one.getBoundingClientRect = box(500, 560); two.getBoundingClientRect = box(560, 620);
+  s.q('.dk-more').click();
+  assert.equal(s.root.hasAttribute('data-more'), true);
+  assert.ok(pane.scrollTop >= 234, `마지막 손님의 줄까지 단추 위로 올라온다: ${pane.scrollTop}`);
+  draw('a'); assert.equal(s.root.hasAttribute('data-more'), true, '같은 문의를 다시 그릴 때는 그대로 둔다');
+  draw('b'); assert.equal(s.root.hasAttribute('data-more'), false);
+  draw('b', { ...r.deck, phase: 'list' });
+  assert.deepEqual([names('.d-end'), names('.d-aside')], [['보내기', '메일함 열기'], ['답하지 않고 끝내기']]);
+});
+
 test('누른 일이 막히면 「더 하기」를 펼치고, 단추 뒤에 있던 까닭을 카드 안에서 굴려 보인다. 같은 까닭으로 다시 굴리지 않는다', t => {
   const r = rig({ now: [HAND], reduced: true }), s = stand(t, 640, 343), pane = s.q('.tl-detail');
   const box = (top, bottom) => () => ({ top, bottom, height: bottom - top, left: 0, right: 0, width: 300 });
@@ -680,6 +788,27 @@ test('누른 일이 막히면 「더 하기」를 펼치고, 단추 뒤에 있�
   assert.deepEqual([pane.scrollTop, s.root.hasAttribute('data-more')], [104, true]);
   draw({ fail: true, note: '읽을 자료가 없는 폴더입니다.' });
   assert.equal(pane.scrollTop, 104);
+});
+
+test('복사했다는 답도 단추 뒤에 서면 한 번 데려온다. 늘 서 있던 말과 넘겨 본 카드에 남은 답으로는 굴리지 않고, 「더 하기」도 펼치지 않는다', t => {
+  const r = rig({ now: [HAND], reduced: true }), s = stand(t, 640, 343), pane = s.q('.tl-detail'), said = { told: true, note: '초안을 복사했습니다. 붙여 넣어 보내 주세요.' };
+  const box = (top, bottom) => () => ({ top, bottom, height: bottom - top, left: 0, right: 0, width: 300 });
+  r.skipHello();
+  const acts = [{ id: '1', kind: 'go' }, { id: '2', kind: '' }], draw = (detail, id = r.deck.card.id) => { s.view.render({ ...r.deck, card: { ...r.deck.card, id } }, { ...r.today, narrow: true, detail: { acts, ...detail } }); return pane.scrollTop || 0; };
+  s.q('.d-note').getBoundingClientRect = box(250, 290); s.q('.d-note').classList.remove('fail'); s.q('.d-btns').getBoundingClientRect = box(200, 300);
+  draw({});
+  s.q('.dk-top').getBoundingClientRect = box(110, 156);
+  assert.deepEqual([draw({}), draw({ note: '메일로 보낼 글입니다.' })], [0, 0]);
+  assert.deepEqual([draw(said), draw(said), s.root.hasAttribute('data-more')], [104, 104, false]);
+  // 단추가 「보냈어요」로 바뀌며 목록 뷰가 카드를 새로 놓으면 굴린 자리가 처음으로 돌아간다. 같은 답이라도 다시 데려온다
+  pane.innerHTML = '<div class="d-wrap"><h2 class="d-h">일</h2><p class="d-note">답</p><div class="d-btns"><button class="btn go" data-c="act:1">보냈어요</button></div></div>'; pane.scrollTop = 0;
+  s.q('.d-note').getBoundingClientRect = box(250, 290); s.q('.d-btns').getBoundingClientRect = box(200, 300);
+  assert.deepEqual([draw(said), draw(said)], [104, 104]);
+  // 다시 복사하면 답이 한 번 걷혔다가 다시 선다. 그때는 또 데려온다
+  assert.deepEqual([draw({}), draw(said)], [104, 208]);
+  // 답이 남아 있던 카드로 넘겨 가면 카드의 첫머리부터 보인다. 그 카드에서 새로 누른 답은 데려온다
+  draw({});
+  assert.deepEqual([draw(said, 'ops:day-hand-2'), draw({ told: true, note: '파일을 만들었습니다.' }, 'ops:day-hand-2')], [208, 312]);
 });
 
 /* 목록 뷰가 하는 대로 카드를 통째로 다시 짓고 그 위에 다시 입힌다 */
@@ -791,10 +920,10 @@ test('저장된 기록이 깨졌어도 새로 시작한다', () => {
 });
 
 test('친구의 말과 머리 글에는 가운뎃점과 줄표가 없고, 여섯 친구 모두 어느 때나 할 말이 있다', () => {
-  const kinds = ['reply', 'hand', 'heard', 'quiet', 'send', 'slot', 'paid', 'due', 'cash', 'job', 'account', 'found', 'look', 'setup', 'slip', 'wage', 'staff', 'bill', 'cashbill', 'owed', 'taxed', 'pre', 'report', 'short', 'income', ''], all = [];
+  const kinds = ['reply', 'hand', 'eve', 'heard', 'quiet', 'send', 'slot', 'paid', 'due', 'cash', 'job', 'account', 'cut', 'found', 'look', 'setup', 'slip', 'wage', 'staff', 'bill', 'cashbill', 'owed', 'taxed', 'pre', 'report', 'short', 'income', ''], all = [];
   for (const b of BOT_ORDER) {
     for (const k of kinds) all.push(giveSay(b, k, 1), giveSay(b, k, 3));
-    for (let i = 0; i < 4; i++) for (const o of [{}, { paid: true }, { last: true }, { how: 'sent' }, { how: 'hand' }, { how: 'hand', paid: true }, { how: 'again' }, { how: 'book' }]) all.push(cheerSay(b, i, o));
+    for (let i = 0; i < 4; i++) for (const o of [{}, { paid: true }, { last: true }, { how: 'sent' }, { how: 'hand' }, { how: 'hand', paid: true }, { how: 'again' }, { how: 'eve' }, { how: 'book' }]) all.push(cheerSay(b, i, o));
     for (const s of ['off', 'done']) all.push(firstSay(b, s));
     for (let i = 0; i < 2; i++) for (const o of [{}, { night: true }, { state: 'off' }, { week: 2, kind: 'found' }, { first: true }]) all.push(pokeSay(b, i, o));
   }

@@ -1,4 +1,4 @@
-// 방 셋의 그림 엔진이 함께 쓰는 것. 그림판 열고 닫기, 셰이더 짓기, 사진 읽기.
+// 방들의 그림 엔진이 함께 쓰는 것. 그림판 열고 닫기, 셰이더 짓기, 사진 읽기.
 export const VS_FULL = `#version 300 es
 in vec2 a; out vec2 uv; void main(){ uv=a*.5+.5; gl_Position=vec4(a,0.,1.); }`;
 

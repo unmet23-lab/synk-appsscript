@@ -1,12 +1,19 @@
-/* 첫 화면. 방 하나에 창가의 커튼, 가야금, 자는 고양이가 있다. 꼭 4:5인 창은 가로로 본다(max 쪽의 79999/100000)
- * 커튼 자락 아래로 새어 든 빛이 줄을 지나 고양이의 등에 닿는다. 아래부터 나무와 줄, 그 위의 그늘, 커튼, 고양이 뒤의 검은 자리, 고양이 차례로 쌓는다.
+/* 첫 화면. 방 하나에 창가의 커튼, 그 뒤의 서린 창, 가야금, 자는 고양이가 있다. 꼭 4:5인 창은 가로로 본다(max 쪽의 79999/100000)
+ * 커튼 자락 너머로 김 서린 창이 보이고, 빛은 창턱 아래의 줄을 지나 고양이의 등에 닿는다. 아래부터 창, 나무와 줄과 그 위의 그늘(.dark), 커튼, 고양이 뒤의 검은 자리, 고양이 차례로 쌓는다.
  * 커튼과 고양이는 밝은 쪽만 겹쳐서 움직이는 테두리가 그대로 산다 */
 .home {
-  --hem: 40vh;
-  --hem: 40svh;
+  --hem: max(33vh, 250px);
+  --hem: max(33svh, 250px);
+  --pane: 104px; /* 커튼 자락 아래로 보이는 창의 높이 */
+  --sill: calc(var(--hem) + var(--pane));
+  --tuck: 30px; /* 자락의 물결 뒤로 창이 더 들어가 있는 만큼 */
+  --view: max(100vw, min(150vw, 640px)); /* 창밖 그림 온 장의 너비 */
   --foot: calc(112px + var(--safe-b));
-  --cat: 64vw; /* 노야의 영상이 놓인 너비와, 화면 아래 끝에서 떨어진 만큼 */
-  --low: calc(94px + var(--safe-b) - 30.5vw);
+  --most: 64vw; /* 노야의 영상이 놓이는 가장 넓은 너비. 낮은 창에서는 등이 창턱을 넘지 않을 만큼 작아진다 */
+  --bed: calc(94px + var(--safe-b)); /* 노야가 누운 높이 */
+  --cat: min(var(--most), (100vh - var(--sill) - var(--bed)) * 0.84);
+  --cat: min(var(--most), (100svh - var(--sill) - var(--bed)) * 0.84);
+  --low: calc(var(--bed) - var(--cat) * 0.4766);
   --plate: rgba(255, 255, 255, 0.3);
   --hair: rgba(11, 12, 14, 0.36);
   --press: rgba(255, 255, 255, 0.72);
@@ -25,8 +32,15 @@
 .scene video { background-repeat: no-repeat; transition: filter 0.7s; }
 .cloth, .cat { mix-blend-mode: lighten; }
 .wood, .cat { background-size: 100% 100%; }
-.wood { left: -6vw; width: 112vw; aspect-ratio: 390 / 844; top: calc(var(--hem) + 100px - 75.1vw); }
-.fade { inset: 0; background: linear-gradient(#000 calc(var(--hem) - 14px), rgba(0, 0, 0, 0.34) calc(var(--hem) + 12px), transparent calc(var(--hem) + 64px)), radial-gradient(86% 78px at 20% calc(var(--hem) + 74px), rgba(0, 0, 0, 0.7) 34%, transparent), linear-gradient(transparent calc(100% - 300px), #000 calc(100% - 104px)); }
+.scene i, .scene video, .mist { position: absolute; display: block; max-width: none; }
+/* 창틀은 화면보다 크고, 커튼과 나무가 그 둘레를 가린다. 안의 그림은 방에 걸리는 온 장이라 창이 넓어질 때 그대로 드러난다(home.mjs의 part) */
+.glass { left: 0; top: calc(var(--hem) - var(--tuck)); width: 100%; height: 150%; overflow: hidden; background: #5f646d; }
+.mist { left: 0; top: calc(var(--tuck) + var(--pane) * 0.56 - var(--view) * 1.3975); width: var(--view); aspect-ratio: 852 / 1846; background: url('../assets/home/window.webp') 0 0 / 100% 100% no-repeat; }
+.frost { left: 46.67%; top: 59.76%; width: 19.49%; aspect-ratio: 1; background-size: 100% 100%; -webkit-mask-image: radial-gradient(closest-side, #000 78%, transparent); mask-image: radial-gradient(closest-side, #000 78%, transparent); }
+.dim { inset: 0; background: linear-gradient(rgba(30, 34, 43, 0.8) calc(var(--tuck) - 8px), rgba(30, 34, 43, 0) calc(var(--tuck) + 40px)), radial-gradient(64vw calc(var(--pane) * 1.2) at 14vw calc(var(--tuck) + var(--pane) * 0.8), rgba(26, 30, 38, 0.5), rgba(26, 30, 38, 0)); } /* 자락 밑의 그늘과 이름 뒤의 어스름 */
+.dark { inset: var(--sill) 0 0; overflow: hidden; background: #000; }
+.wood { left: -6vw; width: 112vw; aspect-ratio: 390 / 844; top: calc(92px - 75.1vw); }
+.fade { --ledge: linear-gradient(rgba(168, 174, 186, 0.62), rgba(168, 174, 186, 0.3) 1px, rgba(74, 76, 82, 0.6) 1.5px, rgba(18, 18, 20, 0.7) 9px, transparent 9.5px); inset: 0; background: var(--ledge), linear-gradient(#000 9px, rgba(0, 0, 0, 0.34) 26px, transparent 70px), radial-gradient(86% 78px at 20% 66px, rgba(0, 0, 0, 0.7) 34%, transparent), linear-gradient(transparent calc(100% - 300px), #000 calc(100% - 104px)); }
 .cloth { left: 0; top: 0; height: calc(var(--hem) / 0.939); min-width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 0 100%; background-size: cover; background-position: 0 100%; }
 .cat, .shade { right: 0; width: var(--cat); aspect-ratio: 390 / 844; bottom: var(--low); }
 .shade { width: calc(var(--cat) * 1.35); aspect-ratio: 526.5 / 844; background: url('../assets/home/room-noya-shade.webp') 0 0 / 100% 100% no-repeat; }
@@ -45,7 +59,8 @@ a.mark { height: 48px; padding-right: 10px; }
 .way { position: absolute; z-index: 2; display: block; text-align: left; }
 .way > span { position: absolute; left: 24px; display: block; }
 .way strong { display: block; margin-left: -1px; font-size: 30px; font-weight: 720; letter-spacing: -0.05em; line-height: 1.1; }
-.way em { display: flex; align-items: center; gap: 7px; margin-top: 7px; font-size: 16px; font-style: normal; font-weight: 450; letter-spacing: -0.035em; line-height: 1.5; white-space: nowrap; }
+.way em { display: block; margin-top: 7px; font-size: 16px; font-style: normal; font-weight: 450; letter-spacing: -0.035em; line-height: 1.5; white-space: nowrap; }
+.way em > span + span { display: inline-flex; align-items: center; gap: 7px; }
 .way svg { flex: none; width: 22px; height: 22px; stroke-width: 1.5; transition: transform 0.5s cubic-bezier(0.2, 1.3, 0.4, 1); }
 .way:active svg { transform: translateX(5px); }
 .calm:where(:not(.by-hand)) .way:focus-visible strong { font-weight: 900; }
@@ -53,7 +68,9 @@ a.mark { height: 48px; padding-right: 10px; }
 .calm:where(:not(.by-hand)) .way:focus-visible svg { stroke-width: 2.6; transform: translateX(5px); }
 .way.curtain { inset: 0 0 auto; height: var(--hem); }
 .way.curtain > span { bottom: 52px; }
-.way.strings { inset: var(--hem) 0 calc(var(--foot) - 16px); }
+.way.window { inset: var(--hem) 0 auto; height: var(--pane); }
+.way.window > span { top: 18px; }
+.way.strings { inset: var(--sill) 0 calc(var(--foot) - 16px); }
 .way.strings > span { top: 20px; }
 /* 노야의 문은 이름이 놓인 아래쪽 칸과, 눈에 보이는 몸 그대로다. 그 둘레에 보이는 줄과 천은 제 방을 연다.
  * 몸은 숨이 가장 찼을 때의 등선이고, 영상의 오른쪽 아래 귀퉁이(100%, --b)에서 영상 너비의 백분의 일(--u)로 잰다 */
@@ -62,45 +79,55 @@ a.mark { height: 48px; padding-right: 10px; }
 
 @media (max-aspect-ratio: 79999/100000) { .home :is(.bar, h1, .way.curtain) { color: #0b0c0e; } }
 @media (max-aspect-ratio: 79999/100000) and (max-height: 700px) {
-  .home { --foot: calc(92px + var(--safe-b)); --cat: 52vw; --low: calc(76px + var(--safe-b) - 24.8vw); }
+  .home { --hem: max(33vh, 188px); --hem: max(33svh, 188px); --pane: clamp(68px, 13vh, 88px); --view: max(100vw, min(140vw, 500px)); --foot: calc(92px + var(--safe-b)); --most: 52vw; --bed: calc(76px + var(--safe-b)); }
   .bar { top: calc(4px + var(--safe-t)); }
   .home h1 { top: calc(46px + var(--safe-t)); font-size: min(8.9vw, 34px); }
   .way strong { font-size: 27px; }
   .way em { margin-top: 3px; font-size: 15px; }
   .way.curtain > span { bottom: 40px; }
+  .way.window > span { top: 10px; }
   .way.strings > span { top: 14px; }
-  .wood { top: calc(var(--hem) + 82px - 75.1vw); }
+  .wood { top: calc(82px - 75.1vw); }
   .way.noya > span { bottom: calc(16px + var(--safe-b)); }
-  .fade { background: linear-gradient(#000 calc(var(--hem) - 12px), rgba(0, 0, 0, 0.34) calc(var(--hem) + 10px), transparent calc(var(--hem) + 50px)), radial-gradient(90% 66px at 20% calc(var(--hem) + 58px), rgba(0, 0, 0, 0.72) 34%, transparent), linear-gradient(transparent calc(100% - 210px), #000 calc(100% - 84px)); }
+  .fade { background: var(--ledge), linear-gradient(#000 9px, rgba(0, 0, 0, 0.34) 24px, transparent 56px), radial-gradient(90% 66px at 20% 56px, rgba(0, 0, 0, 0.72) 34%, transparent), linear-gradient(transparent calc(100% - 210px), #000 calc(100% - 84px)); }
 }
 @media (max-aspect-ratio: 79999/100000) and (min-width: 700px) {
-  .home { --foot: calc(172px + var(--safe-b)); --cat: 49vw; --low: calc(150px + var(--safe-b) - 23.4vw); }
+  .home { --hem: 34vh; --hem: 34svh; --pane: 146px; --tuck: 44px; --view: max(100vw, 900px); --foot: calc(164px + var(--safe-b)); --most: 49vw; --bed: calc(144px + var(--safe-b)); }
   .bar { left: 48px; right: 48px; top: calc(24px + var(--safe-t)); }
   .mark { font-size: 18px; }
   .mark img { height: 15px; }
-  .home h1 { left: 48px; top: calc(86px + var(--safe-t)); font-size: min(9vw, 84px); }
+  .home h1 { left: 48px; top: calc(80px + var(--safe-t)); font-size: min(8.2vw, 84px); }
   .way > span { left: 48px; }
-  .way strong { font-size: 52px; }
-  .way em { gap: 10px; margin-top: 12px; font-size: 21px; }
-  .way.curtain > span { bottom: 74px; }
+  .way strong { font-size: 46px; }
+  .way em { margin-top: 9px; font-size: 20px; }
+  .way em > span + span { gap: 10px; }
+  .way.curtain > span { bottom: 60px; }
+  .way.window > span { top: 24px; }
   .way.strings > span { top: 28px; }
-  .wood { left: 0; width: 100vw; top: calc(var(--hem) + 172px - 67.1vw); }
+  .wood { left: 0; width: 100vw; top: calc(172px - 67.1vw); }
   .way.noya > span { bottom: calc(36px + var(--safe-b)); }
-  .fade { background: linear-gradient(#000 calc(var(--hem) - 20px), rgba(0, 0, 0, 0.34) calc(var(--hem) + 16px), transparent calc(var(--hem) + 90px)), radial-gradient(58% 124px at 16% calc(var(--hem) + 112px), rgba(0, 0, 0, 0.7) 34%, transparent), linear-gradient(transparent calc(100% - 460px), #000 calc(100% - 150px)); }
+  .fade { background: var(--ledge), linear-gradient(#000 9px, rgba(0, 0, 0, 0.34) 30px, transparent 96px), radial-gradient(58% 124px at 16% 106px, rgba(0, 0, 0, 0.7) 34%, transparent), linear-gradient(transparent calc(100% - 460px), #000 calc(100% - 150px)); }
 }
 
-/* 넓은 화면: 창은 왼쪽에 있고, 줄은 커튼 뒤에서 나와 고양이 뒤로 지나간다 */
+/* 넓은 화면: 커튼은 왼쪽에 걷혀 있고 그 옆으로 서린 창이 서 있다. 줄은 창틀에서 나와 고양이 뒤로 지나간다 */
 @media (min-aspect-ratio: 4/5) {
   .home {
-    --edge: min(61.3vh, 38.5vw);
-    --edge: min(61.3svh, 38.5vw);
+    --edge: min(61.3vh, 33vw);
+    --edge: min(61.3svh, 33vw);
     --full: 61.3vh;
     --full: 61.3svh;
-    --mid: calc(var(--edge) + clamp(16px, 2.1vw, 44px));
-    --end: 72vw;
+    --pane: 20.5vw;
+    --sill: calc(var(--edge) + var(--pane));
+    --tuck: 5vh;
+    --view: max(100vw, 159.8vh);
+    --view: max(100vw, 159.8svh);
+    --in: 1.7vw; /* 창의 이름이 커튼에서 떨어진 만큼 */
+    --gap: clamp(14px, 1.9vw, 40px); /* 줄의 이름이 창틀에서 떨어진 만큼 */
+    --end: 76.5vw;
     --side: 48px;
-    --head: calc((var(--edge) - var(--side) - 26px) / 5.2);
-    --cat: min(56vw, 96vh);
+    --head: calc((var(--edge) - var(--side) - 26px) / 5.35);
+    --tag: calc(4.7vw + 10px); /* 이름과 설명의 높이 */
+    --cat: min(46vw, 84vh);
     --low: -0.6vh;
     --row: calc(9.2vh + var(--head) * 1.08 + 3.6vh); /* 세 이름이 나란히 놓인 높이 */
     --plate: rgba(12, 12, 14, 0.34);
@@ -108,8 +135,13 @@ a.mark { height: 48px; padding-right: 10px; }
     --press: rgba(255, 255, 255, 0.16);
     --fg: #fff;
   }
-  .wood { left: 0; top: 7vh; width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; object-position: 50% 0; background-size: cover; background-position: 50% 0; }
-  .fade { background: linear-gradient(90deg, #000 calc(var(--edge) - 2.2vh), rgba(0, 0, 0, 0.56) calc(var(--edge) + 1vh), transparent calc(var(--edge) + 12vh)), linear-gradient(#000 7.2vh, transparent 30vh); }
+  .glass { left: calc(var(--edge) - var(--tuck)); top: 0; width: 150%; height: 100%; }
+  .mist { left: calc(var(--tuck) + max(var(--pane) * 0.66 - var(--view) * 0.616, var(--in) + 6px - var(--view) * 0.517)); top: max((100vh - var(--view) * 0.6259) * 0.8, var(--row) + var(--tag) + 14px - var(--view) * 0.279); aspect-ratio: 1585 / 992; background-image: url('../assets/home/window-pc.webp'); }
+  .frost { left: 48.75%; top: 39.96%; width: 13.89%; }
+  .dim { background: linear-gradient(90deg, rgba(30, 34, 43, 0.8) calc(var(--tuck) - 1vh), rgba(30, 34, 43, 0) calc(var(--tuck) + 7vh)), linear-gradient(rgba(26, 30, 38, 0.55), rgba(26, 30, 38, 0.32) calc(var(--row) + var(--tag)), rgba(26, 30, 38, 0) calc(var(--row) + var(--tag) + 22vh)); }
+  .dark { inset: 0 0 0 var(--sill); }
+  .wood { left: calc(-1 * min(61.3vh, 38.5vw)); top: 7vh; width: 100vw; height: 100vh; aspect-ratio: auto; object-fit: cover; object-position: 50% 0; background-size: cover; background-position: 50% 0; }
+  .fade { --ledge: linear-gradient(90deg, rgba(168, 174, 186, 0.5), rgba(168, 174, 186, 0.24) 1px, rgba(74, 76, 82, 0.5) 1.5px, rgba(18, 18, 20, 0.7) 9px, transparent 9.5px); background: var(--ledge), linear-gradient(90deg, #000 9px, rgba(0, 0, 0, 0.56) 3vh, transparent 12vh), linear-gradient(#000 7.2vh, transparent 30vh); }
   .cloth { left: calc(var(--edge) - var(--full)); height: 100%; min-width: 0; aspect-ratio: 2 / 3; }
   .cat, .shade { aspect-ratio: 16 / 10; }
   .shade { aspect-ratio: 21.6 / 10; background-image: url('../assets/home/room-noya-w-shade.webp'); }
@@ -119,43 +151,62 @@ a.mark { height: 48px; padding-right: 10px; }
   .mark img { height: 14px; }
   .home h1 { left: var(--side); top: 9.2vh; font-size: var(--head); letter-spacing: -0.065em; line-height: 1.08; }
   .home h1 span:first-child { color: #0b0c0e; }
-  .home h1 span + span { position: absolute; left: calc(var(--mid) - var(--side)); }
+  .home h1 span + span { position: absolute; left: calc(var(--edge) + var(--in) - var(--side)); }
   .way strong { font-size: clamp(26px, 2.5vw, 46px); }
-  .way em { gap: 10px; font-size: clamp(16px, 1.3vw, 22px); }
-  .way > span, .way.curtain > span, .way.strings > span, .way.noya > span { top: var(--row); bottom: auto; }
+  .way em { font-size: clamp(16px, 1.3vw, 22px); }
+  .way em > span + span { gap: 10px; }
+  .way > span, .way.curtain > span, .way.window > span, .way.strings > span, .way.noya > span { top: var(--row); bottom: auto; }
   .way.curtain { inset: 0 auto 0 0; width: var(--edge); height: auto; color: #0b0c0e; }
   .way.curtain > span { left: var(--side); }
-  .way.strings { inset: 0 0 0 var(--edge); }
-  .way.strings > span { left: calc(var(--mid) - var(--edge)); }
-  .way.noya { inset: 0; height: auto; clip-path: polygon(var(--noya, 70%) 0, 100% 0, 100% 100%, calc(100% - 68 * var(--u)) 100%, calc(100% - 72 * var(--u)) calc(var(--b) - 30 * var(--u)), calc(100% - 69 * var(--u)) calc(var(--b) - 33.5 * var(--u)), calc(100% - 60 * var(--u)) calc(var(--b) - 33 * var(--u)), calc(100% - 46.5 * var(--u)) calc(var(--b) - 45.5 * var(--u)), calc(100% - 29 * var(--u)) calc(var(--b) - 53 * var(--u)), calc(100% - 16 * var(--u)) calc(var(--b) - 53.5 * var(--u)), 100% calc(var(--b) - 48 * var(--u)), 100% calc(var(--row) + 4.7vw + 40px), var(--noya, 70%) calc(var(--row) + 4.7vw + 40px)); }
+  .way.window { inset: 0 auto 0 var(--edge); width: var(--pane); height: auto; }
+  .way.window > span { left: var(--in); }
+  .way.strings { inset: 0 0 0 var(--sill); }
+  .way.strings > span { left: var(--gap); }
+  .way.noya { inset: 0; height: auto; clip-path: polygon(var(--noya, 75%) 0, 100% 0, 100% 100%, calc(100% - 68 * var(--u)) 100%, calc(100% - 72 * var(--u)) calc(var(--b) - 30 * var(--u)), calc(100% - 69 * var(--u)) calc(var(--b) - 33.5 * var(--u)), calc(100% - 60 * var(--u)) calc(var(--b) - 33 * var(--u)), calc(100% - 46.5 * var(--u)) calc(var(--b) - 45.5 * var(--u)), calc(100% - 29 * var(--u)) calc(var(--b) - 53 * var(--u)), calc(100% - 16 * var(--u)) calc(var(--b) - 53.5 * var(--u)), 100% calc(var(--b) - 48 * var(--u)), 100% calc(var(--row) + var(--tag) + 30px), var(--noya, 75%) calc(var(--row) + var(--tag) + 30px)); }
   .way.noya > span { left: var(--end); }
 }
 @media (min-aspect-ratio: 4/5) and (hover: hover) {
   .way:hover svg { transform: translateX(5px); }
-  .home:has(.way.curtain:hover) :is(.wood, .cat), .home:has(.way.strings:hover) :is(.cloth, .cat), .home:has(.way.noya:hover) :is(.cloth, .wood) { filter: brightness(0.62); }
+  .glass { transition: filter 0.7s; }
+  .home:has(.way.curtain:hover) :is(.glass, .wood, .cat), .home:has(.way.window:hover) :is(.cloth, .wood, .cat), .home:has(.way.strings:hover) :is(.cloth, .glass, .cat), .home:has(.way.noya:hover) :is(.cloth, .glass, .wood) { filter: brightness(0.62); }
 }
 @media (min-aspect-ratio: 4/5) and (max-height: 799px) { .way em { margin-top: 5px; } .bar { top: 20px; } }
-/* 작은 PC 창: 세 이름이 나란히 들어가게 줄이고, 문의 경계도 이름을 따라간다 */
+/* 네 이름이 나란히 한 줄로 들어가지 않는 창에서는 설명을 두 줄로 접는다 */
+@media (min-aspect-ratio: 4/5) and (max-width: 959px) and (min-height: 560px), (min-aspect-ratio: 4/5) and (max-width: 799px) {
+  .home { --tag: calc(4.7vw + 34px); }
+  .way em { line-height: 1.34; }
+  .way em > span { display: block; }
+  .way em > span + span { display: flex; }
+}
+/* 작은 PC 창: 네 이름이 나란히 들어가게 줄이고, 문의 경계도 이름을 따라간다 */
 @media (min-aspect-ratio: 4/5) and (max-width: 719px) {
-  .home { --edge: min(61.3vh, 36vw); --edge: min(61.3svh, 36vw); --side: 28px; --mid: calc(var(--edge) + 14px); --end: 69vw; --noya: 68.5%; }
+  .home { --edge: min(61.3vh, 31vw); --edge: min(61.3svh, 31vw); --pane: 21vw; --side: 28px; --in: 12px; --gap: 12px; --end: 76vw; --noya: 75.4%; }
   .bar { left: 28px; right: 16px; }
   .way strong { font-size: min(4vw, 23px); }
-  .way em { gap: 5px; font-size: min(2.7vw, 15px); }
+  .way em { font-size: min(2.7vw, 15px); }
+  .way em > span + span { gap: 5px; }
   .way svg { width: 17px; height: 17px; }
 }
 @media (min-aspect-ratio: 4/5) and (max-height: 559px) {
-  .home { --side: 28px; --row: calc(46px + var(--head) * 1.08 + 8px); }
+  .home { --side: 28px; --row: calc(46px + var(--head) * 1.08 + 8px); --tag: 44px; }
   .bar { left: 28px; right: 16px; top: 4px; }
   .bar .key { height: 36px; padding: 0 11px; font-size: 14.5px; }
   .mark { font-size: 13.5px; }
   .mark img { height: 12px; }
   .home h1 { top: 46px; }
   .way strong { font-size: 20px; }
-  .way em { gap: 5px; margin-top: 1px; font-size: 13.5px; }
+  .way em { margin-top: 1px; font-size: 13.5px; }
+  .way em > span + span { gap: 5px; }
   .way svg { width: 17px; height: 17px; }
 }
 @media (min-aspect-ratio: 4/5) and (max-height: 279px) { .way svg { display: none; } } /* 커튼이 좁아 화살표가 천 밖으로 나간다 */
-@media (min-aspect-ratio: 4/5) and (max-width: 499px) { .way em { display: none; } .home .mark { font-size: 0; } } /* 화면을 둘로 나눈 휴대폰 */
+@media (min-aspect-ratio: 4/5) and (max-width: 799px) and (max-height: 559px) { .home { --tag: 62px; } }
+@media (min-aspect-ratio: 4/5) and (max-width: 499px) { /* 화면을 둘로 나눈 휴대폰 */
+  .home { --side: 14px; --head: calc((var(--edge) - 24px) / 5.35); --in: 9px; --gap: 9px; --tag: 30px; }
+  .bar { left: 14px; }
+  .way em { display: none; }
+  .home .mark { font-size: 0; }
+}
 
 /* 들어가기: 고른 자리의 그림이 화면을 채운다. 커튼은 자락과 그 끝의 단이 함께 내려온다 */
 .cover { position: absolute; inset: 0; z-index: 4; overflow: hidden; transition: opacity 0.7s; }
@@ -165,15 +216,17 @@ a.mark { height: 48px; padding-right: 10px; }
 .cover.is-gone { opacity: 0; pointer-events: none; }
 .cover.is-under { z-index: auto; }
 
-/* 처음 열면 창에 먼저 빛이 들고, 줄을 지나 고양이에게 닿는다. 이름도 제 물건에 빛이 닿을 때 함께 떠오른다 */
+/* 처음 열면 커튼에 먼저 빛이 들고, 서린 창과 줄을 지나 고양이에게 닿는다. 이름도 제 물건에 빛이 닿을 때 함께 떠오른다 */
 @media (prefers-reduced-motion: no-preference) {
-  .scene video, .home :is(.bar, h1, h1 span + span, .way) { opacity: 0; }
-  .is-lit .scene video { animation: lit 2.4s cubic-bezier(0.35, 0, 0.15, 1) both; }
-  .is-lit .scene .wood { animation-delay: 0.6s; }
-  .is-lit .scene .cat { animation-delay: 1.15s; }
+  .scene :is(video, .glass, .fade), .home :is(.bar, h1, h1 span + span, .way) { opacity: 0; }
+  .is-lit .scene :is(video, .glass, .fade) { animation: lit 2.4s cubic-bezier(0.35, 0, 0.15, 1) both; }
+  .is-lit .scene :is(.glass, .frost) { animation-delay: 0.3s; }
+  .is-lit .scene :is(.wood, .fade) { animation-delay: 0.7s; }
+  .is-lit .scene .cat { animation-delay: 1.2s; }
   .is-lit :is(.bar, h1, .way) { animation: lit 1.2s ease-out 0.2s both; }
   .is-lit h1 span + span { animation: lit 1.1s ease-out 0.6s both; }
-  .is-lit .way.strings { animation-delay: 0.75s; }
-  .is-lit .way.noya { animation-delay: 1.3s; }
+  .is-lit .way.window { animation-delay: 0.5s; }
+  .is-lit .way.strings { animation-delay: 0.85s; }
+  .is-lit .way.noya { animation-delay: 1.35s; }
 }
 @keyframes lit { from { opacity: 0; } to { opacity: 1; } }

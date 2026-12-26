@@ -24,9 +24,10 @@ export function createBoard({ art, on = {}, most = 1.7 }) {
     });
   }
   const at = (i, x) => { const q = B.lines[i]; return q.at(clamp((x - q.from[0]) / (q.to[0] - q.from[0])))[1] + (q.off ?? 0) - 0.105 * B.scale; };
-  B.lay = lay;
+  B.lay = lay; let hop = 0.02;      // 조각을 떼거나 바꿔 걸 때 줄이 튀는 힘
   B.place = (v) => {
-    B.v = v; const n = B.racks.length + 1; B.scale = clamp((v.w - (v.side ? 2.2 : 0.10)) / most, 0.9, v.side ? 1.5 : 1.34); B.cx = v.side ? 0.22 : v.left + v.w / 2;
+    B.v = v; hop = v.side ? 0.004 : 0.02;      // 넓은 화면의 줄은 길고 느슨해서 힘이 같으면 조각이 자막을 덮었다가 화면 밖까지 처진다
+    const n = B.racks.length + 1; B.scale = clamp((v.w - (v.side ? 2.2 : 0.10)) / most, 0.9, v.side ? 1.5 : 1.34); B.cx = v.side ? 0.22 : v.left + v.w / 2;
     // 자막 밑에서 화면 끝까지를 나눠 쓴다. 줄은 가운데가 조금 처지고, 조각은 줄에서 한 뼘 아래에 매달린다
     const tall = 0.24 * B.scale, hang = 0.105 * B.scale, first = v.side ? -0.45 - hang : -0.51 - tall / 2, last = v.top - v.h + (v.side ? 0.07 : 0.24) + tall / 2, step = Math.min((first - last) / Math.max(1, n - 1), v.side ? 0.56 : 0.62), y0 = first - Math.max(0, first - last - step * (n - 1)) * (v.side ? 0.6 : 0.5), L = v.left - 0.2, R = v.left + v.w + 0.2, sag = 0.085, end = hang + sag * 0.8;
     B.lines = Array.from({ length: n }, (_, i) => rope({ from: [L, y0 - i * step + end], to: [R, y0 - i * step + end + 0.02], slack: 1 + 8 / 3 * (sag / (R - L)) ** 2, n: 30, gravity: v.side ? -3 : -7 })); lay(true);
@@ -43,12 +44,12 @@ export function createBoard({ art, on = {}, most = 1.7 }) {
   const listOf = (t) => [B.row, ...B.racks].find((l) => l.includes(t));
   /** 두 조각의 자리를 맞바꾼다 */
   B.swap = (a, b, quiet) => {
-    const la = listOf(a), lb = listOf(b), i = la.indexOf(a), j = lb.indexOf(b); la[i] = b; lb[j] = a; [a.glue, b.glue] = [b.glue, a.glue]; for (const t of [a, b]) { t.q.kick(6); t.r.kick(t === a ? 3 : -3); } B.on?.fit?.(); lay(); for (const q of B.lines) q.pluck(0.5, 0.02, 5); if (!quiet) on.change?.(B.row, a, b);
+    const la = listOf(a), lb = listOf(b), i = la.indexOf(a), j = lb.indexOf(b); la[i] = b; lb[j] = a; [a.glue, b.glue] = [b.glue, a.glue]; for (const t of [a, b]) { t.q.kick(6); t.r.kick(t === a ? 3 : -3); } B.on?.fit?.(); lay(); for (const q of B.lines) q.pluck(0.5, hop, 5); if (!quiet) on.change?.(B.row, a, b);
   };
   const mate = (t) => (B.row.includes(t) ? B.row.find((o) => o !== t && o.kind === t.kind) : null);
   B.down = (x, y, touch) => {
     if (B.locked) return false; const [t, p] = grab(x, y, touch) ?? [];
-    if (!t) return false; B.held = t; B.grip = { x0: x, y0: y, dx: p[0] - x, dy: p[1] - y, x, y, t: 0, far: 0, touch }; t.s.to = 1.10; t.q.kick(5); lay(); B.lines[t.line].pluck(clamp((t.x.x - B.lines[t.line].from[0]) / (B.lines[t.line].to[0] - B.lines[t.line].from[0])), 0.02, 3); on.pick?.(t); return true;
+    if (!t) return false; B.held = t; B.grip = { x0: x, y0: y, dx: p[0] - x, dy: p[1] - y, x, y, t: 0, far: 0, touch }; t.s.to = 1.10; t.q.kick(5); lay(); B.lines[t.line].pluck(clamp((t.x.x - B.lines[t.line].from[0]) / (B.lines[t.line].to[0] - B.lines[t.line].from[0])), hop, 3); on.pick?.(t); return true;
   };
   /** 끌고 가는 조각 밑의, 바꿀 수 있는 자리 */
   const under = (t) => { const x = t.x.x, y = t.y.x; let best = null, near = 1e9; for (const o of all()) { if (o === t || o.kind !== t.kind) continue; const [w] = dims(o), dx = Math.max(0, Math.abs(x - o.home) - w * B.scale / 2), dy = Math.abs(y - at(o.line, o.home)), d = Math.hypot(dx, dy); if (d < 0.24 * B.scale && d < near) { near = d; best = o; } } return best; };
@@ -57,6 +58,8 @@ export function createBoard({ art, on = {}, most = 1.7 }) {
     const t = B.held, g = B.grip; if (!t) return; B.held = null; t.s.to = 1; const tap = g.far < 9 / B.v.k * 1.4 && g.t < 0.4; let to = tap ? null : under(t); if (tap) to = mate(t) ?? B.row.filter((o) => o.kind === t.kind).sort((a, b) => (a.last ?? 0) - (b.last ?? 0))[0] ?? null; if (tap && B.row.includes(t) && !mate(t)) to = null; for (const o of all()) o.near = 0;
     if (to && !(listOf(to) === listOf(t) && !B.row.includes(t))) { B.count = (B.count ?? 0) + 1; (B.row.includes(to) ? t : to).last = B.count; B.swap(t, to); on.drop?.(t, true); } else { lay(); on.drop?.(t, false); if (tap) on.tap?.(t); }
   };
+  /** 쥔 조각을 아무 일 없이 제자리로 보낸다 */
+  B.let = () => { const t = B.held; if (!t) return; B.held = null; t.s.to = 1; for (const o of all()) o.near = 0; lay(); };
   /** 귀띔: 두 조각이 서로의 자리로 조금 다가갔다가 돌아온다 */
   B.tease = (a, b) => { if (B.held || !a || !b) return; a.lure = { to: b, t: 0 }; b.lure = { to: a, t: 0 }; for (const t of [a, b]) t.q.kick(3); };
   B.step = (dt) => {

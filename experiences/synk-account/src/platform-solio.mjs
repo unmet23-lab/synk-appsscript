@@ -31,8 +31,8 @@ function solioHome() {
     + `<li class="row"><a class="row-main" href="${SOLIO_CALM.url}" target="_blank" rel="noopener noreferrer">${SOLIO_CALM.name} ↗</a><span class="solio-state">${solioDot('ok')}${SOLIO_CALM.statusLabel}</span><p class="solio-row-text">${SOLIO_CALM.headline}</p></li></ul>`;
   return `<div class="detail solio-detail"><div class="detail-art"><div class="detail-stage"><img src="${solioArt(SOLIO.asset)}" alt="${solioEsc(SOLIO.alt)}"></div></div>`
     + `<div class="detail-text"><p class="aud">${SOLIO.tagline}</p><h1 id="solio-title">${SOLIO.menu}</h1><p class="sum">${SOLIO.summary}</p>`
-    + `<div class="acts"><a class="sb-btn" href="#solio/design">디자인실 보기 ${solioArrow}</a><a class="sb-btn soft" href="#solio/subscriptions">AI 구독 관리 보기 ${solioArrow}</a></div>`
-    + `<p class="state">${solioDot('ok')}디자인실과 AI 구독 관리는 PC 앱에서 회원 무료로 써요.</p>`
+    + `<div class="acts"><a class="sb-btn" href="https://synk.im/shift/solio/">솔리오 소개 보기 ${solioArrow}</a><a class="sb-btn soft" href="#solio/subscriptions">AI 구독 관리 보기 ${solioArrow}</a></div>`
+    + `<p class="state">${solioDot('ok')}솔리오는 PC 앱에서 회원 무료로 써요.</p>`
     + `<section class="info solio-contents" aria-labelledby="solio-contents-title"><h2 id="solio-contents-title">들어 있는 것</h2>${rows}</section></div></div>`;
 }
 

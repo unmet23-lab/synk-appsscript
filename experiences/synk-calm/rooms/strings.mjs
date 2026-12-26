@@ -317,7 +317,7 @@ export const strings = {
   swatches: false,
   text: () => null,
   edge: () => '#000000',
-  prepare: (scene) => prepare(TUNE[scene].notes),
+  prepare,
   shaders: SHADERS,
   warm,
   voice: (ac, out) => new StringSound(ac, out),

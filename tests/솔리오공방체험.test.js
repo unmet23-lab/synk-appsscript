@@ -151,7 +151,7 @@ test('가상 주문을 마치면 고른 업무만 상담 칸에 적히고, 주�
   topic.value='askC';
   click('trial-use');
   assert.equal(memo.value,topic.options[2].text,'앞서 골라 적힌 업무는 새로 고른 업무로 바뀐다');
-  assert.doesNotMatch(memo.value,/27,?186|15,?814|딸기|12월 23일|생일 축하해|ask[A-D]/);
+  assert.doesNotMatch(memo.value,/27,?186|15,?814|딸기|토요일|생일 축하해|ask[A-D]/);
   memo.value='단체 주문이 많아요';
   topic.value='askA';
   click('trial-use');

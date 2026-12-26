@@ -256,8 +256,8 @@ const WORKFLOW_EXPLANATIONS = Object.freeze({
   'synk-path-refresh': {
     stage: 'collect',
     shortRole: '유학, 비자, 일자리 공식 요강 하루 2회 대조 및 갱신',
-    whyNeeded: '대학 요강과 비자 공지를 원문 대조와 딥리서치로 확인해 유학 앱 정보가 낡지 않게 지킵니다.',
-    founderTip: '외부 정책이 자주 바뀌는 서비스는 AI 딥리서치와 원문 해시 대조를 엮어 두면 최신성을 유지할 수 있습니다.',
+    whyNeeded: '대학 요강과 비자 공지를 원문 대조와 서버 조사로 확인해 유학 앱 정보가 낡지 않게 지킵니다.',
+    founderTip: '외부 정책이 자주 바뀌는 서비스는 AI 조사와 원문 대조를 엮어 두면 최신성을 유지할 수 있습니다.',
   },
   'synk-daily-mail-sweep': {
     stage: 'ops',
