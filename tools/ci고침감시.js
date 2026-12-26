@@ -28,7 +28,7 @@
  *   결과를 적으면 닫고, 「못 고침」은 사흘 동안 한 번도 안 깨졌을 때 닫는다.
  * 손님 걷기가 찾은 흠(12-26): 걷기의 영수증(%LOCALAPPDATA%\synk\nightly-qa\latest.json의 「흠」)을 읽는다. 걷기가 두 번 걸어 또 나온 것만 적으니 한 번에 맡긴다.
  *   아침 글에 실어 왔지만 실을 일이 하루 60~90건이라 12-24부터 12-26까지 한 번도 보이지 않았고, 아무도 고치지 않았다.
- *   여러 쪽에 같은 글로 나온 흠은 한 사건이다(id는 「걷기:종류|글」). 한 회차에 넷까지 맡기고, 영수증에서 사라지면 닫는다.
+ *   여러 쪽에 같은 글로 나온 흠은 한 사건이다(이름 짓는 법은 lib/걷기흠.cjs). 한 회차에 넷까지 맡기고, 영수증에서 사라지면 닫는다. 두 주 안에 다시 보이면 같은 사건을 이어 연다.
  *   결과를 적은 뒤에는 그 뒤에 다시 걸어 또 본 것(본때)만 다시 맡긴다. 걷지 못한 밤은 셈에 넣지 않는다.
  *   고쳐 올렸지만 공개나 앱 배포를 해야 손님에게 나가는 것은 「공개 남음」이다. 이레 동안 다시 맡기지 않고, 「맡은 곳 있음」은 사흘 동안 다시 맡기지 않는다.
  * 되풀이를 막는 규칙:
@@ -51,6 +51,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const 빨간불 = require('./ci빨간불.js');
+const { 흠이름, 영수증흠들 } = require('./lib/걷기흠.cjs');
 
 const 작업이름 = 'synk-ci-repair';
 const 흐름파일들 = Object.freeze(['syntax-check.yml', 'wide-tests.yml', 'conditional-qa.yml', 'records-check.yml', 'windows-stage.yml']);
@@ -62,7 +63,7 @@ const 못읽음알림ms = 12 * 시간;
 const 닫은것보관ms = 14 * 24 * 시간;
 const 한회차사건 = 12;
 const 가끔 = Object.freeze({ 머리: '가끔:', 창ms: 72 * 시간, 번: 3, 지금ms: 24 * 시간, 로그: 4, 많음: 20, 실행: 8, 발췌: 1200 });
-const 걷기 = Object.freeze({ 머리: '걷기:', 이름: '손님 걷기', 못고친말: '못 고친 것', 남은말: '고쳐 두었고 내보내기만 남은 것', 고친말: '고친 것', 낡음ms: 48 * 시간, 한회차: 4, 쉬기: { '맡은 곳 있음': 72 * 시간, '공개 남음': 7 * 24 * 시간 } });
+const 걷기 = Object.freeze({ 머리: '걷기:', 이름: '손님 걷기', 못고친말: '못 고친 것', 남은말: '내보내기만 남은 것', 고친말: '고친 것', 낡음ms: 48 * 시간, 한회차: 4, 쉬기: { '맡은 곳 있음': 72 * 시간, '공개 남음': 7 * 24 * 시간 } });
 const 고침한도 = Object.freeze({ 파일: 6, 줄: 400, 바이트: 200e3 });
 const 발췌줄 = 30;
 const 발췌글자 = 2500;
@@ -93,12 +94,11 @@ function 상태쓰기(파일, 값) {
   fs.renameSync(임시, 파일);
 }
 
-/** 손님 걷기의 영수증에 지금 남아 있는 흠들. 없거나 한 줄이라도 깨졌거나 이틀이 지났거나 흠 목록이 없던 옛 꼴이면 null이다(그때는 사건을 열지도 닫지도 않는다). */
+/** 손님 걷기의 영수증에 지금 남아 있는 흠들. 없거나 깨졌거나 이틀이 지났으면 null이다(그때는 사건을 열지도 닫지도 않고, 아침 점검의 야간QA점검이 말한다). */
 function 걷기읽기(상태파일, 지금) {
-  const 온전한가 = (x) => [x?.열쇠, x?.종류, x?.글].every((v) => typeof v === 'string') && Array.isArray(x.폭들) && [x.처음, x.본때].every((v) => Number.isFinite(Date.parse(v)));
   try {
     const v = JSON.parse(fs.readFileSync(path.join(path.dirname(상태파일), '..', 'nightly-qa', 'latest.json'), 'utf8'));
-    return v.schema === 'synk-nightly-qa/v1' && Array.isArray(v.흠) && v.흠.every(온전한가) && 지금.getTime() - Date.parse(v.ranAt) < 걷기.낡음ms ? v.흠 : null;
+    return 지금.getTime() - Date.parse(v.ranAt) < 걷기.낡음ms ? 영수증흠들(v) : null;
   } catch { return null; }
 }
 
@@ -296,16 +296,13 @@ function 기다릴까닭(사건, 둘째시각, 지금ms) {
   return null;
 }
 
-/**
- * 걷기의 흠들을 사건 하나씩으로 묶는다. 머리줄이나 바닥글처럼 여러 쪽에 같은 글로 나온 흠은 하나다. 글의 숫자는 날마다 바뀌는 값일 수 있어 보지 않는다.
- * 다만 글이 통째로 못 받은 파일의 경로면 숫자까지 그 파일의 이름이고, 죽은 링크의 글에는 먼저 찾은 쪽이 적혀 날마다 달라지니 링크의 주소로 가른다.
- */
+/** 걷기의 흠들을 같은 이름끼리 사건 하나로 묶는다. 고칠 사람이 다시 만들어 볼 수 있게 자리와 글은 가장 나중에 본 것부터 적는다. */
 function 걷기묶기(흠들) {
-  const 이름 = (x) => (x.종류 === '죽은 링크' ? x.열쇠.split('|')[0] : /^(\d{3} https?:\/)?\/\S+$/.test(x.글) ? x.글 : x.글.replace(/\d+/g, '#'));
-  const 들모음 = Map.groupBy([...흠들].sort((a, b) => Date.parse(a.처음) - Date.parse(b.처음)), (x) => `${걷기.머리}${x.종류}|${이름(x)}`);
-  return [...들모음].map(([id, 들]) => {
+  const 먼저 = (칸) => (a, b) => Date.parse(a[칸]) - Date.parse(b[칸]);
+  return [...Map.groupBy([...흠들].sort(먼저('처음')).sort((a, b) => 먼저('본때')(b, a)), (x) => `${걷기.머리}${흠이름(x)}`)].map(([id, 들]) => {
     const 자리 = 들.map(({ 열쇠, 폭들 }) => { const [쪽, 언어] = 열쇠.split('|'); return { 주소: /^https?:/.test(쪽) ? 쪽 : `https://${쪽}`, ...(/^(ko|en|mn)$/.test(언어) ? { 언어 } : {}), 폭들 }; });
-    return { id, 본때: 들.map((x) => x.본때).sort().at(-1), 이름: `[${들[0].종류}] ${자리[0].주소}${들.length > 1 ? ` 외 ${들.length - 1}곳` : ''}: ${들[0].글}`, 자리: 자리.slice(0, 12), 첫본때: 들[0].처음 };
+    const 글들 = [...new Set(들.flatMap((x) => (x.글들?.length ? x.글들 : [x.글])))];
+    return { id, 이름: `[${들[0].종류}] ${자리[0].주소}${들.length > 1 ? ` 외 ${들.length - 1}곳` : ''}: ${글들[0]}`, 처음: [...들].sort(먼저('처음'))[0].처음, 본때: 들[0].본때, 자리: 자리.slice(0, 12), 글들: 글들.slice(0, 12) };
   });
 }
 
@@ -329,12 +326,13 @@ function 판정({ 앞, 읽음, 밤흠 = null, 지금 = new Date() }) {
   const 마무리 = () => {
     const 이번 = 맡길.slice(0, 한회차사건), 본것 = new Set(); // 넘친 것은 세지 않고 두어 다음 회차가 맡는다
     맡길.length = 0;
-    for (const x of 밤흠 ? 걷기묶기(밤흠) : []) {
-      let e = 새.사건[x.id];
-      if (!e || e.닫힘) e = 새.사건[x.id] = { 워크플로: 걷기.이름, 처음: 때, 부름: 0, 맡음: [], 지난: 적힌결과(e).slice(-5), 못고침: null, 닫힘: null };
-      Object.assign(e, { 이름: x.이름, 위치: x.자리[0].주소, 지금깨짐: true, 걷기: { 처음: x.첫본때, 본때: x.본때, 자리: x.자리 } });
-      본것.add(x.id);
-      맡기기(x.id, e, 기다릴까닭(e, x.본때, 지금ms) || (맡길.length >= 걷기.한회차 ? '다음 회차가 맡는다' : null));
+    for (const { id, 이름, ...본대로 } of 밤흠 ? 걷기묶기(밤흠) : []) {
+      // 사라졌다 돌아온 흠도 같은 사건이다. 맡긴 횟수와 「공개 남음」 뒤에 기다릴 날을 이어 세야 같은 것을 날마다 다시 맡기지 않는다
+      let e = 새.사건[id];
+      if (!e || e.닫힘) e = 새.사건[id] = { 워크플로: 걷기.이름, 처음: 때, 맡음: [], ...e, 부름: 0, 못고침: null, 닫힘: null };
+      Object.assign(e, { 이름, 위치: 본대로.자리[0].주소, 지금깨짐: true, 걷기: 본대로 });
+      본것.add(id);
+      맡기기(id, e, 기다릴까닭(e, 본대로.본때, 지금ms) || (맡길.length >= 걷기.한회차 ? '다음 회차가 맡는다' : null));
     }
     if (밤흠) for (const [id, e] of Object.entries(새.사건)) if (e.걷기 && !e.닫힘 && !본것.has(id)) Object.assign(e, { 닫힘: 때, 지금깨짐: false });
     이번.push(...맡길);

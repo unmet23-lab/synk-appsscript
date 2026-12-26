@@ -145,14 +145,41 @@ export function 심기() {
   }
 
   /** 요소마다 하나인 번호. 움직이는 사이에 class가 바뀌어도 같은 글인 줄 안다. */
-  const 번호들 = new WeakMap(); let 번호끝 = 0;
-  const 번호 = (el) => { if (!번호들.has(el)) 번호들.set(el, 번호끝 += 1); return 번호들.get(el); };
+  const 번호들 = new WeakMap(), 번호차례 = [];
+  const 번호 = (el) => { if (!번호들.has(el)) 번호들.set(el, 번호차례.push(new WeakRef(el)) - 1); return 번호들.get(el); };
+  const 남아있나 = (번) => Boolean(번호차례[번]?.deref()?.isConnected);
   /** 대비를 잴 줄 하나 */
   const 잴줄 = ({ el, 글 }, 줄) => { const cs = getComputedStyle(el); return { ...네모(줄.남은), 색: cs.webkitTextFillColor, 짙기: 짙기(el), 그림자: cs.textShadow !== 'none', 글: 줄임(글), 꼴: 꼴(el), 번호: 번호(el), 붙박이: Boolean(붙박이(el)) }; };
   /** 글자와 바탕의 색을 정하는 겉모양. 마우스를 올리기 전과 뒤를 견준다. */
   const 겉 = (자리) => { const el = document.querySelector(자리); return el ? [el, ...el.querySelectorAll('*')].slice(0, 30).map((x) => { const cs = getComputedStyle(x); return [cs.color, cs.backgroundColor, cs.backgroundImage, cs.opacity, cs.filter, x.getAnimations().length]; }).join() : ''; };
-  /** 그 요소와 부모, 할아버지의 옆 칸들의 크기. 마우스를 올린 칸이 커지며 옆 칸이 줄어드는 화면을 알아본다. */
-  const 옆크기 = (자리) => { const 들 = []; for (let el = document.querySelector(자리), i = 0; el?.parentElement && i < 3; el = el.parentElement, i += 1) for (const x of [...el.parentElement.children].slice(0, 20)) if (x !== el) { const r = x.getBoundingClientRect(); 들.push(`${Math.round(r.width)}x${Math.round(r.height)}`); } return 들.join(); };
+  /** 그 요소와 부모, 할아버지의 옆 칸들이 제 부모 안에서 차지한 자리. 올린 칸이 커지며 옆 칸을 줄이거나 밀어내는 화면을 알아본다. */
+  const 옆칸들 = (자리) => {
+    const 들 = [];
+    for (let el = document.querySelector(자리), i = 0; el?.parentElement && i < 3; el = el.parentElement, i += 1) {
+      const 틀 = el.parentElement.getBoundingClientRect();
+      for (const x of [...el.parentElement.children].slice(0, 20)) if (x !== el) { const r = x.getBoundingClientRect(); 들.push([r.x - 틀.x, r.y - 틀.y, r.width, r.height].map(Math.round).join(' ')); }
+    }
+    return 들.join();
+  };
+  const 모습 = (자리) => ({ 겉: 겉(자리), 옆: 옆칸들(자리) });
+  let 옮긴때 = 0;
+  /** 마우스를 옮기기 직전에 부른다. */
+  const 옮기기전 = () => { 옮긴때 = document.timeline.currentTime; };
+  /**
+   * 마우스를 옮긴 탓에 움직이기 시작한 것이 모두 멎을 때까지 기다려 그때의 모습을 낸다(많아야 2초). 그 전부터 움직이던 것과 끝없이 도는 것은 기다리지 않는다.
+   * 원래 모습을 주면 그사이 달라진 것이 있었는지도 낸다.
+   */
+  async function 멎기(자리, 원래) {
+    const 같나 = (a, b) => a?.겉 === b.겉 && a.옆 === b.옆;
+    let 앞 = null, 움직임 = false;
+    for (let 번 = 0; ; 번 += 1) {
+      await 쉼(번 ? 100 : 60);
+      const 지금 = 모습(자리), 도는중 = document.getAnimations().some((a) => a.playState === 'running' && (a.startTime ?? Infinity) >= 옮긴때 && a.effect.getComputedTiming().endTime !== Infinity);
+      if (번 >= 20 || (!도는중 && (움직임 || 같나(앞, 지금) || 같나(원래, 지금)))) return { ...지금, 달라짐: 움직임 || !같나(원래, 지금) }; // 대본이 옮기는 것은 두 번 잰 모습이 같아야 멎은 것이다
+      움직임 ||= 도는중;
+      앞 = 지금;
+    }
+  }
   const 요소글줄 = (자리) => { const el = document.querySelector(자리); return 글마디들().filter((x) => el?.contains(x.el)).flatMap((x) => x.줄.map((v) => 잴줄(x, v))); };
 
   /** 글 낱말 하나가 붙임표 없이 두 줄로 갈렸나(영문과 키릴). 주소는 어디서든 갈리는 것이 맞다. */
@@ -472,7 +499,7 @@ export function 심기() {
   /** 이 쪽에서 갈 수 있는 곳 */
   const 링크들 = () => [...[...document.querySelectorAll('a[href]')].map((a) => ({ 주소: a.href, 글: 이름(a) })), ...[...document.querySelectorAll('iframe[src]')].map((f) => ({ 주소: f.src, 글: f.title || '끼운 화면' }))];
 
-  window.__손님눈 = { 둘러보기, 겉, 옆크기, 요소글줄, 눌릴것보기, 가린것들, 누를것들, 누르기전, 누를수있나, 스침재기, 스친겹침, 재기시작, 새문서, 바뀐것, 뒤탈, 글지문, 달라진줄수, 새글몫, 아직그자리, 같은것이받음, 안나타난것들, 안나오는영상들, 넘침, 여는중, 비었나, 자리, 굴리기, 옮겨보기, 링크들 };
+  window.__손님눈 = { 둘러보기, 남아있나, 모습, 옮기기전, 멎기, 요소글줄, 눌릴것보기, 가린것들, 누를것들, 누르기전, 누를수있나, 스침재기, 스친겹침, 재기시작, 새문서, 바뀐것, 뒤탈, 글지문, 달라진줄수, 새글몫, 아직그자리, 같은것이받음, 안나타난것들, 안나오는영상들, 넘침, 여는중, 비었나, 자리, 굴리기, 옮겨보기, 링크들 };
 }
 
 /** 두 그림에서 눈에 띄게 달라진 점의 수. 브라우저는 같은 화면을 다시 그리면서 점 하나의 밝기를 한 눈금 다르게 낼 때가 있다. 도우미 쪽에서 돈다. */

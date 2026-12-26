@@ -10,6 +10,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { 영수증흠들 } = require('./걷기흠.cjs');
 
 const 기본경로 = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', 'nightly-qa', 'latest.json');
 const 느림경보수 = 3;
@@ -25,6 +26,7 @@ function 야간QA점검({ 경로 = 기본경로(), 지금 = Date.now(), 최대�
   try { v = JSON.parse(글); } catch { v = null; }
   if (v?.schema !== 'synk-nightly-qa/v1' || !v.summary) return { 상태: '깨짐', 문제: ['새벽 손님 걷기의 결과 파일이 깨져 있습니다'] };
   const { slowCount = 0, late = 0 } = v.summary, 문제 = [];
+  if (!영수증흠들(v)) 문제.push('새벽 손님 걷기가 찾은 흠 목록이 깨져 있어 고치는 회차가 맡지 못했습니다');
   const 지난시간 = (new Date(지금) - Date.parse(v.ranAt)) / 3_600_000;
   if (!(지난시간 <= 최대경과시간)) 문제.push(`새벽 손님 걷기가 ${Number.isFinite(지난시간) ? `${Math.floor(지난시간)}시간째` : '언제부터인지 모르게'} 새 결과를 내지 않았습니다`);
   if (v.server?.length) 문제.push(`세 번 다시 열어도 답이 없는 주소 ${v.server.length}곳: ${몇줄(v.server, 2)}`);

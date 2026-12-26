@@ -96,8 +96,18 @@ const 짧아지는화면 = 틀(`<main><p>${글.repeat(8)}</p></main><button type
 const 넓어지는칸 = 틀(`<div style="height:70vh"></div><div class="칸들">${['한국살이', '한국어', '대학 입학', '한국에서 일하기'].map((x) => `<a href="#끝"><b>${x}</b></a>`).join('')}</div><div id="끝" style="height:150vh">${글}</div>`,
   '<style>.칸들{display:flex;height:400px;margin:0 -20px}.칸들 a{position:relative;flex:1 1 0;min-width:0;overflow:hidden;color:#111;transition:flex-grow .3s}.칸들 a:hover{flex-grow:4}.칸들 b{position:absolute;left:20px;bottom:20px;font-size:36px;white-space:nowrap}</style>');
 /** 색도 움직임도 없이 곧바로 넓어지는 같은 꼴의 두 단추. 둘째에 올려야 첫째의 긴 글이 잘리고, 첫째에 올리면 뒤의 두 안내가 함께 잘린다. */
-const 곧바로넓어지는줄 = 틀(`<nav>${['신청 결과 확인하기', '접수'].map((x) => `<button type="button" onclick="this.parentElement.style.display='none'">${x}</button>`).join('')}<span>운영 시간 안내</span><strong>상담 신청하는 곳</strong></nav>`,
+const 곧바로넓어지는줄 = 틀(`<nav>${['신청 결과 확인하기', '접수'].map((x) => `<button type="button" onclick="this.parentElement.style.display='none'">${x}</button>`).join('')}<span>운영 시간 안내</span><span>상담 신청하는 곳</span></nav>`,
   '<style>nav{display:flex;width:1100px}nav>*{flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap;text-align:left;padding:8px;font:28px sans-serif;border:0;color:#111;background:#eee}button:hover{flex-grow:5}</style>');
+/** 올린 단추가 넓어지며 옆 안내를 크기는 그대로 둔 채 줄 밖으로 밀어낸다. */
+const 밀어내는줄 = 틀('<nav><button type="button" onclick="this.parentElement.remove()">접수</button><span>방문 상담 시간표</span></nav><script>{const n=document.querySelector("nav");n.style.width=n.offsetWidth+20+"px"}</script>',
+  '<style>nav{display:flex;width:max-content;overflow:hidden}nav>*{flex:none;white-space:nowrap;font:28px sans-serif;border:0;padding:8px;color:#111;background:#eee}button:hover{padding-right:108px}</style>');
+/** 0.8초에 걸쳐 넓어진다. 옆 안내는 반쯤 지날 때까지 다 보이다가 끝에 가서 잘린 채 남는다. */
+const 느리게넓어지는줄 = 틀('<nav><button type="button" onclick="this.parentElement.remove()">접수</button><span>방문 상담 시간표</span></nav>',
+  '<style>nav{display:flex;width:620px}nav>*{white-space:nowrap;overflow:hidden;font:28px sans-serif;text-align:left;border:0;color:#111;background:#eee}button{width:200px;transition:width .8s linear}button:hover{width:540px}span{flex:1;min-width:0}</style>');
+/** 같은 안내가 두 번 나오고, 저마다 창 바닥에서 떨어져 올라오면 검어진다. 첫째가 가운데에 올 때 둘째는 아직 바닥에 걸려 희다. */
+const 거듭나오는안내 = 틀(`${바꾸는단추}<p class="안내" style="top:800px">자세한 내용 확인하기</p><p class="안내" style="top:1170px">자세한 내용 확인하기</p><div style="height:2600px"></div><script>const o=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting)e.target.style.color='black'}),{rootMargin:'0px 0px -300px 0px'});document.querySelectorAll('.안내').forEach(p=>o.observe(p))</script>`,
+  '<style>.안내{position:absolute;margin:0;left:50px;font-size:32px;color:#fff}</style>');
+const 번호만다른그림 = 틀(`${바꾸는단추}${['/cover/1.webp', '/cover/2.webp'].map((x) => `<img width="60" height="60" src="${x}">`).join('')}`);
 /** 창 가운데로 오면 class가 붙고 조금 올라오는데, 그래도 흰 바탕에 흰 글이라 끝내 안 읽힌다. */
 const 와도안보이는글 = 틀(`${바꾸는단추}<p id="마감">오늘 오후 여섯 시에 신청이 마감됩니다</p><div style="height:200vh"></div><script>new IntersectionObserver(l=>l[0].isIntersecting&&l[0].target.classList.add('보임'),{rootMargin:'0px 0px -45% 0px'}).observe(document.getElementById('마감'))</script>`,
   '<style>#마감{position:absolute;top:calc(100vh - 90px);margin:0;font-size:32px;color:#fff;transition:translate .3s}#마감.보임{translate:0 -5px}</style>');
@@ -121,7 +131,7 @@ const 미닫이 = 틀(`<main id="판" class="방"><section class="방 검은"><c
 <section class="방 흰"><div role="button" tabindex="-1" aria-label="사진 찍기" class="방 사진" onclick="this.nextElementSibling.textContent='한 장 찍었어요'"></div><p>찍을수록 또렷해져요</p><a href="#컷" onclick="판.dataset.곳='컷';this.previousElementSibling.textContent='눈을 크게 떠 보세요'">한 컷 찍기</a></section></main>`,
 '<style>html,body{height:100%;overflow:hidden}.방{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}.방>p,.방>a{position:absolute;left:20px;bottom:90px;margin:0;width:max-content}.방>a{bottom:40px}.검은{background:#0a0a0a;color:#fff}.검은 a{color:#fff}.흰{background:#fff;transform:translate(50vw,0)}.사진{width:50vw}[data-곳=잔] .흰{transform:translate(100vw,0)}[data-곳=컷] .흰{transform:none}</style>');
 
-const 쪽들 = new Map([['/멀쩡', 멀쩡한화면], ['/미닫이', 미닫이], ['/주소양식', 주소양식], ['/숨은양식', 숨은양식], ['/늦은접수', 늦은접수], ['/덜된글', 틀(`${바꾸는단추}<p>TODO 소개 글 넣기</p>`)], ['/넓어짐', 넓어지는칸], ['/곧바로', 곧바로넓어지는줄], ['/와도안보임', 와도안보이는글], ['/올라옴', 올라오는막대(false)], ['/붙박이글', 올라오는막대(true)], ['/스침', 장면바뀜('.장')], ['/비켜섬', 장면바뀜('.장.켬')], ['/꺼진그림', 틀(`${바꾸는단추}<img src="/꺼짐1"><img src="/꺼짐2"><img src="/꺼짐3">`)], ['/걸친단추', 걸친단추], ['/길어짐', 길어지는화면], ['/짧아짐', 짧아지는화면], ['/시작화면', 시작화면], ['/다음', 틀('<a href="/멀쩡">돌아가기</a>')],
+const 쪽들 = new Map([['/멀쩡', 멀쩡한화면], ['/미닫이', 미닫이], ['/주소양식', 주소양식], ['/숨은양식', 숨은양식], ['/늦은접수', 늦은접수], ['/덜된글', 틀(`${바꾸는단추}<p>TODO 소개 글 넣기</p>`)], ['/넓어짐', 넓어지는칸], ['/곧바로', 곧바로넓어지는줄], ['/느리게', 느리게넓어지는줄], ['/밀어냄', 밀어내는줄], ['/거듭', 거듭나오는안내], ['/번호만다름', 번호만다른그림], ['/와도안보임', 와도안보이는글], ['/올라옴', 올라오는막대(false)], ['/붙박이글', 올라오는막대(true)], ['/스침', 장면바뀜('.장')], ['/비켜섬', 장면바뀜('.장.켬')], ['/꺼진그림', 틀(`${바꾸는단추}<img src="/꺼짐1"><img src="/꺼짐2"><img src="/꺼짐3">`)], ['/걸친단추', 걸친단추], ['/길어짐', 길어지는화면], ['/짧아짐', 짧아지는화면], ['/시작화면', 시작화면], ['/다음', 틀('<a href="/멀쩡">돌아가기</a>')],
   ['/영어', `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>x</title><h1>We make short films</h1><p id="a">지금 바로 문의하세요</p><button type="button" lang="ko" onclick="document.getElementById('b').textContent='짧은 영상을 만듭니다'">한국어</button><p id="b">We also teach.</p><p>Loading dock workers learn Korean here</p><button type="button" onclick="this.nextSibling.textContent='Thank you '+(window.n=(window.n||0)+1)">Say hello</button><p></p>`],
   ['/두번양식', 틀('<form id="f"><button>신청하기</button></form><p id="끝"></p><script>f.onsubmit=e=>{e.preventDefault();fetch("/api/apply",{method:"POST",body:"x"}).then(()=>{document.getElementById("끝").innerHTML="<b id=됨>신청을 받았습니다</b>"})}</script>')],
   // 스크립트로 그리는 앱. 열리고 몇 초는 빈 틀이 화면을 덮는다
@@ -227,15 +237,16 @@ test('누른 직후에만 겹쳐 비치는 글도 찾고, 앞 글이 먼저 비�
   assert.deepEqual(r.칸.map((x) => [x.길, x.누름, ...x.흠.map((v) => v.종류)].join(' ')).sort(), ['비켜섬 1', '비켜섬 1', '스침 1 순간 겹침', '스침 1 순간 겹침']);
 });
 
-test('마우스를 올리면 좁아지는 옆 칸의 잘린 글을 브라우저와 상관없이 같은 말로 찾고, 자리에 와야 막대가 올라오는 숫자는 흠이 아니다', { timeout: 200_000 }, async (t) => {
+test('마우스를 올리면 좁아지는 옆 칸의 잘린 글을 하나도 빠뜨리지 않고 브라우저와 상관없이 같은 말로 찾고, 자리에 와야 읽히는 글은 흠이 아니다', { timeout: 200_000 }, async (t) => {
   if (브라우저없음) return t.skip(브라우저없음);
-  const r = await 걷기(t, [길('넓어짐'), 길('곧바로'), 길('올라옴'), 길('붙박이글'), 길('와도안보임')], [1440]);
+  const r = await 걷기(t, [길('넓어짐'), 길('곧바로'), 길('느리게'), 길('밀어냄'), 길('올라옴'), 길('거듭'), 길('붙박이글'), 길('와도안보임'), 길('번호만다름')], [1440]);
   const 흠들 = r.칸.flatMap((x) => x.흠.map((v) => `${x.길} ${v.종류} ${v.글}`)).sort();
   assert.deepEqual(흠들, [
     '곧바로 글자 잘림 「신청 결과 확인하기」에 마우스를 올리면 잘리는 「상담 신청하는 곳」', '곧바로 글자 잘림 「신청 결과 확인하기」에 마우스를 올리면 잘리는 「운영 시간 안내」', '곧바로 글자 잘림 「접수」에 마우스를 올리면 잘리는 「신청 결과 확인하기」',
-    '넓어짐 글자 잘림 「한국살이」에 마우스를 올리면 잘리는 「한국에서 일하기」',
+    '넓어짐 글자 잘림 「한국살이」에 마우스를 올리면 잘리는 「한국에서 일하기」', ...['느리게', '밀어냄'].map((x) => `${x} 글자 잘림 「접수」에 마우스를 올리면 잘리는 「방문 상담 시간표」`),
+    ...[1, 2].flatMap((n) => [`번호만다름 깨진 그림 /cover/${n}.webp`, `번호만다름 못 받은 것 404 ${바탕}/cover/${n}.webp`]),
     '붙박이글 글이 묻힘 「문의는 언제든 받습니다」의 색이 바탕과 거의 같다', '와도안보임 글이 묻힘 「오늘 오후 여섯 시에 신청이 마감됩니다」의 색이 바탕과 거의 같다',
-  ]);
+  ].sort());
 });
 
 test('시간이 모자라 덜 본 칸은 걸은 것으로 적지 않고, 파는 길이 그렇게 이틀을 넘기면 밀렸다고 센다', { timeout: 100_000 }, async (t) => {
@@ -353,17 +364,26 @@ test('견주기: 새것과 풀린 것만 내고, 어제도 있던 것과 이번�
   // 걸어 본 적 있는 쪽에서 새로 나온 것은 새로 깨진 것이고, 같은 머리줄의 흠은 여러 쪽에 나와도 한 줄이다
   const 넷째 = 견주기(셋째.상태, { 흠들: [흠('a', 390, '「메뉴」'), 흠('b', 390, '「메뉴」')], 걸은칸들: [...칸('a', 390), ...칸('b', 390)], 때: '4' });
   assert.deepEqual(흠줄(넷째.새것, '새로 깨짐'), ['새로 깨짐 [글자 잘림] a 외 1곳 폭 390: 「메뉴」']);
+  // 한 자리에서 함께 걸린 글은 모두 남기고, 이튿날 글이 달라져도 처음 본 글로 부른다
+  const 자리 = (글) => ({ ...흠('c', 390, ''), 글 }), 함께 = 견주기(넷째.상태, { 흠들: ['가', '나', '가'].map(자리), 걸은칸들: 칸('c', 390), 때: '5' });
+  assert.deepEqual([함께.새것[0].글들, 흠줄(함께.새것, '새로 깨짐')], [['가', '나'], ['처음 걸어 찾음 [글자 잘림] c 폭 390: 가, 나']]);
+  const { 글: 부르는글, 글들 } = 견주기(함께.상태, { 흠들: [자리('다')], 걸은칸들: 칸('c', 390), 때: '6' }).상태.흠[자리('').열쇠];
+  assert.deepEqual([부르는글, 글들], ['가', ['다']]);
 });
 
-test('영수증의 흠 목록은 새것과 남은 것을 모두 싣고, 이번에 못 걸은 흠은 마지막으로 본 때가 그대로이며, 길 목록에서 뺀 쪽의 옛 흠은 싣지 않는다', () => {
+test('영수증의 흠 목록은 새것과 남은 것을 모두 싣고, 이번에 못 걸은 흠은 마지막으로 본 때가 그대로이며, 길 목록에서 뺀 쪽에만 있던 옛 흠은 싣지도 세지도 않는다', () => {
   const 흠 = (쪽) => ({ 열쇠: `${쪽}|ko|글자 잘림|p`, 종류: '글자 잘림', 글: `「${쪽}」`, 폭: 390 });
   const 첫 = 견주기({ 걸은때: {}, 흠: {} }, { 흠들: [흠('가'), 흠('나')], 걸은칸들: ['가|ko|390', '나|ko|390'], 때: '밤1' });
   const 둘째 = 견주기(첫.상태, { 흠들: [흠('가'), 흠('다')], 걸은칸들: ['가|ko|390', '다|ko|390'], 때: '밤2' });
   const 그대로 = Object.entries(둘째.상태.흠).filter(([k]) => 첫.상태.흠[k]).map(([열쇠, v]) => ({ 열쇠, ...v }));
   const r = { 때: '밤2', 초: 1, 칸: [], 새것: 둘째.새것, 풀린것: [], 그대로, 서버: [], 밀린매일칸: [], 못간칸수: 0 };
   assert.deepEqual(영수증(r, new Set(['가|ko', '나|ko', '다|ko'])).흠.map((x) => [x.글, x.처음, x.본때, x.폭들]).sort(), [['「가」', '밤1', '밤2', [390]], ['「나」', '밤1', '밤1', [390]], ['「다」', '밤2', '밤2', [390]]]);
-  const 링크 = { 열쇠: 'https://a.example/x|링크|죽은 링크', 종류: '죽은 링크', 글: 'synk.im/의 「요금」 → HTTP 404', 폭들: [], 쪽들: ['synk.im/|ko'] };
-  assert.deepEqual(영수증({ ...r, 새것: [링크, { ...흠('synk.im/'), 폭들: [390] }, { ...흠('synk.im/없어진길/'), 폭들: [390] }], 그대로: [] }).흠.map((x) => x.글), [링크.글, '「synk.im/」']);
+  const 링크 = (...쪽들) => ({ 열쇠: `https://a.example/${쪽들}|링크|죽은 링크`, 종류: '죽은 링크', 글: `${쪽들}`, 폭들: [], 쪽들 });
+  const 옛 = 'synk.im/없어진길/', 들 = [링크('synk.im/|ko'), 링크(`${옛}|ko`), 링크(`${옛}|ko`, '손님길.json'), ...['synk.im/', 옛].map((쪽) => ({ ...흠(쪽), 폭들: [390] }))];
+  for (const 칸 of ['새것', '그대로']) {
+    const v = 영수증({ ...r, 새것: [], 그대로: [], [칸]: 들 });
+    assert.deepEqual([v.흠.map((x) => x.글), v.summary.failed + v.summary.known, v.failures.length + v.still.length], [['synk.im/|ko', `${옛}|ko,손님길.json`, '「synk.im/」'], 3, 3]);
+  }
 });
 
 test('링크: 404와 지운 유튜브 영상은 죽은 것, 403은 모름, 503은 세 번 다시 보고 서버 사정이다', async () => {

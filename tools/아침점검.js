@@ -1226,7 +1226,7 @@ async function 점검하고보내기(옵션 = {}) {
       제목: () => 'GitHub 시험에 손볼 곳이 있습니다' },
     // 12-26 — 새벽 손님 걷기가 찾은 흠을 같은 회차가 고친 결과. 못 고친 것, 내보내기만 남은 것, 하루 안에 고친 것을 싣는다.
     { 끔: 옵션.skipCiRepairCheck, 함수: 옵션.walkRepairCheck, 파일: 옵션.ciRepairStateFile, 기본: ({ 상태파일, 지금 }) => 걷기점검({ ...(상태파일 ? { 상태파일 } : {}), 지금 }), id: 'walk-repair', kind: 'walk_repair', 이름: '손님 화면',
-      제목: (문제) => `손님 화면에서 찾은 흠: ${[...Map.groupBy(문제, (x) => x.split(':')[0])].map(([말, 들]) => `${말} ${들.length}건`).join(', ')}` },
+      제목: (문제) => `손님 화면: ${[...Map.groupBy(문제, (x) => x.split(':')[0])].map(([말, 들]) => `${말} ${들.length}건`).join(', ')}` }, // 실을 일이 많은 날에는 제목이 40자에서 잘린다
     { 끔: 옵션.skipGcsBackupCheck, 함수: 옵션.gcsBackupCheck, 파일: 옵션.gcsBackupFile, 기본: ({ 상태파일, 지금 }) => GCS백업점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'gcs-backup-health', kind: 'gcs_backup', 이름: '2차 GCS 암호 백업' },
     // 12-12 — 회차마다 실패하는 Windows 예약(작업 스케줄러는 마지막 결과만 남긴다). 「SYNK 예약 결과 기록」이 30분마다 남긴 이력에 지금 결과를 더해 연속 실패만 본다(tools/예약결과.js).
     { 끔: 옵션.skipSchedTaskCheck, 함수: 옵션.schedTaskCheck, 파일: 옵션.schedTaskHistoryFile, 기본: ({ 상태파일, 지금 }) => require('./예약결과.js').점검({ 상태파일, 지금 }).map(s => s
