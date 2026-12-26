@@ -2120,6 +2120,15 @@ test('GitHub 시험 고침(12-22): AI가 못 고친 시험만 본문에 한 줄�
     assert.ok(r.attentionIds.includes('ci-repair'), r.attentionIds.join(','));
     assert.match(r.text, /GitHub 시험에 손볼 곳이 있습니다/);
     assert.match(r.text, /가 시험/);
+    // 새벽 손님 걷기가 찾은 흠은 다른 일이 아무리 많아도 가려지지 않는다(12-24부터 사흘 내내 가려졌다)
+    assert.ok(!r.attentionIds.includes('walk-repair'));
+    const 고침 = (결과, 글) => ({ 워크플로: '손님 걷기', 이름: '[글자 잘림] https://synk.im/: 「제목」', 걷기: {}, 맡음: [{ 시작: t.now, 끝: t.now, 결과, 글 }], 못고침: null, 닫힘: null, 지금깨짐: true });
+    fs.writeFileSync(파일, JSON.stringify({ 사건: { a: 고침('공개 남음', '영어 제목을 줄였다'), b: 고침('고침', '목록이 제자리에 있다') } }));
+    const 둘 = await 부르기(파일);
+    assert.ok(둘.attentionIds.includes('walk-repair') && !둘.attentionIds.includes('ci-repair'), 둘.attentionIds.join(','));
+    assert.match(둘.text, /손님 화면에서 찾은 흠: 고쳐 두었고 내보내기만 남은 것 1건, 고친 것 1건/);
+    const 가득 = 아침점검.본문만들기([...Array.from({ length: 30 }, (_, i) => ({ id: `g${i}`, needs_attention: true, title: `일반 ${i}`, detail: 'x' })), { id: 'walk-repair', needs_attention: true, title: '손님 화면 줄', detail: '' }]);
+    assert.match(가득, /손님 화면 줄/);
   } finally { fs.rmSync(path.dirname(파일), { recursive: true, force: true }); t.지우기(); }
 });
 

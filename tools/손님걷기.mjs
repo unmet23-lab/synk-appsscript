@@ -35,6 +35,8 @@ const 측정곳 = /(^|\.)(clarity\.ms|google-analytics\.com|googletagmanager\.co
 const 쉼 = (ms) => new Promise((r) => setTimeout(r, ms));
 const 둘레 = ({ x, y }) => ({ x: x - 30, y: y - 16, w: 60, h: 32 });
 const 한줄 = (e) => String(e?.message || e).split('\n')[0].slice(0, 160);
+/** 두 번 잰 흠이 같은 자리의 같은 것인가 */
+const 같은자리 = (a, b) => a.종류 === b.종류 && a.글 === b.글 && Math.abs(a.칸.x - b.칸.x) < 4 && Math.abs(a.칸.y - b.칸.y) < 4;
 /** 우리 시험 표시와 광고가 붙인 꼬리표만 다른 주소는 같은 쪽이다. */
 const 쪽이름 = (주소) => {
   const u = new URL(주소);
@@ -239,9 +241,15 @@ class 걸음 {
     return 줄들.filter((_, i) => 몫들[i] >= 0.5);
   }
 
+  /** 둘러보기의 조건. 연뒤면 무엇을 눌러 연 화면이다. */
+  조건(연뒤 = false) { return { 언어: this.칸.언어, 한글내용: this.칸.길.한글내용, 연뒤 }; }
+
+  /** 마우스를 창 밖에 둔다. 그냥 두면 어떤 브라우저는 왼쪽 위 모서리에 있는 것으로 쳐서, 같은 화면이 서버에 따라 마우스를 올린 모습으로 보인다. */
+  async 마우스치우기() { if (!this.규격.손) await this.page.mouse.move(-1, -1); }
+
   /** 지금 창에 보이는 것을 본다. 움직이는 중이던 것을 흠으로 적지 않게, 0.7초 뒤에도 같은 자리에 남은 것만 적는다. */
   async 창보기(연뒤 = false) {
-    const 옵션 = { 언어: this.칸.언어, 한글내용: this.칸.길.한글내용, 연뒤 };
+    const 옵션 = this.조건(연뒤);
     const 재기 = async () => {
       const { 흠들, 줄들 } = await this.눈('둘러보기', 옵션);
       return [...흠들, ...(await this.묻힌글(줄들)).map((x) => ({ 종류: '글이 묻힘', 글: `「${x.글}」의 색이 바탕과 거의 같다`, 칸: x, 꼴: x.꼴 }))];
@@ -250,11 +258,31 @@ class 걸음 {
     if (!본.length) return;
     await 쉼(700);
     const 다시 = await 재기();
-    for (const a of 본) if (다시.some((b) => a.종류 === b.종류 && a.글 === b.글 && Math.abs(a.칸.x - b.칸.x) < 4 && Math.abs(a.칸.y - b.칸.y) < 4)) await this.흠(a);
+    for (const a of 본) {
+      if (!다시.some((b) => 같은자리(a, b))) continue;
+      if (a.종류 === '글이 묻힘') await this.묻힘적기(a, 옵션); else await this.흠(a);
+    }
+  }
+
+  /**
+   * 자리에 와야 움직이기 시작하는 글(올라오는 막대 위의 숫자 같은 것)은 창 끝에서 보면 묻힌 것 같다. 창 가운데로 옮겨 2초쯤 기다려도 안 읽히는 것만 흠이다.
+   * 화면에 붙어 있는 글과 눌러서 연 화면은 옮기면 다른 화면이 되니 그 자리에서 기다리기만 한다.
+   */
+  async 묻힘적기(흠, 옵션) {
+    const { 위, 창 } = await this.눈('자리');
+    if (!옵션.연뒤 && !흠.칸.붙박이) await this.눈('굴리기', 위 + 흠.칸.y + 흠.칸.h / 2 - 창 / 2);
+    let 남은 = 흠.칸;
+    for (let i = 0; i < 3 && 남은; i += 1) {
+      await 쉼(700);
+      남은 = (await this.묻힌글((await this.눈('둘러보기', 옵션)).줄들)).find((x) => x.꼴 === 흠.꼴 && x.글 === 흠.칸.글);
+    }
+    if (남은) await this.흠({ ...흠, 칸: 남은 });
+    await this.눈('굴리기', 위);
   }
 
   /** 지금 화면을 끝까지 굴리며 본다. */
   async 훑기() {
+    await this.마우스치우기();
     for (let 위 = 0, 번 = 0; 번 < 30 && this.남음(); 번 += 1) {
       await this.눈('굴리기', 위);
       await 쉼(350);
@@ -381,9 +409,10 @@ class 걸음 {
     }
   }
 
-  /** 마우스를 올리면 글이 바탕에 묻히나. 같은 꼴은 한 번만 보고, 올려도 겉이 그대로인 것은 그림까지 재지 않는다. */
+  /** 마우스를 올리면 글이 바탕에 묻히거나, 칸이 넓어지며 옆 칸의 글이 잘리나. 같은 꼴은 한 번만 보고, 올려도 겉이 그대로인 것은 재지 않는다. */
   async 올려보기() {
     if (this.규격.손) return;
+    const 잘린것 = async () => (await this.눈('둘러보기', this.조건())).흠들.filter((x) => x.종류 === '글자 잘림');
     for (const 것 of await this.눈('누를것들')) {
       if (this.올려본꼴.has(것.꼴)) continue;
       if (!this.남음()) return;
@@ -391,17 +420,28 @@ class 걸음 {
       const 점 = await this.눈('누르기전', 것.자리).catch(() => null);
       if (!점) continue;
       const 묻힌줄 = async () => this.묻힌글(await this.눈('요소글줄', 것.자리));
-      await this.page.mouse.move(1, 1);
+      await this.마우스치우기();
       const 앞겉 = await this.눈('겉', 것.자리);
       await this.page.mouse.move(점.x, 점.y); await 쉼(60);
       if ((await this.눈('겉', 것.자리)) === 앞겉) continue;
       await 쉼(350);
       const 묻힘 = await 묻힌줄();
-      if (!묻힘.length) continue;
-      await this.page.mouse.move(1, 1); await 쉼(400);
-      if ((await 묻힌줄()).length) continue; // 올리지 않아도 묻혀 있으면 훑기가 이미 적었다
-      await this.page.mouse.move(점.x, 점.y); await 쉼(400);
-      await this.흠({ 종류: '올리면 글이 묻힘', 글: `「${것.글}」에 마우스를 올리면 글이 바탕에 묻힌다`, 칸: 묻힘[0], 꼴: 것.꼴 });
+      let 잘림 = await 잘린것();
+      if (잘림.length) { // 글이 미끄러져 바뀌는 중이면 잠깐 잘려 보인다
+        await 쉼(700);
+        const 뒤 = await 잘린것();
+        잘림 = 잘림.filter((a) => 뒤.some((b) => 같은자리(a, b)));
+      }
+      if (!묻힘.length && !잘림.length) continue;
+      const 쉴것 = 잘림.length ? 900 : 400;
+      await this.마우스치우기(); await 쉼(쉴것);
+      // 올리지 않아도 묻히거나 잘려 있으면 훑기가 이미 적었다
+      const 원래묻힘 = 묻힘.length > 0 && (await 묻힌줄()).length > 0, 원래잘림 = 잘림.length ? (await 잘린것()).map((x) => x.글) : [];
+      const 새로잘림 = 잘림.find((x) => !원래잘림.includes(x.글));
+      if ((!묻힘.length || 원래묻힘) && !새로잘림) continue;
+      await this.page.mouse.move(점.x, 점.y); await 쉼(쉴것);
+      if (묻힘.length && !원래묻힘) await this.흠({ 종류: '올리면 글이 묻힘', 글: `「${것.글}」에 마우스를 올리면 글이 바탕에 묻힌다`, 칸: 묻힘[0], 꼴: 것.꼴 });
+      if (새로잘림) await this.흠({ ...새로잘림, 글: `「${것.글}」에 마우스를 올리면 잘리는 ${새로잘림.글}` });
     }
   }
 
@@ -576,7 +616,7 @@ async function 지도읽기(주소) {
  * 새것 가운데 처음 걸어 본 쪽에서 나온 것에는 처음봄을 붙인다. 언제 깨졌는지 모르니 「새로 깨짐」이 아니다.
  * 풀림은 그 흠이 있던 칸을 이번에 모두 다시 걸었는데 안 보일 때만이다.
  * 죽은 링크는 그 링크가 있던 쪽(쪽들)을 다시 걸어 더는 없을 때도 풀린 것이다. 쪽링크 = { '쪽|언어': [이번에 그 쪽에 있던 링크 주소] }
- * 걸은때는 다 본 때, 간때는 시간이 모자라 덜 본 것까지 친 때다. 상태 = { 시작: ISO, 걸은때: { 칸이름: ISO }, 간때: { 칸이름: ISO }, 흠: { 열쇠: { 종류, 글, 구간, 폭들, 쪽들, 처음, 캡처 } } }
+ * 걸은때는 다 본 때, 간때는 시간이 모자라 덜 본 것까지 친 때다. 흠의 본때는 마지막으로 눈에 보인 회차다. 상태 = { 시작: ISO, 걸은때: { 칸이름: ISO }, 간때: { 칸이름: ISO }, 흠: { 열쇠: { 종류, 글, 구간, 폭들, 쪽들, 처음, 본때, 캡처 } } }
  */
 export function 견주기(상태, { 흠들, 걸은칸들, 간칸들 = [], 때, 쪽링크 = {} }) {
   const 흠 = { ...상태.흠 }, 걸은때 = { ...상태.걸은때 }, 간때 = { ...상태.간때 }, 이번 = new Map();
@@ -591,7 +631,7 @@ export function 견주기(상태, { 흠들, 걸은칸들, 간칸들 = [], 때, �
   for (const [k, v] of 이번) {
     if (!흠[k]) 새것.push({ 열쇠: k, ...v, 처음봄: !있던칸(k, v).some((c) => 상태.걸은때[c]) });
     const 쪽들 = v.쪽들 && [...new Set([...남은쪽들(k, 흠[k]), ...v.쪽들])];
-    흠[k] = { ...v, 폭들: [...new Set([...(흠[k]?.폭들 || []), ...v.폭들])].sort((a, b) => a - b), 쪽들, 처음: 흠[k]?.처음 || 때, 캡처: v.캡처 || 흠[k]?.캡처 };
+    흠[k] = { ...v, 폭들: [...new Set([...(흠[k]?.폭들 || []), ...v.폭들])].sort((a, b) => a - b), 쪽들, 처음: 흠[k]?.처음 || 때, 본때: 때, 캡처: v.캡처 || 흠[k]?.캡처 };
   }
   for (const [k, v] of Object.entries(상태.흠)) {
     if (이번.has(k)) continue;
@@ -756,11 +796,12 @@ export function 바뀐길들(주소들, 길들) {
 /** 바뀐 쪽을 볼 때 한 칸에 쓸 시간. 앞 차례들이 고루 나눠 쓰고, 마지막 차례는 흠을 확인하느라 남겨 둔 시간까지 쓴다. */
 export const 칸몫초 = (시간, 칸수, 일꾼) => Math.max(20, ((시간 - 12) * 0.6) / Math.max(1, Math.ceil(칸수 / 일꾼) - 1));
 
-/** 자동화 서버가 내보내고 아침 점검이 읽는 영수증(tools/lib/야간QA점검.js). 실패는 새로 나온 것만 센다. */
-const 영수증 = (r) => ({
+/** 자동화 서버가 내보내는 영수증. 실패는 새로 나온 것만 센다. 아침 점검(tools/lib/야간QA점검.js)이 걷기가 잘 돌았는지 보고, 고침 회차(tools/ci고침감시.js)가 아직 남은 흠(흠)을 맡는다. */
+export const 영수증 = (r) => ({
   schema: 'synk-nightly-qa/v1', ranAt: r.때, durationMs: r.초 * 1000, host: os.hostname(),
   summary: { total: r.칸.length, failed: r.새것.length, known: r.그대로.length, resolved: r.풀린것.length, slowCount: r.칸.filter((x) => x.느림).length, skipped: r.못간칸수, late: r.밀린매일칸.length },
   failures: 흠줄(r.새것, '새로 깨짐'), resolved: 흠줄(r.풀린것, '풀림'), still: 흠줄(r.그대로, '그대로'), server: r.서버,
+  흠: [...r.새것, ...r.그대로].map(({ 열쇠, 종류, 글, 폭들, 처음 = r.때, 본때 = 처음 }) => ({ 열쇠, 종류, 글, 폭들, 처음, 본때 })),
 });
 
 export async function main(argv) {

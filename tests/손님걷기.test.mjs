@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { 달라진점수, 심기 } from '../tools/lib/손님눈.mjs';
-import { main, 걷는회차, 견주기, 기록폴더, 다시본뒤, 바뀐길들, 살아있나, 인자읽기, 차례, 칸들, 칸몫초, 흠줄 } from '../tools/손님걷기.mjs';
+import { main, 걷는회차, 견주기, 기록폴더, 다시본뒤, 바뀐길들, 살아있나, 영수증, 인자읽기, 차례, 칸들, 칸몫초, 흠줄 } from '../tools/손님걷기.mjs';
 import { 브라우저열기 } from '../tools/체험스모크.mjs';
 
 const 글 = '손님이 읽는 안내 글입니다. 이 화면에서는 무엇을 얻는지 한눈에 보입니다. ';
@@ -74,6 +74,7 @@ const 멀쩡한화면 = 틀(`
 <form id="양식"><input name="email" type="email" placeholder="이메일" required><button>보내기</button></form><p id="보냄"></p>
 <a href="mailto:walk@example.com">메일 쓰기</a> <a href="/다음">다음 쪽</a> <button type="button" onclick="window.open('/다음','_blank','noopener')">새 창으로 보기</button>
 <section class="늦게"><p>굴려서 닿으면 천천히 나타나는 글입니다</p></section>
+<a href="#둘째" class="밀림"><span>지난 작업 보기</span><span>지난 작업 보기</span></a>
 <div style="height:700px"></div><section id="둘째"><h2>둘째 자리</h2><p>${글}</p></section><div style="height:500px"></div>
 <script>
 document.getElementById('양식').onsubmit=e=>{e.preventDefault();fetch('/api/apply',{method:'POST',body:'x'}).then(r=>r.json()).then(j=>{document.getElementById('보냄').textContent=j.ok?'받았습니다':'실패'})};
@@ -82,7 +83,7 @@ const 고른=new Set();window.고르기=(x)=>{고른.has(x)?고른.delete(x):고
 let 쪽=1;window.장=(n)=>{쪽=Math.max(1,Math.min(3,쪽+n));document.getElementById('장').textContent=쪽};
 addEventListener('hashchange',()=>{if(location.hash.includes('%2F')||location.hash.includes('/'))document.getElementById('방글').textContent='하나 방입니다'});
 setInterval(()=>{document.title=document.getElementById('고름').dataset.t=Date.now()},300);
-</script>`, '<style>@keyframes m{to{transform:translateX(-50%)}}.h{background:#fff;color:#111;transition:.2s}.h:hover{background:#111;color:#fff;outline:1px solid #fff}.늦게{opacity:0;transition:opacity .5s}.늦게.보임{opacity:1}html{scroll-behavior:smooth}</style>');
+</script>`, '<style>@keyframes m{to{transform:translateX(-50%)}}.h{background:#fff;color:#111;transition:.2s}.h:hover{background:#111;color:#fff;outline:1px solid #fff}.늦게{opacity:0;transition:opacity .5s}.늦게.보임{opacity:1}.밀림{display:block;width:max-content;height:26px;line-height:26px;overflow:hidden}.밀림 span{display:block;transition:translate .7s}.밀림:hover span{translate:0 -100%}html{scroll-behavior:smooth}</style>');
 
 /** 연 때에는 창 끝에 2px만 걸쳐 바닥 띠 밑에 있는 단추. 조금 굴려서 눌러야 한다. */
 const 걸친단추 = 틀('<button type="button" style="position:absolute;top:calc(100vh - 2px)" onclick="this.textContent=\'봤습니다\'">더 보기</button><div style="height:200vh"></div><div style="position:fixed;bottom:0;left:0;right:0;height:60px;background:#111;color:#fff">바닥 띠</div>');
@@ -91,6 +92,12 @@ const 걸친단추 = 틀('<button type="button" style="position:absolute;top:cal
 const 길어지는화면 = 틀(`${단추('펼치기', `this.nextElementSibling.textContent='${글.repeat(8)}'`)}<p></p><a href="/다음">다음 쪽</a>`);
 /** 짧은 안쪽 화면(#안)으로 들어가 있다가 다른 쪽에 다녀오면 그 안쪽 화면으로 돌아온다. */
 const 짧아지는화면 = 틀(`<main><p>${글.repeat(8)}</p></main><button type="button" onclick="location.hash='안'">한 사람 보기</button> <a href="/다음">다음 쪽</a><script>(window.onhashchange=()=>{if(location.hash)document.querySelector('main').innerHTML='<h2>한 사람</h2>'})()</script>`);
+/** 마우스를 올린 칸이 넓어지고 옆 칸이 좁아지는 네 칸. 굴리는 동안 왼쪽 위 모서리를 지나간다. */
+const 넓어지는칸 = 틀(`<div style="height:70vh"></div><div class="칸들">${['한국살이', '한국어', '대학 입학', '한국에서 일하기'].map((x) => `<a href="#끝"><b>${x}</b></a>`).join('')}</div><div id="끝" style="height:150vh">${글}</div>`,
+  '<style>.칸들{display:flex;height:400px;margin:0 -20px}.칸들 a{position:relative;flex:1 1 0;min-width:0;overflow:hidden;color:#111;transition:flex-grow .3s}.칸들 a:hover{flex-grow:4}.칸들 b{position:absolute;left:20px;bottom:20px;font-size:36px;white-space:nowrap}</style>');
+/** 창의 아래쪽 셋째 토막을 지나야 흰 막대가 올라오고, 그 위의 검은 숫자가 보인다. 연 때에는 창 바닥의 검은 칸만 보인다. 붙박이 글은 흰 자리에 오면 정말로 안 읽힌다. */
+const 올라오는막대 = (붙박이글) => 틀(`${바꾸는단추}<div class="칸"><i></i><b>4.19배</b></div><div style="height:160vh;padding-top:40vh">${글}</div>${붙박이글 ? '<p class="붙박이">문의는 언제든 받습니다</p>' : ''}<script>new IntersectionObserver(l=>l.forEach(e=>e.isIntersecting&&e.target.classList.add('보임')),{rootMargin:'0px 0px -33% 0px'}).observe(document.querySelector('.칸'))</script>`,
+  '<style>.칸{position:absolute;top:calc(100vh - 150px);left:0;right:0;height:110px;background:#0a0a0a;overflow:hidden}.칸 i{position:absolute;inset:0;background:#fff;translate:0 100%;transition:translate .9s}.칸.보임 i{translate:0 0}.칸 b{position:absolute;left:20px;top:20px;font-size:40px;color:#0a0a0a}.붙박이{position:fixed;left:20px;bottom:60px;margin:0;color:#fff}</style>');
 /** 화면을 다 덮은 시작 화면 뒤에 깔린 글은 손님 눈에 안 보인다. */
 const 시작화면 = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>x</title><h1>우리 동네</h1><p>Loading…</p><dialog id="d" style="position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;background:#0b0b0b;color:#fff"><h2>Speak Korean in every scene</h2><button type="button" onclick="this.textContent=\'Welcome\'">Start</button></dialog><script>d.showModal()</script>';
 
@@ -108,7 +115,7 @@ const 미닫이 = 틀(`<main id="판" class="방"><section class="방 검은"><c
 <section class="방 흰"><div role="button" tabindex="-1" aria-label="사진 찍기" class="방 사진" onclick="this.nextElementSibling.textContent='한 장 찍었어요'"></div><p>찍을수록 또렷해져요</p><a href="#컷" onclick="판.dataset.곳='컷';this.previousElementSibling.textContent='눈을 크게 떠 보세요'">한 컷 찍기</a></section></main>`,
 '<style>html,body{height:100%;overflow:hidden}.방{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}.방>p,.방>a{position:absolute;left:20px;bottom:90px;margin:0;width:max-content}.방>a{bottom:40px}.검은{background:#0a0a0a;color:#fff}.검은 a{color:#fff}.흰{background:#fff;transform:translate(50vw,0)}.사진{width:50vw}[data-곳=잔] .흰{transform:translate(100vw,0)}[data-곳=컷] .흰{transform:none}</style>');
 
-const 쪽들 = new Map([['/멀쩡', 멀쩡한화면], ['/미닫이', 미닫이], ['/주소양식', 주소양식], ['/숨은양식', 숨은양식], ['/늦은접수', 늦은접수], ['/덜된글', 틀(`${바꾸는단추}<p>TODO 소개 글 넣기</p>`)], ['/스침', 장면바뀜('.장')], ['/비켜섬', 장면바뀜('.장.켬')], ['/꺼진그림', 틀(`${바꾸는단추}<img src="/꺼짐1"><img src="/꺼짐2"><img src="/꺼짐3">`)], ['/걸친단추', 걸친단추], ['/길어짐', 길어지는화면], ['/짧아짐', 짧아지는화면], ['/시작화면', 시작화면], ['/다음', 틀('<a href="/멀쩡">돌아가기</a>')],
+const 쪽들 = new Map([['/멀쩡', 멀쩡한화면], ['/미닫이', 미닫이], ['/주소양식', 주소양식], ['/숨은양식', 숨은양식], ['/늦은접수', 늦은접수], ['/덜된글', 틀(`${바꾸는단추}<p>TODO 소개 글 넣기</p>`)], ['/넓어짐', 넓어지는칸], ['/올라옴', 올라오는막대(false)], ['/붙박이글', 올라오는막대(true)], ['/스침', 장면바뀜('.장')], ['/비켜섬', 장면바뀜('.장.켬')], ['/꺼진그림', 틀(`${바꾸는단추}<img src="/꺼짐1"><img src="/꺼짐2"><img src="/꺼짐3">`)], ['/걸친단추', 걸친단추], ['/길어짐', 길어지는화면], ['/짧아짐', 짧아지는화면], ['/시작화면', 시작화면], ['/다음', 틀('<a href="/멀쩡">돌아가기</a>')],
   ['/영어', `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>x</title><h1>We make short films</h1><p id="a">지금 바로 문의하세요</p><button type="button" lang="ko" onclick="document.getElementById('b').textContent='짧은 영상을 만듭니다'">한국어</button><p id="b">We also teach.</p><p>Loading dock workers learn Korean here</p><button type="button" onclick="this.nextSibling.textContent='Thank you '+(window.n=(window.n||0)+1)">Say hello</button><p></p>`],
   ['/두번양식', 틀('<form id="f"><button>신청하기</button></form><p id="끝"></p><script>f.onsubmit=e=>{e.preventDefault();fetch("/api/apply",{method:"POST",body:"x"}).then(()=>{document.getElementById("끝").innerHTML="<b id=됨>신청을 받았습니다</b>"})}</script>')],
   // 스크립트로 그리는 앱. 열리고 몇 초는 빈 틀이 화면을 덮는다
@@ -212,6 +219,13 @@ test('누른 직후에만 겹쳐 비치는 글도 찾고, 앞 글이 먼저 비�
   if (브라우저없음) return t.skip(브라우저없음);
   const r = await 걷기(t, [길('스침'), 길('비켜섬')], [390, 1440]);
   assert.deepEqual(r.칸.map((x) => [x.길, x.누름, ...x.흠.map((v) => v.종류)].join(' ')).sort(), ['비켜섬 1', '비켜섬 1', '스침 1 순간 겹침', '스침 1 순간 겹침']);
+});
+
+test('마우스를 올리면 좁아지는 옆 칸의 잘린 글을 브라우저와 상관없이 같은 말로 찾고, 자리에 와야 막대가 올라오는 숫자는 흠이 아니다', { timeout: 200_000 }, async (t) => {
+  if (브라우저없음) return t.skip(브라우저없음);
+  const r = await 걷기(t, [길('넓어짐'), 길('올라옴'), 길('붙박이글')], [1440]);
+  const 흠들 = r.칸.flatMap((x) => x.흠.map((v) => `${x.길} ${v.종류} ${v.글}`)).sort();
+  assert.deepEqual(흠들, ['넓어짐 글자 잘림 「한국살이」에 마우스를 올리면 잘리는 「한국에서 일하기」', '붙박이글 글이 묻힘 「문의는 언제든 받습니다」의 색이 바탕과 거의 같다']);
 });
 
 test('시간이 모자라 덜 본 칸은 걸은 것으로 적지 않고, 파는 길이 그렇게 이틀을 넘기면 밀렸다고 센다', { timeout: 100_000 }, async (t) => {
@@ -329,6 +343,15 @@ test('견주기: 새것과 풀린 것만 내고, 어제도 있던 것과 이번�
   // 걸어 본 적 있는 쪽에서 새로 나온 것은 새로 깨진 것이고, 같은 머리줄의 흠은 여러 쪽에 나와도 한 줄이다
   const 넷째 = 견주기(셋째.상태, { 흠들: [흠('a', 390, '「메뉴」'), 흠('b', 390, '「메뉴」')], 걸은칸들: [...칸('a', 390), ...칸('b', 390)], 때: '4' });
   assert.deepEqual(흠줄(넷째.새것, '새로 깨짐'), ['새로 깨짐 [글자 잘림] a 외 1곳 폭 390: 「메뉴」']);
+});
+
+test('영수증의 흠 목록은 새것과 남은 것을 모두 싣고, 이번에 못 걸은 흠은 마지막으로 본 때가 그대로다', () => {
+  const 흠 = (쪽) => ({ 열쇠: `${쪽}|ko|글자 잘림|p`, 종류: '글자 잘림', 글: `「${쪽}」`, 폭: 390 });
+  const 첫 = 견주기({ 걸은때: {}, 흠: {} }, { 흠들: [흠('가'), 흠('나')], 걸은칸들: ['가|ko|390', '나|ko|390'], 때: '밤1' });
+  const 둘째 = 견주기(첫.상태, { 흠들: [흠('가'), 흠('다')], 걸은칸들: ['가|ko|390', '다|ko|390'], 때: '밤2' });
+  const 그대로 = Object.entries(둘째.상태.흠).filter(([k]) => 첫.상태.흠[k]).map(([열쇠, v]) => ({ 열쇠, ...v }));
+  const v = 영수증({ 때: '밤2', 초: 1, 칸: [], 새것: 둘째.새것, 풀린것: [], 그대로, 서버: [], 밀린매일칸: [], 못간칸수: 0 });
+  assert.deepEqual(v.흠.map((x) => [x.글, x.처음, x.본때, x.폭들]).sort(), [['「가」', '밤1', '밤2', [390]], ['「나」', '밤1', '밤1', [390]], ['「다」', '밤2', '밤2', [390]]]);
 });
 
 test('링크: 404와 지운 유튜브 영상은 죽은 것, 403은 모름, 503은 세 번 다시 보고 서버 사정이다', async () => {

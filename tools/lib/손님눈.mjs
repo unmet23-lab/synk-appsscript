@@ -145,7 +145,7 @@ export function 심기() {
   }
 
   /** 대비를 잴 줄 하나 */
-  const 잴줄 = ({ el, 글 }, 줄) => { const cs = getComputedStyle(el); return { ...네모(줄.남은), 색: cs.webkitTextFillColor, 짙기: 짙기(el), 그림자: cs.textShadow !== 'none', 글: 줄임(글), 꼴: 꼴(el) }; };
+  const 잴줄 = ({ el, 글 }, 줄) => { const cs = getComputedStyle(el); return { ...네모(줄.남은), 색: cs.webkitTextFillColor, 짙기: 짙기(el), 그림자: cs.textShadow !== 'none', 글: 줄임(글), 꼴: 꼴(el), 붙박이: Boolean(붙박이(el)) }; };
   /** 글자와 바탕의 색을 정하는 겉모양. 마우스를 올리기 전과 뒤를 견준다. */
   const 겉 = (자리) => { const el = document.querySelector(자리); return el ? [el, ...el.querySelectorAll('*')].slice(0, 30).map((x) => { const cs = getComputedStyle(x); return [cs.color, cs.backgroundColor, cs.backgroundImage, cs.opacity, cs.filter, x.getAnimations().length]; }).join() : ''; };
   const 요소글줄 = (자리) => { const el = document.querySelector(자리); return 글마디들().filter((x) => el?.contains(x.el)).flatMap((x) => x.줄.map((v) => 잴줄(x, v))); };
