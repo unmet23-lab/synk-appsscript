@@ -29,7 +29,7 @@ export const TODAY_CTA = Object.freeze({
 });
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
-const KOR = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열', '열한', '열두'];
+export const KOR = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열', '열한', '열두'];
 /* 「한 가지」 … 「열두 가지」, 열셋부터는 「13가지」 */
 export const countWords = n => (Number.isInteger(n) && n > 0 && n < KOR.length ? `${KOR[n]} 가지` : `${Math.max(0, Math.trunc(Number(n) || 0))}가지`);
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];

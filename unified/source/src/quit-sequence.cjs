@@ -13,16 +13,19 @@ function createQuitSequence({quit, steps, stepMs = 1000, totalMs = 3000, setTime
     Promise.resolve().then(work).then(end, error => { log(name, error?.code || error?.message || 'failed'); end(); });
   });
   /* 한 자리에서 끝나는 정리(run이 약속을 돌려주지 않음)는 기다리지 않고, 나머지는 함께 시작해 각자 상한까지 기다린다.
-     stage가 낮은 것부터 차례로 돈다: 진행 중 작업 취소, 곁창 닫기, RAM 소거, 네이티브 코어 */
+     stage가 낮은 것부터 차례로 돈다: 진행 중 작업 취소, 곁창 닫기, RAM 소거, 네이티브 코어.
+     꼭 끝내야 하는 정리(누른 답장을 마저 보내기)는 ms로 자기 상한을 준다. 그 차례에 쓴 시간은 나머지 정리의 시간에서 빼지 않는다 */
   async function clean(list) {
-    const started = Date.now(), stages = [...new Set(list.map(s => s.stage ?? 0))].sort((a, b) => a - b);
+    const stages = [...new Set(list.map(s => s.stage ?? 0))].sort((a, b) => a - b);
+    let spent = 0;
     for (const stage of stages) {
-      const left = totalMs - (Date.now() - started);
-      await Promise.all(list.filter(s => (s.stage ?? 0) === stage).map(step => {
+      const rows = list.filter(s => (s.stage ?? 0) === stage), started = Date.now(), left = totalMs - spent;
+      await Promise.all(rows.map(step => {
         let out;
         try { out = step.run(); } catch (error) { log(step.key, error?.code || error?.message || 'failed'); return null; }
-        return out && typeof out.then === 'function' ? limit(() => out, Math.max(1, Math.min(stepMs, left)), step.key) : null;
+        return out && typeof out.then === 'function' ? limit(() => out, step.ms ?? Math.max(1, Math.min(stepMs, left)), step.key) : null;
       }));
+      if (!rows.some(s => s.ms)) spent += Date.now() - started;
     }
   }
   return {
