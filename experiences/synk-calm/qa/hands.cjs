@@ -17,7 +17,7 @@ const sound = (pg) => S(pg, () => window.__synkCalmDebug.getTelemetry());
 const state = (pg) => S(pg, () => { const s = window.__synkCalmDebug.getState(); return { status: s.status, scene: s.protocolId, chosen: s.chosenSec, clock: s.clockSec, left: s.remainingSec, breath: s.breath?.i ?? -1, mix: s.mix, first: s.course?.list[0] ?? null, result: s.lastResult }; });
 const kept = (pg) => S(pg, () => ({ ...JSON.parse(localStorage.getItem('synk.calm.v1') || '{}'), ...JSON.parse(localStorage.getItem('synk.calm.choice') || '{}') }));
 const step = (pg, name, ms = 25000) => pg.waitForFunction((s) => window.__synkCalmDebug.getStep() === s, name, { timeout: ms });
-const settled = (pg, room) => pg.waitForFunction((r) => { const d = window.__synkCalmDebug; return d.shell.ready && d.app.root.dataset.room === r && !document.querySelector('.cover'); }, room, { timeout: 25000 });
+const settled = (pg, room) => pg.waitForFunction((r) => { const d = window.__synkCalmDebug; return d.app.root.dataset.ready === 'true' && d.app.root.dataset.room === r && !document.querySelector('.cover'); }, room, { timeout: 25000 });
 const press = (pg, sel) => (pg.viewportSize().width < 900 ? pg.tap(sel) : pg.click(sel));
 async function enter(pg, room) { await press(pg, `.way.${room} strong`); await settled(pg, room); }
 
@@ -158,7 +158,7 @@ async function visit({ open, out }, room, words, size = [1440, 900]) {
   await press(pg, '#backBtn');
   await nap(pg, 1600);
   const home = await S(pg, () => ({ canvas: document.querySelectorAll('#stage canvas').length, playing: [...document.querySelectorAll('.scene video')].filter((v) => !v.paused).length }));
-  ok('첫 화면으로 돌아오면 방을 치우고 되풀이 영상이 다시 돈다', (await where(pg)) === 'home pick - - idle 0' && !home.canvas && home.playing === 3, `${await where(pg)} ${JSON.stringify(home)}`);
+  ok('첫 화면으로 돌아오면 방을 치우고 되풀이 영상이 다시 돈다', (await where(pg)) === 'home pick - - idle 0' && !home.canvas && home.playing === 4, `${await where(pg)} ${JSON.stringify(home)}`);
   await nap(pg, 1600);
   ok('첫 화면에서는 소리 장치가 잔다', (await sound(pg)).contextState === 'suspended', (await sound(pg)).contextState);
   await pg.context().close();
@@ -180,8 +180,8 @@ const parts = {
   async keys({ open, out }) {
     const pg = await open();
     const order = [];
-    for (let i = 0; i < 4; i += 1) { await pg.keyboard.press('Tab'); order.push(await focus(pg)); }
-    ok('첫 화면의 Tab 차례', order.join() === 'recordsBtn,curtain,strings,noya', order.join());
+    for (let i = 0; i < 5; i += 1) { await pg.keyboard.press('Tab'); order.push(await focus(pg)); }
+    ok('첫 화면의 Tab 차례', order.join() === 'recordsBtn,curtain,window,strings,noya', order.join());
     const spots = () => S(pg, () => [...document.querySelectorAll('.way strong')].map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.width].map((v) => Math.round(v * 10) / 10).join('+'); }).join());
     const placed = await spots();
     const bold = () => S(pg, () => Number(getComputedStyle(document.activeElement.querySelector('strong') || document.activeElement.querySelector('[data-label]') || document.activeElement).fontWeight));
@@ -634,7 +634,8 @@ const parts = {
     const before = await small();
     await S(pg, () => {
       window.__bent = 0;
-      window.__look = setInterval(() => { const c = document.querySelector('#stage canvas'); if (Number(getComputedStyle(c).opacity) > 0.05) window.__bent = Math.max(window.__bent, Math.abs(c.width / c.height / (c.clientWidth / c.clientHeight) - 1)); }, 12);
+      // 화면에 나갈 장마다 잰다. 창이 바뀐 소식을 받기 전의 찰나는 화면에 나가지 않는다
+      window.__look = requestAnimationFrame(function look() { const c = document.querySelector('#stage canvas'); if (Number(getComputedStyle(c).opacity) > 0.05) window.__bent = Math.max(window.__bent, Math.abs(c.width / c.height / (c.clientWidth / c.clientHeight) - 1)); window.__look = requestAnimationFrame(look); });
     });
     await turn(844, 390);
     await nap(pg, 1500);
@@ -644,9 +645,9 @@ const parts = {
     await nap(pg, 230);
     await turn(390, 844);
     await nap(pg, 2200);
-    const bent = await S(pg, () => { clearInterval(window.__look); return window.__bent; });
-    const now = await small();
-    const far = now.reduce((n, v, i) => n + Math.abs(v - before[i]), 0) / now.length;
+    const bent = await S(pg, () => { cancelAnimationFrame(window.__look); return window.__bent; });
+    let far = Infinity; // 자는 노야의 배는 제 숨으로 오르내린다. 처음 본 때와 같은 숨이 돌아올 때까지 견준다
+    for (let i = 0; i < 20 && far > 3; i += 1) { const now = await small(); far = Math.min(far, now.reduce((n, v, k) => n + Math.abs(v - before[k]), 0) / now.length); await nap(pg, 300); }
     ok('열린 방에서 잇달아 돌려도 제 그림이 제 비율로 선다', bent < 0.02 && far < 4 && await S(pg, () => getComputedStyle(document.querySelector('#stage canvas')).opacity === '1'), `비율 ${bent.toFixed(3)}, 그림 차이 ${far.toFixed(1)}`);
     await pg.goBack();
     await nap(pg, 1300);
@@ -944,7 +945,7 @@ const parts = {
     await pg.context().close();
 
     const bare = await open('', 1440, 900, { net: ['**/assets/home/*', none] });
-    ok('첫 화면의 그림이 하나도 안 와도 문 셋이 보인다', await S(bare, () => [...document.querySelectorAll('.way strong')].every((n) => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })));
+    ok('첫 화면의 그림이 하나도 안 와도 문 넷이 보인다', await S(bare, () => [...document.querySelectorAll('.way strong')].every((n) => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })));
     await enter(bare, 'strings');
     ok('덮을 그림이 없어도 방이 열린다', (await where(bare)).startsWith('room pick'));
     await bare.context().close();
@@ -1023,7 +1024,7 @@ const parts = {
     const on = await films();
     await pg.emulateMedia({ reducedMotion: 'reduce' });
     await nap(pg, 300);
-    ok('앱을 연 뒤에 설정을 바꿔도 곧바로 따른다', on === 'true,true,true' && (await films()) === 'false,false,false', `${on} → ${await films()}`);
+    ok('앱을 연 뒤에 설정을 바꿔도 곧바로 따른다', on === 'true,true,true,true' && (await films()) === 'false,false,false,false', `${on} → ${await films()}`);
     await pg.context().close();
   },
 

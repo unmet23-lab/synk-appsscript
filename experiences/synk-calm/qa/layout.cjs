@@ -49,7 +49,7 @@ function look({ list, tag }) {
   if (document.documentElement.scrollWidth > W + 1) found.push(`${tag} 옆으로 넘침 ${document.documentElement.scrollWidth}`);
   return found;
 }
-/** 첫 화면에서 방의 이름과 화살표를 누르면 그 방이 열리는지. 세 방의 문은 서로 겹쳐 놓여 있다 */
+/** 첫 화면에서 방의 이름과 화살표를 누르면 그 방이 열리는지. 네 방의 문은 서로 겹쳐 놓여 있다 */
 function doors() {
   return [...document.querySelectorAll('.way')].flatMap((way) => [...way.querySelectorAll('strong, em, svg')].flatMap((e) => {
     const r = e.getBoundingClientRect();
@@ -95,10 +95,28 @@ async function body() {
     .map(([e, r]) => `노야의 몸에 걸림 ${e.id || e.getAttribute('aria-label') || e.textContent.trim()}[${[r.left, r.top, r.right, r.bottom].map(Math.round).join()}]`);
 }
 const HOME = ['.home .mark', '#recordsBtn', '.home h1 span', '.way strong', '.way em'];
+const PANE = ['#backBtn', '#moreBtn', '#mute', '.own .hint', '.own .help'];
 const TOP = ['#backBtn', '#moreBtn', '#mute', '#say strong', '#say > span'];
 const PICK = [...TOP, '#name', '#when', '#len button', '#scenes button'];
 const LEAD = [...TOP, '#left', '#pause', '#stop'];
 const END = [...TOP, '#chart svg', '#chart > span', '#ask label', '#answerSay', '#ask i', '#answer', '#cool', '#again', '#homeBtn'];
+
+/** 유리에 적혀 있는 한마디와, 김이 걷히면 드러나는 풍경의 자리 */
+function glass() {
+  const { room: { pane, w, h, place } } = window.__synkCalmDebug.own;
+  const { gl, words, bell: [x, y, long, half] } = pane;
+  const px = new Uint8Array(words.w * words.h * 4);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, words.f);
+  gl.readPixels(0, 0, words.w, words.h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  let [l, r, low, high] = [Infinity, -1, Infinity, -1];
+  for (let i = 0; i < words.h; i += 1) for (let j = 0; j < words.w; j += 1) if (px[(i * words.w + j) * 4] > 60) { l = Math.min(l, j); r = Math.max(r, j); low = Math.min(low, i); high = Math.max(high, i); }
+  const [left, right, top, bottom] = [l * w / words.w, r * w / words.w, h - high * h / words.h, h - low * h / words.h];
+  const [head, hint] = [document.querySelector('.top').getBoundingClientRect(), place.querySelector('.hint').getBoundingClientRect()];
+  const found = [];
+  if (!(left >= 12 && right <= w - 12 && top >= head.bottom - 4 && bottom <= hint.top)) found.push(`적혀 있는 한마디가 가림 [${[left, top, right, bottom].map(Math.round).join()}] 위 줄 ${Math.round(head.bottom)} 안내 ${Math.round(hint.top)}`);
+  if (x - half < 0 || x + half > w || document.elementFromPoint(x, y + long * 0.4)?.tagName !== 'CANVAS') found.push(`풍경을 건드릴 수 없음 [${[x, y, long, half].map(Math.round).join()}]`);
+  return found;
+}
 
 async function resize(pg, w, h) {
   await pg.setViewportSize({ width: w, height: h });
@@ -164,6 +182,23 @@ const parts = {
   curtain: (ctx) => room('curtain', ['reset', 'recover'], ctx),
   strings: (ctx) => room('strings', ['focus', 'sleep'], ctx),
   noya: (ctx) => room('noya', ['recover', 'sleep'], ctx),
+  /** 유리창: 위 줄과 안내 한 줄과 도움 단추, 처음부터 적혀 있는 한마디, 드러난 풍경이 서로 가리지 않는다 */
+  async window({ open, flaw }) {
+    const pg = await open('?room=window&from=platform', ...SIZES[0]);
+    await calm(pg);
+    for (const [w, h] of SIZES) {
+      await resize(pg, w, h);
+      await pg.waitForFunction(([W, H]) => { const { room } = window.__synkCalmDebug.own; return room.w === W && room.h === H; }, [w, h], { timeout: 12000 });
+      const out = [];
+      for (const text of ['창을 꾹 누르면 김이 다시 서려요', '이 기기에서는 멈춘 그림만 보여요']) {
+        await pg.evaluate((t) => { const { room } = window.__synkCalmDebug.own; room.say = () => {}; clearTimeout(room.saying); room.hint.textContent = t; room.hint.classList.add('on'); }, text);
+        out.push(...await pg.evaluate(look, { list: PANE, tag: '유리창' }));
+      }
+      out.push(...await pg.evaluate(glass));
+      for (const line of new Set(out)) flaw(`흠   ${w}×${h} ${line}`);
+      if (!out.length) console.log(`좋음 ${w}×${h} 유리창`);
+    }
+  },
   /** 메뉴와 시트: 옆으로 넘치거나 글이 겹치지 않고, 닫는 단추가 늘 보인다 */
   async sheets({ open, flaw }) {
     const pg = await open('?room=noya&mode=recover', ...SIZES[0], { init: () => {
@@ -175,11 +210,11 @@ const parts = {
     for (const [w, h] of SIZES) {
       await resize(pg, w, h);
       const out = [];
-      for (const [name, box, list] of [['menu', '#moreMenu', ['#moreMenu .menu-item']], ['sound', '#soundDrawer', ['#soundDrawer .sheet-title', '#soundDrawer .sheet-close']], ['records', '#recordsDrawer', ['#recordsDrawer .sheet-title', '#recordsDrawer .sheet-close']], ['science', '#scienceModal', ['#scienceModal .sheet-title', '#scienceModal .sheet-close']]]) {
+      for (const [name, box, list] of [['menu', '#moreMenu', ['#moreMenu .menu-item']], ['sound', '#soundDrawer', ['#soundDrawer .sheet-title', '#soundDrawer .sheet-close']], ['records', '#recordsDrawer', ['#recordsDrawer .sheet-title', '#recordsDrawer .sheet-close']], ['science', '#scienceModal', ['#scienceModal .sheet-title', '#scienceModal .sheet-close']], ['near', '#nearSheet', ['#nearSheet .sheet-title', '#nearSheet .sheet-close', '#nearSheet .call b', '#nearSheet .call span']]]) {
         await pg.evaluate((n) => { const { app } = window.__synkCalmDebug; app.menus.hide(); app.sheets.close({ restoreFocus: false }); if (n === 'menu') app.menus.show('room'); else app.sheets.show(n); }, name);
         await pg.waitForFunction((sel) => { const e = document.querySelector(sel); const r = e.getBoundingClientRect(); return !e.hidden && r.width && r.top < innerHeight - 40 && r.bottom <= innerHeight + 1; }, box, { timeout: 4000 }).catch(() => {});
         await pg.waitForTimeout(140);
-        out.push(...(await pg.evaluate(look, { list, tag: name })).filter((line) => name !== 'menu' || !line.includes('화면 밖'))); // 낮은 화면의 메뉴는 칸 안에서 밀어 본다. 칸이 화면을 벗어나는지는 아래에서 본다
+        out.push(...(await pg.evaluate(look, { list, tag: name })).filter((line) => !['menu', 'near'].includes(name) || !line.includes('화면 밖'))); // 낮은 화면의 메뉴와 도움 창은 칸 안에서 밀어 본다. 칸이 화면을 벗어나는지는 아래에서 본다
         out.push(...await pg.evaluate(([n, sel]) => {
           const wide = [...document.querySelectorAll(`${sel} *`)].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible' && !e.matches('input, .preset-name'));
           const box = document.querySelector(sel).getBoundingClientRect();
@@ -193,5 +228,5 @@ const parts = {
     }
   },
 };
-const LISTS = { home: HOME, room: PICK, session: LEAD, done: END };
+const LISTS = { home: HOME, room: PICK, session: LEAD, done: END, pane: PANE };
 module.exports = { look, askable, LISTS, parts: Object.keys(parts), run: (part, ctx) => parts[part](ctx) };

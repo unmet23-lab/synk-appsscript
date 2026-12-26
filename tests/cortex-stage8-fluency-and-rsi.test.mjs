@@ -188,7 +188,9 @@ test('시험 자리에서 경로를 주지 않으면 이 PC의 실제 텔레메�
 
 // ───────── 3. sns댓글소통 run() 통합 ─────────
 
-const doc = 페르소나.loadPersonas();
+const 정본 = 페르소나.loadPersonas();
+// 운영 중에 바꾸는 플랫폼 한도(0이면 멈춤)에 이 시험이 흔들리지 않게 비운다. 지금 한도는 sns댓글소통.test.js가 한 곳에서 본다.
+const doc = { ...정본, defaults: { ...정본.defaults, platformLimits: {} } };
 const NOW = Date.parse('2026-12-07T03:00:00Z');
 const 유호채널 = { id: 'ch-yuho', name: 'yuhobuilds', platform: 'instagram', handle: '@yuhobuilds', url: 'https://www.instagram.com/yuhobuilds/' };
 const 댓글행 = (i, o = {}) => ({ id: `meta:${i}`, channelId: 'ch-yuho', sourceAccountId: 'ig-yuho', externalId: `c${i}`, author: `viewer${i}`,
