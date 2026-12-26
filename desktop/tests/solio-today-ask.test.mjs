@@ -342,6 +342,12 @@ test('다 읽지 못한 가격표: 찾은 값은 넣어 확인을 받고 가격�
   assert.deepEqual([per(), (mixed.fill({ item: '맨투맨' }), per()), (mixed.fill({ item: '에코백' }), per()), (mixed.fill({ item: '티셔츠' }), per())], [['장', '한 장 가격'], ['벌', '한 벌 가격'], ['개', '한 개 가격'], ['장', '한 장 가격']]);
   mixed.fill({ item: '맨투맨', price: '25,000' }); await mixed.do('make');
   assert.match(mixed.see().draft.text, /맨투맨 10벌 가능합니다/);
+  // 세는 말을 적지 않은 다른 상품(명함 케이스)은 이름이 비슷한 명함의 「장」을 빌리지 않는다
+  for (const line of ['명함 1장 2,000원\n명함 케이스 5,000원', '명함 2,000원/장, 명함 케이스 5,000원, 시안 수정 2회까지']) {
+    const cards = rig(t, { canon: { ...printer, essence: { products: '명함, 명함 케이스', pricing: line } } }), unit = () => cards.see().fields.find(x => x.key === 'count').unit;
+    await cards.do('text', '명함 3장 1월 5일 오후 2시까지 될까요?'); await cards.do('read'); await cards.do('fix');
+    assert.deepEqual([unit(), (cards.fill({ item: '명함 케이스', price: '5,000' }), unit())], ['장', '개'], line);
+  }
   // 다 읽은 가격표에서 찾은 값이면 가격표를 펼치지 않는다. 예시에도 없다
   const known = rig(t, { canon: CANON });
   await known.do('text', '딸기 케이크 1호 하나 1월 5일 오후 2시에 될까요?'); await known.do('read');

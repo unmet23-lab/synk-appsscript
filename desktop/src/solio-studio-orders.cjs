@@ -173,8 +173,14 @@ function countOf(text,full,name=''){
   const again=rest===text?asked:askedCount(rest,full);
   return again.count===asked.count&&again.maybe===asked.maybe&&again.unclear===asked.unclear?asked:{...again,count:null,maybe:again.count||again.maybe||(again.unclear?null:1),unclear:true};
 }
-// 다 읽지 못한 가격표에 적힌 상품을 세는 말(「12,000원/장」의 장). 답장과 견적이 「10개」가 아니라 「10장」으로 적는 데 쓴다
-const units=ctx=>{const told=sheetOf(ctx.canon)?.told;return told?.length?offers(ctx,told).filter(row=>row.per).map(({item,raw,per})=>({item,raw,per})):[];};
+// 다 읽지 못한 가격표에 적힌 상품을 세는 말(「12,000원/장」의 장). 답장과 견적이 「10개」가 아니라 「10장」으로 적는 데 쓴다. 세는 말을 적지 않은 상품(「명함 케이스 5,000원」)도 함께 주어야 이름이 비슷한 명함의 「장」을 빌리지 않는다
+const tallies=rows=>{
+  const all=new Map();
+  for(const row of rows){const key=same(row.item);if(!all.has(key)||row.per&&!all.get(key).per)all.set(key,row);}
+  const list=[...all.values()];
+  return list.some(row=>row.per)?list.map(({item,raw,per})=>({item,...(raw?{raw}:{}),...(per?{per}:{})})):[];
+};
+const units=ctx=>{const told=sheetOf(ctx.canon)?.told;return told?.length?tallies(offers(ctx,told)):[];};
 // 다 읽지 못한 가격표에서 손님 글과 맞춰 볼 상품. 값은 또렷이 적힌 칸에서만 온다. 못 읽은 칸과 값을 적지 않은 상품은 값 없이 이름만 넣어, 손님이 그것을 말했거나 둘이 함께 걸리면 값을 고르지 않는다
 const loosely=(ctx,{rows=[],names=[]})=>{
   // 한 상품에 다른 값을 둘 적었으면(「티셔츠 12,000원/장, 티셔츠 2만원」) 어느 것인지 몰라 고르지 않는다
@@ -211,8 +217,8 @@ function parse(ctx,raw,previous,cycleDate){
   // 모르는 말이 섞여 다 읽지 못한 가격표면, 이름과 값이 또렷이 적힌 칸에서 한 번 더 찾는다. 나머지 글에 다른 조건이 있을 수 있어 값은 늘 확인을 받는다(loose)
   const paper=previous?null:sheetOf(ctx.canon);
   // 「긴팔 티셔츠는 가격 문의」라고 따로 적은 이름을 물은 글에는 그 안의 짧은 이름(티셔츠)의 값을 넣지 않는다
-  const apart=(paper?.names||[]).some(name=>found.items.some(row=>same(row.item).length<same(name).length&&same(name).includes(same(row.item)))&&spot(name).test(text));
-  if(paper?.rows?.length&&(apart||!hit(found))&&!/변경|바[꾸꿔]|대신|말[고구]|수정|아니[라고에예]|아닙|않고|(?<![가-힣])안 ?(?:[가-힣]{1,4}[고구](?:요|(?![가-힣]))|살|시[키켜킬]|할[게래])|없이|필요 ?없|주문 ?안|빼 ?[고구주서]|제외/.test(text)){
+  const apart=(paper?.own||[]).some(name=>found.items.some(row=>same(name)!==same(row.item)&&same(name).includes(same(row.item)))&&spot(name).test(text));
+  if(paper?.rows?.length&&(apart||!hit(found))&&!/변경|바[꾸꿔]|대신|말[고구]|수정|아니[라고에예]|아닙|않고|(?<![가-힣])안 ?(?:[가-힣]{1,4}[고구](?:요|(?![가-힣]))|사(?!용|진|이)|[살삽]|시[키켜킬]|할[게래])|(?:주문|구[매입]|예약|신청|결제)[은는을를도]? ?안|(?:사|시키|주문하|구[매입]하|예약하|신청하)지[는도]? ?[않말못]|없이|필요 ?없|(?<!빼) ?(?:빼 ?(?:[고구주서요]|겠|도|면)|[뺄뺍])|제외/.test(text)){
     const other=find(loosely(ctx,paper)),row=other.goods.many?null:other.goods.item||other.goods.maybe;
     // 「1호 35,000원, 초코 1호 40,000원」에서 초코를 말한 손님에게 이름 없이 적은 1호의 값을 넣지 않는다
     const kind=row?.price&&(paper.kinds||[]).some(kind=>!same(row.item).includes(same(kind))&&spot(kind).test(text));
@@ -281,7 +287,7 @@ function parse(ctx,raw,previous,cycleDate){
   const packing=!stop&&!change&&items.length===1&&packed&&+packed[1]%+packed[3]===0?{total:+packed[1],unit:packed[2],each:+packed[3]}:null;
   // 수를 말했는데 정하지 못한 수량은 unread로, 확인을 받고 쓸 수량은 maybe로 알린다. 아무 말이 없으면 둘 다 없다.
   // said는 보낸 사람과 보낸 시각을 걷은 손님의 말이다. 화면이 날짜와 품목을 짐작할 때 이 글을 본다. named는 하나의 값 상품을 센 말(「4회」, 「어른 두 명」)을 「1개」로 바꾼 글로, 품목의 이름을 볼 때만 쓴다. per는 그 상품을 세는 말(벌, 인)이고, units는 품목을 고치셨을 때 볼 다른 상품들의 세는 말이다
-  const kinds=stop?[]:[...offers(ctx),...units(ctx)].filter(row=>row.per).map(({item,raw,per})=>({item,raw,per}));
+  const kinds=stop?[]:tallies([...offers(ctx),...units(ctx)]);
   return {said:text,...(named!==text?{named}:{}),...((good||near)?.per&&!stop?{per:(good||near).per}:{}),...(kinds.length?{units:kinds}:{}),warning:packing?'전체 '+packing.total+packing.unit+', '+packing.each+packing.unit+'씩 '+(packing.total/packing.each)+'묶음입니다. 포장 조건을 확인하세요.':warning+(asked.split?' 전체 주문 수량을 따로 확인하세요.':''),...(packing?{packing}:{}),stop,change,counts,unread:stop?[]:[...(goods.many?['item']:[]),...(!packing&&(asked.unclear||asked.maybe)?['count']:[])],
     maybe:stop?{}:{...(packing||!asked.maybe?{}:{count:asked.maybe}),...(near?{item:near.item,price:held?null:near.price}:{})},...(days.length?{days}:{}),...(varies.length?{varies}:{}),...(days.length||varies.length?{off:restDays(ctx.today)}:{}),...(plus?{plus}:{}),...(steps?{steps}:{}),...(found.loose&&!held&&!stop?{loose:true}:{}),...(sheet?{sheet}:{}),...(rough?{rough}:{}),...(way.length&&!stop?{way}:{}),fields:stop?{}:{
     item:good?good.item:'',price:good&&!held?good.price:null,
