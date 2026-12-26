@@ -50,6 +50,7 @@ async function open({ script, first }, { url, tab = [], disk = [], server = {}, 
   await settle();
   for (const act of acts) { try { if (act === '숨김') for (const f of heard.pagehide ?? []) f({}); else { assert.ok(typeof get(act).onclick === 'function' && !get(act).hidden && !get(act).disabled, `누를 수 없다: ${act}`); get(act).onclick({ preventDefault() {} }); } } catch (error) { if (error.code === 'ERR_ASSERTION') throw error; thrown.push(String(error.message)); } await settle(); }
   const seen = ['notice', 'product-label', 'product-copy', 'connect', 'retry-connect', 'setup', 'learning-link', '.footer-links a[href="https://synk.im/world/"]'].map((id) => { const x = get(id); return [id, x.textContent, x.hidden, x.disabled, x.href ?? null]; });
+  local.m.delete('synk.id.lang.v1'); // 로그인 화면의 말(../languages-20261226)을 얹은 후보는 고르신 말을 이 기기에 하루 적어 둔다. 로그인에는 쓰지 않으니 견주지 않는다
   return { gone, url: location.href, tab: Object.fromEntries([...session.m].sort()), disk: Object.fromEntries([...local.m].sort()), asked, seen, thrown };
 }
 const both = async (scene) => [await open(code.공개본, structuredClone(scene)), await open(code.후보, structuredClone(scene))];
