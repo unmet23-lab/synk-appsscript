@@ -50,21 +50,22 @@ const ok = (name, pass, more = '') => { if (!pass) bad += 1; console.log(`${pass
   for (const m of css.matchAll(/url\(['"]?\.\.\/([^'")]+)/g)) refs.add(m[1]);
   for (const m of read('manifest.webmanifest').matchAll(/"src"\s*:\s*"\.\/([^"]+)"/g)) refs.add(m[1]);
   for (const n of ['dark', 'white']) refs.add(`assets/brand/synk-master-${n}.svg`);
-  // 첫 화면: 방에 놓인 셋의 영상과 그 첫 장, 고른 자리에서 자라는 온 그림(세로와 가로)
-  for (const id of ['curtain', 'strings', 'noya']) {
+  // 첫 화면: 방에 놓인 넷의 영상과 그 첫 장, 고른 자리에서 자라는 온 그림(세로와 가로)
+  for (const id of ['curtain', 'window', 'strings', 'noya']) {
     for (const wide of ['', '-w']) for (const ext of ['mp4', 'webp']) refs.add(`assets/home/room-${id}${wide}.${ext}`);
     for (const shape of ['', '-pc']) refs.add(`assets/home/${id}${shape}.webp`);
   }
-  // 세 방: 세로 그림(ph)과 가로 그림(pc)
+  // 네 방: 세로 그림(ph)과 가로 그림(pc)
   for (const p of ['ph', 'pc']) {
     for (const k of ['', '-leaf0', '-leaf1', '-leaf2']) refs.add(`assets/curtain/${p}${k}.webp`);
+    refs.add(`assets/window/${p}.webp`);
     for (const k of ['', '-s', '-l']) refs.add(`assets/strings/${p}${k}.webp`);
     for (const k of ['', '-move', '-part', '-face', '-who']) refs.add(`assets/noya/${p}${k}.webp`);
   }
-  for (const f of ['curtain/wind.mp3', 'strings/lines.json', 'noya/pile.webp', 'noya/comb.webp', 'noya/purr.mp3']) refs.add(`assets/${f}`);
+  for (const f of ['curtain/wind.mp3', 'window/rub.mp3', 'window/breath.mp3', 'window/bell.mp3', 'strings/lines.json', 'noya/pile.webp', 'noya/comb.webp', 'noya/purr.mp3']) refs.add(`assets/${f}`);
   const missing = [...refs].filter((f) => !existsSync(path.join(APP, f)));
   ok('부르는 파일이 모두 있다', !missing.length, missing.join() || `${refs.size}개`);
-  const spare = ['assets', 'assets/brand', 'assets/fonts', 'assets/home', 'assets/curtain', 'assets/strings', 'assets/noya'].flatMap((d) => readdirSync(path.join(APP, d), { withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${d}/${f.name}`)).filter((f) => !refs.has(f));
+  const spare = ['assets', 'assets/brand', 'assets/fonts', 'assets/home', 'assets/curtain', 'assets/window', 'assets/strings', 'assets/noya'].flatMap((d) => readdirSync(path.join(APP, d), { withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${d}/${f.name}`)).filter((f) => !refs.has(f));
   ok('쓰지 않는 그림과 글꼴이 남아 있지 않다', !spare.length, spare.join());
 
   ok('다른 곳의 글꼴이나 스크립트를 부르지 않는다', !/(?:src|href)="https?:/i.test(html) && !/url\(\s*['"]?https?:|@import/i.test(css) && !/import\s*\(?\s*['"]https?:/.test(js));
@@ -78,7 +79,8 @@ const ok = (name, pass, more = '') => { if (!pass) bad += 1; console.log(`${pass
 const parts = (name) => createRequire(import.meta.url)(`./${name}.cjs`).parts.map((part) => [name, part]);
 const JOBS = [
   ...parts('hands'),
-  ...(quick ? [] : [...parts('layout'), ...['pc', 'ph', 'flat', 'tab'].flatMap((s) => ['home', 'curtain', 'strings', 'noya'].map((r) => ['contrast', `${s}-${r}`]))]),
+  ...parts('pane'),
+  ...(quick ? [] : [...parts('layout'), ...['pc', 'ph', 'flat', 'tab'].flatMap((s) => ['home', 'curtain', 'window', 'strings', 'noya'].map((r) => ['contrast', `${s}-${r}`]))]),
 ];
 if (process.argv.includes('--원천')) process.exit(bad ? 1 : 0);
 const run = (args) => new Promise((done) => {

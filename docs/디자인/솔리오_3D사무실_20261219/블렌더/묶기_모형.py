@@ -36,7 +36,7 @@ def guided(v, r, e):
 
 def wipe(a, thin=21, lo=0.05, hi=0.12, grow=3):
     """a: 곧은 알파의 RGBA(0~1). 그림자만 있는 자리에서 방의 옅은 무늬를 지운 알파를 돌려준다"""
-    T, body = 1 - a[..., 3], ((a[..., :3] * a[..., 3:]).max(2) > 0.012).astype(np.float32)
+    T, body = 1 - a[..., 3], (((a[..., :3] * a[..., 3:]).max(2) > 0.012) | (a[..., 3] > 0.985)).astype(np.float32)      # 저녁의 솔리오는 그림자만큼 까맣다. 완전히 가린 자리는 몸이다
     big = cv2.dilate(body, np.ones((2 * grow + 1, 2 * grow + 1), np.uint8))
     keep, v, on = cv2.GaussianBlur(big, (0, 0), 1.5), T, big > 0
     if on.any() and not on.all():                            # 몸의 자리는 가장 가까운 그늘의 값으로 채워 둔다. 발밑의 진한 그늘이 옅어지지 않는다

@@ -262,5 +262,7 @@ export function meet(x, y) {
   return { key: pair(x, y), a: q.a, b: q.b, act: q.act, made: q.made, parts, text: parts.map((p) => p[0]).join(' ') };
 }
 export const PAIRS = [...TABLE.keys()];
+/** 문장마다 늘 같은 이름. 녹음 파일의 이름이다(sound/talk/<이름>.mp3) */
+export const idOf = (text) => { const t = /[.!?…]$/.test(text) ? text : `${text}.`; let h = 0x811c9dc5; for (const c of t) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return `x${h.toString(36)}`; };
 /** 녹음할 문장(겹친 것은 한 번) */
 export const texts = () => [...new Set([...TABLE.values()].map((q) => spell(q.line, q.a, q.b).map((p) => p[0]).join(' ')))];

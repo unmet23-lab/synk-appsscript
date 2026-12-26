@@ -239,11 +239,14 @@ function programDocItems(p) {
 }
 
 const ALL_FOR_VISA = L('PATH에서 이 비자로 가는 대학은 모두', 'Every university in PATH for this visa is');
+/** 마지막 소리에 받침이 있는가. 뒤에 붙는 「은」과 「는」, 「이에요」와 「예요」를 가른다. */
+function batchim(ko) {
+  const last = ko.charCodeAt(ko.length - 1);
+  return last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0;
+}
 /** 한 대학이 주어인 말: 「전북대학교는」 · 「원광대학교 한국문화교육센터는」(받침이 있으면 「은」). */
 function subjectOf(p) {
-  const ko = p.name.ko, last = ko.charCodeAt(ko.length - 1);
-  const batchim = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0;
-  return L(`${ko}${batchim ? '은' : '는'}`, `${p.name.en} is`);
+  return L(`${p.name.ko}${batchim(p.name.ko) ? '은' : '는'}`, `${p.name.en} is`);
 }
 const accKey = (p) => JSON.stringify([p.accreditation?.status ?? null, p.accreditation?.round ?? null]);
 /**
@@ -334,12 +337,12 @@ export function allAskSources() {
 
 /** PATH가 다루는 과정 목록. 근거에 없는 대학을 물으면 AI가 이 항목을 근거로 「PATH에는 이 과정들만 있어요」라고 답한다. */
 function programListItem(programs) {
-  const names = programs.map(fullName);
+  const names = programs.map(fullName), all = names.map((n) => n.ko).join(', ');
   return entry({
     id: 'help-programs', kind: 'help', title: L('PATH가 다루는 과정', 'Programs PATH covers'),
     // 과정 자료와 함께 낡는다: 가장 이른 확인한 날을 달고, 준비 탭 · 대학 소식 글(isStalePost)과 같은 한국 날짜 셈을 따른다.
     checked: programs.map((p) => p.checkedAt).filter(Boolean).sort()[0] ?? null, expires: { kst: programs.map((p) => p.checkedAt) }, screen: 'univDetail/' + programs[0].id,
-    ko: [`PATH 앱이 지금 자료를 갖춘 과정은 ${names.map((n) => n.ko).join(', ')}이에요.`, '이 밖의 대학 · 과정은 아직 PATH 자료에 없어요. 그 대학의 공식 모집 요강을 보거나 대학에 물어보세요.'],
+    ko: [`PATH 앱이 지금 자료를 갖춘 과정은 ${all}${batchim(all) ? '이에요' : '예요'}.`, '이 밖의 대학 · 과정은 아직 PATH 자료에 없어요. 그 대학의 공식 모집 요강을 보거나 대학에 물어보세요.'],
     en: [`The programs PATH has data for right now are: ${names.map((n) => n.en).join(', ')}.`, 'Other universities and programs are not in PATH yet. Check that university’s official admissions guide or ask the university.']
   });
 }
