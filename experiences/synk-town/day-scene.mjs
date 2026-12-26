@@ -725,7 +725,7 @@ export function createDayScene(canvas, { onDestination = () => {}, onError = () 
   function drawn() {
     if (renderedSerial >= requestedSerial || disposed || contextLost || !visible || document.hidden) return Promise.resolve(true);
     return new Promise(resolve => {
-      const done = value => { clearTimeout(timer); drawnWaiters.delete(done); resolve(value); }, timer = setTimeout(done, 10000, false);
+      const done = value => { clearTimeout(timer); drawnWaiters.delete(done); resolve(value); }, timer = setTimeout(() => done(false), 10000);
       drawnWaiters.add(done);
     });
   }
