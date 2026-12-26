@@ -186,7 +186,7 @@ function invite() {
   s.step = 'breath'; s.at = 0; breath = new Breath({ total: Number(asked.get('숨')) || 100 }); carve('inn'); keep(true);
   if (!hears() && !muted) { $('hint').textContent = HINT.ears; $('hint').classList.add('on'); }
 }
-const hears = () => calm.dataset.sound === 'on' && sound.ready && sound.ac.state === 'running';       // 소리가 들려야 눈을 감아도 된다. 전화나 알림이 소리를 끊으면 다시 밝아져 글이 이끈다. 물결 소리(tideTake)까지 받은 뒤에 권한다
+const hears = () => calm.dataset.sound === 'on' && sound.ready && sound.flowing;       // 소리가 들려야 눈을 감아도 된다. 전화나 알림이 소리를 끊으면 다시 밝아져 글이 이끈다. 물결 소리(tideTake)까지 받은 뒤에 권한다
 function follow(dt) {
   breath.swing.across = s.way === 'tilt';
   const news = breath.read(hand.rawX, hand.rawY, dt);
@@ -257,7 +257,7 @@ let touched = false, awake = false, asking = false, late = false, muted = false;
 const until = async (ok, ms) => { for (let t = 0; t < ms && !ok(); t += 60) await new Promise((k) => setTimeout(k, 60)); return ok(); };
 async function wake() {
   if (late && hand.asks) hand.ask().then((a) => { late = a === 'again'; });
-  if (awake && !muted && sound.ac?.state !== 'running') sound.ac?.resume();   // 전화나 알림이 소리를 끊어 놓았으면 다음 손길에서 잇는다
+  if (awake && !muted) sound.revive();                     // 전화나 알림이 소리를 끊어 놓았으면 다음 손길에서 잇는다
   if (awake || asking) return;
   asking = true; touched = true; $('hint').classList.remove('on');
   const said = hand.asks && s.way === 'tilt' ? Promise.race([hand.ask(), new Promise((k) => setTimeout(k, 5000, 'late'))]) : null;   // 허락은 손을 뗀 그 순간에 물어야 한다
@@ -310,7 +310,7 @@ function keep(on) {
 function away() {                                          // 다른 앱에 다녀올 때
   if (document.hidden) { sound.ac?.suspend(); kept = false; return; }      // 가려지면 화면은 저절로 놓인다
   before = 0; pic.stale = true;                            // 다녀오는 사이 기기가 바닥 그림을 거둬 갔을 수 있다
-  if (calm.dataset.sound === 'on') sound.ac?.resume();
+  if (calm.dataset.sound === 'on') sound.revive();
   if (awake || s.step === 'breath') keep(true);
 }
 

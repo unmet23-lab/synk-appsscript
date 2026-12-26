@@ -47,7 +47,7 @@ const SIZE = { 휴대폰: [390, 844, 2.6, true], 긴폰: [360, 800, 2.6, true], 
       }
     } else if (what === '숨') {
       await page.evaluate(([ears, hand, src]) => {
-        const w = window.__물; if (ears) { document.querySelector('.calm').dataset.sound = 'on'; w.sound.ready = w.sound.tideTake = true; w.sound.ac ||= { state: 'running', currentTime: 0 }; w.sound.tide = w.sound.sea = w.sound.follow = w.sound.press = w.sound.bell = () => {}; }
+        const w = window.__물; if (ears) { document.querySelector('.calm').dataset.sound = 'on'; w.sound.ready = w.sound.tideTake = true; Object.defineProperty(w.sound, 'flowing', { value: true }); w.sound.tide = w.sound.sea = w.sound.follow = w.sound.press = w.sound.bell = () => {}; }
         w.run(20, () => [0, 0]); w.s.step = 'whole'; w.s.at = 4.79; w.s.whole = 1;
         window.__숨손 = new Function('return ' + src)()(w, hand);
       }, [opt.소리 !== '끔', opt.손 || '따라옴', require('./숨손.cjs')]);

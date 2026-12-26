@@ -31,7 +31,7 @@ export class Knock {
 }
 
 export class Sound {
-  constructor(base = './art/') { Object.assign(this, { base, on: false, ac: null, ready: false, broke: false, run: null, last: [], played: 0, wave: null, tides: 0, feel: { rest: 0.44, loud: 0.95 } }); }
+  constructor(base = './art/') { Object.assign(this, { base, on: false, ac: null, ready: false, broke: false, run: null, last: [], played: 0, wave: null, tides: 0, clock: null, ticked: 0, feel: { rest: 0.44, loud: 0.95 } }); }
 
   /** 파일은 화면이 열릴 때 미리 받아 둔다. 첫 손끝에서는 풀기만 하면 되어 곧바로 들린다 */
   fetch() {
@@ -44,7 +44,7 @@ export class Sound {
   /** 첫 손끝에서 부른다. 브라우저는 손이 닿아야 소리를 내준다 */
   async open() {
     this.on = true;
-    if (this.ac) { this.ac.resume(); if (this.ready) this.turn(true); else await this.wire(this.ac); return; }   // 앞에서 파일을 못 받았으면 다시 받아 잇는다
+    if (this.ac) { this.revive(); if (this.ready) this.turn(true); else await this.wire(this.ac); return; }   // 앞에서 파일을 못 받았으면 다시 받아 잇는다
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* 아이폰의 무음 단추와 상관없이 들리게 하는 자리. 없으면 그대로 간다 */ }
@@ -64,13 +64,21 @@ export class Sound {
     this.turn(this.on);                                      // 받는 사이에 손님이 껐으면 끈 채로 둔다
   }
 
-  /** 정말 소리가 흐르나. 켜졌다고 하면서 시계가 멈춰 있는 때가 있어(가상 아이폰 26에서 보았다), 그러면 한 번 재웠다 다시 깨운다 */
+  /** 지금 정말 소리가 흐르나. 켜져 있다면서 시계가 서 있는 아이폰이 있다. 처음 켤 때(가상 아이폰 26)와, 재웠다 다시 깨울 때(아이폰 18. SYNK Calm 앱에서 보았다)다. 그래서 상태가 아니라 시계를 본다 */
+  get flowing() {
+    const t = performance.now(), c = this.ac?.currentTime;
+    if (c !== this.clock) Object.assign(this, { clock: c, ticked: t });
+    return this.ac?.state === 'running' && t - this.ticked < 900;
+  }
+  /** 시계가 가는지 조금 지켜보고, 서 있으면 한 번 재웠다 다시 깨운다 */
   async flows() {
-    const goes = async (ms) => { for (let t = 0; t < ms && !(this.ac?.currentTime > 0); t += 60) await pause(60); return this.ac?.currentTime > 0; };
-    if (await goes(1500) || this.ac?.state !== 'running') return this.ac?.currentTime > 0;
+    const from = this.ac?.currentTime ?? 0, goes = async (ms) => { for (let t = 0; t < ms && !(this.ac?.currentTime > from); t += 60) await pause(60); return this.ac?.currentTime > from; };
+    if (await goes(1500) || this.ac?.state !== 'running' || document.hidden) return this.ac?.currentTime > from;
     await Promise.race([this.ac.suspend().then(() => this.ac.resume()), pause(1500)]);
     return goes(1000);
   }
+  /** 전화나 다른 앱이 끊어 놓은 소리를 잇는다. 막 돌아온 때에는 켜진 척하는 것과 정말 켜진 것을 가를 수 없으니 늘 지켜본다 */
+  revive() { if (!this.ac) return; this.ac.resume()?.catch(() => { /* 다음 손길에서 다시 깨운다 */ }); this.flows(); }
 
   now() { return this.ac.currentTime; }
   turn(on) { this.on = on; if (this.out) this.out.gain.setTargetAtTime(on ? 1 : 0, this.now(), on ? 0.25 : 0.12); }
