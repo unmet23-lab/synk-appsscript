@@ -67,7 +67,8 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
         now.facts = mk('dl', 'd-tab');
         if (s.facts.length) out.push(now.facts);
         if (s.fields.length) { now.form = mk('div', 'd-form tk-form'); now.form.append(...s.fields.map(fieldOf)); out.push(now.form); }
-        now.total = mk('p', 'tk-total'); out.push(now.total);
+        now.total = mk('p', 'tk-total'); now.paper = mk('div', 'tk-paper'); now.sheet = mk('div', 'tk-sheet');
+        now.sheet.append(mk('p', 'd-lb', '적어 두신 가격표'), now.paper); out.push(now.total, now.sheet);
       } else {
         const d = mk('div', 'd-draft'); d.tabIndex = 0; d.setAttribute('aria-label', s.draft.label);
         now.draft = mk('div', 'd-txt'); d.append(now.draft);
@@ -99,7 +100,18 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
     }
     for (const f of s.fields) {
       const input = wrap.querySelector(`[data-af="${f.key}"]`), v = f.kind === 'num' ? comma(f.value) : f.value;
-      if (input && doc.activeElement !== input && input.value !== v) input.value = v;
+      if (!input) continue;
+      if (doc.activeElement !== input && input.value !== v) input.value = v;
+      // 품목을 고치면 세는 말도 달라진다(「한 장 가격」, 「10장」)
+      const lab = input.closest('label'), unit = lab.querySelector('i');
+      setText(lab.firstChild, f.label);
+      if (unit) setText(unit, f.unit);
+    }
+    if (now.sheet) {
+      const k = JSON.stringify(s.sheet);
+      now.sheet.hidden = !s.sheet.length;
+      // 긴 가격표면 지금 품목이 적힌 줄부터 보인다
+      if (now.seen !== k) { now.seen = k; now.paper.replaceChildren(...s.sheet.map(([t, bold]) => mk(bold ? 'b' : 'span', '', t))); const at = now.paper.querySelector('b'); now.paper.scrollTop = at ? at.offsetTop - now.paper.offsetTop - 25 : 0; }
     }
     if (now.total) { num(now.total, s.total); now.total.hidden = !s.total; }
     if (now.draft && now.draft.textContent !== s.draft.text) now.draft.textContent = s.draft.text;
