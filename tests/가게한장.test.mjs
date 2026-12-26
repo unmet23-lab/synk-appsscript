@@ -7,7 +7,7 @@ import { LINES, IDS, TITLE, cleanSheet, countLines, sheetText, readSheetText, pa
 import { 다른사본 } from '../tools/가게한장.mjs';
 import { emptyAnswers } from '../docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/request-data.mjs';
 
-const { emptyCanon, canonToMarkdown } = createRequire(import.meta.url)('../desktop/src/solio-canon.cjs');
+const require = createRequire(import.meta.url), { emptyCanon, canonToMarkdown } = require('../desktop/src/solio-canon.cjs');
 const 보기 = Object.fromEntries(LINES.map(l => [l.id, l.eg]));
 
 test('사본은 원본과 같다', () => assert.deepEqual(다른사본(), [], '다르면 node tools/가게한장.mjs 맞추기'));
