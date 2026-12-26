@@ -167,6 +167,23 @@ class 걸음 {
 
   눈(이름, ...값) { return this.page.evaluate(([n, v]) => window.__손님눈[n](...v), [이름, 값]); }
   남음() { return Date.now() < this.끝; }
+  /** 이 구간을 다 보지 못했다고 적는다. */
+  덜봤다() { if (!this.결과.덜봄.includes(this.구간)) this.결과.덜봄.push(this.구간); }
+
+  /**
+   * 쪽이 다 열린 뒤의 { 곳, 글, 빔 }. 느린 기계에서 무거운 쪽을 드나들면 10초가 넘게 걸리고, 글을 읽는 사이에 화면이 바뀌어 못 읽기도 한다.
+   * 아직 여는 중이거나 못 읽은 것은 빈 화면이 아니다. 글이 넉넉한 글자만큼 보이거나 다 열릴 때까지 세 번 기다려 보고, 끝내 못 보면 이 구간을 덜 본 것으로 적고 null을 낸다.
+   */
+  async 다열린뒤(쉴ms, 넉넉 = 20) {
+    for (let 번 = 0; 번 < 3 && (!번 || this.남음()); 번 += 1) {
+      await this.page.waitForLoadState('load').catch(() => {});
+      await 쉼(쉴ms);
+      const 본 = await this.page.evaluate(() => ({ 곳: location.href, 글: window.__손님눈.글지문(), 빔: window.__손님눈.비었나(), 열림: document.readyState === 'complete' })).catch(() => null);
+      if (본?.열림 || 본?.글.length >= 넉넉) return 본;
+    }
+    this.덜봤다();
+    return null;
+  }
 
   /** 흠 한 줄을 적고 캡처를 남긴다. 같은 자리(꼴)에서 다른 글이 함께 걸리면 여섯까지 적고, 같은 글이면 앞말(어떻게 했을 때인지)이 달라도 한 번만 적는다. */
   async 흠({ 종류, 글, 칸, 자리, 꼴, 앞말 = '' }) {
@@ -364,14 +381,12 @@ class 걸음 {
       await 쉼(400);
       await this.page.waitForLoadState('load').catch(() => {});
       if (await this.눈('새문서').catch(() => true)) {
-        await 쉼(500);
         다녀옴 += 1;
-        if (await this.눈('비었나').catch(() => false)) await this.흠({ 종류: '빈 화면', 글: `누르면 빈 쪽이 나오는 「${것.글}」`, 칸: { x: 0, y: 0, w: this.칸.폭, h: 200 } });
+        if ((await this.다열린뒤(500))?.빔) await this.흠({ 종류: '빈 화면', 글: `누르면 빈 쪽이 나오는 「${것.글}」`, 칸: { x: 0, y: 0, w: this.칸.폭, h: 200 } });
         await this.page.goBack({ waitUntil: 'load' }).catch(() => {});
-        await 쉼(900);
-        const 돌아온글 = await this.눈('글지문').catch(() => '');
-        if (this.page.url().split('#')[0] !== 시작.split('#')[0]) await this.처음으로();
-        else if (돌아온글.length < Math.min(앞글.length, 처음글.length) * 0.5 || (await this.눈('비었나'))) await this.흠({ 종류: '뒤로 오면 빔', 글: `「${것.글}」에 다녀오면 화면이 비어 있다`, 칸: { x: 0, y: 0, w: this.칸.폭, h: 200 } });
+        const 반쯤 = Math.min(앞글.length, 처음글.length) * 0.5, 온 = await this.다열린뒤(900, Math.max(20, 반쯤));
+        if (온?.곳.split('#')[0] !== 시작.split('#')[0]) await this.처음으로();
+        else if (온.글.length < 반쯤 || 온.빔) await this.흠({ 종류: '뒤로 오면 빔', 글: `「${것.글}」에 다녀오면 화면이 비어 있다`, 칸: { x: 0, y: 0, w: this.칸.폭, h: 200 } });
         continue;
       }
       if (언어것(것)) break;
@@ -512,8 +527,7 @@ class 걸음 {
     if (끊김 || 두번) return;
     // 끝 화면에서 새로 고쳐도 쓸 수 있는 화면이 나오나
     await this.page.reload({ waitUntil: 'load' }).catch(() => {});
-    await 쉼(1200);
-    if (await this.눈('비었나').catch(() => true)) await this.흠({ 종류: '새로 고치면 빔', 글: '끝 화면에서 새로 고치면 화면이 비어 있다', 칸: { x: 0, y: 0, w: this.칸.폭, h: 200 } });
+    if ((await this.다열린뒤(1200))?.빔) await this.흠({ 종류: '새로 고치면 빔', 글: '끝 화면에서 새로 고치면 화면이 비어 있다', 칸: { x: 0, y: 0, w: this.칸.폭, h: 200 } });
     if (!this.칸.길.앱) return;
     const 앱쪽 = new URL(this.page.url()).pathname;
     await this.page.goBack({ waitUntil: 'load' }).catch(() => {});
@@ -540,7 +554,7 @@ class 걸음 {
         if (this.만 && !this.만.has(이름)) return;
         this.구간 = 이름;
         if (this.남음()) await 할일();
-        if (!this.남음()) this.결과.덜봄.push(이름);
+        if (!this.남음()) this.덜봤다();
       };
       const 적자 = async (이름) => { for (const x of await this.눈(이름)) await this.흠(x); };
       await 보기('훑기', async () => { await this.훑기(); await this.올려보기(); });

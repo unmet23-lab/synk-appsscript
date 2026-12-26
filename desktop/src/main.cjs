@@ -340,6 +340,7 @@ function ensureEstimate(){
     // 새 문의를 다 훑었으면 「오늘」이 다시 읽게 한다
     onMail:()=>sendDesktop('synk:solio-ops-changed',{}),
     onToday:card=>requestPlatformWindow({type:'open-reply',card}),
+    onOwnCopy:text=>{void copyCatch.own(text);},
     deviceEnabled:runtime.clientId==='platform'&&!smoke,
     atLogin:()=>desktopPreferences?.snapshot()?.preferences?.launchAtLogin===true,
     getRenewingBinding:()=>({owner:renewingAccount(),generation:pulseAccountGeneration()}),

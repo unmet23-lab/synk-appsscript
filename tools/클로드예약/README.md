@@ -39,6 +39,7 @@ Claude 앱에서 돌던 정기 일을 Windows 예약에서 돌리는 도구다. 
 **하는 일**
 
 - 켜져 있는 것은 `session-retro`, `origin-build-shift`, `origin-build-enter`, `synk-sns-final-check`와 [`synk-ci-repair`](../../docs/_ops/관문_자동화.md#ci-repair-1222)다.
+- `synk-sns-final-check`는 다시 볼 편과 등록할 편을 먼저 세고, 둘 다 없으면 AI를 열지 않는다(12-26). 21시 40분 회차는 하루 한 번 게시 대조를 위해 늘 연다. 바쁜 PC에서는 세는 데만 2분을 넘길 때가 있어 9분까지 기다리고, 못 읽거나 시간이 넘으면 편을 놓치지 않게 AI를 연다.
 - 나머지 14종은 12월 22일에 사용 안 함으로 바꿨다.
 - 13종은 Codex 앱이 돌리고 `synk-daily-synkbrief`는 은퇴했다.
 - 목록과 다시 켜는 차례는 [예약 한 표](../../docs/_ops/예약_정리_20261222.md#다시-켜기)에 있다.

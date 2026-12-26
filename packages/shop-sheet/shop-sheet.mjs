@@ -642,35 +642,189 @@ export async function unpackSheet(code) {
   } catch { return null; }
 }
 
-// 「확인 필요」라고 적은 말. 「확인 필요 없음」과 「예약 확인 필요한 분」은 그 표시가 아니다. OPENS는 그 말로 시작한 줄, LONE은 그 말만 적은 것
-const OPEN = /확인이? ?필요(?!한| ?[는가도]? ?없)/u, OPENS = /^[^\p{L}\p{N}]*(?:추가 ?)?확인이? ?필요(?!한| ?[는가도]? ?없)/u, LONE = /^[^\p{L}\p{N}]*(?:추가 ?)?확인이? ?필요(?:함|합니다|해요|하다)?[^\p{L}\p{N}]*$/u;
-// 그 뒤에 적은 할 일(「장부에서 세기」)과 어림(「200상자쯤」)도 아직 모르는 것이다
-const TASK = /(?:[세재묻찾보적하]기|볼 ?것|확인)[\s.!~)]*$|쯤|정도|것 같|대략|아마/u;
-// 한 줄을 마디로 나누는 자리. 천 단위 쉼표와 괄호 안은 나누지 않는다
-const PARTS = /((?:\s*[·ㆍ、;]\s*|\s+\/\s+|,(?!\d{3}(?!\d))\s*|[.!?]\s+)(?![^(（\n]*[)）]))/u;
-function settled(id, text) {
-  const out = []; let open = false;
-  // 괄호에 적은 표시는 앞말이 모르는 것이라는 뜻이다. 파는 것의 「지퍼 갈기(값 확인 필요)」는 괄호만 뗀다
-  for (const row of text.replace(/\s*[(（[][^()（）[\]\n]*[)）\]]/gu, said => !OPEN.test(said) ? said : id === 'goods' && !OPENS.test(said) ? '' : ' 확인 필요').split('\n')) {
-    if (OPENS.test(row)) {
-      if (LONE.test(row) && /[:：]\s*$/.test(out.pop() ?? '')) { open = true; continue; } // 「주차:」 아랫줄에 적은 것은 그 이름만 뺀다
-      break;
-    }
-    const bits = row.split(PARTS), kept = [];
-    for (let i = 0; i < bits.length; i += 2) {
-      if (OPEN.test(bits[i])) { open = true; if (LONE.test(bits[i])) kept.pop(); }
-      else if (!open || !TASK.test(bits[i])) kept.push(bits[i] + (bits[i + 1] || ''));
-    }
-    out.push(kept.join('').replace(/[\s,/·ㆍ、;]+$/u, ''));
+// ── 확인이 끝난 말만 고르기 ──
+// 「확인 필요」라고 적은 말. 「확인 필요 없음」, 「예약 확인 필요한 분」, 「입금 확인 필요 시」, 「확인 필요하시면」은 그 표시가 아니다. OPENS는 그 말로 시작한 줄, LONE은 그 말만 적은 것
+const NEED = '(?:추가 ?)?확인이? ?필요(?!한(?! ?(?:데|상태|상황|지))| ?시(?:에|엔)?(?![가-힣])|하(?:시|신|면|지는? ?않)|할 ?(?:때|경우)| ?[는가도]? ?없)';
+const OPEN = new RegExp(NEED, 'u'), OPENS = new RegExp(`^[^\\p{L}\\p{N}]*${NEED}`, 'u'), LONE = /^[^\p{L}\p{N}]*(?:추가 ?)?확인이? ?필요(?:함|합니다|해요|하다|한 ?상태)?[^\p{L}\p{N}]*$/u;
+// 스스로 모른다고 하는 말. 따듯한, 아마추어, 「잘 모르는 분」은 아니다
+const MAYBE = /[것거] ?같|(?:^|[^따반산빠])듯|아마(?!추|존)|모르겠|모름|[라려]나[\s.!~)]*$|[?？]/u;
+// 그 옆에 적은 메모: 늘 모르는 것(「남편과 상의」, 「옆 가게는 7일」), 할 일(「장부에서 세기」), 어림(「200상자쯤」), 옛 값(「작년 8,000원」)
+const NOTYET = /물어|여쭤|알아보|모르|아직|(?:[과와랑고께]|한테) ?상의|상의 ?(?:후|해|하고|한 |중|필요|예정)|의논|정해야|[다라]고 (?:함|해|하)|(?:옆|다른) ?(?:가게|집)|(?:[할인한될는은일]지|확인|볼 ?것)[\s.!~)]*$/u;
+const CHORE = /[세재묻찾보적듣]기[\s.!~)]*$|(?:장부|영수증)에 ?(?:있|적)|(?:께|에게|한테) ?(?:카톡|톡|문자)[\s.!~)]*$/u, ERRAND = /(?:[세재묻찾보적듣하]기|보고|가서|한테|[을할될볼올갈쓸줄릴]게요?)\s/u, TODO = /(?:하기|체크|조회|검색|통화|(?:께|에게|한테|거래처에|본사에|[과와랑]) ?(?:전화|연락|문의|문자|카톡|톡)|얘기해 ?(?:보고|보기|봄)|[아어여해]야 ?(?:함|한다|해))[\s.!~)]*$/u;
+const DOING = /[^\s\d]기[\s.!~)]*$/u; // 「세금계산서 목록 뽑기」. 파는 것의 「허리 줄이기」는 상품이다
+const ROUGH = /쯤|정도|대략|대충|(?:^|\s)한 ?\d/u, OLD = /보통|원래|예전|작년|지난|예상/u;
+// 한 줄을 마디로 나누는 자리. 천 단위 쉼표와 괄호 안은 나누지 않는다. \uE002는 띄어만 쓴 줄에 apart가 넣은 자리다
+const PARTS = /((?:\uE002\s*|\s*[·ㆍ、;]\s*|\s*\/\s+|\/(?=[가-힣])|,(?!\d{3}(?!\d))\s*|[.!?]\s+)(?![^(（\n]*[)）]))/u;
+// 값을 말하는 낱말. 「펌(가격 확인 필요)」은 펌을 하는 가게이고 「펌(시술 가능 여부 확인 필요)」은 하는지 모르는 가게다
+const COSTS = '(?:값|가격|금액|비용|요금|단가|얼마|판매가|[가-힣]료(?![가-힣]))';
+const UNPRICED = new RegExp(`[(（[][^()（）[\\]\\n]*${COSTS}[^()（）[\\]\\n]*${NEED}`, 'u');
+// 그 자체로 온전한 말
+const WHOLE = /무휴|예약제|회원제|선착순|키즈존|(?:매일|연중|상시) ?(?:영업|운영)|(?:무료|유료) \S/u;
+// 이름 없이 값만 적은 마디(「8,000원부터」)와, 값이나 약속 없이 이름만 적은 마디(「토요일, 일요일은 확인 필요」의 「토요일」)
+const nameless = bit => /\d/.test(bit) && !bit.replace(/[만천백]?원|[만천백](?=[\s\d]|$)|부터|까지|이상|이하|[^\p{L}]/gu, '');
+const nameOnly = bit => !WHOLE.test(bit) && !/\d|[만천백]원|[:：]|[은는] \S|[.!?]\s*$/u.test(bit) && bit.trim().split(' ').length < 3 && !/(?:수령|필수|가능|불가|금지|무료|유료|휴무|휴업|쉼|마감|제외|포함|별도|없음|있음|받음|결제|환영|문의|까지|[다요함됨]| [OXox○×])[\s,/·ㆍ、;\uE002]*$/u.test(bit);
+// 「확인 필요」 바로 뒤에서도 따로 선 말로 믿는 것: 이름과 값이 함께 있는 것(「허리 12,000원」, 「2호 58,000원」, 「상담 무료」), 무엇의 약속인지 적은 것(「월요일 휴무」, 「취소는 전날까지」, 「매장 수령」)
+const PRICED = /^(?!(?:총|각|약|개당|최소|최대|한 ?(?:벌|개|장|분|번|건|시간)) ?\d)(?:\D*\p{L}\D*|\d+호\D*)\d|^\p{L}\D* (?:무료|[일이삼사오육칠팔구십]*[만천백]원)[\s.!~)]*$/u;
+const RULE = /^\D*(?:[월화수목금토일]요일|평일|주말|공휴일|명절)\S* \S|^\S+(?:[은는] |[:：] ?)\S|^(?:매장|현장|방문|택배|배달|배송|퀵|포장|예약|주차|반려동물|애견|현금|카드|계좌|선불)\S* (?:\S+ )?(?:수령|필수|가능|불가|금지|무료|유료|결제|환영|안 ?됨|됨|없음|받음|마감|[OXox○×])$|^(?:주차|예약금|보증금|배송비?|배달비?|택배비?|퀵비?|출장비?)\D{0,6}\d|(?:니다|세요|[가-힣]요)[.!~)]*$/u;
+const stands = (id, bit) => id === 'goods' ? !nameless(bit) && namesIn(bit).length > 0 : id === 'price' ? PRICED.test(bit) : id === 'terms' && (RULE.test(bit) || WHOLE.test(bit));
+// 메모로 볼 마디인가. near는 「확인 필요」와 한 줄에 적은 것. 운영 조건의 「예약은 사장님께 전화」, 「수선은 보통 이틀」, 근거의 「작년 3,200벌」은 아랫줄에 적었으면 제 말이다
+const isMemo = (id, bit, near) => MAYBE.test(bit) || NOTYET.test(bit) || CHORE.test(bit) || ((TODO.test(bit) || (id !== 'goods' && DOING.test(bit))) && (near || id !== 'terms' || !RULE.test(bit)))
+  || ((near || id !== 'terms') && ROUGH.test(bit)) || ((near || id === 'price') && OLD.test(bit)) || (near && (/[고서며][\s.!~)]*$/u.test(bit) || !stands(id, bit)));
+// 값 칸에 값도 약속도 없이 적은 말. 표시 뒤에서는 메모다
+const valueless = bit => !/\d|[만천백]원|무료|협의|상담|문의|포함|별도|서비스|같음|동일|[다요][.!~]*$/u.test(bit);
+// 무엇의 이름이 아닌 말: 숫자와 기간, 어디에나 쓰는 말, 앞말을 되짚는 말, 할 일, 물어볼 사람과 찾아볼 곳
+const PLAIN = /^(?:\d+(?:[원시분월일년개명번벌건천만%].*)?$|(?:이|그|위|위에|밑에|뒤에|옆에|맨|앞에|개|가지|다시|수|숫자|개수|건수|인원|것|거|건|다|둘|셋|두|세|네|몇|한|번|한번|재|더|꼭|곧|후|오늘|내일|모레|가서|\S?인지|할지|될지|\S{1,2}[는은]지|가능한지|어떤지|[이그요저]거|[이그요]건|[이그]것|부분|항목|사항|[윗앞]줄|줄|칸|맞[나음]|근데|그런데|일단|우선|때문|따라|중|중에|선|안팎|내외|씩|한달|보름|열흘|하루|이틀|사흘|나흘|일주일|간판|안내[문판]|게시판|노트|공책|수첩|일지|카드기|단말기|컴퓨터|엑셀|기록|전표|명세서|견적서|단가표|시간표|일정표|계약서|양|분량|용량|무게|짐작|짐작이라|느낌|기억|구청|시청|군청|주민센터|보건소|위생과|세무서|세무사|관리실|관리사무소|건물주|주인|은행|택배사|재료상|부품상|도매상|도매집|출판사|예전|옛날|원래|아|어|음|참|아참|아니|저|뭐|좀|글쎄|혹시|사실|같음|지난달|지난주|첫번째|두번째|세번째|마지막|달력|통장|장부|영수증|포스기?|네이버|인스타|카톡|홈페이지|메뉴판|며칠|뒤|때|아들|딸|와이프|집사람|이모|며느리|사위|동생|언니)$|확인|필요|추가|별도|가능|정확|자세|실제|현재|지금|요즘|요새|최근|최신|최종|올해|이번|인상|인하|변동|변경|바뀌|바뀐|바꿨|오른|올랐|올렸|올라|올린|올려|내렸|틀린|그대로|계속|아직|값|가격|금액|비용|요금|단가|기준|시간|날짜|기간|기한|여부|규정|조건|내용|얼마|언제|나머지|모두|전부|모든|나중|직접|따로|먼저|미리|전화|통화|문의|본사|거래처|현장|매장|가게|사장님|남편|아내|엄마|어머니|아버지|직원|실장|점장|매니저)|(?:께|에게|한테)$|(?:세|보|찾|묻|적|재|하)기$/u;
+const stem = w => w.replace(/(.)(?:에[도는서]|까지|부터|으로|이랑|하고|[은는이가을를도의에만과와로랑])$/u, '$1').replace(/(..)(?:[되하]는지|인지|가능한지)$/u, '$1').replace(/^(?![헐반제]값)(.+)(?:값|가격|비용|요금|금액|짜리)$/u, '$1').replace(/^(..+)(?:[수율률]|시간|기간|기준|여부|날짜)$/u, '$1');
+/** 적은 말에서 무엇의 이름만 고른다. 조사는 떼고 「3호」 같은 이름은 남긴다 */
+export const namesIn = text => (String(text ?? '').match(/[\p{L}\p{N}]+/gu) || []).filter(w => !PLAIN.test(w)).map(stem).filter(w => !PLAIN.test(w));
+// 값이나 영업시간 자체가 아니라 거기에 딸린 일: 「10시~19시 (공휴일 확인 필요)」, 「5,000원, 배송비는 확인 필요」. 「설기 세트」, 「주말반」은 아니다
+const EXTRA = /^(공휴일|명절|연휴|설|추석|주말|[월화수목금토일](?=요일|$)|배송|배달|택배|퀵|주차|출장|점심|브레이크|마지막|주문|어린이?|아동|학생|단체|할인|환불|취소|교환|영업|운영|휴무)(?:날|요일|비|료|타임|시간)?$/u;
+const extras = said => { const found = namesIn(said).map(n => EXTRA.exec(n)?.[1]); return found.length && found.every(Boolean) ? found : null; };
+// 그 말에 이 이름이 있는가. 띄어쓰기는 보지 않고(「교환 불가」의 「환불」은 아니다), 한 글자는 낱말이 똑같을 때만이다. 「토요일」은 「토」도 알아보고, 「평일」의 「일」은 일요일이 아니다
+const spoken = (text, n) => { const day = /^([월화수목금토일])(?:요일)?$/u.exec(n)?.[1];
+  return day ? new RegExp(`(?:^|[^가-힣]|[월화수목금토일])${day}(?:요일|[^가-힣]|$)`, 'u').test(text) : (text.match(/[\p{L}\p{N}]+/gu) || []).some((w, i, all) => (n.length > 1 ? w.includes(n) || all.slice(i, i + 4).join('').startsWith(n) : stem(w) === n)); };
+// 「지퍼는」처럼 무엇을 말하려는지 알리는 낱말인가. 「닫는 시간」, 「받은 상」의 꾸미는 말은 아니다. 받침 뒤의 「는」은 꾸미는 말이다
+const MODIFIER = /^(?:.*(?:하|되|드리|맡기|시키|만드|바꾸|고치|키우|배우|다니|나오|들어가|들어오|끝나|걸리)|쉬|여|오|가|파|사|쓰|보|주|타|자|내|치)는$|^[작많받남늦좋같짧높낮넓좁젊밝얇굵깊깎닦찍먹맡]은$/u;
+const isModifier = w => MODIFIER.test(w) || (/.는$/u.test(w) && (w.charCodeAt(w.length - 2) - 0xAC00) % 28 > 0);
+const isTopic = w => /.[은는]$/u.test(w) && !isModifier(w);
+// 앞에 적은 것 모두, 그것 말고 나머지, 바로 앞에 적은 것을 가리키는 말과, 앞에 적은 것이 달라졌는지 묻는 말, 말을 잇는 끝
+const ALL = /(?:^|\s)(?:모두|전부|다|전체|이상|위|둘 ?다|셋 ?다|모든)(?=[은는도의\s]|$)/u, REST = /나머지|[그이] ?(?:외|밖)|다른|기타|말고|빼고|제외/u;
+const ABOVE = /(?:^|\s)(?:위에?|윗|앞에|맨 ?(?:위|밑|아래|끝)에?) ?(?:[것거건]|값|가격|금액|두|세|네|다|모두|전부|적은|줄|내용|숫자|시간|확인|$)/u, THIS = /(?:^|\s)(?:[이그요저]거|[이그요]건|[이그]것|[이그] ?(?:부분|내용|규정|조건))/u;
+const CHANGED = /올랐|올렸|올라|오른|올린|내렸|내린|바뀌|바뀐|바꿨|바꾼|맞[나는음을]|틀[린렸]|그대로|같은지|변경(?:됐|됨|되|했|여부)|변[동했한할]|인[상하]|아직|계속|여전|(?:요즘|요새|지금)도|듯|[이였]었?나/u;
+const CLAUSE = /(?:는지|인지|[을할될갈올볼쓸열릴낼줄]지|[아어해라려워]서|때문에?|따라|마다|[으느뀌]니|[으려하]면|[는은던]데|지만|다가|려고|[어아해]야|거나|든지|에서|보다|대신|아니면|또는|혹은|[았었했였갔왔됐났셨겠썼샀졌렸쳤]나|[던인는건]가|던지|[을할될]까)[.!~]*$/u;
+const KIND = /시간|기간|날짜|값|가격|금액|수[는가]?$/u; // 어느 이름의 것인지 밝히지 않고 갈래만 적은 말: 「닫는 시간은」
+const TALLY = /\d[\d,.]* ?(?:[만천백]?원|개|명|분|시간|시|일|인분|장|벌|송이|상자|박스|판|줄|세트|회|번|%|kg|g)|\d{1,3}(?:,\d{3})+|\d{4,}/gu;
+const VALUED = /\d[\d,.]*\s*(?:[만천백원시분일개명번벌건%~]|$)|\d,\d{3}|\d{4}|[만천백]원/u;
+// 셈한 말을 견주기 좋게 고른다: 「3만원」, 「30,000원」, 「30000」은 같은 값이다
+const tallied = text => (text.match(TALLY) || []).map(n => { const [, d, unit] = /^([\d,.]+) ?(.*)$/u.exec(n), won = /^([만천백]?)원?$/u.exec(unit); return won ? `${Math.round(d.replace(/,/g, '') * ({ 만: 10000, 천: 1000, 백: 100 }[won[1]] ?? 1))}` : d.replace(/,/g, '') + unit; });
+// 앞에 적은 것을 번호로(「2번 3번」, 「②」), 개수로(「셋 다」, 「뒤에 두 개」) 가리키는 말
+const ORDER = /^\s*(?:[(（]?(\d{1,2}) ?[.)）번]|([①-⑳]))/u, MANY = /(?:^|\s)(둘|셋|넷|다섯|두|세|네)(?: ?(?:개|가지|줄|건|곳|군데|종류|품목|메뉴)|(?= ?다(?:[\s은는]|$)))/u;
+const numbered = text => [...text.replace(/[①-⑳]/gu, c => ` ${c.charCodeAt(0) - 0x245F}번 `).matchAll(/(?:^|[^\d.,])(\d{1,2}) ?번(?!째)/gu)].map(m => Number(m[1]));
+const orderOf = text => { const m = ORDER.exec(text); return !m ? 0 : m[1] ? Number(m[1]) : m[2].charCodeAt(0) - 0x245F; };
+// 「허리는 맞고 지퍼는」의 앞말은 아는 것이다
+const SURE = /^.*(?:맞|되|있|같|확실하?|알겠|그대로[이인]?)(?:고요?|는데|은데|한데|지만|음)[,\s]+/u;
+const COMMON = /^(?:코스|세트|상품|제품|품목|메뉴|시술|서비스|작업|종류|옵션|관련|쪽)$/u;
+/** 「확인 필요」 앞에 적은 말이 무엇을 모른다는 것인가. found는 그 이름들(「김치하고 국은」은 둘), told는 「염색은 약값 올라서」처럼 무엇인지 밝혀 적은 것, need는 이름이 몇이나 같아야 그것으로 볼지다(「올랐는지」는 하나, 「몇 시까지 받는지」는 첫 이름이나 절반, 이름만 적었으면 모두). 까닭이나 물음이 붙은 말(hint)은 꼭 맞는 것이 없으면 이름 하나만 같아도 그것이다 */
+function refer(text) {
+  const rest = text.replace(SURE, ''), said = rest !== text && rest.split(/\s+/).some(w => isTopic(w) && namesIn(w).length) ? rest : text;
+  const words = said.split(/\s+/).filter(Boolean), at = words.findIndex((w, i) => isTopic(w) && namesIn(words.slice(0, i + 1).join(' ')).length > 0), told = at >= 0, topics = [[]];
+  for (const w of told ? words.slice(0, at + 1) : words) { topics[topics.length - 1].push(...namesIn(isModifier(w) ? /^(..+)(?:하|되|드리)는$/u.exec(w)?.[1] : w)); if (/(?:하고|이랑|..[과와랑])$/u.test(w)) topics.push([]); }
+  if (told) for (const w of words.slice(at + 1)) if (isTopic(w)) topics.push(namesIn(w)); // 「토요일은 사람이 없고 일요일은」
+  if (!topics.flat().length && !KIND.test(said)) topics[0].push(...namesIn(words.filter(isModifier).join(' ')));
+  const asked = !told && !CHANGED.test(said) && words.some(w => CLAUSE.test(w)), need = n => (told ? n : CHANGED.test(said) ? 1 : asked ? Math.min(2, Math.ceil(n / 2)) : n);
+  const hint = CHANGED.test(said) || /짐작|느낌|기억|가물/u.test(said) || words.some(w => CLAUSE.test(w)), exact = names => (names.every(n => COMMON.test(n)) ? names : names.filter(n => !COMMON.test(n)));
+  return { said, found: topics.filter(names => names.length).map(exact).map(names => ({ names, need: need(names.length), head: asked, hint })), told, tally: tallied(said) };
+}
+// 값과 영업시간을 가른다. 「기장 5,000원, 허리 12,000원, 확인 필요」는 어느 값인지 모르니 같은 갈래를 모두 뺀다
+const kindOf = bit => (/\d ?시|\d:\d\d/.test(bit) ? '시간' : /\d.*원|\d ?[만천]|[만천백]원/u.test(bit) ? '값' : '');
+// 쉼표 없이 띄어만 쓴 줄에 나눌 자리(\uE002)를 넣는다. 온전한 말이 끝나고 새 이름이 시작되는 것이 분명한 자리만이다: 문장이 끝난 뒤, 「기장 5,000원 허리 12,000원」의 사이, 「허리 12,000원 지퍼 확인 필요 단추 3,000원」의 지퍼 앞과 단추 앞. 「지퍼 8,000원 맞는지 확인 필요」는 나누지 않는다
+const DONE = /(?:[\d만천백]원(?:부터|까지|씩)?|\d ?(?:시|분|대|명|개|벌|곳|건|점|상자|%)|[있없받]음|됨|쉼|(?:^|[\s안못])함|가능|불가|필수|휴무|무휴|니다|요)$/u;
+const fresh = (said, before) => { const names = namesIn(said), words = said.trim().split(/\s+/);
+  return names.length > 0 && (names.length === words.length || isTopic(words[words.length - 1])) && !names.every(n => spoken(before, n)) && !DONE.test(said.trim()) && !/(?:가능|불가|필수)$/u.test(before.trim()) && !words.some(w => CLAUSE.test(w)) && ![NOTYET, OLD, MAYBE, ALL, CHANGED, ROUGH].some(r => r.test(said)); };
+function apart(id, row) {
+  const pairs = row.replace(/(\S)(\s*)(?=[①-⑳]\s*(?![은는이가도번]|하고|이랑)[\p{L}\d])/gu, '$1\uE002$2').replace(/(니다|세요|[해돼어아예에네려와워]요|[있없받]음|됨|쉼|휴무|무휴)(\s+)(?!확인|추가|\uE000)/gu, '$1\uE002$2')
+    .replace(id === 'price' ? /([\d만천백]원(?:부터|까지|씩)?)(\s+)(?=([가-힣][^\d,/·;\uE002]*?) ?[\d만천백][\d,.]*[만천백]?원)/gu : /$^/u, (all, won, gap, name) => (fresh(name, '') ? `${won}\uE002${gap}` : all));
+  return pairs.split(PARTS).map((bit, i) => (i % 2 ? bit : cut(id, bit))).join('');
+}
+function cut(id, bit) {
+  const mark = OPEN.exec(bit); if (!mark) return bit;
+  const said = bit.slice(0, mark.index), end = mark.index + mark[0].length, rest = /^\s+(?=\p{L})/u.exec(bit.slice(end)), next = rest && bit.slice(end + rest[0].length);
+  const words = said.trimEnd().split(/(\s+)/); let at = 0;
+  for (let k = words.length - 1; k > 0 && k > words.length - 7 && !at; k -= 2) {
+    const known = words.slice(0, k - 1).join(''), name = words.slice(k).join('').trim(), aside = extras(name);
+    if (DONE.test(known)) { if (REST.test(name) || fresh(name, known) || (aside && !aside.some(n => spoken(known, n)))) at = known.length; break; }
   }
-  return out.join('\n');
+  const tail = next && (id === 'price' || id === 'terms') && !isMemo(id, next.split(OPEN)[0].trim(), true) && !ERRAND.test(next) && !(id === 'price' && valueless(next.split(OPEN)[0])) ? `\uE002${rest[0]}${cut(id, next)}` : bit.slice(end);
+  return (at ? `${bit.slice(0, at)}\uE002${bit.slice(at, end)}` : bit.slice(0, end)) + tail;
+}
+function settled(id, text, unpriced, note) {
+  const rows = [], unsure = [], marked = OPEN.test(text), costs = id === 'price' || id === 'terms'; let open = false, vague = unpriced;
+  const lose = said => note(id, namesIn(said));
+  const left = () => rows.flat().filter(bit => !bit.gone);
+  const drop = (bits, bad) => { for (const bit of bits) if (!bit.gone && bad(bit.said)) { bit.gone = true; lose(bit.said); } };
+  const pop = () => { const bit = left().pop(); if (bit) drop([bit], () => true); return bit?.said ?? ''; };
+  const same = said => { const kind = kindOf(said); if (kind) drop(rows.flat(), one => kindOf(one) === kind); };
+  // 한 글자 이름은 똑같은 낱말이 없을 때만 그 글자로 시작한 낱말로 본다(「컷은」과 「컷트 18,000원」)
+  const says = (said, n) => spoken(said, n) || (n.length === 1 && new RegExp(`(?:^|[^\\p{L}\\p{N}])${n}`, 'u').test(said) && !rows.flat().some(bit => !OPEN.test(bit.said) && spoken(bit.said, n)));
+  const about = (said, { names, need, head }) => names.filter(n => says(said, n)).length >= need || (head && says(said, names[0]));
+  // 번호나 자리나 개수로 앞에 적은 것을 가리켰으면 그것들을 뺀다. 어느 것인지 헷갈리면 앞에 적은 것을 모두 뺀다
+  const pointed = (said, found) => {
+    const items = []; for (const row of rows) row.forEach((bit, i) => { if (!i || ORDER.test(bit.said)) items.push([]); items[items.length - 1].push(bit); });
+    const names = found.flatMap(one => one.names), nth = numbered(said), texts = items.map(bits => bits.map(bit => bit.said).join('')), plain = texts.map(t => Number(/^\s*(\d{1,2})\s+\D/u.exec(t)?.[1])), labels = plain[0] === 1 && plain[1] === 2 ? plain : texts.map(orderOf), many = MANY.exec(said)?.[1];
+    if (nth.some(n => labels.includes(n))) { drop(items.filter((_, i) => nth.includes(labels[i])).flat(), () => true); return true; }
+    if (ABOVE.test(said) || /번째|첫 ?줄/u.test(said) || (ALL.test(said) && (/^(?:모두|전부|다)\s/u.test(said) || (VALUED.test(said) && names.length) || !namesIn(said.replace(ALL, ' ')).length)) || (nth.length && !names.length && !labels.some(Boolean) && !left().some(bit => tallied(bit.said).some(n => tallied(said).includes(n))))) { drop(rows.flat(), () => true); return true; }
+    if (!many) return false;
+    const count = { 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5 }[many], hit = left().filter(bit => names.some(n => says(bit.said, n)));
+    drop(hit.length >= count ? hit : /뒤|밑|아래|끝/u.test(said) ? left().slice(-count) : left(), () => true); return true;
+  };
+  // 「확인 필요」 앞에 적은 말이 앞의 어느 마디를 가리키는지 찾아 뺀다. 이름을 밝혔으면 다른 자리에 적은 그 이름의 말도 모르는 것이고, 밝히지 않았으면 앞에 적은 말을 되짚는 것이다
+  const point = text => {
+    const { said, found, told, tally } = refer(text), own = VALUED.test(said) && found.length > 0, known = unsure.some(one => found.some(({ names }) => names.some(n => one.names.includes(n))));
+    if (REST.test(said) || pointed(said, found)) return;
+    unsure.push(...found);
+    const again = one => { const flat = one.replace(/[\s,]/g, ''), all = tallied(one); return tally.some(n => flat.includes(n) || all.includes(n)); }, number = one => costs && VALUED.test(one), some = test => left().some(bit => test(bit.said));
+    if (tally.length && /^\d/.test(said) && (THIS.test(said) || CHANGED.test(said)) && some(again)) return drop(rows.flat(), again);
+    if (own || (found.length && (told || known || !CHANGED.test(said) || left().some(bit => found.some(one => about(bit.said, one)))))) return;
+    if (tally.length && some(again)) return drop(rows.flat(), again);
+    if (tally.length && !said.replace(TALLY, '').replace(/부터|까지|이상|이하|짜리|[은는이가도만]|[^\p{L}]/gu, '')) return;
+    const all = some(number) && (id === 'price' || !THIS.test(said));
+    if (!all || !KIND.test(said)) pop();
+    if (all) drop(rows.flat(), number);
+  };
+  // 괄호에 적은 표시는 앞말이 모르는 것이라는 뜻이다(\uE000으로 적어 둔다). 파는 것의 「지퍼 갈기(값 확인 필요)」와 앞에서 말하지 않은 딸린 일은 괄호만 떼고(\uE001), 따로 한 줄에 적은 괄호는 그 줄의 말로 읽는다
+  const lines = text.replace(/(\d{1,2})\s*[,·/]\s*(?=\d{1,2} ?번(?!째)[^\n]*확인)/gu, '$1번 ').replace(/(\s*)[(（[]([^()（）[\]\n]*)[)）\]]/gu, (said, gap, inner, at, all) => {
+    if (!OPEN.test(inner)) return said;
+    const aside = extras(inner.split(OPEN)[0]);
+    if (id === 'goods' && UNPRICED.test(said)) { note('price', namesIn(all.slice(0, at).split('\n').pop().split(PARTS).pop())); return '\uE001'; }
+    if (aside && !aside.some(n => (id === 'goods' && n === '주문') || spoken(all.slice(0, at), n))) { lose(inner.split(OPEN)[0]); return '\uE001'; }
+    return !at ? ' 확인 필요' : gap.includes('\n') && !LONE.test(inner) ? `\n${inner}` : ' \uE000';
+  }).split('\n').map(line => apart(id, line));
+  for (const line of lines) {
+    if (OPENS.test(line)) {
+      const told = line.split(PARTS).filter((_, i) => i % 2 === 0).map(bit => bit.replace(OPEN, ' ')), found = told.map(bit => refer(bit).found);
+      told.filter(bit => !isMemo(id, bit, false)).forEach(lose); unsure.push(...found.flat());
+      const aimed = told.filter((bit, i) => bit.trim() && pointed(bit.trim(), found[i])).length > 0;
+      if (!aimed && !REST.test(line) && !told.some((bit, i) => found[i].length && !NOTYET.test(bit))) {
+        const last = (rows.pop() ?? []).filter(bit => !bit.gone).map(bit => bit.said).join(''); lose(last);
+        if (LONE.test(line) && /[:：]\s*$/.test(last)) { open = true; continue; } // 「주차:」 아랫줄에 적은 것은 그 이름만 뺀다
+        same(last);
+      }
+      vague = true; break;
+    }
+    const bits = line.split(PARTS), row = []; let near = false, listing = false; rows.push(row);
+    for (let i = 0; i < bits.length; i += 2) {
+      const said = bits[i].replace(/\uE001/g, ''), bit = said.trim(), mark = OPEN.test(bit), unknown = mark || bit.includes('\uE000');
+      if (unknown) {
+        open = true; near ||= mark; vague ||= !extras(bit.split(OPEN)[0]);
+        const told = bit.split(OPEN)[0].split('\uE000')[0].trim();
+        note(id, namesIn(told).length ? refer(told).found.flatMap(one => one.names) : told.match(TALLY) ?? []);
+        const after = told ? [] : refer(bit.split(OPEN)[1] ?? '').found; unsure.push(...after); lose(told ? '' : bit.split(OPEN)[1]);
+        listing = after.length > 0 && /필요[^\p{L}\p{N}]*[:：]/u.test(bit);
+        if (told) point(told); else if (!listing) { const last = pop(); same(last); if (MAYBE.test(last) || (!VALUED.test(last) && refer(last).told)) point(last.trim()); }
+      }
+      else if (listing && nameOnly(bit)) { unsure.push(...refer(bit).found); lose(bit); }
+      row.push({ said: said + (bits[i + 1] || ''), gone: unknown || (open && (isMemo(id, bit, near) || (id === 'price' && valueless(bit)))) });
+      if (said !== bits[i]) open = near = true;
+    }
+  }
+  // 표시가 있는 칸에서는 「아마」, 「40명쯤」도 모르는 것이다
+  const named = unsure.map(one => (one.hint && !left().some(bit => about(bit.said, one)) ? { ...one, need: 1 } : one));
+  drop(rows.flat(), said => (marked && (MAYBE.test(said) || (id !== 'terms' && ROUGH.test(said)))) || (id === 'price' && vague && nameless(said)) || named.some(one => about(said, one)));
+  // 뒤에 이어 적은 말이 빠져 이름만 남은 마디(「토요일, 일요일은 확인 필요」의 「토요일」)도 뺀다. 말을 모두 뺀 줄에 남은 번호와 글머리도 지운다
+  if (costs) for (const row of rows) for (let i = row.length - 2; i >= 0; i--) if (row[i + 1].gone) drop([row[i]], nameOnly);
+  return rows.map(row => row.filter(bit => !bit.gone).map(bit => bit.said).join('').replace(/\uE002/g, '').replace(/[\s,/·ㆍ、;]+$/u, '').replace(/^\s*(?:[-*•]|\d{1,2}[.)])$/u, '')).join('\n');
 }
 /** 확인이 끝난 말만 남긴 한 장. 적힌 글을 사실로 옮겨 쓰는 코드(광고의 특징과 값, 손님께 드리는 답)가 이것을 읽는다. 저장하거나 사람에게 보일 때는 적은 그대로 둔다.
- * 「확인 필요」가 든 마디는 빼고, 그 말로 시작한 줄은 그 칸의 아랫줄까지 뺀다. 그 말만 따로 적었으면 바로 앞의 말이 모르는 것이다. 헷갈리면 뺀다: 모르는 것을 사실로 쓰느니 빈칸이 낫다 */
-export function sureSheet(sheet) {
-  const s = cleanSheet(sheet);
-  for (const id of Object.keys(s)) if (OPEN.test(s[id])) s[id] = settled(id, s[id]);
-  return cleanSheet(s);
+ * 「확인 필요」가 든 마디와 그 앞에 나란히 적은 이름, 그 뒤에 적은 메모를 빼고, 그 말로 시작한 줄은 그 칸의 아랫줄까지 뺀다. 그 말만 따로 적었으면 바로 앞의 말이 모르는 것이다.
+ * 품목의 값을 모르면 이름 없는 값도 뺀다. 무엇의 값인지 모른다. 헷갈리면 뺀다: 모르는 것을 사실로 쓰느니 빈칸이 낫다 */
+export const sureSheet = sheet => sift(sheet).sure;
+/** 아직 모른다고 적은 것의 이름을 줄마다 모은다. 손님이 그것을 물으셨는지 볼 때 쓴다. 할 일로 적은 말의 낱말은 넣지 않는다 */
+export const openNames = sheet => sift(sheet).names;
+function sift(sheet) {
+  const s = cleanSheet(sheet), names = {}, unpriced = UNPRICED.test(s.goods ?? '');
+  const note = (id, found) => { if (found.length) names[id] = [...names[id] ?? [], ...found]; };
+  for (const id of Object.keys(s)) if (OPEN.test(s[id]) || (id === 'price' && unpriced)) s[id] = settled(id, s[id], id === 'price' && unpriced, note);
+  return { sure: cleanSheet(s), names };
 }
 
 /** 한 장을 제품의 칸으로 옮긴다. 같은 칸으로 가는 줄은 줄을 바꿔 잇는다. to: 'solio' | 'pulse' | 'desk' */

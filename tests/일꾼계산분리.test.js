@@ -2,7 +2,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {같은가,이득,허용,유효,명령,재검산,사전일치,응답판정,갱신}=require('../tools/일꾼컷표검산.js');
-const {자막규격,자막칸,글꼴값}=require('../tools/lib/자막띠.cjs');
 const {지문계산,판정}=require('../tools/lib/영상동등계산.cjs');
 const key='a'.repeat(64);
 const result={돌림:3576,죽음수:0,죽음:[],지문:key};
@@ -190,23 +189,6 @@ test('기본 글꼴이 첫 선택이면 PC에 남기고 명시한 글꼴 다음�
   const {로컬글꼴필요}=await import('../tools/일꾼판본렌더.mjs');
   for(const font of ['sans-serif','system-ui, SUIT','Arial','Segoe UI Emoji','monospace','ui-serif']) assert.ok(로컬글꼴필요({font}));
   assert.equal(로컬글꼴필요({font:'SUIT, sans-serif'}),false);
-});
-
-test('자막은 Windows에서 그린 크기와 줄 간격을 그대로 유지한다',()=>{
-  const spec=자막규격({폭:540,높이:100,크기:70,글꼴:'sans-serif',배경:'#182434',색:'#ffffff',줄:['영상 확인 0','영상 확인 1']});
-  assert.equal(글꼴값('sans-serif'),'sans-serif');
-  for (const 글꼴 of ['Malgun Gothic, sans-serif','"Malgun Gothic"'])
-    assert.throws(()=>자막규격({...spec,글꼴}));
-  assert.equal(글꼴값('inherit'),'"inherit"');
-  assert.equal(글꼴값('210 OmniGothic'),'"210 OmniGothic"');
-  assert.equal(글꼴값('Gulim 2'),'"Gulim 2"');
-  const {상자,그림}=자막칸(spec,1);
-  assert.equal(상자.height,100);
-  assert.equal(그림.top,-100);
-  assert.equal(그림.width,540);
-  assert.throws(()=>자막칸(spec,2));
-  for(const x of [{폭:1.2},{높이:40},{줄:[]},{줄:['A\nB']},{줄:Array(160).fill('a')},{글꼴:'url(file)'},{배경:'transparent'}])
-    assert.throws(()=>자막규격({...spec,...x}));
 });
 
 test('원시 프레임과 시각의 차이를 0부터 센다. 누락과 음성 변화도 검사한다',()=>{

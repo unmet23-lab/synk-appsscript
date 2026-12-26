@@ -32,7 +32,7 @@ node tools/사이트방문/모으기.js 재집계 [--실행]
 node tools/사이트방문/모으기.js AI재기 [--질문 K01,B01] [--서비스 Claude,Gemini] [--시험]
 node tools/사이트방문/모으기.js 보는계정 [--받기 <번호> | --버리기]
 node tools/사이트방문/모으기.js 급증 [--풀기]
-node tools/사이트방문/브라우저확인.mjs <SYNK-website의 dist 폴더>
+node tools/사이트방문/브라우저확인.mjs <확인할 홈페이지 폴더>
 node --test tests/사이트방문.test.js
 ```
 

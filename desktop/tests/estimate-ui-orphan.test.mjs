@@ -9,7 +9,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 5));
 
 /* 견적 비서 창 하나를 작은 DOM에 띄운다. data를 바꾸고 push하면 본체가 새 판을 준 것과 같다. acted는 창이 본체에 부탁한 일이다 */
 async function open(t, first) {
-  const h = { data: first, acted: [], answer: () => ({ ok: true }) }, { window, document } = createMiniWindow();
+  const h = { data: first, acted: [], wrote: [], answer: () => ({ ok: true }) }, { window, document } = createMiniWindow();
   let changed;
   Object.defineProperty(Object.getPrototypeOf(document.createTextNode('')), 'nodeValue', { configurable: true, get() { return this.data; }, set(value) { this.data = String(value); } });
   const root = h.root = document.createElement('div');
@@ -17,6 +17,8 @@ async function open(t, first) {
   document.body.appendChild(root);
   document.readyState = 'complete';
   document.getElementById = id => document.querySelector('#' + id);
+  h.window = window;
+  window.navigator.clipboard.writeText = async text => { h.wrote.push(text); };
   window.solioEstimate = {
     snapshot: async () => ({ ok: true, data: h.data }),
     action: async (type, input) => { h.acted.push(JSON.parse(JSON.stringify([type, input]))); return { data: h.data, ...h.answer(type, input) }; },
@@ -49,6 +51,25 @@ test('「오늘」에서 보낸다는 안내는 그 단추가 설 때만 한다'
   h.root.querySelector('[data-fk="grp:saved"]').click(); h.root.querySelector('[data-row-key="s:t1"]').click();
   assert.ok(h.button('답장 복사'));
   assert.deepEqual([h.button('오늘에서 보내기'), h.hints().filter(x => x.includes('「오늘」'))], [undefined, []]);
+});
+
+/* 이 창의 글이 손님께 받은 문의로 되읽히지 않으려면 본체가 알아야 한다(tests/solio-copy-catch.test.cjs가 그 뒤를 본다) */
+test('이 창에서 복사하거나 붙여 넣은 글을 본체에 알린다. 복사는 그대로 된다', async t => {
+  const h = await open(t, { ...DESK, threads: [{ ...ASKED, status: 'review' }] }), { document, Event } = h.window;
+  const told = () => h.acted.filter(([name]) => name === 'ownCopy').map(([, input]) => input.text);
+  h.root.querySelector('[data-row-key="t:t1"]')?.click();
+  h.button('초안 복사').click(); await settle();
+  assert.deepEqual([told(), h.wrote], [[QUOTE.replyDraft], [QUOTE.replyDraft]]);
+  // 글을 골라 Ctrl+C를 누르신 것, 칸에 붙여 넣으신 것
+  const field = document.createElement('textarea');
+  document.body.appendChild(field);
+  Object.assign(field, { value: '토요일 3시에 될까요?', selectionStart: 0, selectionEnd: 7 });
+  field.focus();
+  field.dispatchEvent(new Event('copy', { bubbles: true }));
+  field.dispatchEvent(new Event('paste', { bubbles: true, clipboardData: { getData: () => '초코 케이크 얼마예요?' } }));
+  // 빈 글과, 본체가 문의로 보지 않는 아주 긴 글은 알리지 않는다
+  for (const text of [' ', '가'.repeat(2001)]) await h.window.navigator.clipboard.writeText(text);
+  assert.deepEqual([told().slice(1), h.wrote.length], [['토요일 3시에', '초코 케이크 얼마예요?'], 3]);
 });
 
 test('저장한 견적에서 납기를 적는 방식만 바꾸셔도 아직 저장하지 않은 견적이다', async t => {

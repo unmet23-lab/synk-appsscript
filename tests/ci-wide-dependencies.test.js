@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
-const { pathToFileURL } = require('node:url');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
+const { once } = require('node:events');
 const { 이번push새파일 } = require('./_git밖.js');
 
 const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/wide-tests.yml'), 'utf8').replace(/\r\n/g, '\n');
@@ -262,8 +262,8 @@ test('an installed but unusable ffprobe still fails setup', t => {
 
 test('wide preparation retains deterministic installs, minimal checkout credentials and every test bundle', () => {
   const checkouts = [...workflow.matchAll(/(?:      - uses:|        uses:) actions\/checkout@v5\n([\s\S]*?)(?=      - |      # 형제 저장소|$)/g)];
-  assert.equal(checkouts.length, 2);
-  for (const checkout of checkouts) assert.match(checkout[1], /persist-credentials: false/);
+  assert.equal(checkouts.length, 3);
+  for (const checkout of checkouts) assert.match(checkout[1], /persist-credentials: false|with: \*files/);
   const setup = workflow.match(/      - uses: actions\/setup-node@v5\n([\s\S]*?)(?=      - name:)/)?.[1];
   assert.match(setup, /cache: npm/);
   for (const input of ['SYNK-appsscript/package-lock.json', 'desktop/package-lock.json', 'experiences/synk-account/package-lock.json', 'experiences/solo-backup/package-lock.json', '영상/package-lock.json', 'SYNK-talk/package-lock.json', '.github/workflows/wide-tests.yml']) assert.ok(setup.includes(input), input);
@@ -324,7 +324,7 @@ test('local prototypes stay outside CI while tracked and incoming manifests requ
 
 test('the wide main checkout fetches only the contents it checks out', () => {
   // 12-03 diet: without a blob filter every one of the five bundle jobs downloaded the media the sparse rules then left out.
-  const main = workflow.match(/      - uses: actions\/checkout@v5\n        with:\n([\s\S]*?)(?=\n      [-#])/)?.[1];
+  const main = workflow.match(/      - uses: actions\/checkout@v5\n        with: &files\n([\s\S]*?)(?=\n      [-#])/)?.[1];
   assert.ok(main);
   assert.doesNotMatch(main, /repository:/, 'the first checkout is this repository');
   assert.match(main, /\n {10}path: SYNK-appsscript\n/);
@@ -333,36 +333,35 @@ test('the wide main checkout fetches only the contents it checks out', () => {
   assert.match(main, /\n {10}sparse-checkout-cone-mode: false\n/);
 });
 
-// 받던 연결이 멈추면 git은 스스로 놓지 않는다. 12-25부터 이틀에 넓은 시험이 세 번 40분씩, 기록 검사가 한 번 10분을 서 있다 「취소」로 끝났다.
-test('저장소를 통째로 받는 검사 넷은 멈춘 연결을 2분 뒤 놓고, 못 받은 파일을 한 번 더 받아 잇는다', t => {
-  const 놓기 = "        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }\n";
-  const 대본들 = ['wide-tests', 'syntax-check', 'records-check', 'conditional-qa'].map(이름 => {
+// 저장소를 받던 연결이 아주 느려지거나 멈춰도 git은 스스로 놓지 않는다. 12-25부터 이틀에 넓은 시험이 네 번 40분씩, 기록 검사가 한 번 10분을 서 있다 「취소」로 끝났다.
+test('저장소를 통째로 받는 검사 넷은 받을 목록을 한 번에 보내고, 늦으면 남은 git을 적고 끝낸 뒤 같은 받기를 커밋부터 한 번 더 한다', async t => {
+  const { 멈춘git치우기 } = require('../tools/문지기.js');
+  const 한번에 = "        env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: http.postBuffer, GIT_CONFIG_VALUE_0: '33554432' }\n";
+  for (const [이름, 첫한도, 둘째한도] of [['wide-tests', 5, 10], ['syntax-check', 3, 6], ['records-check', 3, 6], ['conditional-qa', 3, 6]]) {
     const 글 = fs.readFileSync(path.join(__dirname, `../.github/workflows/${이름}.yml`), 'utf8').replace(/\r\n/g, '\n');
-    const m = 글.match(/^      - uses: actions\/checkout@v5\n        with:\n(?: {10}.*\n)+((?: {8}\S.*\n)+)(?: {6}#.*\n)*      - name: fetch the files again after a stalled download\n((?: {8}\S.*\n)+)/m);
-    assert.ok(m, 이름);
-    assert.equal(m[1], `        id: files\n        continue-on-error: true\n${놓기}`, 이름);
-    assert.ok(m[2].startsWith(`        if: steps.files.outcome == 'failure'\n${놓기}`), 이름);
-    return m[2].match(/^        run: (.+)$/m)[1];
-  });
-  assert.equal(new Set(대본들).size, 1);
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-stalled-checkout-'));
+    const 작업한도 = Number(글.match(/^ {4}timeout-minutes: (\d+)$/m)[1]);
+    assert.ok(첫한도 + 둘째한도 < 작업한도, `${이름}: 두 번 받는 시간이 작업의 ${작업한도}분 안에 들어간다`);
+    assert.match(글, /^      - uses: actions\/checkout@v5\n        with: &files\n(?: {10}.*\n)+        id: files\n/m, 이름);
+    assert.ok(글.replace(/^ {6}#.*\n/gm, '').includes(`        id: files\n        continue-on-error: true\n        timeout-minutes: ${첫한도}\n${한번에}`
+      + `      - name: show and end the stalled download\n        if: steps.files.outcome == 'failure' && runner.os == 'Linux'\n        continue-on-error: true\n        run: |\n${멈춘git치우기.replace(/^(?=.)/gm, '          ')}`
+      + `      - name: fetch the files again after a stalled download\n        if: steps.files.outcome == 'failure'\n        timeout-minutes: ${둘째한도}\n${한번에}        uses: actions/checkout@v5\n        with: *files\n`), 이름);
+  }
+  // 걸음의 한도에 끊긴 git은 죽지 않고 잠금을 쥔 채 남는다. 이 사본의 것만 적고 끄며, 다른 곳에서 도는 git은 적지도 건드리지도 않는다
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-stalled-git-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const 원격 = path.join(root, 'remote'), 사본 = path.join(root, 'copy'), env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GITHUB_REF_NAME: 'work' };
-  const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  for (const 곳 of [원격, 사본]) { fs.mkdirSync(곳); git(곳, 'init', '-q', '-b', 'work'); }
-  for (const 값 of ['uploadpack.allowFilter', 'uploadpack.allowAnySHA1InWant']) git(원격, 'config', 값, 'true');
-  fs.writeFileSync(path.join(원격, '받을것.txt'), '받았다\n');
-  git(원격, 'add', '.');
-  git(원격, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
-  // actions/checkout이 하는 차례 그대로: 커밋만 먼저 받고, 펼치면서 파일의 내용을 받는다. 그 둘째 받기가 끊긴다.
-  git(사본, 'remote', 'add', 'origin', pathToFileURL(원격).href);
-  git(사본, 'fetch', '-q', '--no-tags', '--filter=blob:none', '--depth=1', 'origin', '+work:refs/remotes/origin/work');
-  assert.throws(() => git(사본, '-c', 'remote.origin.uploadpack=false', 'checkout', '--force', '-B', 'work', 'refs/remotes/origin/work'), /promisor remote/);
-  assert.equal(fs.existsSync(path.join(사본, '받을것.txt')), false);
-  const r = spawnSync(bash, ['-e', '-c', 대본들[0]], { cwd: 사본, env, encoding: 'utf8', windowsHide: true });
+  const 치우기 = (cwd, 대역 = '') => spawnSync(bash, ['-e', '-c', 대역 + 멈춘git치우기], { cwd, encoding: 'utf8', windowsHide: true });
+  const 벌써끝남 = 치우기(root, 'pgrep() { echo 201 202; }\nreadlink() { if [ "$1" = /proc/201/cwd ]; then echo "$PWD"; else echo /other; fi; }\nps() { echo "ps $4"; }\nss() { :; }\nkill() { echo "kill $2"; return 1; }\n');
+  assert.deepEqual([벌써끝남.status, 벌써끝남.stdout], [0, 'ps 201\nkill 201\n'], '그사이 스스로 끝난 git이어도 다시 받기로 넘어간다');
+  if (process.platform !== 'linux') return; // Windows의 GitHub 기계는 걸음이 끊길 때 git까지 끝내 남는 것이 없다
+  const 곳들 = ['here', 'there'].map(이름 => path.join(root, 이름));
+  for (const 곳 of 곳들) execFileSync('git', ['init', '-q', 곳]);
+  const 도는것 = 곳들.map(cwd => spawn('git', ['cat-file', '--batch'], { cwd, stdio: ['pipe', 'ignore', 'inherit'] })), 끝 = 도는것.map(c => once(c, 'exit'));
+  await Promise.all(도는것.map(c => once(c, 'spawn')));
+  const r = 치우기(곳들[0]);
+  for (const c of 도는것) { c.stdin.on('error', () => {}); c.stdin.end(); }
+  assert.deepEqual((await Promise.all(끝)).map(([, 신호]) => 신호), ['SIGKILL', null]);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(fs.readFileSync(path.join(사본, '받을것.txt'), 'utf8').trim(), '받았다');
-  assert.deepEqual([git(사본, 'symbolic-ref', 'HEAD'), git(사본, 'rev-parse', 'HEAD'), git(사본, 'status', '--porcelain')], ['refs/heads/work', git(원격, 'rev-parse', 'HEAD'), '']);
+  assert.match(r.stdout, new RegExp(`^ *${도는것[0].pid} .* git cat-file --batch\n$`));
 });
 
 test('wide sparse checkout excludes only intended production PNGs and episode media and keeps source, tests and common inputs in the Git index', t => {

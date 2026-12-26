@@ -42,7 +42,7 @@ export function createCopyTurn({ memo, now = Date.now, account = () => null, sen
     const acct = who;
     late = 0; born = true; looking = true;
     let r = null;
-    try { r = await send({ action: 'copied', seen: [...own, ...wait.map(x => x.print), ...memo.seen] }); } catch { r = null; }
+    try { r = await send({ action: 'copied', seen: [...new Set([...own, ...wait.map(x => x.print), ...memo.seen])] }); } catch { r = null; }
     looking = false;
     if (r?.ok === true && r.off === true && live() && who === acct) { memo.drop(); wait = []; return false; }
     if (r?.ok === true && r.other === true && live() && who === acct) { other(); return false; }
@@ -90,8 +90,8 @@ export function createCopyTurn({ memo, now = Date.now, account = () => null, sen
     /* 미뤄 둔 일이 있고 지금 해도 되는지. 화면을 그릴 때마다 묻는다 */
     get due() { return live() && !looking && (unseen() || (wait.length > 0 && !busy())) && can(); },
     catchUp() { if (!this.due) return; if (!free()) void look(); },
-    /* 이 창에서 복사한 글과 손으로 붙여 넣은 글은 받은 문의로 다시 열지 않는다 */
-    own(text) { const p = copyPrint(text); own = [p, ...own.filter(x => x !== p)].slice(0, OWN_MAX); },
+    /* 이 창에서 복사한 글과 손으로 붙여 넣은 글은 받은 문의로 다시 열지 않는다. 앱을 껐다 켜도 그 글은 클립보드에 남으므로, 켜 두셨으면 본 글의 지문에도 적는다 */
+    own(text) { const p = copyPrint(text); own = [p, ...own.filter(x => x !== p)].slice(0, OWN_MAX); if (live()) memo.mark(p); },
     dispose() { disposed = true; wait = []; },
   };
 }

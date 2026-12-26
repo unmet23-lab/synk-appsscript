@@ -66,7 +66,7 @@ function 줄들읽기(values) {
 
 const 글 = (v) => String(v == null ? '' : v).trim();
 
-/** 방문 기록 칸(「기록」)에 든 JSON 한 줄의 열쇠 — 사이트 쪽 세기 코드(site-v10/visit-count.js)와 같다 */
+/** 방문 기록 칸(「기록」)에 든 JSON 한 줄의 열쇠 — 사이트 쪽 세기 코드(synk-policy의 assets/v10/visit-count.js)와 같다 */
 const 열쇠들 = Object.freeze(['판', '기록', '쪽', '쪽 언어', '들어온 곳', '들어온 곳 이름', '처음 들어온 곳', '기기', '꼬리표', '머문 시간', '내려 본 곳', '다음', '누른 것', '다시 연 쪽']);
 const 판들 = Object.freeze(['visit-v1']);
 const 기록목록 = Object.values(값.기록);
