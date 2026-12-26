@@ -348,7 +348,7 @@ if (!FLAT) await step('유리창', async () => {
     s = await press('help', (v) => v.sheet === 'near');
     await later('window-6-help');
     check(s.ok, '도움 전화가 열린다');
-    // PC의 크롬은 글을 옆으로 쓸면 뒤로 가기로 받아 시트를 닫는다. 휴대폰에서도 그런지 본다. 전화는 걸지 않고 눌린 것만 센다
+    // 밀 글이 없는 시트에서도 크롬은 쓸고 난 뒤의 누름을 삼킨다. 급할 때 누르는 전화라 따로 본다. 전화는 걸지 않고 눌린 것만 센다
     const [hint, call] = await phone.js(`(() => { window.__rang = 0; addEventListener('click', (e) => { if (e.target.closest('a.call')) { e.preventDefault(); window.__rang += 1; } }, true); return ['.part-hint', 'a.call'].map((q) => { const r = document.querySelector('#nearSheet ' + q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); })()`);
     const rang = [];
     for (const [from, to] of [[0.2, 0.85], [0.85, 0.2]]) {
