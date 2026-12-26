@@ -10,7 +10,7 @@
   const follow = [], again = [], tell = () => { const now = root.classList.contains('stopped'); if (was && !now) again.forEach((f) => f()); was = now; follow.forEach((f) => f()); };
   new MutationObserver(tell).observe(root, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', tell);
-  const onStage = (el, fn, margin = '-38% 0px -38% 0px') => new IntersectionObserver(([e]) => fn(e.isIntersecting), { rootMargin: margin }).observe(el);
+  const onStage = (el, fn, margin = '-38% 0px -38% 0px') => new IntersectionObserver((es) => fn(es.pop().isIntersecting), { rootMargin: margin }).observe(el);
   const two = (n) => String(n).padStart(2, '0');
   // 서울은 한 해 내내 세계 표준시보다 아홉 시간 빠르다
   const seoul = () => { const d = new Date(Date.now() + 324e5); return d.getUTCHours() * 60 + d.getUTCMinutes(); };

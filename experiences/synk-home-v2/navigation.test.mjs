@@ -25,6 +25,11 @@ test('「SYNK LEVEL」 단추는 한국어 앱(/level/)을 열고, 드라마로 
   assert.deepEqual(어긋남, []);
 });
 
+test('화면에 들어왔는지 지켜보는 자리는, 알림이 겹쳐 오면 마지막 것을 지금 모습으로 읽는다', () => {
+  const 쪽들 = fs.readdirSync(root, { recursive: true }).map(f => f.replaceAll('\\', '/')).filter(f => /\.(?:html|m?js)$/.test(f));
+  assert.deepEqual(쪽들.filter(f => /IntersectionObserver\(\s*\(\[/.test(source(f))), [], '첫 알림만 꺼내 쓰면, 바쁜 화면에서 「멀다」와 「가깝다」가 겹쳐 왔을 때 옛것만 읽고 그림이나 움직임이 끝내 오지 않는다');
+});
+
 // 브라우저 하나로 여러 화면을 이어 보는 묶음이라 다 더하면 2분을 넘는다. 시험마다 거는 120초 제한에 걸리지 않게 묶음에 제 시간을 준다
 test('홈페이지 이동 준비', { timeout: 360_000 }, async t => {
   let browser;
@@ -394,9 +399,32 @@ test('홈페이지 이동 준비', { timeout: 360_000 }, async t => {
     }
   });
 
+  await t.test('스튜디오의 무료 초안에서 먼저 고른 칸은, 뒤늦게 시작하려는 자동 시연에 지워지지 않는다', async t => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(20000);
+    t.after(() => page.close());
+    await page.route('**/*', route => {
+      const request = route.request(), url = new URL(request.url()), css = url.pathname.endsWith('.css');
+      if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });
+      if (url.origin !== origin || !(css || url.pathname === '/assets/v13/studio.js')) return route.abort();
+      return route.fulfill({ contentType: css ? 'text/css' : 'text/javascript', body: source(url.pathname.slice(1)) });
+    });
+    for (const [how, press, want] of [['칸', '.cells [data-c="3"]', '3'], ['소리', '.sound', '5']]) {
+      await page.goto(origin + '/studio/', { waitUntil: 'domcontentloaded' });
+      // 초안에 닿자마자, 화면에 들어왔다는 알림보다 먼저 누른다
+      assert.deepEqual(await page.evaluate(async press => {
+        const draft = document.querySelector('.draft'), on = () => draft.querySelector('.cells .on')?.dataset.c;
+        draft.scrollIntoView({ block: 'center', behavior: 'instant' }); draft.querySelector(press).click();
+        const first = on(); await new Promise(ok => setTimeout(ok, 700));
+        return [first, on(), draft.querySelector('.cells').classList.contains('wait')];
+      }, press), [want, want, false], `${how}: 고른 것이 자동 시연에 지워졌다`);
+    }
+  });
+
   await t.test('하루의 눈금은 누른 자리의 시각을 고르고, 뒤로 돌아와도 보이는 시각과 어긋나지 않는다', async t => {
     for (const [start, width, height] of [['/ai/', 390, 664], ['/en/ai/', 1440, 900]]) {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+      await page.clock.setFixedTime(new Date('2026-12-26T12:00:00+09:00'));     // 밤 23시 50분부터는 지금이 마지막 칸이라, 「끝으로」를 눌러도 고른 것이 되지 않는다
       page.setDefaultTimeout(20000);
       t.after(() => page.close());
       await page.route('**/*', route => {
@@ -456,6 +484,13 @@ test('홈페이지 이동 준비', { timeout: 360_000 }, async t => {
       t.after(() => page.close());
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
+      // 세운 태블릿에서는 바쁜 화면처럼 「가깝다」 앞에 밀려 있던 「멀다」를 붙여 한 묶음으로 건넨다. 동전 그림 둘이 브라우저가 미리 받는 거리(1250px) 밖이라, 첫 알림만 읽으면 끝내 오지 않는다
+      if (width === 820) await page.addInitScript(() => {
+        const Watch = IntersectionObserver;
+        window.IntersectionObserver = class extends Watch {
+          constructor(tell, options) { super((es, io) => tell(es.flatMap(e => e.isIntersecting ? [{ target: e.target, isIntersecting: false, intersectionRatio: 0 }, e] : [e]), io), options); }
+        };
+      });
       await page.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url()), css = url.pathname.endsWith('.css');
         if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });

@@ -81,6 +81,6 @@
     if (!held && !busy) { at = (at + 1) % order.length; show(order[at]); }
     next();
   }).observe(root, { attributes: true, attributeFilter: ['class'] });
-  new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.4 }).observe(box);
+  new IntersectionObserver((es) => { const e = es.pop(); seen = e.isIntersecting; }, { threshold: 0.4 }).observe(box);
   next();
 })();
