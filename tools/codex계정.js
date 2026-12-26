@@ -323,6 +323,16 @@ function 묻기(이름, 단계들, 제한ms = 60000) {
 }
 
 const 계정읽기 = { method: 'account/read', params: {} };
+/** 표에 적을 로그인 상태. PC가 붐벼 답이 안 온 것을 「로그인 필요」로 적으면 멀쩡한 계정을 다시 로그인하게 된다. */
+const 로그인글 = (정보) => 정보?.account?.email || (정보 && !정보.error ? '로그인 필요' : '답이 없어 로그인 상태를 모름');
+/** 계정을 넣기 전의 로그인 확인. 붐비면 1분을 넘기니 3분을 기다리고 한 번 더 묻는다. 그래도 답이 없으면 짐작하지 않고 멈춘다. */
+async function 로그인확인(이름) {
+  for (let 번 = 0; 번 < 2; 번++) {
+    const [정보] = await 묻기(이름, [계정읽기], 180_000);
+    if (정보 && !정보.error) return 정보;
+  }
+  throw new Error(`${이름 || '본 계정'}의 로그인 확인에 답이 없다. 로그인이 풀린 것이 아닐 수 있으니 PC가 덜 붐빌 때 다시 한다`);
+}
 const 한도읽기 = { method: 'account/rateLimits/read', params: {} };
 const 창들 = (r) => codexWindows(r?.rateLimits || Object.values(r?.rateLimitsByLimitId || {})[0] || {});
 
@@ -587,11 +597,11 @@ async function 추가(이름) {
   console.log('  브라우저에 이미 다른 GPT 계정이 로그인돼 있으면 그 계정으로 붙는다 — 아래 주소를 크롬 시크릿 창에 붙여 넣는 편이 안전하다.\n');
   const r = await 실행(이름, ['login'], null);
   if (r.code !== 0) throw new Error(`로그인이 끝나지 않았다(종료 ${r.code})`);
-  const [계정] = await 묻기(이름, [계정읽기]);
-  const 메일 = 계정?.account?.email;
+  const 계정 = await 로그인확인(이름);
+  const 메일 = 계정.account?.email;
   if (!메일) throw new Error('로그인 뒤 계정을 읽지 못했다 — 다시 시도한다');
-  const [본] = await 묻기(null, [계정읽기]);
-  const 겹침 = 본?.account?.email?.toLowerCase() === 메일.toLowerCase()
+  const 본 = await 로그인확인(null);
+  const 겹침 = 본.account?.email?.toLowerCase() === 메일.toLowerCase()
     ? '본 계정'
     : 있는.find((a) => a.이름 !== 이름 && a.메일 && a.메일.toLowerCase() === 메일.toLowerCase())?.이름;
   if (겹침) {
@@ -607,8 +617,8 @@ async function 추가(이름) {
 /** 로그인해 둔 폴더를 맨 마지막 예비로 넣는다. 본 계정과 같은 계정이어도 된다 — 다른 보조 계정과 겹치면 거절한다. */
 async function 예비(이름) {
   if (!이름 || !이름꼴.test(이름) || !fs.existsSync(path.join(뿌리, 이름))) throw new Error(`로그인해 둔 폴더 이름을 준다: ${이름 || '(없음)'}`);
-  const [계정] = await 묻기(이름, [계정읽기]);
-  const 메일 = 계정?.account?.email;
+  const 계정 = await 로그인확인(이름);
+  const 메일 = 계정.account?.email;
   if (!메일) throw new Error(`${이름}은 로그인돼 있지 않다 — 먼저 --추가 ${이름}`);
   const 겹침 = 장부().계정.find((a) => a.이름 !== 이름 && a.메일 === 메일);
   if (겹침) throw new Error(`${메일}은 이미 ${겹침.이름}으로 들어가 있다`);
@@ -685,7 +695,7 @@ async function 목록() {
       }
     }
     const 막힘 = 막힘까지 > Date.now() ? ` · 막힘 ${시각(막힘까지)}까지` : '';
-    console.log(`${a.이름}${꼬리표(a)}  ${메일 || '로그인 필요'}  ${정보?.account?.planType || a.요금제 || ''}  ${메일 ? 주간 : ''}${막힘}${해제}`);
+    console.log(`${a.이름}${꼬리표(a)}  ${로그인글(정보)}  ${정보?.account?.planType || a.요금제 || ''}  ${메일 ? 주간 : ''}${막힘}${해제}`);
   }
   return 0;
 }

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const sha256 = f => require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-const { srtToLines, buildPrompt, buildWorthPrompt, parseCuts, cutShots, shotTimes, pickPrevious, episodeOf, 시청자 } = require('../tools/낯선이시험.js');
+const { srtToLines, buildPrompt, buildWorthPrompt, parseCuts, cutShots, shotTimes, pickPrevious, previousList, episodeOf, 시청자 } = require('../tools/낯선이시험.js');
 
 test('편의 첫 장면과 따로 만든 번역 시안이 같은 검사를 거치고 최종본 맹검은 따로 돈다', () => {
   const { 첫컷인자 } = require('../tools/낯선이시험.js');
@@ -245,6 +245,9 @@ test('지난 편 — 같은 계정 판에 영상이 있는 편 가운데 이 편
     const got = pickPrevious('lab-youtube', { exclude: 'LAB_다_20261027', roots: [root] });
     assert.deepEqual(got.map((p) => p.name), ['LAB_나_20261026', 'LAB_가_20261024']);
     assert.ok(got[0].video.endsWith('video.mp4'));
+    // 자동으로 고른 이야기 편을 「지난 퀴즈 편」이라며 견주지 않는다(12-27)
+    assert.equal(previousList('자동', { 계정: 'lab-youtube', roots: [root] }).length, 2);
+    assert.deepEqual(previousList('자동', { 틀: '퀴즈', 계정: 'lab-youtube', roots: [root] }), []);
     assert.deepEqual(pickPrevious(null, { roots: [root] }), [], 'PULSE처럼 계정이 없으면 비교하지 않는다');
     assert.equal(episodeOf(path.join(root, 'docs', '마케팅', 'LAB_다_20261027', '게시', 'video.mp4')), 'LAB_다_20261027');
   } finally {

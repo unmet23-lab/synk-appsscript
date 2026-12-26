@@ -190,7 +190,9 @@ async function 두번묻기({ 장들, 쌍들, 이름들 = new Map(), 갈래, 제
       const 이긴 = 파일.get(두자리(x?.고름));
       return a && b && (이긴 === a || 이긴 === b) ? [[a, b].sort().join('\n'), { 이긴, 모자람: 풀기(x.모자람) }] : null;
     }).filter(Boolean));
-    if (!고름.size) return { 막힘: '답에서 쌍을 읽지 못했다' };
+    // 빠진 쌍을 「갈림」으로 세면 눈이 맞힌 비율과 순위가 거짓이 된다
+    const 빠짐 = 쌍들.filter((쌍) => !고름.has([...쌍].sort().join('\n'))).length;
+    if (빠짐) return { 막힘: 빠짐 === 쌍들.length ? '답에서 쌍을 읽지 못했다' : `쌍 ${쌍들.length}개 가운데 ${빠짐}개의 답이 빠졌다` };
     return { 고름, 읽힘: new Map(Object.entries(답.읽힘 || {}).map(([n, t]) => [파일.get(두자리(n)), 풀기(t)])) };
   };
   const [앞, 뒤] = await Promise.all([회차(장들, '앞'), 회차([...장들].reverse(), '뒤')]);
