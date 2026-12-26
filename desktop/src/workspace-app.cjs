@@ -33,18 +33,23 @@ const originOf=value=>parsed(value)?.origin||null;
 /*
   회사 화면에서 받는 파일. 이 창의 문서는 회사 문서뿐이라 회사 출처의 파일(https), 화면이 만든 파일(blob), 화면에 적힌 표(data)를 받는다. 처음 청한 주소로 본다.
   11-21에는 옛 메신저 앱의 규칙대로 연습 기록(TXT) 하나만 받아, 메신저 첨부와 견적, 자막, 게시 묶음, 표가 웹에서는 되고 이 창에서만 거절됐다(12-26).
-  바로 실행되는 파일은 받지 않는다. 손님과 대화 상대가 올린 것도 이 길로 온다
+  바로 실행되거나 설치되는 파일은 받지 않는다. 손님과 대화 상대가 올린 것도 이 길로 온다. 받지 않을 때는 까닭(denied)을 돌려줘 그대로 말한다
 */
-const RUNNABLE=/\.(?:exe|com|scr|pif|cpl|msi|msix|msixbundle|appx|appinstaller|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|jar|lnk|url|reg|inf|dll|sys|iso|img|vhdx?|dmg|pkg|app|command|sh)[. ]*$/i;
+const RUNNABLE=/\.(?:exe|com|scr|pif|cpl|msc|msi|msp|mst|msu|msix|msixbundle|appx|appxbundle|appinstaller|application|appref-ms|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|chm|scf|jar|lnk|url|reg|inf|dll|sys|iso|img|vhdx?|dmg|pkg|app|command|sh)[. ]*$/i;
 function workspaceFile(item){
   try{
     const url=item.getURLChain?.()[0]||item.getURL(),name=path.basename(item.getFilename()||'')||'파일';
     const ours=url.startsWith('data:')||/^(?:blob:)?https:/.test(url)&&originOf(url)===WORKSPACE_ORIGIN;
-    if(!ours||RUNNABLE.test(name))return null;
+    if(!ours)return {denied:'outside'};
+    if(RUNNABLE.test(name))return {denied:'runnable'};
     const ext=/\.([a-z0-9]{1,10})$/i.exec(name)?.[1].toLowerCase(),all={name:'모든 파일',extensions:['*']};
     return {name,filters:ext?[{name:ext.toUpperCase()+' 파일',extensions:[ext]},all]:[all]};
-  }catch{return null;}
+  }catch{return {denied:'outside'};}
 }
+const DENIED={
+  outside:['업무실 밖에서 온 파일은 앱에서 저장할 수 없어요.','꼭 필요한 파일이면 인터넷 브라우저에서 업무실을 열어 받아 주세요.'],
+  runnable:['프로그램을 실행하거나 설치하는 파일은 앱에서 저장할 수 없어요.','보낸 사람에게 어떤 파일인지 먼저 확인해 주세요. 꼭 필요하면 인터넷 브라우저에서 업무실을 열어 받을 수 있어요.']
+};
 // 최상위 문서는 회사 출처의 / 경로(쿼리 아무거나)만이다. Workspace 앱의 규칙과 같다(security.cjs allowedNavigation의 messenger)
 function workspaceNavigationAllowed(value){const url=parsed(value);return !!url&&url.protocol==='https:'&&url.origin===WORKSPACE_ORIGIN&&url.pathname==='/';}
 // 이 통이 내보내는 요청. 최상위는 위의 문서만, 하위 프레임은 회사 출처만(메신저 iframe /messenger/), 스크립트와 작업자도 회사 출처만이다.
@@ -253,7 +258,7 @@ function createWorkspaceApp({clientId,platform=process.platform,getAccount,getRe
     const downloading=(event,item,source)=>{
       if(source!==contents)return;
       const file=workspaceFile(item);
-      if(!file){event.preventDefault();note('이 파일은 앱에서 저장할 수 없어요.','꼭 필요한 파일이면 인터넷 브라우저에서 업무실을 열어 받아 주세요.');return;}
+      if(file.denied){event.preventDefault();note(...DENIED[file.denied]);return;}
       item.setSaveDialogOptions({title:'파일 저장',defaultPath:path.join(getDownloads(),file.name),filters:file.filters});
       const failed=()=>note('파일을 받지 못했어요.','인터넷 연결을 확인하고 다시 받아 주세요. 계속 안 되면 업무실을 새로 열어 주세요.');
       receiving.add(item);

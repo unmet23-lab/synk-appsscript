@@ -251,14 +251,16 @@ test('downloads: the files of the company page ask where to save, with their own
   }
   assert.equal(f.dialogs.length,0);
 });
-test('downloads: programs and files from elsewhere are refused with a note; another contents is not judged',async()=>{
+test('downloads: programs and files from elsewhere are refused, each with its own reason; another contents is not judged',async()=>{
   const f=fixture();await f.app.open();const jar=f.session(A),c=f.surface.webContents;let event;
-  for(const given of [{filename:'설치.exe'},{filename:'견적.pdf.EXE',url:ORIGIN+'/messenger/api/files/2'},{filename:'열기.lnk. '},{filename:'a.pdf',url:'https://evil.invalid/a.pdf'},
+  const PROGRAM='프로그램을 실행하거나 설치하는 파일은 앱에서 저장할 수 없어요.',OUTSIDE='업무실 밖에서 온 파일은 앱에서 저장할 수 없어요.';
+  for(const [reason,given] of [...[{filename:'설치.exe'},{filename:'견적.pdf.EXE',url:ORIGIN+'/messenger/api/files/2'},{filename:'열기.lnk. '},{filename:'업무도구.msi'},{filename:'업무도구 패치.MSP',url:ORIGIN+'/messenger/api/files/3'},
+    {filename:'보안 업데이트.msu'},{filename:'그리기.msixbundle'},{filename:'회사앱.appxbundle'},{filename:'도움말.chm'}].map(x=>[PROGRAM,x]),...[{filename:'a.pdf',url:'https://evil.invalid/a.pdf'},
     {filename:'a.pdf',url:'blob:https://evil.invalid/1'},{filename:'a.pdf',url:'http://workspace.synk.im/a.pdf'},{filename:'a.pdf',url:'https://user@workspace.synk.im/a.pdf'},
-    {filename:'a.pdf',url:ORIGIN+'/api/1',chain:['https://evil.invalid/a.pdf',ORIGIN+'/api/1']},{filename:'a.pdf',url:'file:///C:/a.pdf'}]){
+    {filename:'a.pdf',url:ORIGIN+'/api/1',chain:['https://evil.invalid/a.pdf',ORIGIN+'/api/1']},{filename:'a.pdf',url:'file:///C:/a.pdf'},{filename:'설치.exe',url:'https://evil.invalid/a.exe'}].map(x=>[OUTSIDE,x])]){
     const before=f.dialogs.length,item=fakeItem(given);event=preventable();jar.emit('will-download',event,item,c);
     assert.equal(event.defaultPrevented,true,JSON.stringify(given));assert.equal(item.saveOptions,null);
-    assert.equal(f.dialogs.length,before+1);assert.equal(f.dialogs.at(-1).options.message,'이 파일은 앱에서 저장할 수 없어요.');assert.equal(f.dialogs.at(-1).win,f.parent);
+    assert.equal(f.dialogs.length,before+1);assert.equal(f.dialogs.at(-1).options.message,reason,JSON.stringify(given));assert.equal(f.dialogs.at(-1).win,f.parent);
   }
   assert.equal(f.app.busy(),false);
   const other=fakeContents();event=preventable();jar.emit('will-download',event,fakeItem(),other);assert.equal(event.defaultPrevented,false,'another contents\' download is not this handler\'s');
