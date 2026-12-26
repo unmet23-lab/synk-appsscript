@@ -50,7 +50,7 @@ export async function mount(el, { deck, skin, lang, calm, mute, best, onward, on
 - `leave()`는 소리와 그림판과 듣개를 모두 놓아준다. 앱은 같은 자리에서 게임을 몇 번이고 다시 앉힌다.
 - 혼자 열 때의 주소는 `index.html?deck=level-u13&skin=level&lang=mn`.
 
-끝나면 `onEnd(result)`를 한 번 부른다.
+한 판이 끝날 때마다 `onEnd(result)`를 한 번 부른다. 끝 화면에서 다시 하면 그 판이 끝날 때 또 부른다. 앱은 부를 때마다 바로 적으니, 끝 화면에서 앱이 닫혀도 그 판의 공부는 남는다. 한 자리에서 이어 한 판들은 한 결과로 모으고, 앞 판에 나온 말은 앞 판의 답을 처음 답으로 센다.
 
 ```js
 {
