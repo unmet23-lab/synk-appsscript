@@ -749,13 +749,15 @@ async function 나간글적기(c, ws, 닫은때) {
     const 나간 = 그분.filter((r) => (c.rowIds || []).includes(r.id) && ['replied', 'closed'].includes(r.status) && String(r.replyDraft || '').trim()
       && 기록.has(r.id) && !(기록.get(r.id).at > 끝) && 남의발송(c, r, 기록)).sort((가, 나) => 기록.get(나.id).at - 기록.get(가.id).at)[0];
     if (!나간) return '';
-    const { at, subject: 적힌제목, print } = 기록.get(나간.id), subject = 제목꼴(c.draft?.subject) === 적힌제목 ? c.draft.subject : 적힌제목;
-    const 맞나 = (제목, 본문) => crypto.createHash('sha256').update(`${제목}\0${본문}`).digest('hex').slice(0, 12) === print;
-    const 글 = !print || 맞나(subject, String(나간.replyDraft)) ? { subject, body: 나간.replyDraft } : 맞나(c.draft?.subject, c.draft?.body) ? c.draft : null;
+    // 발송 기록의 제목은 앞 120자까지다. 적힌 제목으로 맞지 않으면 처음 제목 전체로 한 번 더 견준다(서버는 겹친 빈칸을 한 칸으로 줄여 보낸다)
+    const { at, subject: 적힌제목, print } = 기록.get(나간.id), 본문 = String(나간.replyDraft), 처음제목 = String(c.draft?.subject || '').replace(/\s+/g, ' ').trim();
+    const 맞나 = (제목, 글) => crypto.createHash('sha256').update(`${제목}\0${글}`).digest('hex').slice(0, 12) === print;
+    const 제목 = print ? [적힌제목, 처음제목].find((s) => 맞나(s, 본문)) : 제목꼴(처음제목) === 적힌제목 ? 처음제목 : 적힌제목;
+    const 글 = 제목 ? { subject: 제목, body: 본문 } : 맞나(처음제목, c.draft?.body) ? { subject: 처음제목, body: c.draft.body } : null;
     if (!글) return '';
     const 가림글 = (s, 최대) => 손님글다듬기(s, 최대, 손님이름들(그분)).trim();
     c.sentByHand = { at: new Date(at).toISOString(), subject: 가림글(글.subject, 200), body: 가림글(글.body, 6000) };
-    return c.sentByHand.subject === 가림글(c.draft?.subject, 200) && c.sentByHand.body === 가림글(c.draft?.body, 6000) ? '그대로' : '고침';
+    return c.sentByHand.subject === 가림글(처음제목, 200) && c.sentByHand.body === 가림글(c.draft?.body, 6000) ? '그대로' : '고침';
   } catch { return ''; }
 }
 

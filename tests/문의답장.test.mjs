@@ -1701,14 +1701,21 @@ test('직접 보내신 답장: 서버가 「직접 보냄」으로 닫은 초안
     assert.doesNotMatch(JSON.stringify(원장읽기(p.dir).cards[카드.fingerprint].sentByHand || ''), /저장만 해 둔/);
   }
   // 서버의 발송 기록은 제목을 120자까지만 남긴다. 더 긴 제목의 초안도 본문만 고쳐 보냈으면 나간 글로 알아본다(12-26)
-  for (const 길이 of [120, 121, 150]) {
+  const 길게 = (길이) => (s) => s.padEnd(길이, 'а'), 두칸 = (s) => s.replace(' ', '  '), 한칸 = (s) => s.replace('  ', ' ');
+  for (const [초안제목, 보낸제목 = (s) => s, 덧붙임 = '\n\nБаярлалаа.'] of [
+    [길게(120)], [길게(121)], [길게(150)],
+    // 끝말만 덜어 딱 120자로 보냈거나, 서버가 겹친 빈칸을 한 칸으로 줄여 보낸 제목
+    [길게(126), (s) => s.slice(0, 120)], [두칸, 한칸], [두칸, 한칸, ''],
+  ]) {
     const p = 판(t), ws = 가짜작업실(고정행들()), 쓰기 = 가짜초안쓰기();
-    await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: async (...a) => { const d = await 쓰기(...a); d.draft.subject = d.draft.subject.padEnd(길이, 'а'); return d; } });
+    await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: async (...a) => { const d = await 쓰기(...a); d.draft.subject = 초안제목(d.draft.subject); return d; } });
     const 카드 = 항목들(p).find((x) => 원장읽기(p.dir).cards[x.fingerprint].rowIds.includes('a2')), 초안 = 원장읽기(p.dir).cards[카드.fingerprint].draft;
-    assert.equal(초안.subject.length, 길이, '시험 전제');
-    직접보냄(p, ws, 카드, 'a2', { subject: 초안.subject, body: 초안.body + '\n\nБаярлалаа.' }, 지금 + 30 * 60_000);
+    const 보낸 = { subject: 보낸제목(초안.subject), body: 초안.body + 덧붙임 };
+    직접보냄(p, ws, 카드, 'a2', 보낸, 지금 + 30 * 60_000);
     await 실행(p, ['결정처리', '--실행'], { ws, now: 지금 + 40 * 60_000 });
-    assert.match(원장읽기(p.dir).cards[카드.fingerprint].sentByHand?.body || '', /Баярлалаа/, String(길이));
+    assert.deepEqual([원장읽기(p.dir).cards[카드.fingerprint].sentByHand?.subject, 동기.액션항목(항목들(p).find((x) => x.token === 카드.token)).meta.resultSummary],
+      [보낸.subject, 덧붙임 ? '직접 보내신 답장이에요. 이 초안은 보내지 않고 닫았어요.' : '이 초안을 그대로 보내셨어요.']);
+    assert.equal((원장읽기(p.dir).cards[카드.fingerprint].sentByHand?.body || '').includes('Баярлалаа'), Boolean(덧붙임));
   }
   // 그냥 보내지 않기로 하신 카드에는 적지 않는다. 그 뒤에 온 다른 메일을 그 초안을 고친 글로 잘못 잇지 않게 한다
   {

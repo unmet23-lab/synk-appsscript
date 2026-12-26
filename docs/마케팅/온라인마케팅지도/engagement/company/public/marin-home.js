@@ -524,8 +524,9 @@ function wsRoomEnabled(room){
 // 선택 규칙: workspaceInbox.sel은 사용자 사건 처리기와 그 요청의 응답 안에서만 바뀐다(처음 고름 한 번만 예외). 그리기는 읽기만 한다.
 // 층 규칙: 위에 무언가 열려 있는지는 workspace.js의 wsLayerOpen() 하나로 본다.
 const WS_BANDS=['급한 일','답을 기다리는 사람','오늘 챙길 일','나머지'];
-// 순위가 놓이는 띠. 검토 중인 문의도 답장이 나가기 전에는 답을 기다리는 손님이라 신규 바로 뒤, 같은 띠에 선다. 우리가 손님의 시안 확인을 기다리는 알림은 급해지기 전에는 오늘 챙길 일이다.
-function wsBandOf(item){const band=Math.min(3,Math.max(0,Number(item.rank)||0));return item.kind!=='crm'?band:band&&String(item.crm?.id||'').startsWith('crm-rem:pulse-preview:')?2:Math.min(band,1);}
+// 순위가 놓이는 띠. 검토 중인 문의도 답장이 나가기 전에는 답을 기다리는 손님이라 신규 바로 뒤, 같은 띠에 선다. 서버가 챙겨 준 알림(시안 확인, 유학 마감)은 급해지기 전에는
+// 오늘 챙길 일이고, 오늘 연락하기로 약속한 고객만 답을 기다리는 사람이다.
+function wsBandOf(item){const band=Math.min(3,Math.max(0,Number(item.rank)||0));return item.kind!=='crm'?band:band&&/^crm-rem:(?!pulse-followup:)/.test(item.crm?.id||'')?2:Math.min(band,1);}
 const WS_NOTE_BANDS=[['tips','방금 고른 시안','공유 게시물 화면'],['schedule','다가오는 일정','ACADEMY와 LIFE 화면'],['sns','AI가 확인 중인 SNS','SNS 화면']];
 const WS_NOTE_LIMIT=40;
 const WS_KEY_GROUP={crm:'crm',tip:'tips',client:'clients',chat:'messenger',work:'schedule',sns:'sns'};

@@ -209,7 +209,8 @@ export function createCrmActions({
     const theirs = items.filter((r) => r && normalizeEmail(r.email || '') === lineKey), inCard = new Set(rows.map((r) => r.id)), since = Date.parse(at);
     const before = (time) => Date.parse(time) <= since;
     if (theirs.some(rightsRow)) return NEWS.rights;
-    if (theirs.some((r) => !inCard.has(r.id) && ['consultation', 'vendor'].includes(r.routing?.kind) && !(before(r.importedAt || r.createdAt) && before(r.submittedAt || r.createdAt)))) return NEWS.newer;
+    // 앞서 고쳤지만 뒤늦게 들어온 글(editedAt)도 초안을 쓸 때는 보지 못한 글이다
+    if (theirs.some((r) => !inCard.has(r.id) && ['consultation', 'vendor'].includes(r.routing?.kind) && [r.importedAt || r.createdAt, r.submittedAt || r.createdAt, r.editedAt || at].some((when) => !before(when)))) return NEWS.newer;
     const sent = theirs.map((r) => replySentMs(r.id));
     if (sent.includes(undefined)) return NEWS.unread;
     if (sent.some((ms) => ms !== null && !(ms <= since))) return NEWS.replied;
@@ -263,7 +264,7 @@ export function createCrmActions({
   // 중계의 답을 잃어 나갔는지 모르는 답장은 그 문의에 replyUnsure(열쇠, 때, 제목)로 남는다. 같은 글은 열쇠가 같아 다시 눌러도 한 통이지만, 다른 글이면 두 통이 될 수 있다
   // (고친 글이 나갔는지 모르는 채 승인함의 처음 초안을 승인하는 때). 그래서 이 분께 다른 글을 보내기 전에 중계에 묻는다. 나갔으면 그 문의를 답한 것으로 적고 멈추고,
   // 나가지 않았으면 표시를 지우고 보낸다. 아직 모르면 사람에게는 까닭을 알리고, PC가 보내는 답장은 중계가 꺼졌을 때처럼 나중에 다시 하게 한다(true)
-  async function settleUnsure(user, lineKey, key, byHand, context) {
+  async function settleUnsure(user, lineKey, key, { byHand, asIs }, context) {
     const marks = new Map();
     for (const { id, replyUnsure: unsure } of store.all(CRM_KINDS.inquiryMeta)) {
       if (!unsure || unsure.key === key) continue;
@@ -283,8 +284,11 @@ export function createCrmActions({
         }
         throw fail('앞서 누르신 답장이 이미 나갔어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_MEANWHILE');
       }
-      // 보내다 끊긴 메일은 중계도 이레 동안 모른다고만 답한다. 담당자가 보낸 편지함을 보고 나면 다시 보낼 수 있게 한다
-      const checked = byHand && state === 'sending' && Date.parse(nowIso()) - Date.parse(unsure.at) > 10 * 60000;
+      // 보내다 끊긴 메일은 중계도 이레 동안 모른다고만 답한다. 담당자가 보낸 편지함을 보고 나면 다시 보낼 수 있게 한다.
+      // 창을 열지 않고 누르는 「이대로 보내기」는 그러지 않는다. 중계가 발송 기록을 지울 만큼 지난 「나가지 않았다」도 믿지 않는다
+      const passed = Date.parse(nowIso()) - Date.parse(unsure.at);
+      if (asIs && (state === 'sending' || passed > RELAY_KEEPS)) throw fail(MAIL_CUT, 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
+      const checked = byHand && state === 'sending' && passed > 10 * 60000;
       if (state !== 'none' && !checked) {
         if (!byHand) return true;
         throw fail('앞서 누르신 답장이 나갔는지 아직 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.', 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
@@ -319,6 +323,8 @@ export function createCrmActions({
       { subject, body:prepared?.body??body, lineKey, line, seenRevision, prepared, byHand }));
   }
 
+  // 중계가 발송 기록을 지울 만큼(7일, relay.gs KEEP_MS. 하루 앞서 본다) 지나면 「나가지 않았다」를 믿을 수 없다
+  const RELAY_KEEPS = 6 * 86400000;
   const MAIL_CUT = '메일을 보내던 중 끊겨 나갔는지 알 수 없어요. 회사 메일의 보낸 편지함을 확인해 주세요. 나가지 않았으면 10분 뒤에 글을 조금 고쳐 다시 보내 주세요.';
   // 받는 분의 줄에 선 뒤의 보내기. 줄을 기다린 사이 앞 보내기가 이 문의나 그 분의 다른 문의를 바꿨을 수 있어 문의를 다시 읽고 번호와 발송 기록을 본다
   async function sendInquiryReplyInLine(user, inquiryId, input, context, { subject, body, lineKey, line, seenRevision, prepared, byHand }) {
@@ -327,11 +333,11 @@ export function createCrmActions({
       if(liveUser(user,{write:true}).role!=='admin')throw changedQuote();
     }
     const replyKey = 'inquiry-reply:' + inquiryId + ':' + sha256(subject + '\0' + body).slice(0, 12);
+    const asIs = byHand && input.asIs === true;
     // 중계에 묻는 동안 바뀐 것은 아래에서 다시 읽어 본다
-    if (pulseMail?.active?.() && await settleUnsure(user, lineKey, prepared ? '' : replyKey, byHand, context)) return { ok: false, relayOff: true };
+    if (pulseMail?.active?.() && await settleUnsure(user, lineKey, prepared ? '' : replyKey, { byHand, asIs }, context)) return { ok: false, relayOff: true };
     // 나갔는지 모르게 된 답장을 다시 누른 것이면 그것부터 중계에 묻는다. 이미 나갔으면 다시 보내 달라고 하지 않고, 그사이 온 새 글과 상관없이 아래에서 나간 것으로 적는다.
     // 아직 모르면 「보내지 않았어요」라고 하지 않는다
-    const asIs = byHand && input.asIs === true;
     const lost = byHand ? readInquiryMeta(inquiryId)?.replyUnsure : null, repeat = lost?.key === replyKey;
     const pressed = repeat && pulseMail?.active?.() ? await pulseMail.sentState?.(replyKey) : 'none';
     const detail = websiteInquiries.get(user, inquiryId);
@@ -366,8 +372,8 @@ export function createCrmActions({
     checkExpectSent(input.expectSent);
     checkExpectRevisions(user, input.expectRevisions, lineKey);
     checkNoUnseenRows(user, input.expectSent, lineKey);
-    // 중계가 꺼져 물을 수 없거나, 중계가 발송 기록을 지울 만큼(7일, relay.gs KEEP_MS. 하루 앞서 본다) 지나 「나가지 않았다」를 믿을 수 없으면 다시 보내지도 PC에 넘기지도 않는다
-    if (repeat && pressed !== 'sent' && (!pulseMail?.active?.() || Date.parse(nowIso()) - Date.parse(lost.at) > 6 * 86400000)) throw fail(MAIL_CUT, 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
+    // 중계가 꺼져 물을 수 없거나 발송 기록이 지워질 만큼 지났으면 다시 보내지도 PC에 넘기지도 않는다
+    if (repeat && pressed !== 'sent' && (!pulseMail?.active?.() || Date.parse(nowIso()) - Date.parse(lost.at) > RELAY_KEEPS)) throw fail(MAIL_CUT, 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
     if(prepared&&(!pulseMail?.active?.()||typeof pulseMail.sendDirect!=='function'))return {ok:false,relayOff:true};
     const [mailLocal, mailDomain] = recipientEmail.split('@');
     const mailtoUrl = `mailto:${encodeURIComponent(mailLocal)}@${encodeURIComponent(mailDomain)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
