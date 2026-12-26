@@ -47,7 +47,8 @@ export async function open({ size = [390, 844], lang = 'ko', userAgent, now = NO
     const inside = url.pathname.startsWith(PAGE), file = inside ? path.join(dist, url.pathname.slice(PAGE.length) || 'index.html') : url.pathname.startsWith('/assets/me/') ? path.join(me, url.pathname.slice(11)) : path.join(PUBLIC, url.pathname);
     if (!inside && !url.pathname.startsWith('/assets/')) return ok('<!doctype html><title>다른 쪽</title>', 'text/html');
     if (url.pathname.startsWith('/assets/favicon-synk-')) return route.fulfill({ status: 204 }); // 공개본에만 있는 그림이다
-    if (!fs.existsSync(file)) { errors.push(`없는 파일 ${url.pathname}`); return route.fulfill({ status: 404, body: '' }); }
+    // 공개된 서버처럼 이름이 꼭 같은 파일만 내준다. 윈도우는 크고 작은 글자와 끝의 빗금을 가리지 않고 있다고 답한다
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile() || path.basename(fs.realpathSync.native(file)) !== (url.pathname.split('/').pop() || 'index.html')) { errors.push(`없는 파일 ${url.pathname}`); return route.fulfill({ status: 404, body: '' }); }
     return ok(fs.readFileSync(file), MIME[path.extname(file)] ?? 'application/octet-stream');
   });
   await page.clock.setFixedTime(new Date(now));
