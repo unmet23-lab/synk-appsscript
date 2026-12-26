@@ -373,10 +373,13 @@ export function agendaErrorSay(res) {
 
 const RESULT_META = Object.freeze({
   pending: { label: '예정됨', tone: 'muted' },
-  requested: { label: '요청 완료', tone: 'info' },
-  completed: { label: '진행 완료', tone: 'ok' },
-  declined: { label: '상대방 거절', tone: 'danger' },
+  past: { label: '지난 약속', tone: 'muted' },
+  requested: { label: '자료 보내기로 함', tone: 'info' },
+  completed: { label: '잘 마침', tone: 'ok' },
+  declined: { label: '거절하심', tone: 'danger' },
 });
+/* 답을 적지 않은 채 시각이 지난 약속을 「예정됨」이라고 하지 않는다 */
+const resultMeta = ev => RESULT_META[ev.result === 'pending' && ev.end <= Date.now() ? 'past' : ev.result] || RESULT_META.pending;
 
 const SYNC_META = Object.freeze({
   local: { label: '이 PC에만 저장됨', tone: 'muted' },
@@ -1090,9 +1093,9 @@ export function createSolioAgenda({
   }
   function eventStateWord(ev) {
     if (ev.cancelled) return '취소됨';
-    if (ev.declined) return '상대방 거절';
+    if (ev.declined) return RESULT_META.declined.label;
     if (ev.sync === 'conflict' || ev.sync === 'error') return (SYNC_META[ev.sync] || SYNC_META.local).label;
-    return (RESULT_META[ev.result] || RESULT_META.pending).label;
+    return resultMeta(ev).label;
   }
   function freeWords(minutes) {
     const total = Math.round(minutes);
@@ -1228,9 +1231,9 @@ export function createSolioAgenda({
       if (ev.cancelled) {
         badges.append(makeBadge('취소됨', 'muted'));
       } else if (ev.declined) {
-        badges.append(makeBadge('상대방 거절', 'danger'));
+        badges.append(makeBadge(RESULT_META.declined.label, 'danger'));
       } else {
-        const rm = RESULT_META[ev.result] || RESULT_META.pending;
+        const rm = resultMeta(ev);
         badges.append(makeBadge(rm.label, rm.tone));
       }
       if (st.compartment === 'company' && hasRemoteCopyState(ev.sync)) {
@@ -1254,7 +1257,7 @@ export function createSolioAgenda({
     const titleBox = mk('div');
     titleBox.append(
       mk('h4', 'ag-detail-title', sel.title),
-      mk('p', 'ag-detail-meta', `${formatKoreanRange(sel.start, sel.end, selZone)} (${sel.minutes}분, 시간대 ${selZone})`)
+      mk('p', 'ag-detail-meta', `${formatKoreanRange(sel.start, sel.end, selZone)} (${sel.minutes}분${selZone === st.zone ? '' : `, 시간대 ${selZone}`})`)
     );
     const moveParts = [];
     if (sel.before > 0) moveParts.push(`앞 이동 ${sel.before}분`);
@@ -1265,9 +1268,9 @@ export function createSolioAgenda({
 
     const detBadges = mk('div', 'ag-badges');
     if (sel.cancelled) detBadges.append(makeBadge('취소된 약속', 'muted'));
-    else if (sel.declined) detBadges.append(makeBadge('거절 유지 중', 'danger'));
+    else if (sel.declined) detBadges.append(makeBadge(RESULT_META.declined.label, 'danger'));
     else {
-      const rm = RESULT_META[sel.result] || RESULT_META.pending;
+      const rm = resultMeta(sel);
       detBadges.append(makeBadge(rm.label, rm.tone));
     }
     if (st.compartment === 'company') {
@@ -1281,8 +1284,9 @@ export function createSolioAgenda({
       det.append(mk('p', 'ag-detail-notes', sel.notes));
     }
 
-    // 준비 단계 체크 (steps)
-    if (sel.steps.length) {
+    // 준비 단계 체크 (steps). 이미 끝난 약속에서는 준비를 걷어 결과 단추가 바로 보이게 한다
+    const ended = sel.end <= Date.now();
+    if (sel.steps.length && !ended) {
       det.append(mk('span', 'ag-label', '준비와 이동 단계'));
       const stepUl = mk('ul', 'ag-step-list');
       for (const s of sel.steps) {
@@ -1314,7 +1318,7 @@ export function createSolioAgenda({
 
     // 결과 기록 및 거절 해제 동의
     if (!sel.cancelled) {
-      det.append(mk('span', 'ag-label', '진행 결과 기록'));
+      det.append(mk('span', 'ag-label', ended ? '어떻게 끝났나요?' : '결과 적기'));
       if (sel.declined) {
         const decBox = mk('div', 'ag-banner ag-banner-err');
         decBox.append(mk('p', '', '상대방이 거절한 약속입니다. 다시 연락해도 된다는 뜻을 직접 확인한 뒤에만 거절 표시를 풀 수 있습니다.'));
@@ -1341,9 +1345,9 @@ export function createSolioAgenda({
           return b;
         };
         resRow.append(
-          mkRes('요청 완료', 'requested'),
-          mkRes('진행 완료', 'completed'),
-          mkRes('상대방 거절', 'declined')
+          mkRes('잘 마쳤어요', 'completed'),
+          mkRes('자료를 보내기로 했어요', 'requested'),
+          mkRes('거절하셨어요', 'declined')
         );
         if (sel.result !== 'pending') {
           resRow.append(mkBtn('예정 상태로 되돌리기', 'ag-btn', 'set-result', `${sel.id}|pending`, locked));
@@ -2755,6 +2759,7 @@ export function createSolioAgenda({
         st.confirmAllowId = '';
         st.confirmRemoveCopyId = '';
         paintListAndDetail();
+        revealDetail();
         return;
       case 'edit-event': {
         const ev = st.events.find(x => x.id === arg);
@@ -2864,6 +2869,11 @@ export function createSolioAgenda({
     agMenu = null;
     if (back && from?.isConnected) { try { from.focus({ preventScroll: true }); } catch { from.focus?.(); } }
     return true;
+  }
+  /* 좁은 창에서는 고른 약속의 자세히가 목록 아래에 선다. 보이지 않는 자리에서 바뀌지 않게 거기까지 내려간다 */
+  function revealDetail() {
+    const det = root.querySelector?.('.ag-detail'), pick = selectedPick(listHost)?.getBoundingClientRect?.(), at = det?.getBoundingClientRect?.();
+    if (pick && at && at.top >= pick.bottom) det.scrollIntoView?.({ block: 'start' });
   }
   function selectedPick(host) {
     return [...host.querySelectorAll('[data-ag-act="select-event"]')].find(b => b.dataset.agArg === st.selectedId) || null;
@@ -3006,6 +3016,7 @@ export function createSolioAgenda({
         if (target) {
           try { target.focus({ preventScroll: true }); } catch { target.focus?.(); }
         }
+        revealDetail();
       });
     },
     focusFromToday(hint = {}) {

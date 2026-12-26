@@ -71,28 +71,37 @@ const DAYS = {
   // 폴더는 이어 두었고 끝난 주문만 있다. 챙길 일이 하나도 없는 낮이다
   quiet: { title: '할 일이 없는 날', args: ['--orb-qa-work'], firstrun: true, clean: true, site: 'ok', folder: { 주문: '주문번호,거래처,품목,수량,단위,상태\n03,꽃집,미니 케이크,4,개,완료\n' }, build: async s => { s.on('2026-12-21'); await s.run({ action: 'connect' }); await s.studio('open'); s.to(22, 9); } },
 };
-/* 저녁달(2026-12-25). 하루 기록과 일정은 임시 폴더의 진짜 본체(solio-moon.cjs, solio-agenda.cjs)가 답하고, 지난 밤과 약속은 지어낸 것이다. 받아쓰기는 정해 둔 글을 돌려주고,
+/* 저녁달(2026-12-25). 하루 기록과 일정, 일정 카드가 여는 치프 방은 임시 폴더의 진짜 본체(solio-moon.cjs, solio-agenda.cjs, solio-chief-host.cjs)가 답하고, 지난 밤과 약속은 지어낸 것이다. 받아쓰기는 정해 둔 글을 돌려주고,
    SYNK_MOON_KIT에 받아 둔 받아쓰기 폴더를 주면 이 PC에서 진짜로 받아 적는다(파일을 새로 받지 않는다) */
 const SAID = '다온상점 사장님이 금요일 말고 다음 주 화요일에 보재. 단가는 좀 깎아 달라 하고. 오늘 진짜 힘들었다.';
 const NIGHTS = ['오늘 딸기가 달았다. 손님들이 먼저 알아봤다.', '비가 와서 조용했다. 대신 장부를 다 맞췄다.', '새 오븐이 들어왔다. 첫 판은 태웠고 둘째 판부터 됐다.', '이지은 님이 케이크 사진을 보내 주셨다. 기분이 좋았다.', '레몬 크림을 다시 만들어 봤다. 조금 덜 달게 하는 게 맞다.', '손님이 몰려서 점심을 못 먹었다. 내일은 도시락을 싸야겠다.', '한빛 유치원에 간식 마흔 개를 보냈다. 아이들이 좋아했다고 한다.'];
-let moonHome = null, moonAt = 0;
+const moons = new Map(); let moonAt = 0;
 function realEar() {
   const dir = process.env.SYNK_MOON_KIT; if (!dir) return null;
   const { createKit, createTranscriber } = require('../src/solio-call-stt.cjs'), kit = createKit({ dir: path.resolve(dir), keep: true }), t = createTranscriber({ kit, ffmpeg: null, topics: () => null });
   return { ready: async how => { const why = await kit.prepare(how); return why === 'ready' ? true : { why }; }, dictate: t.dictate };
 }
-async function moonHost(at) {
+/* 날마다 제 일정을 갖는다. 하루를 새로 열면(fresh) 새로 서고, 저녁과 다음 날 아침은 앞서 연 그대로 잇는다 */
+function moonHost(day, at, fresh = false) {
   if (at) moonAt = at;
-  if (moonHome) return moonHome;
+  if (fresh || !moons.has(day)) moons.set(day, moonBuild(day));
+  return moons.get(day);
+}
+async function moonBuild(shop) {
   const { createMoon } = require('../src/solio-moon.cjs'), { createAgenda } = require('../src/solio-agenda.cjs'), { createAgendaStorage } = require('../src/solio-agenda-store.cjs'), userData = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'synk-moon-day-'));
   process.once('exit', () => fs.rmSync(userData, { recursive: true, force: true }));
-  const zone = 'Asia/Seoul', seat = { userData, safeStorage: { isEncryptionAvailable: () => true, encryptString: v => Buffer.from(v), decryptString: v => v.toString() }, getAuthState: () => ({ signedIn: true, account: { synk_user_id: ACCOUNT }, sessionGeneration: 1 }), zone, now: () => moonAt };
+  let back = 0;   // 어제 끝난 상담을 심는 동안만 시계를 이틀 돌려 둔다
+  const zone = 'Asia/Seoul', seat = { userData, safeStorage: { isEncryptionAvailable: () => true, encryptString: v => Buffer.from(v), decryptString: v => v.toString() }, getAuthState: () => ({ signedIn: true, account: { synk_user_id: ACCOUNT }, sessionGeneration: 1 }), zone, now: () => moonAt - back };
   const days = {}; for (let n = 1; n <= 40; n++) if (n % 6 !== 4) { const d = new Date(moonAt - n * D); days[d.toLocaleDateString('sv-SE', { timeZone: zone })] = { say: NIGHTS[(n * 5) % NIGHTS.length], at: +d }; }
   await createAgendaStorage(userData, seat.safeStorage).write(ACCOUNT, 'company', { v: 1, days }, () => true, 'moon');
   const agenda = createAgenda({ ...seat, canNotify: () => false }), stt = realEar() ?? { ready: async ({ onGet }) => { for (let p = 0; p <= 100; p += 25) { onGet(p); await new Promise(r => setTimeout(r, 60)); } return true; }, dictate: async () => SAID };
-  const put = async (title, days_, time) => { const l = await agenda.invoke({ action: 'list', compartment: 'company' }), day = new Date(moonAt + days_ * D).toLocaleDateString('sv-SE', { timeZone: zone }); await agenda.invoke({ action: 'save', compartment: 'company', session: l.session, revision: l.revision, title, start: Date.parse(`${day}T${time}:00+09:00`), minutes: 60, before: 0, after: 0, notes: '' }); };
-  await put('한빛 유치원 배달', 1, '10:30'); await put('다온상점 미팅', 3, '14:00'); await put('이지은 찾아가기', 4, '11:00'); await put('크림 발주', 7, '14:00');
-  return moonHome = { moon: createMoon({ ...seat, stt }), agenda };
+  const put = async (title, days_, time) => { const l = await agenda.invoke({ action: 'list', compartment: 'company' }), day = new Date(seat.now() + days_ * D).toLocaleDateString('sv-SE', { timeZone: zone }); await agenda.invoke({ action: 'save', compartment: 'company', session: l.session, revision: l.revision, title, start: Date.parse(`${day}T${time}:00+09:00`), minutes: 60, before: 0, after: 0, notes: '' }); };
+  // 가게를 처음 켠 날과 할 일이 없는 날에는 약속도 없다
+  if (['usual', 'busy'].includes(shop)) { back = 2 * D; await put('가온 상담', 1, '15:00'); back = 0; }
+  if (['usual', 'busy'].includes(shop)) for (const [title, days_, time] of [['이지은 전화', 0, '16:00'], ['한빛 유치원 배달', 1, '10:30'], ['다온상점 미팅', 3, '14:00'], ['이지은 찾아가기', 4, '11:00'], ['크림 발주', 7, '14:00']]) await put(title, days_, time);
+  // 부서와 부서 기능은 두지 않는다. 방을 열고 약속을 보는 데는 들지 않는다
+  const none = async () => ({ ok: false, code: 'NOT_AVAILABLE' }), chief = require('../src/solio-chief-host.cjs').createSolioChiefHost({ ...seat, office: { snapshot: none, act: none }, appRoot: APP });
+  return { moon: createMoon({ ...seat, stt }), agenda, chief: { invoke: ({ call, input }) => (Object.hasOwn(chief.channelByMethod, call) ? chief[call](input) : { ok: false, code: 'VALUE' }) } };
 }
 const open = new Map(), KEEP = path.resolve(APP, '..', '.tmp', 'solio-day', String(PORT)), OPS = 'SolioOps';
 const SIG = createHash('sha256').update(fs.readFileSync(path.join(APP, 'tests', 'fixtures', 'solio-work-shop.cjs'))).update(JSON.stringify(FOLDER) + usual + DAYS.quiet.build + DAYS.quiet.folder.주문).digest('hex').slice(0, 16);
@@ -176,7 +185,7 @@ const after = (day, at) => `(()=>{
 
 async function page(day, hour = 0) {
   const s = await host(day, true), at = Number(s.clock.at) + hour * 36e5;
-  desk(day, at); await moonHost(at);
+  desk(day, at); await moonHost(day, at, !hour);
   await s.api.snapshot();
   const html = fs.readFileSync(path.join(APP, 'renderer', 'index.html'), 'utf8');
   const fixture = `(function(require,process){${fs.readFileSync(path.join(__dirname, 'orb-face-fixture.cjs'), 'utf8')}\n})(window.__dayRequire,{argv:window.__dayArgv,platform:'win32',versions:{}});`;
@@ -192,7 +201,7 @@ http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
     if (req.method === 'POST' && u.pathname === '/__day/ops') {
       const { day, what, input } = JSON.parse(await body(req));
-      if (what === 'moon') { const h = await moonHost(); return send(200, 'application/json; charset=utf-8', JSON.stringify(await h[input.to === 'moon' ? 'moon' : 'agenda'].invoke({ ...input.v, ...(typeof input.pcm === 'string' && input.pcm ? { pcm: Buffer.from(input.pcm, 'base64') } : {}) }))); }
+      if (what === 'moon') { const h = await moonHost(day); return send(200, 'application/json; charset=utf-8', JSON.stringify(await h[['moon', 'chief'].includes(input.to) ? input.to : 'agenda'].invoke({ ...input.v, ...(typeof input.pcm === 'string' && input.pcm ? { pcm: Buffer.from(input.pcm, 'base64') } : {}) }))); }
       if (!DAYS[day]) return send(404, 'application/json', '{"ok":false}');
       const s = await host(day);
       return send(200, 'application/json; charset=utf-8', JSON.stringify(await (what === 'run' ? s.api.run(input) : s.api.snapshot())));

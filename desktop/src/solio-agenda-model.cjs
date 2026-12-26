@@ -80,6 +80,14 @@ function reflow(events,external,now){
 function at(ms,zone){
   return new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(ms);
 }
+const clock=(ms,zone)=>{const [h,m]=at(ms,zone).split(':').map(Number);return (h<12?'오전 ':'오후 ')+(h%12||12)+'시'+(m?' '+m+'분':'');};
+function when(ms,now,zone){
+  const days=Math.round((Date.parse(dayKey(ms,zone))-Date.parse(dayKey(now,zone)))/DAY);
+  return ({'-2':'그저께','-1':'어제',0:'오늘',1:'내일',2:'모레'}[days]??new Intl.DateTimeFormat('ko-KR',{timeZone:zone,month:'long',day:'numeric',weekday:'long'}).format(ms))+' '+clock(ms,zone);
+}
+/* 저녁달은 치과와 배달, 발주, 입금까지 같은 일정에 적는다(2026-12-26). 상담 준비를 붙이고 끝난 뒤를 묻는 것은 만나서 이야기하는 약속과 준비 메모를 적어 둔 약속뿐이다 */
+const TALK=/미팅|회의(?!실)|상담(?!실)|면담|협의|간담회|컨설팅|인터뷰/,CARE=/병원|의원|치과|[내외]과(?!제)|피부과|소아과|검진|진료/;
+const talks=e=>!!e.notes||TALK.test(e.title)&&!CARE.test(e.title);
 function tasks(event,slots,previous=[],context=''){
   const note=event.notes||'등록한 상담 메모가 없습니다. 필요한 자료와 상대가 확인한 조건을 먼저 적어 주세요.';
   const when=dayKey(event.start,event.zone)+' '+at(event.start,event.zone);
@@ -95,40 +103,48 @@ function tasks(event,slots,previous=[],context=''){
 }
 function draft(e){
   if(e.cancelled||e.declined||e.result!=='requested'||e.sync==='conflict')return '';
-  return '안녕하세요. '+dayKey(e.start,e.zone)+' 미팅에서 요청하신 자료를 전달드립니다. 살펴보시고 추가로 필요한 내용이 있으면 알려 주세요. 감사합니다.';
+  const day=new Intl.DateTimeFormat('ko-KR',{timeZone:e.zone,month:'long',day:'numeric'}).format(e.start);
+  return '안녕하세요. '+day+' 미팅에서 요청하신 자료를 전달드립니다. 살펴보시고 추가로 필요한 내용이 있으면 알려 주세요. 감사합니다.';
 }
 function view(e,company){
   const {copy,history,...dto}=e;
   return {...dto,draft:company?draft(e):'',...(company&&copy?{remoteStart:copy.start,remoteEnd:copy.end}:{})};
 }
+/* 「오늘」에 세울 줄. 오늘 약속(go)은 한 줄에 모으고 뒤의 약속은 then에 싣는다. 준비(prep), 결과(result), 답장 초안(reply), 캘린더(sync)처럼 따로 할 일은 약속마다 하나씩 뒤에 선다 */
+const LEFT={brief:'상담 내용을 정리해 두면 됩니다.',quote:'제안과 견적을 준비해 두면 됩니다.',review:'자료와 장소를 확인해 두면 됩니다.'};
 function summary(data,now,zone,company){
   const today=dayKey(now,zone),current=data.events.filter(e=>!e.cancelled);
-  const sameDay=t=>dayKey(t,zone)===today;
-  const meetings=current.filter(e=>sameDay(e.start)&&e.end>now).sort((a,b)=>a.start-b.start);
-  const pending=company?data.events.filter(e=>e.cancelled&&e.copy).map(e=>({
-    id:e.id,at:now,title:'취소한 약속의 Google 사본 확인',detail:'Google 캘린더에서 사본을 유지할지 확인하세요.',urgent:false
-  })):[];
+  const sameDay=t=>dayKey(t,zone)===today,on=e=>e.end>now&&!e.declined&&e.result!=='completed';
+  const step=e=>e.start>now?e.steps.find(s=>!s.done&&(!s.start||s.start<=now||sameDay(s.start))):null;
+  // 자정을 넘기는 약속도 두 시간 안이면 오늘 약속에 넣는다
+  const ahead=current.filter(e=>on(e)&&(sameDay(e.start)||e.start-now<2*60*MINUTE)).sort((a,b)=>a.start-b.start);
+  // 이미 시작한 약속이 곧 올 약속을 가리지 않는다
+  const up=ahead.filter(e=>e.start>now),go=up[0]??ahead[0];
+  const rest=[],add=(e,kind,at,detail,urgent,more)=>rest.push({id:e.id,kind,title:e.title,start:e.start,at,detail,urgent,...more});
+  if(company)for(const e of data.events)if(e.cancelled&&e.copy)add(e,'sync',now,'Google 캘린더에서 사본을 유지할지 확인하세요.',false,{title:'취소한 약속의 Google 사본 확인'});
   for(const e of current){
-    if(e.sync==='conflict')pending.push({id:e.id,at:now,title:'Google 캘린더와 시간이 다릅니다',detail:'사본과 원래 일정을 대조하세요.',urgent:true});
-    else if(e.sync==='pending'||e.sync==='error')pending.push({id:e.id,at:now,title:'캘린더 사본 확인 필요',detail:'외부 변경이 반영되었는지 확인하세요.',urgent:true});
+    if(e.sync==='conflict')add(e,'sync',now,'사본과 원래 일정을 대조하세요.',true,{title:'Google 캘린더와 시간이 다릅니다'});
+    else if(e.sync==='pending'||e.sync==='error')add(e,'sync',now,'외부 변경이 반영되었는지 확인하세요.',true,{title:'캘린더 사본 확인 필요'});
     if(e.end<=now){
-      if(company&&e.result==='pending')pending.push({id:e.id,at:e.end,title:e.title,detail:'미팅이 어떻게 끝났나요?',urgent:false});
-      if(company&&draft(e))pending.push({id:e.id,at:e.end,title:e.title,detail:'요청받은 자료와 답장 초안을 검토하세요.',urgent:true});
+      // 사흘이 지나도 답이 없으면 더 묻지 않는다. 결과는 일정에서 언제든 적을 수 있다
+      if(company&&e.result==='pending'&&talks(e)&&now-e.end<3*DAY)add(e,'result',e.end,when(e.start,now,zone)+' 약속이었습니다. 어떻게 끝났나요?',false);
+      if(company&&draft(e))add(e,'reply',e.end,'보내기로 한 자료가 있습니다. 함께 보낼 글은 써 두었습니다.',true,{draft:draft(e)});
       continue;
     }
-    if(sameDay(e.start)||e.start-now<2*60*MINUTE){
-      const leave=interval(e).start;
-      pending.push({id:e.id,at:leave,title:e.title,detail:at(e.start,zone)+' 시작'+(e.before?', '+at(leave,zone)+' 출발':''),urgent:leave<=now+30*MINUTE});
-    }
-    if(e.start>now)for(const s of e.steps)if(!s.done&&(!s.start||s.start<=now||sameDay(s.start))){
-      pending.push({id:e.id,at:s.start??now,title:e.title,detail:s.label+(s.start?' '+dayKey(s.start,zone)+' '+at(s.start,zone):' 시간 부족'),urgent:!s.start||s.start<=now});
-    }
+    const s=on(e)&&e!==go?step(e):null;
+    if(s)add(e,'prep',s.start??now,when(e.start,now,zone)+' 약속입니다. '+(s.start&&!sameDay(e.start)?'오늘 ':'그 전에 ')+LEFT[s.key],false,{step:s.key});
   }
-  pending.sort((a,b)=>Number(b.urgent)-Number(a.urgent)||b.at<=now&&a.at<=now&&b.at-a.at||a.at-b.at);
-  const first=pending[0], next=meetings[0];
-  const briefing='오늘 남은 약속 '+meetings.length+'건'+(next?'  '+at(next.start,zone)+' '+next.title:'')+(first?'\n먼저 확인할 일  '+first.detail:'');
-  const row=first?{...first,detail:first.detail+(pending.length>1?' 외 '+(pending.length-1)+'건':'')}:null;
-  return {briefing,row};
+  rest.sort((a,b)=>Number(b.urgent)-Number(a.urgent)||b.at<=now&&a.at<=now&&b.at-a.at||a.at-b.at);
+  const rows=[...rest];
+  if(go){
+    const {id,title,start,before}=go,leave=interval(go).start,s=step(go);
+    rows.unshift({id,kind:'go',title,start,at:start,urgent:leave<=now+30*MINUTE,then:up.slice(1).map(({title,start})=>({title,start})),
+      detail:(start<=now?clock(start,zone)+'에 시작했습니다.':when(start,now,zone)+'입니다.')+(before&&leave>now?' '+clock(leave,zone)+'에 나서면 됩니다.':'')+(s?' 그 전에 '+LEFT[s.key]:'')});
+  }
+  const left=up.filter(e=>sameDay(e.start));
+  const briefing=(left.length?'오늘 남은 약속은 '+left.length+'건이고, 다음은 '+clock(left[0].start,zone)+' '+left[0].title+'입니다.':'오늘 남은 약속은 없습니다.')
+    +(rest[0]?'\n'+rest[0].title+', '+rest[0].detail:'');
+  return {briefing,row:rows[0]??null,rows:rows.slice(0,3)};
 }
 function due(data,now,zone,company){
   const cfg=data.settings,clock=at(now,zone),day=dayKey(now,zone);
@@ -141,6 +157,8 @@ function due(data,now,zone,company){
     if(e.cancelled||e.sync==='conflict'||e.end<=now)continue;
     const leave=interval(e).start;
     if(now>=leave&&now<Math.min(e.before?e.start:e.end,leave+15*MINUTE))add('leave:'+e.id+':'+leave,e.before?'departure':'start');
+    // 나설 시각을 적지 않은 약속은 시작할 때만 울리면 늦다. 30분 앞에 한 번 먼저 알린다
+    if(!e.before&&now>=leave-30*MINUTE&&now<leave-15*MINUTE)add('soon:'+e.id+':'+leave,'soon');
     if(e.start>now)for(const s of e.steps){
       if(!s.done&&s.start&&now>=s.start&&now<s.end)add('task:'+e.id+':'+s.key+':'+s.start,'task');
     }
@@ -148,4 +166,4 @@ function due(data,now,zone,company){
   if(clock>=cfg.morning&&summary(data,now,zone,company).row)add('morning:'+day,'morning');
   return out;
 }
-module.exports={MINUTE,DAY,initial,preferences,fields,plain,interval,blocks,reflow,tasks,summary,due,view,at};
+module.exports={MINUTE,DAY,initial,preferences,fields,plain,interval,blocks,reflow,talks,tasks,summary,due,view,at};

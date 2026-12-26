@@ -40,6 +40,7 @@ export function howOf(a) {
   if (isObj(r.queue)) return r.queue.kind !== 'mark' ? '' : str(r.queue.key).startsWith('quote:') ? 'sent' : /봤|확인했/.test(label) ? 'seen' : '';
   if (w) return w.op === 'follow' ? (w.result === 'done' ? 'again' : 'left') : DID_OP[w.op] || '';
   if (o.mark) return o.mark === 'sent' || o.mark === 'seen' ? o.mark : '';
+  if (isObj(r.agenda)) return a.id === 'sent' ? 'sent' : '';
   if (o.choose) return /보냈|연락했|답했/.test(label) ? 'sent' : '';
   return isObj(o.money) && /받았/.test(label) ? 'paid' : '';
 }
@@ -354,6 +355,8 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     }
     // 가게 장부의 줄(solio-tax-ctl.mjs). 파일 고르기, 모르는 거래 정하기, 보냈어요가 모두 이 길이다
     if (isObj(r.tax)) return call(rec, still => h('tax', { ...r.tax }, still), { ends: a.ends === true, quiet: a.quiet === true, via: 'tax' });
+    // 일정에 바로 적는 답(챙겼어요, 잘 마쳤어요, 보냈어요). 되돌리기도 일정에 다시 적는다
+    if (isObj(r.agenda)) return call(rec, still => h('agenda', { ...r.agenda }, still), { ends: a.ends === true, via: 'agenda' });
     // 모은 공고의 원문: 줄은 남고 결과 한 줄(열었음, 열지 않은 까닭)이 그 줄에 선다
     if (isObj(r.collect)) return call(rec, still => h('collect', { ...r.collect }, still));
     return false;

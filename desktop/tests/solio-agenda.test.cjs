@@ -227,3 +227,50 @@ test('Google PKCE and state, email mismatch, scope, duplicate response and etag 
   await assert.rejects(cal.put(acct,p),{code:'CAL_ACCOUNT'});
 });
 
+
+/* 저녁달에 말한 약속(2026-12-26): 치과에 「제안과 견적 준비」가 붙고, 다녀온 뒤에도 「미팅이 어떻게 끝났나요?」가 며칠씩 남았다 */
+const said={minutes:60,before:0,after:0,notes:''},on=(d,h)=>wallTime(d,h,zone);
+const rowsAt=async(f,d,h)=>{f.setTime(on(d,h));return (await f.run('today')).rows;};
+test('만나서 이야기하는 약속에만 상담 준비를 붙이고 끝난 뒤를 묻는다',async t=>{
+  for(const [title,talk] of [['치과',false],['치과 상담',false],['크림 발주',false],['한빛 유치원 배달',false],['월세 입금',false],['이지은 전화',false],['회의실 청소',false],
+    ['다온상점 미팅',true],['국내과제 회의',true]]){
+    const f=fixture(t),s=await f.run('save',{...said,title,start:on('2027-01-15','14:00')},await f.run('list'));
+    assert.equal(s.ok,true,title);assert.equal(s.events[0].steps.length,talk?3:0,title);
+    const [go,...more]=await rowsAt(f,'2027-01-15','08:10');
+    assert.deepEqual([go.kind,go.title,go.start,more.length],['go',title,on('2027-01-15','14:00'),0]);
+    assert.match(go.detail,talk?/^오늘 오후 2시입니다\. 그 전에 .+ 됩니다\.$/:/^오늘 오후 2시입니다\.$/,title);
+    assert.deepEqual((await rowsAt(f,'2027-01-15','16:30')).map(r=>[r.kind,r.detail]),talk?[['result','오늘 오후 2시 약속이었습니다. 어떻게 끝났나요?']]:[],title);
+    assert.deepEqual(await rowsAt(f,'2027-01-19','09:00'),[],title+': 사흘이 지나면 더 묻지 않는다');
+  }
+});
+test('메모를 적은 약속은 이름과 상관없이 준비를 챙기고, 앞서 치과에 붙어 저장된 준비는 읽을 때 뗀다',async t=>{
+  const f=fixture(t),s=await f.run('save',{...said,title:'꽃시장',notes:'수국 두 단 값 묻기',start:on('2027-01-15','14:00')},await f.run('list'));
+  assert.equal(s.events[0].steps.length,3);
+  const store=createAgendaStorage(f.userData,safeStorage),d=await store.read('alice','company');
+  Object.assign(d.events[0],{title:'치과',notes:''});await store.write('alice','company',d,()=>true);f.reboot();
+  assert.equal((await f.run('list')).events[0].steps.length,0);
+  assert.equal((await f.run('today')).row,null);
+});
+test('오늘 약속은 한 줄에 모이고, 이미 시작한 약속이 곧 올 약속을 가리지 않는다',async t=>{
+  const f=fixture(t);let s=await f.run('list');
+  for(const [title,h,before=0] of [['크림 발주','10:00'],['한빛 유치원 배달','11:30',30],['다온상점 미팅','15:00']]){
+    s=await f.run('save',{...said,title,before,start:on('2027-01-14',h)},s);assert.equal(s.ok,true,title);
+  }
+  const see=async h=>(await rowsAt(f,'2027-01-14',h)).map(r=>[r.kind,r.title,r.detail,r.urgent,(r.then||[]).map(x=>x.title)]);
+  const prep=['prep','다온상점 미팅','오늘 오후 3시 약속입니다. 그 전에 상담 내용을 정리해 두면 됩니다.',false,[]];
+  assert.deepEqual(await see('08:00'),[['go','크림 발주','오늘 오전 10시입니다.',false,['한빛 유치원 배달','다온상점 미팅']],prep]);
+  assert.deepEqual(await see('09:35'),[['go','크림 발주','오늘 오전 10시입니다.',true,['한빛 유치원 배달','다온상점 미팅']],prep]);
+  assert.deepEqual(await see('10:05'),[['go','한빛 유치원 배달','오늘 오전 11시 30분입니다. 오전 11시에 나서면 됩니다.',false,['다온상점 미팅']],prep]);
+  assert.match((await f.run('list')).briefing,/^오늘 남은 약속은 2건이고, 다음은 오전 11시 30분 한빛 유치원 배달입니다\.\n다온상점 미팅, 오늘 오후 3시 약속입니다\./);
+  assert.deepEqual((await see('15:20')).map(r=>r.slice(0,3)),[['go','다온상점 미팅','오후 3시에 시작했습니다.']]);
+});
+test('나설 시각을 적지 않은 약속은 30분 앞에 한 번 먼저 알리고, 이름은 알림에 싣지 않는다',async t=>{
+  const f=fixture(t),s=await f.run('save',{...said,title:'치과',start:on('2027-01-14','10:00')},await f.run('list'));assert.equal(s.ok,true);
+  const kinds=async h=>{f.setTime(on('2027-01-14',h));await f.tick();return f.notes.map(n=>n.kind);};
+  assert.deepEqual(await kinds('09:01'),['morning']);
+  assert.deepEqual(await kinds('09:29'),['morning']);
+  assert.deepEqual(await kinds('09:31'),['morning','soon']);
+  assert.deepEqual(await kinds('09:40'),['morning','soon']);
+  assert.deepEqual(await kinds('10:00'),['morning','soon','start']);
+  assert.doesNotMatch(JSON.stringify(f.notes),/치과/);
+});
