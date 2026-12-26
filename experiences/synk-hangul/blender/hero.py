@@ -365,7 +365,7 @@ class Door:
 class Bear:
     H = 0.94
 
-    def __init__(self):
+    def __init__(self, arms=True):
         fur, fh = Q.pair('bear', '#8A5836', 0.20, 4.5)
         for m in (fur, fh):
             n = NT(m)
@@ -379,6 +379,8 @@ class Bear:
                  ('ball', (-0.125, -0.115, 0.052), (0.098, 0.125, 0.062)), ('ball', (0.125, -0.115, 0.052), (0.098, 0.125, 0.062)),
                  ('chain', [(-0.225, -0.05, 0.47), (-0.300, -0.10, 0.36), (-0.292, -0.155, 0.275)], [0.070, 0.066, 0.062]),
                  ('chain', [(0.225, -0.05, 0.47), (0.300, -0.10, 0.36), (0.292, -0.155, 0.275)], [0.070, 0.066, 0.062])]
+        if not arms:                                           # 안아 줄 때는 팔을 따로 짓는다
+            parts = parts[:-2]
         self.root = L.empty('bear', (CX, 0, 0))
         body = L.clay('bear_body', parts, 0.0095, 14, fur, self.root, lump=0.006, lump_scale=5.0)
         self.b = Soft(body)
@@ -430,6 +432,43 @@ class Bear:
     def gone(self, off):
         for o in self.root.children_recursive:
             o.hide_render = bool(off)
+
+
+class Hug:
+    """곰이 뒤에서 안아 줄 때 친구 앞으로 감기는 두 팔: 벌린 팔, 반쯤 감은 팔, 꼭 안은 팔. 몸은 뒤에, 팔은 앞에 그려 사이에 친구가 들어간다"""
+    ARMS = [([(-0.205, -0.03, 0.475), (-0.345, -0.14, 0.485), (-0.418, -0.30, 0.545)], [(0.205, -0.03, 0.475), (0.345, -0.14, 0.475), (0.418, -0.30, 0.525)]),
+            ([(-0.205, -0.03, 0.475), (-0.345, -0.18, 0.430), (-0.262, -0.34, 0.435)], [(0.205, -0.03, 0.475), (0.345, -0.18, 0.420), (0.262, -0.34, 0.415)]),
+            ([(-0.205, -0.03, 0.475), (-0.318, -0.19, 0.390), (-0.180, -0.345, 0.350), (-0.040, -0.390, 0.372)], [(0.205, -0.03, 0.475), (0.318, -0.19, 0.380), (0.190, -0.330, 0.320), (0.060, -0.350, 0.318)])]
+
+    def __init__(self):
+        self.body = Bear(arms=False)
+        fur, fh = self.body.mats
+        down = lambda p, n: np.stack([np.sin(p[:, 2] * 11 + p[:, 0] * 7) * 0.5, np.zeros(len(p)), -np.ones(len(p)) * 1.1], 1).astype(np.float32)
+        self.arms = []
+        for k, pair in enumerate(self.ARMS):
+            root = L.empty(f'hug{k}', (CX, 0, 0))
+            for i, way in enumerate(pair):
+                thick = [0.074, 0.068, 0.078] if len(way) == 3 else [0.074, 0.067, 0.064, 0.081]
+                arm = Soft(L.clay(f'hug{k}{i}', [('chain', way, thick)], 0.0085, 10, fur, root, lump=0.005, lump_scale=5.0))
+                arm.fuzz(5200, 0.034, 0.0007, fh, lift=0.26, curl=0.9, flow=down, seed=11 + i, steps=6, name='a')
+                arm.fuzz(380, 0.062, 0.0010, fh, lift=0.30, curl=1.5, flow=down, seed=21 + i, steps=7, name='b')
+            self.arms.append(root)
+
+    def show(self, i):
+        """0은 팔 없이 눈을 감은 몸, 1부터는 팔만. 팔만 찍을 때도 몸은 자리를 가리고 그늘을 준다."""
+        self.body.gone(False)
+        self.body.pose(eyes='shut')
+        for o in self.body.root.children_recursive:
+            o.is_holdout = i > 0
+        for k, root in enumerate(self.arms):
+            for o in root.children_recursive:
+                o.hide_render = k != i - 1
+
+    def gone(self, off):
+        self.body.gone(off)
+        for root in self.arms:
+            for o in root.children_recursive:
+                o.hide_render = bool(off)
 
 
 class Ball:
@@ -563,9 +602,9 @@ def gen(what, ppu, samples, out, every=1, at=()):
     def only(*on):
         for o in allof:
             o.gone(o not in on)
-    fire_box = (CX - 0.50, CX + 0.50, -0.14, 0.96)
+    fire_box = (CX - 0.50, CX + 0.50, -0.14, 1.20)            # 막 솟는 불꽃의 끝까지 담는다
     wide_box = (CX - 0.52, CX + 0.52, -0.14, 1.22)
-    burst_box = (CX - 0.92, CX + 0.92, -0.16, 1.50)
+    burst_box = (CX - 0.92, CX + 1.24, -0.16, 1.50)           # 오른쪽으로 멀리 나는 양털이 틀에 잘리지 않게
 
     def fire_in(i):
         only(fw)
@@ -654,6 +693,13 @@ def gen(what, ppu, samples, out, every=1, at=()):
         only(br)
         br.pose(eyes='open' if i == 0 else 'shut')
 
+    def bear_hug(i):
+        only()
+        if not hug:
+            hug.append(Hug())
+        hug[0].show(i)
+    hug = []
+
     def bear_ball(i):
         k = i / 10
         c = float(ease(0.0, 0.62, k))
@@ -697,7 +743,7 @@ def gen(what, ppu, samples, out, every=1, at=()):
     extra = []
     LIST = {'stitch': ((CX - 0.36, CX + 0.36, -0.06, 1.20), 1, stitch), 'fire_in': (fire_box, 7, fire_in), 'fire': (fire_box, 12, fire), 'fire_water': (fire_box, 12, fire_water), 'water': (fire_box, 8, water),
             'water_door': (wide_box, 14, water_door), 'door': ((CX - 0.36, CX + 0.36, -0.06, 1.20), 1, door), 'door_open': ((CX - 0.36, CX + 0.36, -0.06, 1.20), 7, door_open),
-            'door_bear': (burst_box, 17, door_bear), 'bear': ((CX - 0.44, CX + 0.44, -0.12, 1.06), 2, bear), 'bear_ball': ((CX - 0.44, CX + 0.44, -0.12, 1.06), 11, bear_ball), 'ball': ((CX - 0.34, CX + 0.34, -0.08, 0.60), 1, ball)}
+            'door_bear': (burst_box, 17, door_bear), 'bear': ((CX - 0.44, CX + 0.44, -0.12, 1.06), 2, bear), 'bear_hug': ((CX - 0.54, CX + 0.54, -0.12, 1.06), 4, bear_hug), 'bear_ball': ((CX - 0.44, CX + 0.44, -0.12, 1.06), 11, bear_ball), 'ball': ((CX - 0.34, CX + 0.34, -0.08, 0.60), 1, ball)}
     for k in (LIST if what == ['all'] else what):
         box, n, fn = LIST[k]
         try:
@@ -714,6 +760,8 @@ def gen(what, ppu, samples, out, every=1, at=()):
             for o in extra:
                 o.hide_render = True
             extra.clear()
+            if hug:
+                hug[0].gone(True)
             S.contact(os.path.join(out, k + '.png'), os.path.join(out, k), LOOK_LIT)
             say(k, f'{(time.time() - t) / len(ids):.1f}초/장')
         except Exception:

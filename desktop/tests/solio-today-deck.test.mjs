@@ -791,7 +791,7 @@ test('저장된 기록이 깨졌어도 새로 시작한다', () => {
 });
 
 test('친구의 말과 머리 글에는 가운뎃점과 줄표가 없고, 여섯 친구 모두 어느 때나 할 말이 있다', () => {
-  const kinds = ['reply', 'hand', 'heard', 'quiet', 'send', 'slot', 'paid', 'due', 'cash', 'job', 'account', 'found', 'look', 'setup', ''], all = [];
+  const kinds = ['reply', 'hand', 'heard', 'quiet', 'send', 'slot', 'paid', 'due', 'cash', 'job', 'account', 'found', 'look', 'setup', 'slip', 'wage', 'staff', 'bill', 'cashbill', 'owed', 'taxed', 'pre', 'report', 'short', 'income', ''], all = [];
   for (const b of BOT_ORDER) {
     for (const k of kinds) all.push(giveSay(b, k, 1), giveSay(b, k, 3));
     for (let i = 0; i < 4; i++) for (const o of [{}, { paid: true }, { last: true }, { how: 'sent' }, { how: 'hand' }, { how: 'hand', paid: true }, { how: 'again' }, { how: 'book' }]) all.push(cheerSay(b, i, o));
@@ -802,4 +802,7 @@ test('친구의 말과 머리 글에는 가운뎃점과 줄표가 없고, 여섯
   for (const k of KEEPS) all.push(k.thing, k.when, k.how);
   for (const s of all) { assert.ok(typeof s === 'string' && s.trim(), '빈 말'); assert.doesNotMatch(s, /[·ㆍ・—–]/, s); }
   assert.deepEqual(['queue:replies', 'ops:day-hand-1', 'ops:sales-wait-S1', 'collect:x', 'setup:canon', '모르는 줄'].map(kindOf), ['reply', 'hand', 'slot', 'found', 'setup', '']);
+  // 가게 장부의 갈래. 앞글자가 겹치는 줄(급여를 보내는 줄과 직원 일로 챙길 줄)도 제 말을 갖는다
+  assert.deepEqual(['ops:tax-receipt-check', 'ops:tax-wage-pay-s12026-11', 'ops:tax-wage-ins-2026-11', 'ops:tax-bill-list', 'ops:tax-bill-cash', 'ops:tax-bill-due-1a', 'ops:tax-year-hold-2026-12', 'ops:tax-year-pre-2026-11', 'ops:tax-year-shop-2026', 'ops:tax-year-short', 'ops:tax-year-rest-2026', 'ops:tax-income-file'].map(kindOf),
+    ['slip', 'wage', 'staff', 'bill', 'cashbill', 'owed', 'taxed', 'pre', 'report', 'short', 'rest', 'income']);
 });

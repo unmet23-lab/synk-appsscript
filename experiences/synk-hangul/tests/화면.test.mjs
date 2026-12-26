@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { crop, fit, layout, toScreen, toWorld } from '../app/layout.mjs';
+import { crop, fit, layout, toScreen, toWorld, wordSeat } from '../app/layout.mjs';
 import { sizeOf, tapSeat } from '../app/letters.mjs';
 import { born, HANG, known, LIST, SHELF, TURNS, WORDS } from '../app/words.mjs';
 import { NOUNS, SAID, sentence } from '../app/cast.mjs';
@@ -17,6 +17,12 @@ test('어느 화면에서도 골목 그림이 비지 않고, 틀과 줄이 화�
     const [W, H] = fit(W0, H0), v = layout(W, H, rows), name = `${W0}×${H0} ${rows}줄`, [cx, cy, cw, ch] = crop(v); assert.ok(cx > -1e-6 && cy > -1e-6 && cx + cw < 1 + 1e-6 && cy + ch < 1 + 1e-6, `${name}: 골목 밖이 보인다 ${[cx, cy, cw, ch]}`);
     const { x, y, D } = v.hoop, floor = v.top - v.h; assert.ok(x - D / 2 > v.left - 1e-6 && x + D / 2 < v.left + v.w + 1e-6, `${name}: 틀이 옆으로 나갔다`); assert.ok(y - D / 2 > floor - 1e-6 && y + D / 2 < -0.05, `${name}: 틀이 아래나 무대로 나갔다`); assert.equal(v.ropes.length, v.side ? rows + 1 : rows);
     const [sx, sy] = toScreen(v, ...toWorld(v, 37, 81)); assert.ok(Math.abs(sx - 37) < 1e-6 && Math.abs(sy - 81) < 1e-6);
+  }
+});
+
+test('넓은 화면의 자막은 무대에 선 것들의 발치와 틀의 나사 사이에 앉는다', () => {
+  for (const [W0, H0] of [[1024, 768], [1180, 820], [1280, 720], [1366, 768], [1440, 900], [1536, 730], [1707, 930], [1920, 940], [1920, 1080], [2560, 1300], [844, 390], [960, 540]]) for (const rows of [1, 2]) {
+    const [W, H] = fit(W0, H0), v = layout(W, H, rows), q = wordSeat(v, H), feet = toScreen(v, 0, -0.125)[1], name = `${W0}×${H0}`; assert.ok(q.y + q.tall < q.screw + 0.5, `${name}: 뜻이 나사에 닿는다 ${(q.y + q.tall - q.screw).toFixed(1)}`); assert.ok(q.y + 4 > feet - (H < 560 ? 5 : 1), `${name}: 자막이 발을 덮는다 ${(feet - q.y - 4).toFixed(1)}`);
   }
 });
 

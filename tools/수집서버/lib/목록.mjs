@@ -36,6 +36,9 @@ export function 목록읽기(file = path.join(코드자리, '목록.json')) {
     if (!내보내기꼴.includes(job.export)) 틀림('export');
     // 선택 칸 runner: docs 줄 안에서 문서 태스크 대신 서버가 agy(Ultra 구독)로 직접 부르는 일(12-11 contest-gemini)
     if (!(job.runner === undefined || (job.lane === 'docs' && job.runner === 'agy'))) 틀림('runner');
+    // 선택 칸 list: 코드가 담아 둔 새 글을 붙여 읽는 일(목록보기.mjs). max는 한 회차에 읽을 글 수, olderMin은 담은 지 이만큼 지난 글만, main은 글이 없으면 부르지 않는 일
+    const l = job.list;
+    if (!(l === undefined || (Number.isInteger(l?.max) && l.max > 0 && (l.olderMin === undefined || Number.isInteger(l.olderMin)) && (l.main === undefined || l.main === true)))) 틀림('list');
     return Object.freeze({ ...job, schedule: Object.freeze({ times: [...s.times].sort(), weekdays: s.weekdays ? [...s.weekdays] : null }) });
   });
 }

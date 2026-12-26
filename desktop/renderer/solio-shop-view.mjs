@@ -112,28 +112,31 @@ function lateDues(money) {
   return { n: now.length, over, sum: sure ? now.reduce((n, d) => n + Number(d.amount), 0) : null };
 }
 /* 가게 돈의 첫 두 줄(12-24): 지금 받을 돈과 예상 잔액. ops: 가게 업무의 판, money: { state, snap } 매출 관리의 판. state는 none(쓰지 않음), loading, failed, partial(지출만 못 읽음), ready다.
-   받을 돈은 두 곳에 따로 적으므로 더하지 않고 나눠 말한다. 같은 건을 두 곳에 적으셨으면 더한 값이 부풀기 때문이다.
+   book: 장부의 갈래가 준 줄 { owed: 못 받은 세금계산서, cash: 통장 파일로 센 앞일 }.
+   받을 돈은 세 곳에 따로 적으므로 더하지 않고 나눠 말한다. 같은 건을 두 곳에 적으셨으면 더한 값이 부풀기 때문이다.
    「없음」은 두 곳을 다 읽었을 때만 말한다. 덜 읽은 곳이 있으면 그 이름을 댄다 */
-function purseRows(ops, money) {
+function purseRows(ops, money, book = {}) {
   const p = ops?.state === 'ready' && isObj(ops.data?.money) ? ops.data.money : null, owed = isObj(p?.owed) ? p.owed : { count: 0, blank: 0, sum: 0 }, cash = isObj(p?.cash) ? p.cash : null, today = str(ops?.data?.asOf);
   const snap = ['ready', 'partial'].includes(money?.state) && isObj(money.snap) ? money.snap : null, late = lateDues(snap), files = Array.isArray(snap?.unread) && snap.unread.length ? num(snap.unreadCount) || snap.unread.length : 0;
   const lost = money?.state === 'failed' ? '매출 관리는 읽지 못했습니다.' : files ? `매출 관리에 읽지 못한 파일이 ${count(files)}개 있습니다.` : '';
   const less = [p || !ops || ops.state === 'none' ? '' : ops.state === 'loading' ? '주문은 읽는 중입니다.' : '주문은 읽지 못했습니다.', lost || (money?.state === 'loading' ? '매출 관리는 읽는 중입니다.' : '')].filter(Boolean).join(' ');
-  const say = [owed.count ? `주문 ${count(owed.count)}건 ${won(owed.sum)}` : '', late.n ? `매출 관리 ${count(late.n)}건${late.over ? ' 이상' : late.sum === null ? '' : ` ${won(late.sum)}`}` : '', owed.blank ? `받은 돈을 적지 않은 주문 ${count(owed.blank)}건` : ''].filter(Boolean).join(', ');
+  const say = [owed.count ? `주문 ${count(owed.count)}건 ${won(owed.sum)}` : '', late.n ? `매출 관리 ${count(late.n)}건${late.over ? ' 이상' : late.sum === null ? '' : ` ${won(late.sum)}`}` : '', str(book.owed?.text), owed.blank ? `받은 돈을 적지 않은 주문 ${count(owed.blank)}건` : ''].filter(Boolean).join(', ');
   const at = (arg, label, title) => ({ label, arg, name: `${title} ${label}` }), rows = [];
-  if (say || p?.orders || lost) rows.push({ k: 'owed', label: SHOP_TEXT.owed, text: less ? `${say ? `${say}. ` : p ? SHOP_TEXT.owedClear : ''}${less}` : say || SHOP_TEXT.owedNone, dim: !say && !lost, ...(owed.count || owed.blank ? { go: at('work:owed', SHOP_TEXT.owedSee, SHOP_TEXT.owed) } : {}) });
-  if (cash) rows.push({ k: 'cash', label: SHOP_TEXT.cash, text: isObj(cash.short) ? `${dayShort(str(cash.short.date), today)} ${won(-cash.short.balance)} 모자람` : cash.overdue ? `처리했는지 적을 지난 일정 ${count(cash.overdue)}건` : `${won(cash.balance)} (${cash.ahead ? `${dayShort(str(cash.date), today)}까지 ` : ''}모자라는 날 없음)`, go: at('work:cash', SHOP_TEXT.look, SHOP_TEXT.cash) });
+  if (say || p?.orders || lost) rows.push({ k: 'owed', label: SHOP_TEXT.owed, text: less ? `${say ? `${say}. ` : p ? SHOP_TEXT.owedClear : ''}${less}` : say || SHOP_TEXT.owedNone, dim: !say && !lost, ...(owed.count || owed.blank ? { go: at('work:owed', SHOP_TEXT.owedSee, SHOP_TEXT.owed) } : book.owed ? { go: at(book.owed.go.arg, SHOP_TEXT.look, SHOP_TEXT.owed) } : {}) });
+  // 통장 파일로 센 앞일이 있으면 그것을 말한다. 손으로 적으신 일정에서만 모자라면, 놓치지 않으시게 그쪽을 말한다
+  if (book.cash && (book.cash.short || !isObj(cash?.short))) rows.push({ k: 'cash', label: SHOP_TEXT.cash, text: book.cash.text, go: at(book.cash.go.arg, SHOP_TEXT.look, SHOP_TEXT.cash) });
+  else if (cash) rows.push({ k: 'cash', label: SHOP_TEXT.cash, text: isObj(cash.short) ? `${dayShort(str(cash.short.date), today)} ${won(-cash.short.balance)} 모자람` : cash.overdue ? `처리했는지 적을 지난 일정 ${count(cash.overdue)}건` : `${won(cash.balance)} (${cash.ahead ? `${dayShort(str(cash.date), today)}까지 ` : ''}모자라는 날 없음)`, go: at('work:cash', SHOP_TEXT.look, SHOP_TEXT.cash) });
   else if (p?.orders) rows.push({ k: 'cash', label: SHOP_TEXT.cash, text: SHOP_TEXT.cashNone, dim: true, go: at('work:cash', SHOP_TEXT.write, SHOP_TEXT.cash) });
   return rows;
 }
 /* 가게 돈: 지금 받을 돈과 예상 잔액이 먼저 서고, 장부(solio-tax-ctl.mjs가 지은 구역)의 줄이 이어진다. 매출 관리는 장부 옆에 나란히 두고, 장부가 없는 계정에서는 매출 관리만으로 선다 */
 function moneySection(tax, revenue, ops, money) {
   const book = Array.isArray(tax) ? tax.find(x => isObj(x) && x.key === 'money') : null, open = { label: SHOP_TEXT.revenue, arg: 'revenue', name: `${SHOP_TEXT.revenue} ${SHOP_TEXT.open}` };
-  const rows = purseRows(ops, money);
+  const seats = ['owed', 'cash'], mine = k => book?.rows.find(r => r.k === k), rows = purseRows(ops, money, { owed: mine('owed'), cash: mine('cash') });
   if (!book) return revenue || rows.length ? { key: 'money', title: SHOP_TEXT.money, rows, say: rows.length ? '' : SHOP_TEXT.moneyNone, act: revenue ? { ...open, label: rows.length ? SHOP_TEXT.revenue : SHOP_TEXT.open } : null } : null;
   // 다른 줄이 서면 빈 장부의 안내는 장부 줄로 내려간다. 구역 맨 위에 두면 주문까지 없다는 말로 읽힌다
   const shut = rows.length && book.say ? [{ k: 'book', label: SHOP_TEXT.book, text: book.say, dim: true }] : [];
-  return { ...book, say: rows.length ? '' : book.say, rows: [...rows, ...shut, ...book.rows], ...(revenue ? { also: open } : {}) };
+  return { ...book, say: rows.length ? '' : book.say, rows: [...rows, ...shut, ...book.rows.filter(r => !seats.includes(r.k))], ...(revenue ? { also: open } : {}) };
 }
 
 /* bizplan: 사업계획서 판(main의 solioBizplan.snapshot). 마지막 심사가 언제였고 남은 일이 몇 가지인지 한 줄로 말한다 */

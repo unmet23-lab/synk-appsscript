@@ -41,6 +41,9 @@ export class Hand {
 
   listen() { this.view.addEventListener('deviceorientation', this.onTilt, { passive: true }); }
 
+  /** 지금 든 자세를 반듯한 자리로 삼는다. 움직일 때만 신호를 주는 기기도 있어, 새로 모으지 않고 마지막에 들은 자세를 쓴다 */
+  rest() { if (this.home) this.home = this.now = this.got; }
+
   /** 기울기가 안 들리고 물어볼 길이 있으면 참. 아이폰이 그렇고, 묻는 기능만 있고 그냥 들려주는 크롬은 아니다 */
   get asks() { return this.can && !this.events; }
 

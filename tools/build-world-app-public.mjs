@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {publicWorldConfig} from '../experiences/synk-world-app/operating-mode.mjs';
-import {renderWorldDocument} from '../experiences/synk-world-app/document.mjs';
+import {renderWorldDocument,ME_TAG} from '../experiences/synk-world-app/document.mjs';
 import {renderDramaInvites} from '../experiences/drama/invite/pages.mjs';
 import {DIAG_RACING_WORDS,racingWordAudio} from '../experiences/synk-world-app/world-diagnostic-racing.mjs';
 import {publicBank} from './build-world-writing-items.mjs';
@@ -276,7 +276,7 @@ for(const name of ['world-atlas-next.mjs','world-practice-next.mjs','world-today
 // 앱 셸 목록 — 30일째 문장의 학습일 답(world-month-answer.mjs, Atlas 4-4c 둘째 묶음)은 app-shell.mjs와 world-learning-ui.mjs가 정적으로 부른다.
 // 앱 셸이 바로 부르는 파일은 모두 이 줄에 둔다(qa/classroom-lessons.test.mjs가 개발 서버의 목록과 함께 본다).
 // 시즌 1 저장 칸(season1-store.mjs)은 life-progress.mjs가 정적으로 부르므로 빠지면 앱이 통째로 뜨지 않는다. 저장 통로(season1-host.mjs)는 app-shell.mjs가 부른다.
-for(const name of ['world-bootstrap.js','drama-invite-route.mjs','world-month-answer.mjs','world-front-entry.mjs','world-school-entry.mjs','world-front-club.mjs','world-front-why.mjs','world-learn-soon.mjs','world-campus-cafe.mjs','world-full-mock.mjs','app-shell.mjs','world-session.mjs','app-shell.css','world-client.mjs','world-town-client.mjs','world-account.bundle.mjs','life-content.mjs','life-progress.mjs','world-core-action.mjs','season1-store.mjs','season1-host.mjs','world-learning-ui.mjs','world-learning-profile.mjs','world-learning-profile-core.mjs','tutor-selection-sync.mjs','display-language-sync.mjs','life-ui.mjs','life-followups.mjs','life-story.mjs','life-content-lang.mjs','life-ui.css','cafe-activity.mjs','cafe-ui.mjs','classroom-lessons.mjs','classroom-homework.mjs','topik4-homework.json','world-writing-practice.mjs','world-writing-check.mjs','world-writing-focus.mjs','world-writing-items.json','world-writing.css','world-reminders.mjs','world-reminder-device.mjs','world-push.mjs','world-push-sw.js','world-icon-192.png','world-speaking-practice.mjs','world-pronunciation.mjs','world-speaking.css','world-speaking-items.json','seoul-entry.mjs','seoul-watch.mjs','seoul-record.mjs','drama-lines.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
+for(const name of ['world-bootstrap.js','world-me.js','drama-invite-route.mjs','world-month-answer.mjs','world-front-entry.mjs','world-school-entry.mjs','world-front-club.mjs','world-front-why.mjs','world-learn-soon.mjs','world-campus-cafe.mjs','world-full-mock.mjs','app-shell.mjs','world-session.mjs','app-shell.css','world-client.mjs','world-town-client.mjs','world-account.bundle.mjs','life-content.mjs','life-progress.mjs','world-core-action.mjs','season1-store.mjs','season1-host.mjs','world-learning-ui.mjs','world-learning-profile.mjs','world-learning-profile-core.mjs','tutor-selection-sync.mjs','display-language-sync.mjs','life-ui.mjs','life-followups.mjs','life-story.mjs','life-content-lang.mjs','life-ui.css','cafe-activity.mjs','cafe-ui.mjs','classroom-lessons.mjs','classroom-homework.mjs','topik4-homework.json','world-writing-practice.mjs','world-writing-check.mjs','world-writing-focus.mjs','world-writing-items.json','world-writing.css','world-reminders.mjs','world-reminder-device.mjs','world-push.mjs','world-push-sw.js','world-icon-192.png','world-speaking-practice.mjs','world-pronunciation.mjs','world-speaking.css','world-speaking-items.json','seoul-entry.mjs','seoul-watch.mjs','seoul-record.mjs','drama-lines.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
 // 말하기 연습(10-21 공개 판부터 app-shell이 기본으로 부른다): 3번 문항 그림 네 칸. 출처 기록(sources.json)은 내보내지 않는다.
 for(const name of fs.readdirSync(path.join(root,'experiences/synk-world-app/speaking-assets')).filter(name=>/^[a-z0-9-]+\.webp$/.test(name)).sort())copyFile(path.join(root,'experiences/synk-world-app/speaking-assets',name),'speaking-assets/'+name);
 // 「제2의 나」 내 사진으로 만들기(11-04 시범): app-shell이 초대한 계정에서만 동적으로 부른다. 얼굴 찾기 도구는 그때 이 기기에서만 돈다.
@@ -468,6 +468,8 @@ for(const entry of entries){
  // 첫 쪽의 방문 셈 태그(worldEntryPages)는 홈페이지가 싣는 사이트 공용 자산을 부르고 이 묶음에 들지 않는다. 그 한 줄만 글자 그대로 걷어 내고 나머지 참조를 본다.
  // 태그가 한 글자라도 다르면 걷히지 않아 「WORLD 밖」으로 걸린다. checkReference는 떼어 돌리는 시험이 있어 바깥 이름을 두지 않는다.
  if(entry.path==='index.html')text=text.replace(WORLD_VISIT_TAG,'');
+ // SYNK 앱들이 함께 쓰는 상자(play-common/me)도 synk.im에 따로 올린 파일이라 같은 까닭으로 걷는다.
+ if(/^(?:index|mobile|desktop)\.html$/.test(entry.path))text=text.replace(ME_TAG,'');
  const patterns=entry.path.endsWith('.html')?[/\b(?:src|href)\s*=\s*["']([^"']+)["']/g]:entry.path.endsWith('.css')?[/url\(\s*["']?([^"')]+)["']?\s*\)/g]:[/\b(?:from|import)\s*["']([^"']+)["']/g,/import\(\s*["']([^"']+)["']\s*\)/g,/new URL\(\s*["']([^"']+)["']/g];
  for(const pattern of patterns)for(const match of text.matchAll(pattern))checkReference(entry.path,match[1]);
 }

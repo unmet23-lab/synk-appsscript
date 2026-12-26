@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { make } from '../experiences/synk-beat/build/song.mjs';
-import { carry, chart, HANDS, learnt, paging, solos, tellAt } from '../experiences/synk-beat/chart.mjs';
+import { BARE, carry, chart, glance, HANDS, learnt, paging, READ, ROLL, solos, tellAt } from '../experiences/synk-beat/chart.mjs';
 import { breakRows } from '../experiences/synk-beat/game.mjs';
 import { createRun, inkOf, refill, result, WINDOWS } from '../experiences/synk-beat/judge.mjs';
 import { compose } from '../experiences/synk-beat/poster.mjs';
@@ -215,15 +215,29 @@ for (const { id, song, own, decks } of songs) {
   });
 
   test(`${id}: 종이는 뜻마디에서만 줄을 나눈다`, () => {
-    // 세로 종이(뜻을 적을 때, 적지 않을 때)와 가로 종이의 글 놓을 자리
-    for (const l of song.lines) { const words = l.ko.split(' ').map((w) => [...w]); if (l.cut) for (const [i, k] of l.cut.entries()) assert.ok(k > (l.cut[i - 1] ?? 0) && k < words.length, `${l.ko}의 마디 ${l.cut}`); for (const [W, H] of [[1037, 773], [1037, 884], [2166, 514]]) { const rows = breakRows(words, W, H, l.cut); let k = 0; for (const r of rows.slice(0, -1)) { let n = r.length; while (n > 0) { n -= words[k].length; k += 1; } assert.equal(n, 0); if (l.cut) assert.ok(l.cut.includes(k), `「${l.ko}」를 ${k}째 낱말 앞에서 나눴다`); } } }
+    // 세로 종이(뜻을 적을 때, 적지 않을 때)와 가로 종이의 글 놓을 자리. 뒤의 둘은 다음 줄이 미리 드러날 자리까지 비워 둔 종이다
+    for (const l of song.lines) { const words = l.ko.split(' ').map((w) => [...w]); if (l.cut) for (const [i, k] of l.cut.entries()) assert.ok(k > (l.cut[i - 1] ?? 0) && k < words.length, `${l.ko}의 마디 ${l.cut}`); for (const [W, H] of [[1037, 773], [1037, 884], [2166, 514], [1037, 730], [2166, 472]]) { const rows = breakRows(words, W, H, l.cut); let k = 0; for (const r of rows.slice(0, -1)) { let n = r.length; while (n > 0) { n -= words[k].length; k += 1; } assert.equal(n, 0); if (l.cut) assert.ok(l.cut.includes(k), `「${l.ko}」를 ${k}째 낱말 앞에서 나눴다`); } } }
+  });
+
+  test(`${id}: 고르는 짝은 늘 길 한가운데의 두 줄에 나란히 온다`, () => {
+    for (const way of ways.filter((w) => w.word > 0)) { const c = once(song, way), want = { 2: [0, 1], 4: [1, 2], 7: [2, 4] }[way.lanes].join(); assert.ok(c.groups.length); for (const g of c.groups) { const two = g.notes.map((k) => c.notes[k]); assert.equal(two.map((n) => n.lane).sort((a, b) => a - b).join(), want, `${JSON.stringify(way)} 「${two[0].text}」`); assert.ok(two.every((n) => n.kind === 'tap' && n.span === 1)); } }
+  });
+
+  test(`${id}: 고르거나 떠올릴 말은 어느 고름에서나 그 줄이 ${READ}초 넘게 보인 뒤에 온다`, () => {
+    // 줄이 보이는 길은 셋이다: 종이가 넘어오거나, 앞 종이의 아랫단이 걷히거나, 앞 종이에 다음 뜻이 나란히 적혀 있다
+    for (const way of ways) for (const weak of [[], song.words?.slice(0, 5).map((w) => w.id) ?? []]) {
+      const { notes } = weak.length ? chart(song, { ...way, weak }) : once(song, way), { turnAt } = paging(song, notes), { peekAt, beside } = glance(notes, { turnAt }, way.hand), name = JSON.stringify({ ...way, weak: weak.length }), choose = notes.filter((n) => n.part === 'choose' && n.right);
+      for (const n of [...choose, ...notes.filter((x) => x.part === 'recall')]) { const li = n.line, from = beside[li] ? turnAt[li - 1] + ROLL : Math.min(turnAt[li] + BARE.turn, peekAt[li] + BARE.peel) /* 움직이기 시작한 때가 아니라 글이 다 드러난 때부터 */; assert.ok(n.t - from >= READ - .002, `${name} 「${song.lines[li].ko}」의 「${n.text}」는 읽을 틈이 ${(n.t - from).toFixed(2)}초다`); }
+      // 아랫단은 앞 종이가 다 걸리고 앞 줄의 물음이 모두 끝난 뒤에 걷힌다
+      peekAt.forEach((p, li) => { if (p === Infinity) return; assert.ok(p >= turnAt[li - 1] + ROLL - .002 && p < turnAt[li], `${name} ${li}줄이 걷히는 때`); for (const n of choose) if (n.line === li - 1) assert.ok(p > n.t + .1, `${name} 「${n.text}」를 고르는 동안 다음 줄이 걷힌다`); });
+    }
   });
 
   test(`${id}: 미뤄 둔 뜻은 마지막 물음에 답한 뒤에만 저절로 드러나고, 드러나면 읽을 틈이 남는다`, () => {
     for (const way of ways) {
-      const { notes } = once(song, way), at = paging(song, notes), name = JSON.stringify(way);
+      const { notes } = once(song, way), page = paging(song, notes), at = { ...page, ...glance(notes, page, way.hand) }, name = JSON.stringify(way);
       song.lines.forEach((l, li) => {
-        if (l.talk) return; const tell = tellAt(notes, at, li), turn = at.turnAt[li + 1] ?? at.lineAt[li].last + 1, first = at.lineAt[li].first, asks = notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t), last = Math.max(...asks);
+        if (l.talk) return; const tell = tellAt(notes, at, li), turn = Math.min(at.turnAt[li + 1] ?? at.lineAt[li].last + 1, at.peekAt[li + 1] ?? Infinity) /* 다음 줄의 아랫단이 걷히면 이 줄의 뜻은 가려진다 */, first = at.lineAt[li].first, asks = notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t), last = Math.max(...asks);
         if (tell === Infinity) { assert.ok(asks.length && turn - last < 1.03, `${name} 「${l.ko}」는 읽을 틈이 있는데도 뜻이 드러나지 않는다`); return; }
         assert.ok(tell > last + .1, `${name} 「${l.ko}」의 뜻이 ${(last - tell).toFixed(2)}초 먼저 드러난다`); assert.ok(tell >= first); assert.ok(turn - tell >= Math.min(.899, turn - first - .001), `${name} 「${l.ko}」를 읽을 틈 ${(turn - tell).toFixed(2)}초`);
       });
@@ -347,15 +361,37 @@ test('판정의 폭은 보통이 42, 83, 125밀리초고 처음은 두 배다', 
   assert.deepEqual([0, .06, -.06, .11].map((x) => grade(x).grade), [0, 1, 1, 2]); assert.ok(grade(-.06).late < 0);
 });
 
-test('노래를 멈추거나 처음부터 다시 틀면 떼창에서 불러낸 말도 함께 그친다', async () => {
-  // 소리판 흉내. 소리마다 나기 시작한 때와 그칠 때만 적는다
-  const made = [], knob = () => new Proxy({ value: 0 }, { get: (o, k) => o[k] ?? (() => {}) }), node = (more) => ({ connect() {}, disconnect() {}, gain: knob(), frequency: knob(), Q: knob(), threshold: knob(), ratio: knob(), attack: knob(), release: knob(), playbackRate: knob(), ...more }), sheet = (n = 8000) => ({ duration: 99, sampleRate: 8000, getChannelData: () => new Float32Array(n) });
-  const ctx = { currentTime: 10, sampleRate: 8000, state: 'running', destination: {}, createGain: node, createDynamicsCompressor: node, createBiquadFilter: node, createConvolver: node, createBuffer: (_, n) => sheet(n), createBufferSource: () => { const s = node({ start: (at) => { s.from = at; }, stop: (at = ctx.currentTime) => { s.to = at; } }); made.push(s); return s; } };
-  const was = { OfflineAudioContext: globalThis.OfflineAudioContext, fetch: globalThis.fetch }; globalThis.OfflineAudioContext = class { decodeAudioData(_, done) { done(sheet()); } }; globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+/** 소리판 흉내를 깔고 한 가지를 해 본다. 소리마다 나기 시작한 때와 그칠 때, 손잡이마다 시킨 일만 적는다 */
+async function withSound(name, run, fetch_ = () => null) {
+  const ok = { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }, knob = () => new Proxy({ value: 0, told: [] }, { get: (o, k) => o[k] ?? ((...a) => { o.told.push([k, ...a]); }) }), node = (more) => ({ connect() {}, disconnect() {}, gain: knob(), frequency: knob(), Q: knob(), threshold: knob(), ratio: knob(), attack: knob(), release: knob(), playbackRate: knob(), ...more }), sheet = (n = 8000) => ({ duration: 99, sampleRate: 8000, getChannelData: () => new Float32Array(n) });
+  const board = () => { const c = { made: [], currentTime: 10, sampleRate: 8000, state: 'running', destination: {}, createGain: node, createDynamicsCompressor: node, createBiquadFilter: node, createConvolver: node, createBuffer: (_, n) => sheet(n), close: async () => { c.state = 'closed'; }, createBufferSource: () => { const s = node({ start: (at) => { s.from = at; }, stop: (at = c.currentTime) => { s.to = at; } }); c.made.push(s); return s; } }; return c; };
+  const was = { OfflineAudioContext: globalThis.OfflineAudioContext, fetch: globalThis.fetch }; globalThis.OfflineAudioContext = class { decodeAudioData(_, done) { done(sheet()); } }; globalThis.fetch = async (url) => (await fetch_(String(url))) ?? ok;
+  try { const { createAudio } = await import(`../experiences/synk-beat/audio.mjs?${name}`); await run({ board, sound: (more) => createAudio({ song: songs[0].song, base: 'http://127.0.0.1/', ...more }) }); } finally { Object.assign(globalThis, was); }
+}
+
+test('노래를 멈추거나 처음부터 다시 틀면 떼창에서 불러낸 말도 함께 그친다', () => withSound('그침', async ({ board, sound }) => {
+  const ctx = board(), audio = sound({ ctx }); await audio.ready;
+  for (const how of ['stop', 'play']) { audio.play(0); ctx.currentTime += 1; const from = ctx.made.length; audio.sing(1, 4); const [voice] = ctx.made.slice(from); assert.equal(voice.from, ctx.currentTime); assert.equal(voice.to, undefined); ctx.currentTime += .5; audio[how](0); assert.ok(voice.to <= ctx.currentTime + .1, `${how} 뒤에도 앞 판의 목소리가 ${voice.to}초까지 남는다`); audio.stop(); ctx.currentTime += 1; }
+}));
+
+test('소리가 나는 채로 나가면 0.6초쯤 물러난 뒤에 닫고, 아이폰의 소리 자리는 마지막 판이 나갈 때 돌려준다', (t) => withSound('나가기', async ({ board, sound }) => {
+  const seat = { type: 'auto' }; Object.defineProperty(navigator, 'audioSession', { value: seat, configurable: true });
   try {
-    const { createAudio } = await import('../experiences/synk-beat/audio.mjs?흉내'), audio = createAudio({ song: songs[0].song, base: 'http://127.0.0.1/', ctx }); await audio.ready;
-    for (const how of ['stop', 'play']) { audio.play(0); ctx.currentTime += 1; const from = made.length; audio.sing(1, 4); const [voice] = made.slice(from); assert.equal(voice.from, ctx.currentTime); assert.equal(voice.to, undefined); ctx.currentTime += .5; audio[how](0); assert.ok(voice.to <= ctx.currentTime + .1, `${how} 뒤에도 앞 판의 목소리가 ${voice.to}초까지 남는다`); audio.stop(); ctx.currentTime += 1; }
-  } finally { Object.assign(globalThis, was); }
+    const boards = [board(), board(), board()], [one, two, three] = boards.map((ctx) => sound({ ctx })); await Promise.all([one.ready, two.ready, three.ready]); t.mock.timers.enable({ apis: ['setTimeout'] });
+    one.play(0); assert.equal(seat.type, 'playback'); const out = one.mix.out.gain; one.close(); const [act, to, , k] = out.told.at(-1);
+    assert.equal(act, 'setTargetAtTime'); assert.equal(to, 0); assert.ok(k >= .15 && k <= .25, `줄어드는 빠르기 ${k}`); assert.equal(boards[0].state, 'running', '나가자마자 닫으면 노래가 뚝 끊긴다');
+    two.wake(); t.mock.timers.tick(1000); assert.equal(boards[0].state, 'closed'); assert.equal(seat.type, 'playback', '새로 앉은 판의 소리 자리를 앞 판이 거두어 간다'); two.close(); assert.equal(boards[1].state, 'closed', '소리가 나지 않는 판은 바로 닫는다'); assert.equal(seat.type, 'auto');
+    globalThis.document = { hidden: true }; three.play(0); three.close(); assert.equal(boards[2].state, 'closed', '가려진 화면에서는 바로 닫는다'); assert.equal(seat.type, 'auto');
+  } finally { delete globalThis.document; delete navigator.audioSession; t.mock.timers.reset(); }
+}));
+
+test('효과음이 첫 누름보다 늦게 와도 맡긴 소리는 오는 대로 꼭 한 번 난다', () => {
+  let give; const slow = new Promise((r) => { give = r; });
+  return withSound('늦음', async ({ board, sound }) => {
+    const audio = sound({ ctx: board(), foley: { url: 'http://127.0.0.1/foley.wav', marks: { hit: [0, .1] } } }), ready = audio.ready; let first = 0, last = 0; audio.once(() => { first += 1; }); audio.once(() => { last += 1; }); await new Promise((r) => { setTimeout(r, 5); }); assert.equal(first + last, 0);
+    give(null); await ready; assert.deepEqual([first, last], [0, 1], '마지막에 맡긴 것만 한 번 난다'); audio.once(() => { last += 1; }); assert.equal(last, 2, '이미 와 있으면 바로 난다');
+    const gone = sound({ ctx: board(), foley: { url: 'http://127.0.0.1/foley.wav', marks: {} } }); let after = 0; const load = gone.ready; gone.once(() => { after += 1; }); gone.close(); await load; assert.equal(after, 0, '나간 판에서는 소리가 나지 않는다');
+  }, (url) => (url.includes('foley') ? slow : null));
 });
 
 test('화면 글은 세 말에 모두 있다', () => {

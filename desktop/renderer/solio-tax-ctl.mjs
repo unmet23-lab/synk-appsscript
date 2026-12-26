@@ -1,9 +1,10 @@
 /* 가게 장부의 조정기(2026-12-19). 장부와 계산은 앱 본체(solio-tax-desktop.cjs)가 쥐고, 여기서는 이 계정이 받은 요약 판과 화면의 펼침, 적는 칸, 장부 자리의 거름만 쥔다.
    오늘 목록의 줄(todayRows), 장부 자리(bookScene), 내 가게의 두 구역(shopSections)을 한 곳에서 낸다.
-   api: 다리의 solioTax({ snapshot, ledger, act, drop, onChanged }), account(): 지금 계정 열쇠, openBook({ filter }): 장부 자리로 가기, copy(text): 복사 */
-import { taxRows, mapCols, mapNow, payNow, sentOn, amountOf, toward, halfWord, won, dueShort, RATE_KO, bornWord, bornOptions } from './solio-tax-today.mjs';
-import { buildBook } from './solio-tax-book-view.mjs';
+   api: 다리의 solioTax({ snapshot, ledger, act, drop, onChanged }), account(): 지금 계정 열쇠, openBook(): 장부 자리로 가기, openDay(줄의 열쇠): 오늘 목록의 그 줄로 가기, copy(text): 복사 */
+import { taxRows, mapCols, mapNow, payNow, sentOn, amountOf, toward, halfWord, dueWord, won, dueShort, RATE_KO, bornWord, bornOptions } from './solio-tax-today.mjs';
+import { buildBook, FIRST_DAY } from './solio-tax-book-view.mjs';
 import { PARTS, createFront, named } from './solio-tax-part.mjs';
+import { onlyOnce } from './solio-tax-once.mjs';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = v => (typeof v === 'string' ? v : '');
@@ -13,7 +14,7 @@ const KO = '장부를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요
 const PASS = new Set(['skip', 'forget', 'payDrop']);
 const NUM_KO = '금액을 숫자로 적어 주세요.';
 
-export function createTaxCtl({ api = null, account = () => '', render = () => {}, now = Date.now, copy = () => {}, openBook = () => false, setTimer = setTimeout, clearTimer = clearTimeout, parts = PARTS } = {}) {
+export function createTaxCtl({ api = null, account = () => '', render = () => {}, now = Date.now, copy = () => {}, openBook = () => false, openDay = () => false, setTimer = setTimeout, clearTimer = clearTimeout, parts = PARTS } = {}) {
   const front = createFront(parts);
   const usable = !!api && typeof api.snapshot === 'function' && typeof api.act === 'function';
   /* page: 열어 둔 갈래의 판. note: 그 판의 단추 아래에 남는 글. going: 하는 중인 갈래의 단추 */
@@ -72,7 +73,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
   /* ── 오늘 목록의 단추 ── */
   const SAY = {
     skip: p => (p.what === 'year' ? '올해는 묻지 않습니다.' : '이번 달은 묻지 않습니다.'), asked: () => '정하신 대로 장부에 적었습니다.', seen: () => '장부는 계속 채워 두고, 금액이 많이 바뀌면 다시 알려 드립니다.',
-    forget: (p, r) => (r.name ? `「${r.name}」에서 온 거래를 장부에서 모두 뺐습니다.` : ''), payDrop: () => '보낼 보수를 지웠습니다.', paidTax: () => '뗀 세금을 냈다고 적었습니다.', filed: p => (p.way === 'b' ? '신고했다고 적었습니다. 장부는 그대로 남아 있습니다.' : '세무사님께 보냈다고 적었습니다. 장부는 그대로 남아 있습니다.'), undo: () => '되돌렸습니다.',
+    forget: (p, r) => (r.name ? `「${r.name}」에서 온 거래를 장부에서 모두 뺐습니다.` : ''), payDrop: () => '보낼 보수를 지웠습니다.', filed: p => (p.way === 'b' ? '신고했다고 적었습니다. 장부는 그대로 남아 있습니다.' : '세무사님께 보냈다고 적었습니다. 장부는 그대로 남아 있습니다.'), undo: () => '되돌렸습니다.',
   };
   function readDone(s, r, names = []) {
     s.ui.starting = null; s.ui.own = false;
@@ -102,16 +103,17 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     if (!r) return null;
     return r.ok !== true ? failed(r) : r.opened ? { ok: true, copied: true, note: '글을 복사하고 카카오톡을 열었습니다. 받으실 분의 대화창에 붙여 넣어 주세요.' } : { ok: true, copied: true, note: '글을 복사했습니다. 카카오톡은 열지 못했으니 직접 열어 붙여 넣어 주세요.' };
   }
+  /* 줄에서 장부로 갈 때는 그 줄이 센 기간의 거래만 보인다. 갈래의 적는 칸을 열면 그 갈래의 판도 함께 연다 */
+  function showBook(s, p) {
+    const b = s.book;
+    // 기간을 말하지 않은 줄은 장부 전체로 간다. 앞에서 걸러 둔 것이 남으면 방금 넣은 거래가 가려진다
+    const all = !p.from && !!b.year && b.year !== s.snap?.today.slice(0, 4), at = front.of(p.form), form = at?.part.forms?.[at.what]?.form ? { kind: p.form, id: str(p.id), fail: '', v: isObj(p.v) ? p.v : null } : null;
+    Object.assign(b, { filter: p.filter || 'all', month: '', q: '', sel: '', form, page: str(p.page) || (form && at.part.page ? at.part.key : ''), note: null, sheet: false, from: str(p.from), to: str(p.to), year: p.from ? p.from.slice(0, 4) : '' });
+    if (s.lost || all || (b.year && b.year !== s.data?.year)) { s.dirty = true; s.lost = false; }
+    return openBook() === true;
+  }
   const UI = {
-    /* 줄에서 장부로 갈 때는 그 줄이 센 기간의 거래만 보인다. 갈래의 적는 칸을 열면 그 갈래의 판도 함께 연다 */
-    async book(s, p) {
-      const b = s.book;
-      // 기간을 말하지 않은 줄은 장부 전체로 간다. 앞에서 걸러 둔 것이 남으면 방금 넣은 거래가 가려진다
-      const all = !p.from && !!b.year && b.year !== s.snap?.today.slice(0, 4), at = front.of(p.form), form = at?.part.forms?.[at.what]?.form ? { kind: p.form, id: str(p.id), fail: '', v: isObj(p.v) ? p.v : null } : null;
-      Object.assign(b, { filter: p.filter || 'all', month: '', q: '', sel: '', form, page: str(p.page) || (form && at.part.page ? at.part.key : ''), note: null, sheet: false, from: str(p.from), to: str(p.to), year: p.from ? p.from.slice(0, 4) : '' });
-      if (s.lost || all || (b.year && b.year !== s.data?.year)) { s.dirty = true; s.lost = false; }
-      return openBook() === true ? { ok: true } : { ok: false, note: '지금은 장부를 열 수 없습니다.' };
-    },
+    async book(s, p) { return showBook(s, p) ? { ok: true } : { ok: false, note: '지금은 장부를 열 수 없습니다.' }; },
     /* 손수 넣으신 결과부터 내리고, 저절로 읽은 결과는 보셨다고 본체에 적는다 */
     async read(s, p, live) {
       if (s.ui.result) s.ui.result = null; else if (s.snap?.last) { const r = await ask(s, { do: 'told', stamp: s.snap.last.at }, live); if (!r) return null; if (r.ok !== true) return failed(r); }
@@ -226,10 +228,16 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     if (!s.account || typeof value !== 'string') return false;
     const [, kind, id, ...rest] = key.split(':'), q = front.part(kind);
     if (q) {
-      const v = value.slice(0, 2000), want = front.choose(q, id, v, s.snap, rest.join(':'));
+      const v = value.slice(0, 2000), want = front.choose(q, id, v, s.snap, rest.join(':')), { tell, ...input } = want || {};
       s.ui.fields[key] = v;
       // 바로 보낸 칸은 본체에 적힌 값을 다시 보인다. 그 사이에 또 고르셨으면 나중 것을 둔다
-      if (want) void ask(s, want).then(r => { if (!r) return; if (s.ui.fields[key] === v) delete s.ui.fields[key]; if (r.ok !== true) toast(s, str(r.message) || KO); draw(); });
+      if (want) void ask(s, input).then(r => {
+        if (!r) return;
+        if (s.ui.fields[key] === v) delete s.ui.fields[key];
+        const say = r.ok !== true ? str(r.message) || KO : tell ? str(front.say(front.of(want.do), want, r).say) : '';
+        if (say) toast(s, say, r.ok === true ? undoOf(r) : null);
+        draw();
+      });
       draw(); return true;
     }
     if (kind === 'map') { const u = s.snap?.unknown[0]; if (!u) return false; s.ui.map[u.id] = { ...s.ui.map[u.id], [id]: value }; draw(); return true; }
@@ -246,14 +254,20 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     if (!usable || disposed || !s.account || s.got === 'none') return [];
     if (due(s)) void read();
     if (!s.snap) return [];
-    const snap = s.ui.starting && !s.snap.reading ? { ...s.snap, reading: s.ui.starting } : s.snap, asks = (snap.filing?.asks.length ? snap.filing : snap.now).asks;
+    const snap = { ...s.snap, lost: front.lost(s.snap), ...(s.ui.starting && !s.snap.reading ? { reading: s.ui.starting } : {}) }, asks = (snap.filing?.asks.length ? snap.filing : snap.now).asks;
     // 고르는 동안 줄의 차례가 움직이지 않게, 처음 본 차례를 지킨다
     const keys = new Set(asks.map(q => q.key));
     s.ui.order = [...s.ui.order.filter(k => keys.has(k)), ...asks.map(q => q.key).filter(k => !s.ui.order.includes(k))];
-    return [...taxRows({ ...snap, lost: front.lost(snap) }, { ...s.ui, result: s.ui.result || (snap.last ? { ...snap.last, auto: true } : null) }), ...front.rows(snap, s.ui)];
+    return [...taxRows(snap, { ...s.ui, result: s.ui.result || (snap.last ? { ...snap.last, auto: true } : null) }), ...front.rows(snap, s.ui)];
   }
-  /* 새 장부에 신고할 기간의 거래가 있으면 매출 관리의 부가세 줄은 세우지 않는다(같은 일이 두 줄로 서지 않게) */
-  const covers = () => mine().snap?.cover === true;
+  /* 본체는 매출 관리에 적으신 돈으로 못 받은 세금계산서와 통장 앞일을 센다. 매출 관리에서 무엇이 바뀌었으면 장부도 바로 다시 읽는다 */
+  function follow(money) {
+    const s = mine(); if (!money || money === s.money) return;
+    const is = JSON.stringify(money), was = s.moneyIs; Object.assign(s, { money, moneyIs: is });
+    if (was !== undefined && was !== is) void read();
+  }
+  /* 「오늘」의 다른 자리(매출 관리의 money, 가게 업무의 data)와 같은 일을 두 줄로 말하지 않게 거른다 → {money, data, rows} */
+  const today = ({ money = null, data = null } = {}) => { follow(money); const { cover, parts } = mine().snap || {}, bill = parts?.bill; return onlyOnce({ money, data, rows: todayRows(), year: parts?.year, owed: bill?.owed, unpaid: bill?.unpaid, cleared: bill?.cleared, firms: [...(bill?.whos || []).flatMap(w => [w.name, w.boss]), ...(bill?.names || []).map(w => w.name)], cover: cover === true }); };
 
   /* ── 장부 자리 ── */
   /* 파일을 통째로 뺀 알림(keep)은 되돌리실 수 있게 오래 둔다. 그 사이에 다른 알림이 서면 그것이 내려간 뒤 남은 동안 다시 세운다 */
@@ -273,14 +287,14 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
   }
   /* 갈래가 장부에 세우는 것: 볼 것, 판, 「적기」, 적는 칸, 거래에 설 말. 단추의 부탁은 found에만 두고 장면에는 열쇠만 싣는다 */
   function moreOf(s) {
-    const b = s.book, pages = front.pages(s.snap, s.ui), cur = pages.find(p => p.key === b.page) || null, at = b.form ? front.of(b.form.kind) : null, f = at?.part.forms?.[at.what]?.form ? front.form(at, s.snap, b.form) : null, v = b.form?.v || {};
+    const b = s.book, lost = front.lost(s.snap), pages = front.pages({ ...s.snap, lost }, s.ui), cur = pages.find(p => p.key === b.page) || null, at = b.form ? front.of(b.form.kind) : null, f = at?.part.forms?.[at.what]?.form ? front.form(at, s.snap, b.form) : null, v = b.form?.v || {};
     s.found = new Map();
     const put = (id, a) => { s.found.set(id, a.run.tax); return id; };
     if (cur) for (const a of cur.view.acts) if (a) put(`page:${cur.key}:${a.id}`, a);
-    return { names: front.nameOf, lost: front.lost(s.snap), tools: front.tools(), views: pages.length ? [{ key: '', label: '거래', on: !cur }, ...pages.map(p => ({ key: p.key, label: p.label, on: p === cur }))] : [],
+    return { names: front.nameOf, lost, tools: front.tools(), views: pages.length ? [{ key: '', label: '거래', on: !cur }, ...pages.map(p => ({ key: p.key, label: p.label, on: p === cur }))] : [],
       page: cur ? { ...front.drawn('page:' + cur.key, cur.view, b.note, b.going), label: cur.label } : null,
       // 적으시던 글을 그대로 채운다. 고르는 칸이 바뀌어 없어진 값은 처음 값으로 둔다
-      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, fail: b.form.fail, tell: f.tell, fields: f.fields.filter(Boolean).map(x => (typeof v[x.key] === 'string' && (!x.options || x.options.some(([o]) => o === v[x.key])) ? { ...x, value: v[x.key] } : x)) } : null,
+      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, stop: f.stop, fail: b.form.fail, tell: f.tell, fields: f.fields.filter(Boolean).map(x => (typeof v[x.key] === 'string' && (!x.options || x.options.some(([o]) => o === v[x.key])) ? { ...x, value: v[x.key] } : x)) } : null,
       told: r => { const l = front.told(r, s.snap); return { text: l.map(x => x.text).filter(Boolean).join(' '), acts: l.flatMap((x, i) => x.acts.map(a => { const id = put(`told:${i}:${a.id}`, a); return { id, label: a.label, off: a.disabled === true || b.going.includes(id) }; })) }; } };
   }
   function bookScene() {
@@ -317,6 +331,8 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
       const note = str(r?.note), say = str(r?.say) || (r?.copied === true && !note ? '복사했습니다.' : '');
       if (note && page && b.page === page) b.note = { text: note, fail: r.ok === false }; else if (note) toast(s, note);
       if (say) toast(s, say, r.undo || null);
+      // 오늘 목록의 줄에서 이어서 할 일이면 그 줄로 간다. 그 사이에 다른 판을 여셨으면 그대로 둔다
+      if (r?.ok !== false && str(r?.row) && (!page || b.page === page) && openDay(r.row) === true) return;
       draw();
     });
   }
@@ -334,7 +350,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
       case 'year': if (!s.lost && msg.year === (b.year || s.data?.year)) return true; Object.assign(b, { year: str(msg.year), month: '', from: '', to: '', sel: '', sheet: false }); s.dirty = true; s.lost = false; break;
       case 'q': b.q = str(msg.value).slice(0, 60); break;
       case 'same': Object.assign(b, { page: '', q: str(msg.name).slice(0, 60), filter: 'all', month: '', from: '', to: '', sheet: false }); break;
-      case 'sel': b.sel = str(msg.id); if (b.form && isObj(msg.draft)) b.draft = { kind: b.form.kind, id: b.form.id || '', v: msg.draft }; b.form = null; if (msg.open && b.narrow) b.sheet = true; break;
+      case 'sel': b.sel = str(msg.id); if (b.form && isObj(msg.draft)) b.draft = { kind: b.form.kind, id: b.form.id || '', v: msg.draft, of: b.form }; b.form = null; if (msg.open && b.narrow) b.sheet = true; break;
       case 'back': b.sheet = false; b.form = null; break;
       case 'size': if (b.narrow === narrow) return true; Object.assign(b, { narrow, sheet: false }); break;
       case 'retry': s.lost = false; s.dirty = true; break;
@@ -345,13 +361,19 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
       case 'close': b.form = null; b.draft = null; break;
       case 'pick': void bookAsk(s, { do: 'pick', group: str(msg.group), ans: str(msg.value), mark: str(msg.mark), id: str(msg.id) }); return true;
       case 'own': void bookAsk(s, { do: 'own', id: str(msg.id), own: msg.value === 'own' }, r => `${msg.value === 'own' ? '개인 돈으로 뺐습니다.' : '가게 돈으로 되돌렸습니다.'}${r.ruled ? ' 같은 곳은 다음부터 이렇게 적습니다.' : ''}`); return true;
+      case 'apart': void bookAsk(s, { do: 'apart', id: str(msg.id), on: msg.value === 'apart' }, msg.value === 'apart' ? '따로 쓴 돈으로 바꿨습니다.' : '계산서 대금으로 되돌렸습니다.'); return true;
       case 'cat': void bookAsk(s, { do: 'cat', id: str(msg.id), cat: str(msg.value) }, r => `「${str(msg.value)}」${toward(str(msg.value))} 옮겼습니다.${r.ruled ? ' 같은 곳은 다음부터 이렇게 적습니다.' : ''}`); return true;
       case 'dropMine': void bookAsk(s, { do: 'dropMine', id: str(msg.id) }, '적으신 거래를 지웠습니다.'); return true;
       case 'dropFile': void bookAsk(s, { do: 'dropFile', id: str(msg.id) }, r => `「${r.name}」에서 온 거래를 장부에서 모두 뺐습니다.`); return true;
       case 'export': void bookAsk(s, { do: 'export', year: s.data?.year || '' }, r => (r.opened ? `「${r.file}」을 만들고 폴더를 열었습니다.` : `「${r.file}」을 만들었습니다. 폴더는 열지 못했습니다.`)); return true;
       case 'undo': { const u = b.undo; if (!u) return false; if (b.kept?.undo === u) b.kept = null; b.undo = null; b.toast = null; void bookAsk(s, u, '되돌렸습니다.'); return true; }
       case 'save': {
-        const v = isObj(msg.values) ? msg.values : {}, at = front.of(msg.kind), pay = msg.kind === 'pay', raw = pay ? v.pay : v.g;
+        const v = isObj(msg.values) ? msg.values : {}, at = front.of(msg.kind), pay = msg.kind === 'pay', raw = pay ? v.pay : v.g, open = b.form;
+        // 연도를 「98」처럼 두 자리로 치시면 0098년이 된다. 고르실 수 있는 첫 해를 말해 드린다
+        const early = (bookScene()?.form?.fields || []).find(x => x.date && str(v[x.key]) && v[x.key] < (x.min || FIRST_DAY));
+        if (open && early) { open.fail = `「${early.label.replace(/ \(.*$/, '')}」의 연도를 확인해 주세요. ${Number((early.min || FIRST_DAY).slice(0, 4))}년부터 적으실 수 있습니다.`; break; }
+        // 답이 오기 전에 칸을 닫고 다른 칸을 여셨으면, 새로 적으시던 것은 그대로 둔다
+        const closed = () => { if (b.draft?.of === open) b.draft = null; if (b.form !== open) return false; b.form = null; b.draft = null; return true; }, refused = r => { if (b.form && b.form === open) { b.form.fail = str(r.message) || KO; b.toast = null; } };
         if (at) {
           if (b.form?.kind !== msg.kind) return false;
           const got = front.take(at, v, s.snap, b.form.id || '');
@@ -359,7 +381,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
           const { tell, ...input } = got.input, to = front.of(input.do);
           void bookAsk(s, input, r => str(to && front.say(to, got.input, r).say), 'save').then(r => {
             if (!r || st !== s) return;
-            if (r.ok === true) { b.form = null; b.draft = null; if (at.part.page) Object.assign(b, { page: at.part.key, note: null, sel: '', sheet: false }); } else if (b.form) { b.form.fail = str(r.message) || KO; b.toast = null; }
+            if (r.ok !== true) refused(r); else if (closed() && at.part.page) Object.assign(b, { page: at.part.key, note: null, sel: '', sheet: false });
             draw();
           });
           return true;
@@ -367,7 +389,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
         if (b.form && str(raw).trim() && !amountOf(raw)) { b.form.fail = NUM_KO; break; }
         void bookAsk(s, pay ? { do: 'payNew', name: str(v.name), work: str(v.work), pay: amountOf(v.pay), keep: v.sort === 'care' ? 'care' : v.sort === 'keep' } : { do: 'add', io: str(v.io), date: str(v.date), name: str(v.name), g: amountOf(v.g) }, pay ? '오늘 목록에 올렸습니다. 보낼 글도 준비해 두었습니다.' : '장부에 적었습니다.', 'save').then(r => {
           if (!r || st !== s) return;
-          if (r.ok === true) { b.form = null; b.draft = null; if (!pay) { Object.assign(b, { sel: r.id, filter: 'all', q: '', month: '', from: '', to: '', year: str(v.date).slice(0, 4) }); if (b.year !== s.data?.year) s.dirty = true; } } else if (b.form) { b.form.fail = str(r.message) || KO; b.toast = null; }
+          if (r.ok !== true) refused(r); else if (closed() && !pay) { Object.assign(b, { sel: r.id, filter: 'all', q: '', month: '', from: '', to: '', year: str(v.date).slice(0, 4) }); if (b.year !== s.data?.year) s.dirty = true; }
           draw();
         });
         return true;
@@ -382,11 +404,14 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
   function shopSections(ui) {
     const s = mine(), snap = s.snap;
     if (!usable || !s.account || !snap) return [];
-    const half = snap.filing || snap.now, m = Number(half.deadline.slice(5, 7)), type = { normal: '일반과세자', simple: '간이과세자', free: '면세사업자' }[snap.kind.type], open = half.open;
+    const half = snap.filing || snap.now, type = { normal: '일반과세자', simple: '간이과세자', free: '면세사업자' }[snap.kind.type], open = half.open;
     const no = snap.kind.no.replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3'), rate = RATE_KO.find(([k]) => k === String(snap.kind.rate))?.[1] || '';
     const row = (k, label, text, dim = false, go = null) => ({ k, label, text, dim, ...(go ? { go } : {}) });
+    // 새 기간이 막 시작돼 든 거래가 없으면(half.n) 0원이라고 하지 않는다. 낼 세금이 없다는 말로 들린다
     const money = { key: 'money', title: '가게 돈', note: '', say: snap.on ? '' : '아직 적은 거래가 없습니다. 홈택스와 은행에서 받은 파일을 오늘 목록에 넣으시면 매출과 지출이 채워집니다.', act: { label: '장부 열기', arg: 'room:ledger', name: '장부 열기' },
-      rows: snap.on ? [row('book', '장부', `거래 ${snap.tally.entries.toLocaleString('ko-KR')}건${open ? `, 확인할 것 ${open}건` : ''}`), row('left', `${halfWord(half.key)} 남은 돈`, won(snap.left)), ...(snap.kind.type === 'free' ? [] : [row('vat', `${m}월에 낼 부가세`, `${won(half.vat.due)} (예상)`)])] : [] };
+      rows: snap.on ? [row('book', '장부', `거래 ${snap.tally.entries.toLocaleString('ko-KR')}건${open ? `, 확인할 것 ${open}건` : ''}`), ...(half.n ? [row('left', `${halfWord(half.key)} 남은 돈`, won(snap.left)), ...(snap.kind.type === 'free' ? [] : [row('vat', `${dueWord(half)}${half.late ? ', 신고 기한 지남' : ''}`, `${won(half.vat.due)} (예상)`)])] : [row('left', `${halfWord(half.key)} 거래`, '아직 장부에 없습니다.', true)]),
+        // 갈래의 줄: 5월의 종합소득세, 못 받은 세금계산서, 통장 앞일
+        ...front.shop(snap).map(r => ({ ...row(r.k, str(r.label), r.text, r.dim === true, { label: '보기', arg: 'tax:page:' + r.page, name: `${str(r.label)} 보기`.trim() }), ...(r.short === true ? { short: true } : {}) }))] : [] };
     const f = ui?.open ? { fields: [...(snap.kind.type === 'free' ? [] : [{ key: 'kind', label: '과세 유형', hint: '', value: snap.kind.known ? snap.kind.type : '', max: 10, options: [...(snap.kind.known ? [] : [{ value: '', label: '고르기' }]), { value: 'normal', label: '일반과세자' }, { value: 'simple', label: '간이과세자' }] }, ...(snap.kind.known ? [{ key: 'since', label: '유형을 바꾸신다면', hint: '', value: 'half', max: 4, options: [{ value: 'half', label: `올해 ${snap.today.slice(5, 7) < '07' ? 1 : 7}월부터 바뀌었습니다` }, { value: 'all', label: '처음부터 이 유형입니다' }] }] : []), { key: 'rate', label: '간이과세자라면 업종', hint: '', value: String(snap.kind.rate || ''), max: 4, options: [...(snap.kind.rate ? [] : [{ value: '', label: '고르지 않음' }]), ...RATE_KO.map(([value, label]) => ({ value, label }))] }]),
       ...(snap.kind.type === 'free' || snap.kind.corp ? [] : [{ key: 'trade', label: '주로 누구에게 파시나요', hint: '', value: snap.kind.trade ? 'firm' : 'shop', max: 4, options: [{ value: 'shop', label: '손님' }, { value: 'firm', label: '다른 사업자' }] }, { key: 'born', label: '문을 여신 달', hint: '', value: str(snap.kind.born), max: 7, options: bornOptions(Number(half.key.slice(0, 4)) - 1, snap.today.slice(0, 7), str(snap.kind.born)) }]),
       { key: 'name', label: '세무사님 이름', hint: '사무소 이름도 됩니다', value: snap.mail.name, max: 40 }, { key: 'to', label: '세무사님 메일', hint: 'name@example.com', value: snap.mail.to, max: 254 }], table: [], note: ui.fail || '', fail: !!ui.fail, busy: ui.busy === true,
@@ -400,6 +425,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
   function shopAct(arg, values) {
     const s = mine(), f = shopOf();
     if (!usable || !s.account || !s.snap || f.busy) return !!f.busy;
+    if (arg.startsWith('tax:page:')) return !!front.part(arg.slice(9))?.page && showBook(s, { page: arg.slice(9) });
     if (arg === 'tax:open' || arg === 'tax:close') { Object.assign(f, { open: arg === 'tax:open', fail: '' }); draw(); return true; }
     if (arg !== 'tax:save' || !isObj(values)) return false;
     const steps = [], k = str(values.kind), rate = Number(values.rate) || 0, to = str(values.to).trim(), name = str(values.name).trim();
@@ -422,5 +448,5 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     void Promise.resolve().then(() => read());
   }
   function dispose() { disposed = true; if (st.timer) clearTimer(st.timer); try { off?.(); } catch { /* 이미 닫힌 다리다 */ } off = null; }
-  return { start, read, act, field, drop, todayRows, covers, faults: front.faults, bookScene, book, shopSections: () => shopSections(shopOf()), shopAct, usable: () => usable && !!mine().account && mine().got !== 'none', dispose };
+  return { start, read, act, field, drop, todayRows, today, faults: front.faults, bookScene, book, shopSections: () => shopSections(shopOf()), shopAct, usable: () => usable && !!mine().account && mine().got !== 'none', dispose };
 }

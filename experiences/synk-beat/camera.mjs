@@ -18,10 +18,10 @@ export function project(c, x, y, z = 0) {
 export function floorAt(c, u, v) {
   const a = v / c.f, dy = c.cos - a * c.sin, dz = -c.sin - a * c.cos, t = -c.h / dz; return [u / c.f * t, dy * t - c.back];
 }
-/** 화면 크기에 맞는 카메라와 배율. 치는 선은 늘 같은 높이에 온다 */
+/** 화면 크기에 맞는 카메라와 배율. 치는 선은 늘 같은 높이에 온다. 가로 화면은 그림이 너비를 채우게 하되, 아주 낮으면(폰을 눕힌 브라우저) 종이가 화면 위로 다 나가 버리니 조금 줄이고 양옆을 어둠으로 둔다 */
 export function fit(w, h) {
   const tall = w / h < .8, c = tall ? CAMS.tall : CAMS.wide;
-  const s = tall ? Math.min(w / 390, h / 760) : Math.max(Math.min(h / 900, w / 640), w / 1860);
+  const s = tall ? Math.min(w / 390, h / 760) : Math.max(Math.min(h / 900, w / 640), Math.min(w / 1860, h / 820));
   const line = tall ? .818 * h : h / 2 + c.hit * s * Math.min(1, h / (900 * s));
   return { tall, c, s, w, h, cx: w / 2, cy: line - c.hit * s };
 }

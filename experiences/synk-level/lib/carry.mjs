@@ -1,7 +1,7 @@
 // 이어 하기 주소(순수 셈). 끝낸 공부, 계획, 시작할 자리, 이미 보낸 행동 이름만 짧은 글자열로 만들어 주소의 # 뒤에 붙인다.
 // 점수, 답, 틀린 문항은 싣지 않는다. # 뒤는 서버로 가지 않는다.
 // 붙이는 때는 학생이 옮기겠다고 누를 때뿐이고, 받는 쪽은 언제나 한 번 묻고 주소에서 지운다(app.mjs).
-import { cleanPlan, cleanSeat, union } from './store.mjs';
+import { cleanPlan, cleanSeat, keptPlan, union } from './store.mjs';
 
 export const MARK = '#c=';
 export const ACTIONS = Object.freeze(['level_seat', 'level_first_block', 'level_second_unit', 'level_keep_going']);
@@ -28,8 +28,9 @@ function openDone(s) {
   return out;
 }
 
-/** 기록 → 글자열 */
-export function pack({ done = [], plan = null, seat = null, sent = [] } = {}) {
+/** 기록 → 글자열. 골라만 둔 시험은 싣지 않는다. 실으면 옮긴 브라우저에서 정하신 시험으로 바뀐다 */
+export function pack({ done = [], plan: noted = null, seat = null, sent = [], now = null } = {}) {
+  const plan = keptPlan({ plan: noted, done, now });
   const body = ['1', packDone(done),
     plan ? [plan.round, plan.start.replaceAll('-', ''), plan.blocks, plan.at.toString(36)].join('_') : '',
     seat ? [seat.at, seat.when.toString(36)].join('_') : '',
@@ -68,8 +69,8 @@ export function linkOf(href, data, check = false) { const u = new URL(href); u.h
 export const atCheck = (hash) => String(hash ?? '').startsWith(MARK) && String(hash).endsWith(CHECK);
 
 const later = (mine, theirs, when) => (!theirs ? mine : !mine || theirs[when] > mine[when] ? theirs : mine);
-/** 받은 기록을 이 기기의 기록에 합친 것. 끝낸 공부는 더하기만 하고, 계획과 자리는 바꾼 때가 늦은 쪽을 남긴다. news가 거짓이면 이미 다 있는 것이라 묻지 않는다 */
+/** 받은 기록을 이 기기의 기록에 합친 것. 끝낸 공부는 더하기만 하고, 계획과 자리는 바꾼 때가 늦은 쪽을 남긴다. 이 기기가 골라만 둔 시험은 받은 계획보다 앞서지 않는다. news가 거짓이면 이미 다 있는 것이라 묻지 않는다 */
 export function merge(mine, theirs) {
-  const plan = later(mine.plan, theirs.plan, 'at'), seat = later(mine.seat, theirs.seat, 'when'), done = union(mine.done, theirs.done);
+  const plan = later(keptPlan(mine), theirs.plan, 'at') ?? mine.plan, seat = later(mine.seat, theirs.seat, 'when'), done = union(mine.done, theirs.done);
   return { news: done.length > mine.done.length || plan !== mine.plan || seat !== mine.seat, data: { done, plan, seat, sent: union(mine.sent, theirs.sent) } };
 }

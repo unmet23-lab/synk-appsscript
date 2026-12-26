@@ -54,7 +54,7 @@ export function createAsks({ clock, stage, letters, sound, captions, art, P, K, 
     }).then(() => { if (taken(Q) || P.off) return; G.hidden = true; plain(); if (over && !Q.on) { if (!P.gags.busy) M.feel('joy'); says('m-haha', { late: 0.1 }); } });
   }
   async function leaveHappy(ask, rushed = false) {
-    won = null; Q.done.push(ask.who); Q.k += 1; Q.on = null; since = 0; here = false; I.hill2.to = 0.9 + 0.12 * Q.done.length; stage.dark.to = 0; stage.stars.to = 0; P.on.asked?.(ask, Q.done.length); clock.wait(0.7).then(() => { const T = P.thing; if (T.word && !Q.on && !P.off && !P.busy && !P.gags.busy) P.settle(T); });      // 앞에 놓아 주었던 것은 제자리로 돌아온다
+    won = null; Q.done.push(ask.who); Q.k += 1; Q.on = null; since = 0; here = false; I.hill2.to = 0.9 + 0.12 * Q.done.length; stage.dark.to = 0; stage.stars.to = 0; P.on.asked?.(ask, Q.done.length); release(P.thing); clock.wait(0.7).then(() => { const T = P.thing; if (T.word && !Q.on && !P.off && !P.busy && !P.gags.busy) P.settle(T); });      // 앞에 놓아 주었던 것은 제자리로 돌아온다
     if (ask.who === 'mongle') { M.size = 1; M.z = null; M.y0 = 0.012; M.stand(-0.615); M.lean = 0; M.feel('joy'); M.jump(0.12, 2); if (rushed) says('m-morning', { late: 0.05 }); else line('m-morning'); return; }
     if (ask.who === 'bito') { rollAway(); return; } G.deco = G.deco.filter((d) => d.keep); G.z = null; G.size = 1; G.lean = 0; G.y0 = G.y = -0.10; G.feel('joy'); G.jump(0.10, 1); await clock.wait(0.5); if (taken(Q) || P.off) return; G.feel('idle'); const s = G.walk(right + 0.4, 0.06); await clock.wait(s); if (!taken(Q) && !P.off) { G.hidden = true; plain(); }
   }
@@ -72,6 +72,14 @@ export function createAsks({ clock, stage, letters, sound, captions, art, P, K, 
   const perch = async (T, A, live, y) => { A.stand(); const x = A.x, y0 = A.y0; sound.play('stretch', { rate: 1.3, gain: 0.6 }); for (let i = 1; i <= 7; i += 1) { const k = i / 7; A.x = mix(x, T.x.x, k); A.y0 = A.y = mix(y0, T.y.x + y, k) + 0.30 * Math.sin(k * Math.PI); A.z = T.depth() - 0.01; await live(clock.wait(0.055)); } A.y0 = A.y = T.y.x + y; T.kick(-11); A.q.kick(-7); sound.play('seat', { rate: 0.8 }); };
   /** 안으로 들어간다 */
   const enter = async (T, A, live, size, y) => { const n = A.walk(T.x.x + 0.02, 0.06); await live(clock.wait(n)); A.stand(); A.z = T.depth() - 0.01; const x = A.x; for (let i = 1; i <= 5; i += 1) { A.size = mix(1, size, i / 5); A.y0 = A.y = mix(A.y0, y, i / 5); A.x = mix(x, T.x.x, i / 5); await live(clock.wait(0.06)); } sound.play('step'); };
+  /** 곰이 뒤로 다가와 두 팔로 폭 감싸고 품으로 당긴다. 몸은 뒤에, 팔은 앞에 그려서 친구가 그 사이에 들어간다 */
+  const hug = async (T, A, live) => {
+    const pack = art.where('bear_hug'); if (pack) await live(art.sheet(pack).catch(() => {})); T.z = 0.03; await live(T.move(K.inX(T, A.x - 0.07), -0.02, { h: 0.06, s: 0.24 }));
+    sound.play('stretch', { rate: 0.95, gain: 0.7 }); K.arms(T, 1); await live(clock.wait(0.20)); K.arms(T, 2); await live(clock.wait(0.10)); K.arms(T, 3); A.feel('lean'); sound.play('purr'); A.fat.to = 0.86; A.flat.to = 1.07; A.q.kick(-5);
+    const x = A.x; for (let i = 1; i <= 6; i += 1) { A.x = mix(x, T.x.x + 0.02, i / 6); await live(clock.wait(0.035)); } for (let i = 0; i < 2; i += 1) { await live(clock.wait(0.42)); T.kick(-5); A.q.kick(-4); A.fat.kick(-1.5); } A.fat.to = A.flat.to = 1;
+  };
+  /** 안았던 팔을 벌려 놓아준다 */
+  const release = (T) => { if (!T.over) return; K.arms(T, 2); clock.wait(0.10).then(() => { if (T.over) K.arms(T, 1); }); clock.wait(0.26).then(() => { if (T.over && T.word && !P.off) P.settle(T); }); };
   const YES = {
     async noya(T, w, live, A) {
       if (w === '불') { A.walk(T.x.x + 0.44, 0.04); await live(clock.wait(0.6)); A.feel('curl'); }
@@ -79,7 +87,7 @@ export function createAsks({ clock, stage, letters, sound, captions, art, P, K, 
       else if (w === '솜') { await live(perch(T, A, live, 0.20)); A.feel('curl'); }
       else if (w === '국') { await live(near(T, A)); T.hot = 7; A.feel('lean'); for (let i = 0; i < 3; i += 1) { stage.steam(A.x - 0.12, A.y0 + 0.36, 2, { size: 0.20, spread: 0.05 }); sound.play('gulp', { rate: 1.1, gain: 0.7 }); A.q.kick(-4); await live(clock.wait(0.35)); } }
       else if (w === '봄') { A.feel('front'); for (let i = 0; i < 3; i += 1) { K.petals([mix(T.x.x, A.x, i / 2), 0.5], 6); sound.play('pop', { rate: 1 + i * 0.1 }); if (stage.has('flower')) A.put({ kind: `fl${i}`, keep: true, set: 'flower', i, at: [[-0.035, 0.615], [0.085, 0.625], [0.02, 0.31]][i], pivot: [0, 0], s: 0.42 }); await live(clock.wait(0.25)); } }
-      else if (w === '곰') { T.z = 0.03; await live(T.move(A.x - 0.20, -0.02, { h: 0.06, s: 0.24 })); A.feel('lean'); T.kick(-5); sound.play('purr'); await live(T.hop(0.03, 0.3)); }
+      else if (w === '곰') await hug(T, A, live);
       else { await enter(T, A, live, w === '방' ? 0.52 : 0.46, w === '방' ? 0.09 : 0.03); A.feel('curl'); T.glow = 1.35; sound.play('window'); }
       sound.play('purr', { late: 0.4 }); M.feel('joy'); await live(clock.wait(0.5));
     },

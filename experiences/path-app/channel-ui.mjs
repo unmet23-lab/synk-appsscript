@@ -244,18 +244,26 @@ ${forYouCard(p, T)}${dates}${action}</div>`;
 
 /** 다가오는 날. 넣은 날이 하나도 없으면 빈 글(오늘 화면에 칸을 두지 않는다). */
 export function renderUpcoming(view) {
-  const T = ctx(view), saved = (T.profile && T.profile.dates) || [];
-  if (!saved.length) return '';
+  const T = ctx(view), saved = (T.profile && T.profile.dates) || [], known = view.results && !saved.some((d) => d.start === view.results.day && /^topik/.test(d.id)) ? view.results : null; // 소식에서 같은 발표일을 이미 넣으셨으면 한 번만 보인다
+  if (!saved.length && !known) return '';
   const { upcoming, past, missing } = upcomingDates(T.posts, saved, T.now);
   const row = (r) => {
     const left = leftText(r.status, T);
     const changed = r.changed ? `<span class="sx-changed">${T.L(`날짜가 바뀌었어요(전에 본 날 ${spanText({ kind: r.date.kind, start: r.changed.start, end: r.changed.end }, T)})`, `Date changed (you saw ${spanText({ kind: r.date.kind, start: r.changed.start, end: r.changed.end }, T)})`)} <button type="button" class="sx-link sm" data-action="dateConfirm" data-id="${esc(r.date.id)}">${T.L('확인했어요', 'Got it')}<span class="sr-only"> ${esc(T.pick(r.date.label))}</span></button></span>` : '';
     return `<li class="sx-dayrow${r.status.state === 'past' || r.status.state === 'cancelled' ? ' is-gone' : ''}"><button type="button" class="sx-dayrow-btn" data-action="postOpen" data-id="${esc(r.post.id)}" data-date="${esc(r.date.id)}">${dayBox(r.date, r.status, T)}<span class="sx-day-main"><b>${esc(T.pick(r.date.label))}</b><small>${esc(spanText(r.date, T))} · ${esc(T.pick(r.post.title))}</small></span><span class="sx-dleft${near(r.status) ? ' is-near' : ''}"><span aria-hidden="true">${esc(left.shown)}</span><span class="sr-only">${esc(left.said)}</span></span></button>${changed}</li>`;
   };
+  // 다른 앱에서 정하신 시험의 성적이 나오는 날. 넣으신 날들과 날짜 차례로 섞인다. 글이 없는 날이라 누르는 줄이 아니다.
+  const knownRow = () => {
+    const d = { kind: 'day', start: known.day }, st = dateStatus(d, T.now);
+    const left = leftText(st, T);
+    return `<li class="sx-dayrow"><div class="sx-dayrow-btn">${dayBox(d, st, T)}<span class="sx-day-main"><b>${esc(known.say)}</b><small>${esc(spanText(d, T))}</small></span><span class="sx-dleft${near(st) ? ' is-near' : ''}"><span aria-hidden="true">${esc(left.shown)}</span><span class="sr-only">${esc(left.said)}</span></span></div><span class="sx-changed"><button type="button" class="lk" data-action="meUndo" data-id="results">${esc(known.undo)}</button></span></li>`;
+  };
+  const rows = upcoming.map((r) => [dueDay(r.date), row(r)]);
+  if (known) { const at = rows.findIndex(([day]) => day > known.day); rows.splice(at < 0 ? rows.length : at, 0, [known.day, knownRow()]); }
   const gone = missing ? `<p class="sx-note">${T.L(`글에서 빠지거나 바뀐 날이 ${missing}개 있어요.`, `${missing} saved date${missing === 1 ? ' was' : 's were'} removed or changed in the posts.`)} <button type="button" class="sx-link sm" data-action="datesClean">${T.L('목록에서 지우기', 'Remove from list')}</button></p>` : '';
   const pastList = past.length ? `<details class="sx-past"><summary>${T.L(`지난 날 ${past.length}개`, `${past.length} past date${past.length === 1 ? '' : 's'}`)}</summary><ul class="sx-days">${past.map(row).join('')}</ul></details>` : '';
-  return `<section class="sx sx-today" aria-labelledby="sx-up-h"><h2 class="sx-h" id="sx-up-h" tabindex="-1">${T.L('다가오는 날', 'Coming up')}</h2>${storeLine(T)}
-${upcoming.length ? `<ul class="sx-days">${upcoming.map(row).join('')}</ul>` : `<p class="sx-note">${T.L('다가오는 날이 없어요.', 'Nothing coming up.')}</p>`}${gone}${pastList}</section>`;
+  return `<section class="sx sx-today" aria-labelledby="sx-up-h"><h2 class="sx-h" id="sx-up-h" tabindex="-1">${T.L('다가오는 날', 'Coming up')}</h2>${saved.length ? storeLine(T) : ''}
+${rows.length ? `<ul class="sx-days">${rows.map(([, html]) => html).join('')}</ul>` : `<p class="sx-note">${T.L('다가오는 날이 없어요.', 'Nothing coming up.')}</p>`}${gone}${pastList}</section>`;
 }
 
 /** 새 소식 두 편(오늘 화면, 카드와 상관없이). 보이기로 둔 채널의 글이 없으면 빈 글. */

@@ -174,7 +174,7 @@ test('수집 서버 사본은 research 역할의 예비 서버 자동 조사 다
  assert.match(py,/^DIRS = \('cards', 'cases', 'state'\)$/m);assert.match(py,/^FILES = \('aliases\.json',\)$/m);assert.doesNotMatch(py,/['"](raw|inbox|judge|exports|outbox)['"]/);
  assert.deepEqual(py.split(/\r?\n/).filter(x=>/\bTOKEN\b/.test(x)).map(x=>x.trim()),["TOKEN = '/etc/synk-collect/push.token'",'s = os.stat(TOKEN)  # stat only — the token is never opened']);
 });
-test('예비 서버 자동 조사 복구 사본의 Python 단위 시험(argon-capture.test.py)이 이 Node 시험과 함께 돌고 모두 통과한다(교차 검수 CA1)',()=>{
- const r=require('child_process').spawnSync(collectPython,['-X','utf8','-B',path.join(__dirname,'argon-capture.test.py')],{encoding:'utf8',timeout:300000});
+for(const file of ['argon-capture.test.py','evening-db.test.py'])test('예비 서버 자동 조사 복구 사본과 저녁 사본의 Python 단위 시험('+file+')이 이 Node 시험과 함께 돌고 모두 통과한다(교차 검수 CA1)',()=>{
+ const r=require('child_process').spawnSync(collectPython,['-X','utf8','-B',path.join(__dirname,file)],{encoding:'utf8',timeout:300000});
  assert.equal(r.error,undefined,String(r.error));assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stderr,/^OK/m);
 });

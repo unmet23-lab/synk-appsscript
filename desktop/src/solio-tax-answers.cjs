@@ -16,14 +16,16 @@ const ASKS = Object.freeze({
   out: {why: '통장에서 나갔지만 영수증이나 세금계산서가 없습니다.', a: ['biz', '가게 지출'], b: ['own', '개인 돈'], good: 'biz'},
   tax: {why: '미리 낸 부가세면 낼 돈에서 뺍니다.', a: ['prepaid', '부가세'], b: ['other', '다른 세금'], good: 'prepaid'},
   dup: {why: '같은 금액의 세금계산서나 현금영수증이 있습니다. 같은 매출이면 한 번만 셉니다.', a: ['other', '따로 판 것'], b: ['same', '같은 매출'], good: 'same'},
+  split: {why: '끊으신 세금계산서를 나눠 받은 돈으로 보입니다. 같은 매출이면 한 번만 셉니다.', a: ['other', '따로 판 것'], b: ['same', '같은 매출'], good: 'same'},
   twice: {why: '같은 달의 매출이 다른 파일에도 있습니다. 한쪽 매출이 다른 쪽에 다 들어 있을 때만 같은 매출로 고르세요.', a: ['other', '따로 판 것'], b: ['same', '같은 매출'], good: 'same'},
   zero: {why: '파일에 부가세가 0원으로 적혀 있습니다. 면세로 파신 것이면 부가세를 내지 않습니다.', a: ['vat', '부가세가 든 매출'], b: ['free', '면세 매출'], good: 'free'},
 });
 const worse = q => [q.a[0], q.b[0]].find(v => v !== q.good);
-/* 이어서 여쭙는 물음의 답은 저마다 다른 칸에 적는다. 두 파일(twice), 같은 매출(dup), 세액 0원(zero)의 차례로 이어지기도 해서, 앞의 답을 덮으면 안 된다 */
-const SLOTS = new Set(['dup', 'zero']), fieldOf = e => (SLOTS.has(e.ask) ? e.ask : 'ans'), slotOf = (c, ask) => (SLOTS.has(ask) ? c?.[ask] ?? c?.ans : c?.ans);
+/* 이어서 여쭙는 물음의 답은 저마다 다른 칸에 적는다. 두 파일(twice), 같은 매출(dup), 세액 0원(zero)의 차례로 이어지기도 해서, 앞의 답을 덮으면 안 된다.
+   나눠 받은 돈(split)의 답도 따로 둔다. 그 세금계산서를 지우시면 그 입금에 앞서 하신 답으로 돌아간다 */
+const SLOTS = new Set(['dup', 'split', 'zero']), fieldOf = e => (SLOTS.has(e.ask) ? e.ask : 'ans'), slotOf = (c, ask) => (SLOTS.has(ask) ? c?.[ask] ?? c?.ans : c?.ans);
 /* 개인 돈인지와는 다른 물음. 답하신 뒤에도 개인 돈 표시가 함께 남는다 */
-const ASIDE = new Set(['dup', 'twice', 'zero']), WHOSE = new Set(['in', 'out', 'shop', 'place']);
+const ASIDE = new Set(['dup', 'split', 'twice', 'zero']), WHOSE = new Set(['in', 'out', 'shop', 'place']);
 /* 지금 여쭐 거래인가. 답하셨거나 아직 열려 있는 것이다. 답 없이 닫힌 것(손수 개인 돈이나 가게 돈, 지원금이라고 적으신 것과 그것을 물린 줄)은 같은 갈래의 답이 덮지 않게 뺀다 */
 const asking = e => !!e.ask && !!e.group && (e.pick !== undefined || !!e.open);
 /* 물음 하나에 든 거래와 그 금액, 견준 증빙을 한 낱말로 줄인 표. 화면이 이 표를 그대로 돌려보내, 보신 뒤에 거래가 늘거나 바뀌었으면 답을 적지 않는다. was: 앞서 센 표에 이어 센다 */
@@ -44,8 +46,8 @@ function reachIn(bag) {
   const main = scopeOf(bag), all = new Set(bag), root = e => (ASIDE.has(e.ask) && e.twin) || e.of || e.sale || e, kin = index(bag, root);
   return e => (!all.has(e) ? [e] : e.open ? main : kin.get(root(e)));
 }
-/* 그때의 증빙을 보고 답하신 것이라 다음 거래에 쓰지 않는 갈래: 세금 납부, 같은 매출, 두 파일, 부가세 0원, 현금영수증과 같은 입금 */
-const ONCE = /^[tdfzc]:/;
+/* 그때의 증빙을 보고 답하신 것이라 다음 거래에 쓰지 않는 갈래: 세금 납부, 같은 매출, 두 파일, 부가세 0원, 현금영수증과 같은 입금, 세금계산서를 나눠 받은 돈 */
+const ONCE = /^[tdfzcn]:/;
 /* 고르신 답. 본체는 무엇을 여쭈었는지(ask)와 어느 증빙과 견주었는지(to)를 함께 적는다 */
 const valueOf = x => (x && typeof x === 'object' ? x.v : x), ansOf = c => valueOf(c?.ans);
 /* 답에는 무엇을 여쭈었는지와 견준 증빙, 앞서 따로 판 것이라고 하신 증빙(not)을 함께 적는다. 자료가 더 와서 다른 물음이 되면 옛 답을 옮겨 쓰지 않는다 */
@@ -56,10 +58,10 @@ const placeRule = e => `p:${e.io}:${e.place}`;
 /* 들어온 돈을 개인 돈이나 지원금으로 빼신 것은 그 거래에만 쓴다. 같은 곳이 다음에 보낸 돈은 매출일 수 있어, 묻지 않고 세금에서 빼지 않는다 */
 const onceOnly = (e, k, v) => e.io === 'in' && ((k === 'own' && v === true) || (k === 'cat' && v === '지원금'));
 
-/* 답을 읽는 한 곳. choices: Map(줄이나 거래의 열쇠 → { own, cat, ans, dup, zero }), rules: Map(갈래나 곳 → 같은 꼴).
+/* 답을 읽는 한 곳. choices: Map(줄이나 거래의 열쇠 → { own, cat, ans, dup, split, zero }), rules: Map(갈래나 곳 → 같은 꼴). splits: Map(입금의 열쇠 → 그 돈으로 받은 세금계산서들의 열쇠).
    heirs: 한 줄로 합친 매출이 물려받을 줄들. set과 blank는 「이렇게 답하면」을 세어 볼 때 덮는 답과 비워 볼 거래다. seen에는 찾아본 규칙이 모인다 */
 class Answers {
-  constructor({choices, rules, heirs = new Map(), set = null, blank = null}) { Object.assign(this, {choices, rules, heirs, set, blank, seen: new Set()}); }
+  constructor({choices, rules, splits = new Map(), heirs = new Map(), set = null, blank = null}) { Object.assign(this, {choices, rules, splits, heirs, set, blank, seen: new Set()}); }
   /* 지금 답 위에 몇 거래의 답만 바꿔 얹는다. ans가 undefined면 정하시기 전으로 비운다 */
   over(es, ans) {
     const set = new Map(), blank = new Set();
@@ -112,8 +114,8 @@ function settle(e, A, kinds) {
   const spent = e.io === 'out' && mine.own === undefined && mine.ans === undefined ? raws : [];
   if (spent.some((r, i) => ansOf(cs[i + 1]) === 'own')) mine.own = true;
   const placed = (key, date) => ruled(A.rule(key), 'ans', date) === 'own';
-  // 대금을 나중에 보낸 계산서는, 산 날이 규칙보다 앞이면 규칙을 쓰지 않는다
-  const byPlace = mine.own === undefined && (spent.some((r, i) => r.kind === 'bank' && r.id !== e.id && ansOf(cs[i + 1]) === undefined && placed('o:' + placeKey(r.name), r.date < e.date ? r.date : e.date)) || (spent.some(r => r.kind === 'biz') && !WHOSE.has(e.ask) && placed('s:' + e.place, e.date))) ? true : undefined;
+  // 대금을 나중에 보낸 계산서는, 산 날이 규칙보다 앞이면 규칙을 쓰지 않는다. 「월세」처럼 이제는 여쭙지 않는 곳도, 앞서 개인 돈이라고 하셨으면 그대로 개인 돈이다
+  const byPlace = mine.own === undefined && (spent.some((r, i) => r.kind === 'bank' && (r.id !== e.id || !e.ask) && ansOf(cs[i + 1]) === undefined && placed('o:' + placeKey(r.name), r.date < e.date ? r.date : e.date)) || (spent.some(r => r.kind === 'biz') && !WHOSE.has(e.ask) && placed('s:' + e.place, e.date))) ? true : undefined;
   // 그 거래에 손수 하신 개인 돈 표시는 같은 곳의 규칙보다 먼저다
   const self = mine.own ?? byPlace, rule = !e.ask || ONCE.test(e.group || '') || A.blank?.has(e.id) ? undefined : fits(ruled(A.rule(e.group), 'ans', e.date)), against = self !== undefined && !ASIDE.has(e.ask) && (self || rule === 'own');
   const all = {ans: mine.ans ?? (against ? undefined : rule), own: mine.own ?? byPlace ?? (e.ask ? undefined : place('own')), cat: mine.cat ?? place('cat')};
@@ -165,9 +167,9 @@ function reply(e, ans) {
   else if (e.ask === 'zero') {
     // 아직 안 정한 취소 줄은 처음 판 것을 따라간다. 처음 판 것을 못 찾았으면 세액을 덜지 않는다
     e.free = ans ? ans === 'free' : e.g < 0 && (!e.sale || !!e.sale.free); e.vat = e.free ? 0 : inVat(e.g); if (e.free) e.why = '면세'; else delete e.why; }
-  else if (e.ask === 'dup' || e.ask === 'twice') {
+  else if (e.ask === 'dup' || e.ask === 'split' || e.ask === 'twice') {
     // 정하시기 전의 취소 줄은 세지 않는다. 겹친 취소를 두 번 빼면 세금이 혼자 줄어든다
-    const off = (e.ask === 'twice' ? !!e.beat : ans === 'same') || (!ans && e.g < 0); e.io = off ? 'move' : 'in'; if (off) e.why = e.ask === 'dup' ? '이미 적은 매출' : e.beat || '다른 파일에 이미 적은 매출'; else delete e.why; }
+    const off = (e.ask === 'twice' ? !!e.beat : ans === 'same') || (!ans && e.g < 0); e.io = off ? 'move' : 'in'; if (off) e.why = e.ask === 'dup' ? '이미 적은 매출' : e.ask === 'split' ? '세금계산서로 적은 매출' : e.beat || '다른 파일에 이미 적은 매출'; else delete e.why; }
   else {
     // 아직 안 정한 취소 줄은, 원래 지출을 개인 돈이라고 하셨으면 함께 뺀다. 원래 지출을 이미 뺐거나 찾지 못했으면 빼 준 부가세를 도로 더한다
     e.own = ans ? ans === 'own' : !!e.of?.own;

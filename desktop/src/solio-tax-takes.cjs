@@ -15,7 +15,7 @@ const may = take => ({...take, may: true});
 const KEY = text(400, 1), INT = {ok: v => Number.isSafeInteger(v), eg: 1000}, BOOL = {ok: v => typeof v === 'boolean', eg: true}, SORT = {ok: v => typeof v === 'boolean' || v === 'care', eg: true, also: 'care'};
 /* 0원부터 백억 원까지 */
 const WON = {ok: v => Number.isSafeInteger(v) && v >= 0 && v <= 1e10, eg: 300000};
-const DAY = {ok: v => typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && realDay(v), eg: '2026-12-24'}, MONTH = {ok: v => typeof v === 'string' && /^20\d\d-(?:0[1-9]|1[0-2])$/.test(v), eg: '2026-12'}, YEAR = {ok: v => v === '' || typeof v === 'string' && /^20\d\d$/.test(v), eg: '2026'};
+const DAY = {ok: v => typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && realDay(v), eg: '2026-12-24'}, SINCE = {ok: v => typeof v === 'string' && /^(?:19[7-9]\d|20\d\d)-\d\d-\d\d$/.test(v) && realDay(v), eg: '1998-03-02'}, MONTH = {ok: v => typeof v === 'string' && /^20\d\d-(?:0[1-9]|1[0-2])$/.test(v), eg: '2026-12'}, YEAR = {ok: v => v === '' || typeof v === 'string' && /^20\d\d$/.test(v), eg: '2026'};
 /* 정해 둔 값 가운데 하나 */
 const one = (...values) => ({ok: v => values.includes(v), eg: values[0]});
 /* 창에 놓은 파일의 자리. 화면은 이 값을 모르고, 다리가 파일에서 얻어 넣는다 */
@@ -38,4 +38,4 @@ function take(all, input) {
   return [what, got];
 }
 
-module.exports = {bad, realDay, take, text, may, KEY, INT, BOOL, SORT, WON, DAY, MONTH, YEAR, one, PATHS, AT, list, table, rows};
+module.exports = {bad, realDay, take, text, may, KEY, INT, BOOL, SORT, WON, DAY, SINCE, MONTH, YEAR, one, PATHS, AT, list, table, rows};

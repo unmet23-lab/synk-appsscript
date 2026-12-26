@@ -60,7 +60,7 @@ function judge(e, r, cut = {g: 0, vat: 0}) {
   Object.assign(e, {cat: cat || '그 밖에', vat, no: r.no, ded: false, ...(mixedIn(r, g, vat) ? {mix: true} : {})});
   if (r.type === 'free' || vat === 0) e.why = foreign ? '해외 결제' : r.type === 'free' || r.free || untaxed ? '면세' : '부가세 0원';
   // 홈택스가 이미 빼 주지 않는다고 적은 것은 여쭙지 않고 그대로 둔다
-  else if (r.deduct === 'no' && r.type !== 'simple') e.why = '홈택스 불공제';
+  else if (r.deduct === 'no' && r.type !== 'simple') e.why = r.why || '홈택스 불공제';
   // 세금계산서를 발급할 수 있는 간이과세자에게 산 것은 빼 준다. 홈택스가 공제라고 적은 것이 그것이다
   else if (r.type === 'simple' && r.deduct !== 'yes') e.why = '간이과세자';
   else if (foreign) e.why = '해외 결제';
@@ -72,7 +72,7 @@ function judge(e, r, cut = {g: 0, vat: 0}) {
   else Object.assign(e, {ask: 'place', group: 's:' + e.place});
 }
 /* 두 파일에 적힌 같은 결제에서 모은 것. 어느 하나라도 빼 주지 않는다고 적었으면 빼 주지 않고, 세액은 적은 쪽이다 */
-const joined = (a, r) => ({...a, no: a.no || r.no, trade: a.trade || r.trade, type: a.type || r.type, deduct: [a.deduct, r.deduct].includes('no') ? 'no' : a.deduct || r.deduct, vat: a.vat === undefined || r.vat === undefined ? a.vat ?? r.vat : Math.abs(r.vat) < Math.abs(a.vat) ? r.vat : a.vat});
+const joined = (a, r) => ({...a, no: a.no || r.no, trade: a.trade || r.trade, type: a.type || r.type, deduct: [a.deduct, r.deduct].includes('no') ? 'no' : a.deduct || r.deduct, ...(a.why || r.why ? {why: a.why || r.why} : {}), vat: a.vat === undefined || r.vat === undefined ? a.vat ?? r.vat : Math.abs(r.vat) < Math.abs(a.vat) ? r.vat : a.vat});
 
 /* 결제 하나씩. 카드사 파일과 홈택스 파일에 함께 있는 줄은 한 결제다. one: 두 줄에 적힌 것을 모은 것.
    읽은 금액을 확인하시기 전인 줄(doubt)은 같은 결제인지 알아보는 데만 쓴다. 거기 적힌 공제와 세액이 확인하신 줄에 섞이면 안 된다. 그런 줄뿐인 결제에는 doubt를 단다.

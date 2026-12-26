@@ -575,6 +575,36 @@ test('언어 · 소리: 앱 언어가 바뀌면 학교도, 앱 소리를 끄면 
   assert.equal(JSON.parse(storage.getItem(SCHOOL_PREFS_KEY + 'A')).sound, false);
 });
 
+test('학교에서 켜고 끄신 소리를 SYNK 앱들이 함께 쓰는 상자에 그때마다 알리고, 상자가 없으면 지금처럼 저장만 한다', async () => {
+  const w = world(), told = [];const host = await opened(w);
+  window.__synkWorldMe = {me: {pick: (...v) => told.push(v), seat: () => null}};
+  assert.equal(host.setSound(true).ok, true);
+  assert.equal(host.setSound(false).ok, true);
+  assert.deepEqual(told, [['sound', true], ['sound', false]]);
+  delete window.__synkWorldMe;
+  assert.equal(host.setSound(true).ok, true);
+  assert.equal(told.length, 2);
+});
+
+test('종이에서 시험을 고르시면 날이 비어 있을 때만 다른 SYNK 앱의 날을 쓸지 여쭙고, 답하시면 종이를 다시 그린다', async () => {
+  const cards = [], day = {value: '2027-04-11', why: () => 'LEVEL에서 정하신 시험 날이에요', undo() {}}, me = {pick() {}, seat: () => day, invite: card => cards.push(card)};
+  const w = world({account: null, guestArr: left});const host = await opened(w);window.__synkWorldMe = {me};
+  try {
+    assert.deepEqual(host.saveGoal({goal: 'travel'}), {ok: true});assert.equal(cards.length, 0);
+    assert.deepEqual(host.saveGoal({goal: 'exam'}), {ok: true});assert.deepEqual([cards.length, cards[0].foot, cards[0].slots['시험일']()], [1, 'set', true]);
+    w.api.calls.length = 0;cards[0].done(true);assert.deepEqual(w.api.calls, [['returned']]);assert.equal((await host.state()).goal.known.day, day.value);
+    host.saveGoal({examDate: '2027-05-16'});assert.equal(cards[0].slots['시험일'](), false);assert.equal((await host.state()).goal.known, undefined);
+    const month = await opened(world({profile: {consent: true, revision: 1, values: {}}, values: {examDate: '2027-05'}}));
+    assert.deepEqual([(await month.state()).goal.known, (await month.state()).goal.examDate], [undefined, undefined], '달만 정하셨어도 답하신 것이다');
+  } finally { delete window.__synkWorldMe; }
+});
+
+test('학습 목표에 시험을 적어 두신 손님의 날은 그 한 곳에서만 읽고 고친다', async () => {
+  const values = {reasons: ['exam'], primaryReason: 'exam', examType: 'topik2', examDate: '2027-04-11'}, w = world({account: null, guestArr: left, profile: {consent: true, revision: 1, values}, values});const host = await opened(w);
+  assert.deepEqual(host.saveGoal({examDate: '2027-05-16'}), {ok: true});const kept = w.calls.filter(([n]) => n === 'updateLearningProfile').at(-1)[1].values;assert.deepEqual(kept, {...values, examDate: '2027-05-16'});
+  w.setValues(kept);assert.equal((await host.state()).goal.examDate, '2027-05-16');w.setValues({...values, examDate: undefined});assert.equal((await host.state()).goal.examDate, undefined, '목표 창에서 비우신 날이 되살아나지 않는다');
+});
+
 // 2화부터는 장면 이름이 scenes에 남지 않는다. 학교는 서울행 기록에 든 epDone(화를 마친 때)으로 2화를 본 것을 안다.
 const EP2 = Date.parse('2026-12-03T10:00:00Z');
 test('2화 마침: 학교로 넘기는 arrival에 epDone을 싣되, 회차 이름이고 값이 시각인 칸만 싣는다', async () => {

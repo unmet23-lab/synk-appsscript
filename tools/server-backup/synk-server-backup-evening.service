@@ -1,0 +1,22 @@
+[Unit]
+Description=SYNK evening copy of the customers' data in Supabase
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+StateDirectory=synk-server-backup
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -I /opt/synk-server-backup/evening-db.py
+TimeoutStartSec=3h
+Nice=15
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryMax=512M
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/synk-server-backup
+ProtectHome=true
+NoNewPrivileges=true

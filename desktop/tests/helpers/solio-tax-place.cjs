@@ -13,7 +13,8 @@ function place(t, {at = new Date(2026, 11, 19, 15, 0, 0), parts, picture} = {}) 
   const more = [];
   t.after(() => { for (const tax of [x.tax, ...more]) tax.close(); fs.rmSync(dir, {recursive: true, force: true}); });
   const x = {dir, inbox, down, at, user: 'member-a', generation: 1, opened: [], urls: [], shown: [], copied: [], changed: 0, picked: [], asked: []};
-  x.put = (name, data) => { const f = path.join(inbox, name); fs.writeFileSync(f, data); return f; };
+  // 파일이 만들어진 때(saved)는 앱의 시계를 따른다. 이 PC의 오늘이 시험의 답을 바꾸지 않게 한다
+  x.put = (name, data, saved = x.at) => { const f = path.join(inbox, name); fs.writeFileSync(f, data); fs.utimesSync(f, saved, saved); return f; };
   x.make = () => createSolioTax({userData: path.join(dir, 'ud'), getAuthState: () => (x.user ? {signedIn: true, account: {synk_user_id: x.user}, sessionGeneration: x.generation} : {signedIn: false}), clock: () => x.at,
     chooseFiles: async want => { x.asked.push(want); return x.picked; }, openPath: async d => { x.opened.push(d); return ''; }, showFile: async f => { x.shown.push(f); }, openExternal: async u => { x.urls.push(u); }, copy: s => x.copied.push(s), downloads: () => x.down, readProducts: async () => ['가족사진', '프로필'], onChanged: () => { x.changed++; x.seen?.(); },
     ...(parts ? {parts} : {}), ...(picture ? {readPicture: picture} : {})});
@@ -32,4 +33,7 @@ function bridgeOf() {
   vm.runInNewContext(fs.readFileSync(require.resolve('../../src/preload.cjs'), 'utf8'), {require: () => electron});
   return {bridge, calls};
 }
-module.exports = {place, bridgeOf};
+/* 매출 관리에 적은 뒤에 그 파일을 준다. 장부는 파일의 시각과 크기로 바뀐 것을 안다. 서버는 시각의 눈금이 굵어(4ms) 잇달아 적은 둘이 같은 때로 보이니, 적을 때마다 1초씩 뒤로 민다 */
+let step = 0;
+function later(file) { const at = new Date(Date.now() + ++step * 1000); fs.utimesSync(file, at, at); }
+module.exports = {place, bridgeOf, later};

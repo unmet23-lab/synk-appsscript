@@ -5,11 +5,11 @@ const {open, raise} = require('./solio-tax-ledger.cjs');
 const {periodOf, periods, kindAt, nextOpen, monthShift, monthEnd, soon} = require('./solio-tax-days.cjs');
 const {placeKey, OUT_CATS, ACCOUNT} = require('./solio-tax-words.cjs');
 const {ASKS, ASIDE, asking, markOf, scopeOf, reachIn, fieldOf, byRule, canAid, inRound} = require('./solio-tax-answers.cjs');
-const {CREDIT, live, within, vatOf, vatIn, termsOf, taxOf, corpNo, freeNo, formRows, net, months, tally, wage, wageRate, wageDue} = require('./solio-tax-vat.cjs');
+const {CREDIT, live, within, vatOf, vatIn, termsOf, taxOf, corpNo, freeNo, formRows, net, months, tally, wage, wageRate, wageDue, lateFine} = require('./solio-tax-vat.cjs');
 
 /* 거래 목록만 있으면 되는 자리(시험)를 위한 짧은 길. 그 목록을 세운 장부를 함께 기억해 여쭐 것을 묻는다 */
 const books = new WeakMap();
 const build = args => { const b = open(args); books.set(b.entries, b); return b.entries; };
 const asksOf = (list, p, opts) => books.get(list).asks(p, () => opts);
 
-module.exports = {open, raise, soon, build, asksOf, periodOf, periods, kindAt, nextOpen, monthShift, monthEnd, placeKey, OUT_CATS, ACCOUNT, ASKS, ASIDE, asking, markOf, scopeOf, reachIn, fieldOf, byRule, canAid, inRound, CREDIT, live, within, vatOf, vatIn, termsOf, taxOf, corpNo, freeNo, formRows, net, months, tally, wage, wageRate, wageDue};
+module.exports = {open, raise, soon, build, asksOf, periodOf, periods, kindAt, nextOpen, monthShift, monthEnd, placeKey, OUT_CATS, ACCOUNT, ASKS, ASIDE, asking, markOf, scopeOf, reachIn, fieldOf, byRule, canAid, inRound, CREDIT, live, within, vatOf, vatIn, termsOf, taxOf, corpNo, freeNo, formRows, net, months, tally, wage, wageRate, wageDue, lateFine};
