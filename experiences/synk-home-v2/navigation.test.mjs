@@ -200,7 +200,7 @@ test('홈페이지 이동 준비', async t => {
 
   await t.test('휴대폰 글자를 1.3배로 키운 손님에게도 큰 문장이 화면 안에 서고, 크기를 되돌리면 처음 모습으로 돌아온다', async t => {
     const type = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', woff2: 'font/woff2' };
-    const starts = ['/', '/shift/', '/entertainment/', '/entertainment/artist/', '/entertainment/contents/', '/founder/', '/404.html'].flatMap(s => s === '/404.html' ? [s] : [s, '/en' + s]);
+    const starts = ['/', '/shift/', '/entertainment/', '/entertainment/artist/', '/entertainment/contents/', '/founder/', '/study-abroad/', '/404.html'].flatMap(s => s === '/404.html' ? [s] : [s, '/en' + s]);
     const look = async start => {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       page.setDefaultTimeout(20000);
