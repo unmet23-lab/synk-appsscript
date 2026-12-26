@@ -266,10 +266,10 @@ test('담은 글은 읽힐 때까지 남고, 읽은 글과 두 번 보내도 답
   await p.보기();
   p.줄기록('gpt', [{ job: 'contest-read-gpt', read: Array.from({ length: 12 }, (_, i) => `wevity-${100 + i}`) }]);
   p.다음날();
-  p.목록([위비티줄(401, '첫째 공모'), 위비티줄(402, '둘째 공모'), 위비티줄(403, '셋째 공모', '영상/UCC/사진', 'D-2'), 위비티줄(404, '넷째 영상 공모'), ...옛줄]);
+  p.목록([위비티줄(401, '첫째 공모', '영상/UCC/사진', 'D-5'), 위비티줄(402, '둘째 공모'), 위비티줄(403, '셋째 공모', '영상/UCC/사진', 'D-2'), 위비티줄(404, '넷째 영상 공모'), ...옛줄]);
   p.물음.length = 0;
   assert.deepEqual([(await p.보기({ 글한도: 3 })).담음, p.글들().items.length, p.물음.length], [4, 4, 4], '목록 한 쪽과 글 세 쪽만 연다');
-  assert.deepEqual(p.m.읽을글(p.뿌리, { max: 2 }, p.now).글들.map((x) => x.id), ['wevity-403', 'wevity-404'], '마감이 가까운 글, 우리 말이 든 글을 먼저 읽는다');
+  assert.deepEqual(p.m.읽을글(p.뿌리, { max: 3 }, p.now).글들.map((x) => x.id), ['wevity-403', 'wevity-401', 'wevity-404'], '이레 안에 마감하는 글을 마감 차례로 먼저, 그다음 우리 말이 든 글을 읽는다');
   assert.equal(p.m.읽을글(p.뿌리, { max: 9, olderMin: 600 }, p.now).글들.length, 0, '갓 담은 글은 대신 읽지 않는다');
   p.줄기록('gpt', [{ read: ['wevity-404'], missed: ['wevity-401'] }, { missed: ['wevity-401'] }]);
   p.줄기록('docs', [{ missed: ['wevity-402'] }, { missed: ['wevity-402'] }]); // 곁들여 읽는 제미나이가 지나친 글은 GPT가 볼 때까지 남는다

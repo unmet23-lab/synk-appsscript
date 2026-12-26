@@ -157,6 +157,30 @@ test('예약표: 목록.json의 일 31개(12-18 강사 모집 넷, 12-26 새 공
   }
 });
 
+test('쉬게 한 일(12-26): 쉬는 회차는 없는 것으로 세고, pausedUntil을 적으면 그때부터 다시 돌며, 칸을 틀리게 적은 예약표로는 돌지 않는다', async (t) => {
+  const { 목록읽기, 회차들, 최근회차, 문서닫음 } = await 부르기('lib/목록.mjs');
+  const { 서울에서 } = await 부르기('lib/바탕.mjs');
+  const 목록 = 목록읽기(), 쉼 = 목록.filter((j) => j.pausedFrom);
+  assert.deepEqual(쉼.map((j) => j.id).sort(), ['benchmark-product-muse', 'content-gemini-0600', 'content-gemini-1200', 'content-gemini-1700', 'content-radio-muse', 'contest-muse', 'engine-news-grok',
+    'info-gemini-jobs', 'info-gemini-news', 'info-gemini-univ', 'info-gemini-visa', 'info-muse', 'lecturer-gemini', 'lecturer-grok', 'lecturer-muse']);
+  for (const j of 쉼) for (const 이을 of j.pauseReason.match(/[a-z]+(?:-[a-z]+)+/g) || []) assert.ok(목록.some((x) => x.id === 이을 && !x.pausedFrom), `${j.id}를 잇는다는 ${이을}은 도는 일이다`);
+  const 일 = { ...목록.find((j) => j.id === 'info-gpt'), pausedFrom: '2026-12-10T10:00:00+09:00', pauseReason: '시험' };
+  const 때 = (...줄) => 줄.map((x) => 서울에서(...x.split(' ')));
+  const 부터 = 서울에서('2026-12-09'), 까지 = 서울에서('2026-12-12', '23:59');
+  assert.deepEqual(회차들(일, 부터, 까지), 때('2026-12-09 02:00', '2026-12-09 14:00', '2026-12-10 02:00'));
+  assert.equal(최근회차(일, 까지), 서울에서('2026-12-10', '02:00'));
+  assert.deepEqual(회차들({ ...일, pausedUntil: '2026-12-12T00:00:00+09:00' }, 부터, 까지), 때('2026-12-09 02:00', '2026-12-09 14:00', '2026-12-10 02:00', '2026-12-12 02:00', '2026-12-12 14:00'));
+  assert.deepEqual(때('2026-12-13 09:59', '2026-12-13 10:01', '2026-12-14 00:01').map((x) => 문서닫음({ ...일, pausedUntil: '2026-12-14T00:00:00+09:00' }, x)), [false, true, false], '문서는 쉰 지 사흘 뒤에 닫고 되살리면 바로 연다');
+  const 파일 = path.join(임시(t), '목록.json'), raw = JSON.parse(fs.readFileSync(path.join(코드, '목록.json'), 'utf8')), 첫일 = raw.jobs[0];
+  for (const 칸 of [{ pausedFrom: '2026-12-26T22:00:00+09:00' }, { pauseReason: '까닭만' }, { pausedUntil: '2026-12-27T22:00:00+09:00' }, { pausedFrom: '2026-12-26 22:00', pauseReason: '시간대 없음' },
+    { pausedFrom: '2026-12-26T22:00:00+09:00', pauseReason: '거꾸로', pausedUntil: '2026-12-25T22:00:00+09:00' },
+    { pausedFrom: '2026-12-26T22:00:00+09:00', pauseReason: '없는 날', pausedUntil: '2027-02-29T00:00:00+09:00' }]) {
+    raw.jobs[0] = { ...첫일, ...칸 };
+    fs.writeFileSync(파일, JSON.stringify(raw));
+    assert.throws(() => 목록읽기(파일), /pausedFrom/, JSON.stringify(칸));
+  }
+});
+
 test('가리기: 메일 · 전화 · 주민번호 꼴만 가리고 날짜 · 금액 · 공고번호는 남기며, 두 번 걸어도 같다', async () => {
   const { 가리기, 모두가리기, 가림표 } = await 부르기('lib/가리기.mjs');
   const 글 = '문의 hong.gildong@example.co.kr, 010-1234-5678, (02) 123-4567, +82 10 1234 5678, 대표 1588-1234, 900101-1234567, 몽골 +976 9911 2233. '
