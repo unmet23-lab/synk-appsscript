@@ -1,7 +1,7 @@
 /* 말이 켜는 길. 색을 걷은 서울의 밤 위에 흰 글자. 상자와 알약과 밑줄은 없다. 노랑은 켜진 불과, 방금 알아들은 내 말에만 있다. */
 /* 글꼴은 view/art.mjs가 그림과 함께 먼저 부른다. */
 
-.press { --ink: #0a0a0a; --soft: #c9c9c6; --lamp: #fed027; --side: 26px; --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); position: absolute; inset: 0; overflow: hidden; background: #0b0b0b; color: #fff; font-family: "Inter Level", "SUIT Level", system-ui, sans-serif; font-weight: 400; letter-spacing: -.01em; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.press { isolation: isolate; --ink: #0a0a0a; --soft: #c9c9c6; --lamp: #fed027; --side: 26px; --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); position: absolute; inset: 0; overflow: hidden; background: #0b0b0b; color: #fff; font-family: "Inter Level", "SUIT Level", system-ui, sans-serif; font-weight: 400; letter-spacing: -.01em; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .press > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .press button { all: unset; box-sizing: border-box; cursor: pointer; color: inherit; font: inherit; letter-spacing: inherit; }
 .press button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 6px; }

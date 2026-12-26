@@ -54,8 +54,8 @@ function phone(t) {
 /** 길. 무대와 소리 파일만 흉내다 */
 async function road() {
   const from = new URL('synk-rally/game.mjs', HOME).href, plain = {
-    './skin.mjs': 'export const load = () => globalThis.roadSound ?? new Promise(() => {}), stage = async () => { const f = () => {}, any = (o) => new Proxy(o, { get: (_, k) => o[k] ?? (k === "then" ? undefined : f) }); return any({ gl: any({}) }); };',
-    './view/art.mjs': 'export const art = async () => ({ later: async () => null }), faces = async () => {}, style = async () => () => {};',
+    './skin.mjs': 'export const load = () => globalThis.roadSound ?? new Promise(() => {}), stage = async (canvas) => { if (globalThis.badStage) { canvas.getContext("webgl2"); throw globalThis.badStage; } const f = () => {}, any = (o) => new Proxy(o, { get: (_, k) => o[k] ?? (k === "then" ? undefined : f) }); return any({ gl: any({}) }); };',
+    './view/art.mjs': 'export const art = async () => ({ later: async () => null }), faces = async () => {}, style = async (el) => { (globalThis.worn ??= []).push(el); return () => {}; };',
   }; for (const n of ['skin', 'view/art']) plain[`./level/${n}.mjs`] = plain[`./${n}.mjs`];
   const hook = registerHooks({ resolve: (name, ctx, next) => (ctx.parentURL === from && plain[name] ? { url: 'data:text/javascript,' + encodeURIComponent(`export * from '${new URL(name, from).href}'; ${plain[name]}`), shortCircuit: true } : next(name, ctx)) });
   try { const { mount } = await import(from); return mount; } finally { road.hook ??= hook; }
@@ -86,8 +86,8 @@ for (const skin of ['hangul', 'level']) test(`길의 끝 화면에서 계속을 
   const game = await mount(p.el, { skin, bot: 'know', onward: '계속', onLeave: () => { left += 1; return till.promise; } }); game.hud.start.press();
   for (let i = 0; i < 4000 && game.phase !== 'end'; i += 1) game.frame(.1); assert.equal(game.phase, 'end'); for (let i = 0; i < 160; i += 1) game.frame(.1);
   const { box } = game.end, paper = box.find('canvas'), wide = paper.width; assert.ok(p.sizes.size > 0, '끝 화면은 크기를 지켜본다'); const seen = p.sizes.size;
-  game.leave(); assert.equal(left, 1); assert.equal(box.inert, true, '끝 화면이 잠긴다'); assert.ok(p.sizes.size < seen, '크기를 더는 지켜보지 않는다'); assert.ok(p.el.children.includes(box), '마지막 그림은 서 있다');
-  p.el.clientWidth = 340; for (const ro of p.sizes) ro.run(); assert.equal(paper.width, wide); till.resolve(); await turn(); assert.equal(p.el.children.length, 0);
+  game.leave(); assert.equal(left, 1); assert.equal(box.inert, true, '끝 화면이 잠긴다'); assert.ok(p.sizes.size < seen, '크기를 더는 지켜보지 않는다'); const [own] = p.el.children; assert.ok(own.children.includes(box), '마지막 그림은 서 있다');
+  p.el.clientWidth = own.clientWidth = 340; for (const ro of p.sizes) ro.run(); assert.equal(paper.width, wide); till.resolve(); await turn(); assert.equal(p.el.children.length, 0);
 });
 
 test('아이폰의 소리 자리는 놀이 셋이 함께 센다. 앞 놀이가 줄어드는 사이 다음 놀이가 앉으면 마지막 놀이가 나갈 때 되돌린다', async (t) => {
@@ -97,6 +97,9 @@ test('아이폰의 소리 자리는 놀이 셋이 함께 센다. 앞 놀이가 �
     p.seat.type = was; const off = await kinds[one](), where = `${one} 다음 ${two}`; assert.equal(p.seat.type, 'playback', where); off(); t.mock.timers.tick(400); const last = await kinds[two](); t.mock.timers.tick(900); assert.equal(p.seat.type, 'playback', `${where}: 앞 놀이가 자리를 거두어 간다`); last(); t.mock.timers.tick(1000); assert.equal(p.seat.type, was, `${where}: 되돌린다`);
   }
   const off = await kinds.리듬(); p.seat.type = 'ambient'; off(); t.mock.timers.tick(1000); assert.equal(p.seat.type, 'ambient', '그사이 앱이 바꾼 자리는 건드리지 않는다');
+  for (const one of Object.keys(kinds)) for (const two of Object.keys(kinds)) for (const wait of [0, 400, 1500]) {
+    p.seat.type = 'auto'; (await kinds[one]())(); p.seat.type = 'ambient'; t.mock.timers.tick(wait); const last = await kinds[two](); t.mock.timers.tick(1000); last(); t.mock.timers.tick(1000); assert.equal(p.seat.type, 'ambient', `${one} 다음 ${two}: 판과 판 사이(${wait}ms)에 앱이 바꾼 자리를 잃었다`);
+  }
 });
 
 test('소리 자리를 세는 함수는 놀이 셋에 똑같이 있다', () => {
@@ -116,8 +119,8 @@ test('가려진 채 나간 길은 다음 그림을 예약해 둔 채 남지 않�
 });
 
 test('같은 자리에서 새 길을 열면 앞 판의 마지막 그림보다 위에 선다', async (t) => {
-  const p = phone(t), till = Promise.withResolvers(), mount = await road(), one = await mount(p.el, { onLeave: () => till.promise }), first = p.el.find('canvas'); one.leave(); const two = await mount(p.el, {}), order = p.el.children, second = order.findLast((n) => n.tagName === 'CANVAS');
-  assert.ok(second !== first); assert.ok(order.indexOf(second) > order.indexOf(first)); till.resolve(); await turn(); assert.ok(!p.el.children.includes(first) && p.el.children.includes(second)); two.leave(); assert.equal(p.el.children.length, 0);
+  const p = phone(t), till = Promise.withResolvers(), mount = await road(), one = await mount(p.el, { onLeave: () => till.promise }), [first] = p.el.children; one.leave(); const two = await mount(p.el, {}), [under, second] = p.el.children;
+  assert.ok(under === first && second && second !== first); assert.ok(first.inert && !second.inert); till.resolve(); await turn(); assert.ok(!p.el.children.includes(first) && p.el.children.includes(second)); two.leave(); assert.equal(p.el.children.length, 0);
 });
 
 test('부엌은 첫 장을 그리다 넘어져도, 그림판을 잃은 채 나가도, 나간 뒤에 다시 부려도 아무것도 남기지 않는다', async (t) => {
@@ -130,4 +133,39 @@ test('부엌은 첫 장을 그리다 넘어져도, 그림판을 잃은 채 나�
 test('리듬은 무대를 짓다 넘어지면 연 그림판을 놓고 까닭을 던진다', async (t) => {
   const p = phone(t); let freed = 0; Bit.gl = new Proxy({ createProgram: () => ({}), createShader: () => ({}), getProgramParameter: () => false, getAttachedShaders: () => [], getProgramInfoLog: () => '연결 실패', getExtension: (k) => (k === 'WEBGL_lose_context' ? { loseContext: () => { freed += 1; } } : null) }, { get: (o, k) => o[k] ?? noop });
   await assert.rejects(song(p, { song: 'meeting' }), /연결 실패/); assert.deepEqual([p.el.children.length, freed], [0, 1]);
+});
+
+test('길은 앱이 준 자리에 제 이름을 붙이지 않는다. 겉모양은 그 안에 둔 제 자리에만 입힌다', async (t) => {
+  const p = phone(t), mount = await road(); for (const skin of ['hangul', 'level']) { globalThis.worn = []; const g = await mount(p.el, { skin }); assert.ok(globalThis.worn.length === 1 && globalThis.worn[0] === p.el.children[0], skin); g.leave(); assert.equal(p.el.children.length, 0); }
+});
+
+test('출발 단추를 누른 채 앱이 나가면, 뒤늦게 뗀 손으로 길의 소리판이 열리지 않는다', async (t) => {
+  const p = phone(t), till = Promise.withResolvers(), mount = await road(), g = await mount(p.el, { onLeave: () => till.promise }), { start } = g.hud;
+  start.dispatchEvent(new Event('pointerdown')); g.leave(); for (const k of ['pointerup', 'click']) start.dispatchEvent(new Event(k)); assert.deepEqual([g.phase, p.boards.length, p.seat.type], ['ready', 0, 'auto']); till.resolve(); await turn(); assert.equal(p.el.children.length, 0);
+});
+
+test('길과 부엌은 무대를 짓다 넘어져도 연 그림판을 놓고 까닭을 던진다', async (t) => {
+  const p = phone(t), mount = await road(), { mount: cook } = await at('synk-kitchen/game.mjs'), broken = new RangeError('그림판 기억이 모자라다'); let freed = 0; t.after(() => { delete globalThis.badStage; }); globalThis.badStage = broken;
+  Bit.gl = new Proxy({ getExtension: (k) => (k === 'WEBGL_lose_context' ? { loseContext: () => { freed += 1; } } : null), createBuffer: () => { throw broken; } }, { get: (o, k) => o[k] ?? noop });
+  for (const [name, sit] of [['길', () => mount(p.el, {})], ['흰 길', () => mount(p.el, { skin: 'level' })], ['부엌', () => cook(p.el, { auto: false })], ['흰 부엌', () => cook(p.el, { auto: false, skin: 'level' })]]) { freed = 0; await assert.rejects(sit(), (e) => e === broken, name); assert.deepEqual([freed, p.el.children.length], [1, 0], name); }
+});
+
+test('부엌이 앉기 시작하자마자 앱이 나가면 그림판을 열지 않는다', async (t) => {
+  const p = phone(t); let opened = 0, left = 0; Bit.gl = new Proxy({}, { get: () => { opened += 1; return noop; } }); const { mount } = await at('synk-kitchen/game.mjs'), g = await mount(p.el, { auto: false, began: (api) => api.leave(), onLeave: () => { left += 1; } }); g.leave(); assert.deepEqual([opened, left, p.el.children.length], [0, 1, 0]);
+});
+
+test('부엌의 소리판을 짓다 넘어지면 연 것을 닫고 까닭을 던진다', async (t) => {
+  const p = phone(t), broken = new Error('소리 마디'), { mount } = await at('synk-kitchen/game.mjs'); window.AudioContext = class extends AudioContext { createDynamicsCompressor() { throw broken; } };
+  await assert.rejects(mount(p.el, { auto: true }), (e) => e === broken); t.mock.timers.tick(2000); assert.deepEqual([p.el.children.length, p.boards.map((b) => b.state), p.seat.type, p.watching()], [0, ['closed'], 'auto', 0]);
+});
+
+test('앉자마자 나가면 길과 부엌이 걸어 둔 시계와 그림 예약이 하나도 남지 않는다', async (t) => {
+  const p = phone(t), waiting = new Map(), set = globalThis.setTimeout, clear = globalThis.clearTimeout, mount = await road(), left = {};
+  globalThis.setTimeout = (f, ms, ...a) => { const id = set((...b) => { waiting.delete(id); f(...b); }, ms, ...a); waiting.set(id, ms); return id; }; globalThis.clearTimeout = (id) => { waiting.delete(id); clear(id); }; t.after(() => { globalThis.setTimeout = set; globalThis.clearTimeout = clear; });
+  for (const [name, sit] of [['길', () => mount(p.el, {})], ['부엌', () => kitchen(p, { auto: true })]]) { const g = await sit(); p.hide(true); g.leave(); await turn(); left[name] = [[...waiting.values()], p.frames.size]; t.mock.timers.tick(5000); p.frames.clear(); p.hide(false); } assert.deepEqual(left, { 길: [[], 0], 부엌: [[], 0] });
+});
+
+test('앱이 결과를 받는 그 순간에 나가면 부엌은 세워 둔 마지막 그림에 더 그리지 않는다', async (t) => {
+  const p = phone(t), till = Promise.withResolvers(); let left = 0, over = 0; const g = await kitchen(p, { onEnd: () => g.leave(), onLeave: () => { left += 1; return till.promise; } }, { draw: () => { over += left; } });
+  g.scene.turn = { to: 0 }; g.night.emit('end', g.night.result()); const { fn } = g.scene.jobs.at(-1); g.scene.update = () => fn(); p.draw(); assert.deepEqual([left, over], [1, 0]); till.resolve(); await turn(); assert.equal(p.el.children.length, 0);
 });

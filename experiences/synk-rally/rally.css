@@ -1,7 +1,7 @@
 /* 말이 켜는 길. 밤하늘 위에 글자만 놓는다. 상자, 알약, 밑줄은 없다. */
 /* 글꼴은 view/art.mjs가 그림과 함께 먼저 부른다. */
 
-.rally { --cream: #fff3dc; --soft: #b9c2df; --night: #070b20; --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); position: absolute; inset: 0; overflow: hidden; background: var(--night); color: var(--cream); font-family: "Inter Rally", "SUIT Rally", "SUIT", "Inter Tight", system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.rally { isolation: isolate; --cream: #fff3dc; --soft: #b9c2df; --night: #070b20; --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); position: absolute; inset: 0; overflow: hidden; background: var(--night); color: var(--cream); font-family: "Inter Rally", "SUIT Rally", "SUIT", "Inter Tight", system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .rally > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .rally button { all: unset; box-sizing: border-box; cursor: pointer; color: inherit; font: inherit; }
 .rally button:focus-visible { outline: 2px solid var(--cream); outline-offset: 4px; border-radius: 8px; }

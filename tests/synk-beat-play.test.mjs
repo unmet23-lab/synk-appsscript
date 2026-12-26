@@ -29,7 +29,7 @@ function phone(t, { width = 390, height = 844 } = {}) {
   t.after(() => { for (const g of games) g.leave(); for (const [k, d] of was) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; } delete performance.now; });
   const tick = (ms = 16) => { now += ms; for (const [id, { at, f }] of [...timers]) if (at <= now && timers.delete(id)) f(); for (const [id, f] of [...frames]) if (frames.delete(id)) f(now); }, settle = () => new Promise((done) => { setImmediate(done); });
   return {
-    tick, settle, parts, get root() { return root; }, /** 다음에 앉힐 화면의 크기. 글쇠로 치는 컴퓨터면 key가 참이다 */ size(w, h, key = false) { Object.assign(box, { width: w, height: h }); touch = !key; }, set foley(p) { foley = p; }, /** 3D 그림판이 없는 기기 */ set blind(v) { blind = v; }, click: (dataset) => events.click({ target: { closest: () => ({ dataset, classList: { contains: () => false }, setAttribute: noop }) } }),
+    tick, settle, parts, events, gl, timers, frames, get root() { return root; }, /** 다음에 앉힐 화면의 크기. 글쇠로 치는 컴퓨터면 key가 참이다 */ size(w, h, key = false) { Object.assign(box, { width: w, height: h }); touch = !key; }, set foley(p) { foley = p; }, /** 3D 그림판이 없는 기기 */ set blind(v) { blind = v; }, click: (dataset) => events.click({ target: { closest: () => ({ dataset, classList: { contains: () => false }, setAttribute: noop }) } }),
     /** 화면의 크기를 바꾼다. 브라우저는 그 장을 그린 뒤에야 바뀐 크기를 알리고, 그 답이 끝나는 대로 화면에 내보낸다. look은 그 순간에 불린다 */ async resize(w, h, look = noop) { Object.assign(box, { width: w, height: h }); const done = resized(); await settle(); look(bare); await done; tick(); }, get bare() { return bare; }, tapPaper: () => events.pointerdown({ target: { closest: () => null }, preventDefault: noop, clientX: 180, clientY: 70, timeStamp: now, pointerId: 2 }),
     async open(id, { deck = null, lang = 'mn', onEnd, onLeave, ...options } = {}) {
       const { mount } = await import('../experiences/synk-beat/game.mjs'), coming = mount(element(), { song: id, lang, deck, onEnd, onLeave, options: { skipCount: true, lanes: 2, word: 1, hand: 'normal', seed: 7, ...options } }); let sat = false; coming.then(() => { sat = true; }, () => { sat = true; }); for (let k = 0; k < 2000 && !sat; k += 1) { await settle(); tick(); } assert.ok(sat, `${id}이 앉지 않는다`);
@@ -58,6 +58,19 @@ test('나갈 때 앱이 약속을 돌려주면 마지막 그림을 그때까지 
     var gone = []; let left = 0; const { a, game } = await p.open('meeting', { onLeave: () => { left += 1; return held; } }), { root } = p, { stage } = a, { close } = stage; stage.close = () => { gone.push('그림판'); close.call(stage); }; root.remove = () => { gone.push('종이'); };
     game.leave(); game.leave(); await p.settle(); assert.deepEqual([left, gone.length, root.inert], [1, first, true]); then(); await p.settle(); assert.deepEqual(gone, ['그림판', '종이']);
   }
+});
+
+test('나간 뒤에 온 손과 앱의 부름과 늦은 그림은 아무것도 되살리거나 덧칠하지 않는다', async (t) => {
+  const p = phone(t), leave = async (options = {}) => { const till = Promise.withResolvers(), sat = await p.open('meeting', { onLeave: () => till.promise, ...options }); return { ...sat, over: async () => { till.resolve(); await p.settle(); p.tick(1000); } }; };
+  for (const paused of [true, false]) { const { game, a, start, over } = await leave(); await start(); if (paused) game.pause(); const { state } = a; game.leave(); await (paused ? game.resume() : game.pause()); assert.equal(a.state, state); await over(); }
+  { const { game, a, over } = await leave(); p.events.pointerdown({ target: { closest: () => null }, preventDefault: noop, clientX: 180, clientY: 600, timeStamp: now, pointerId: 3 }); game.leave(); p.events.pointerup({ timeStamp: now, pointerId: 3 }); assert.equal(a.audio.ctx, null, '댄 손을 뒤늦게 떼니 소리판이 다시 열렸다'); await over(); }
+  { const { game, a, over } = await leave(), get = globalThis.fetch, gate = Promise.withResolvers(); globalThis.fetch = async (url) => { if (String(url).includes('/wide-')) await gate.promise; return get(url); }; const turning = p.resize(844, 390); await p.settle(); game.leave(); gate.resolve(); await turning; globalThis.fetch = get; assert.deepEqual([a.stage.frame.tall, p.bare], [true, false], '돌리다 나갔는데 늦게 온 가로 그림이 마지막 그림을 지웠다'); await over(); p.size(390, 844); }
+  { let left = false, over_ = 0; const { game, start, over } = await leave({ from: 140, onEnd: () => { game.leave(); left = true; } }), { drawArrays } = p.gl; p.gl.drawArrays = (...x) => { over_ += left; drawArrays(...x); }; await start(); for (let i = 0; i < 1800 && !left; i += 1) p.tick(16); assert.ok(left); assert.equal(over_, 0, '결과를 받은 앱이 나갔는데 한 장을 더 그렸다'); p.gl.drawArrays = drawArrays; await over(); }
+});
+
+test('가려진 채 앉혀도 넘어지지 않고, 앉자마자 나가면 걸어 둔 시계와 그림 예약이 남지 않는다', async (t) => {
+  const p = phone(t), ask = globalThis.requestAnimationFrame, held = new Map(); let n = 0; globalThis.requestAnimationFrame = (f) => { held.set(n -= 1, f); return n; }; const drop = globalThis.cancelAnimationFrame; globalThis.cancelAnimationFrame = (id) => { held.delete(id); drop(id); }; document.hidden = true;
+  const { game, a } = await p.open('meeting'); assert.equal(a.state, 'title'); game.leave(); await p.settle(); assert.deepEqual([p.timers.size, held.size], [0, 0]); globalThis.requestAnimationFrame = ask; globalThis.cancelAnimationFrame = drop; document.hidden = false;
 });
 
 test('늦게라도 제힘으로 맞힌 말은 도움받은 말이 되지 않는다. 답하기 전에 뜻이 저절로 열리지 않는다', async (t) => {

@@ -184,7 +184,9 @@ export async function createStage(canvas, { art, info, calm = false }) {
   return {
     gl, resize, write, wipe, foot, low, meaning, setPage, knows, prepare, work, roll, spot, seat, above, mark, pour, tell, hint, footing, dye, swap, paint, screen, labels, get frame() { return frame; }, get far() { return frame.c.far; }, slotOf: (key) => slots.findIndex((s) => s?.key === key), set meanFont(v) { meanFont = v; }, /** 화면을 조금 당긴다(0이면 제자리) */ set push(v) { frame.s = plain * (1 + v); }, set quality(v) { quality = v; }, get quality() { return quality; }, reset() { slots.fill(null); job = null; tones.fill(0); roll.a = 0; roll.b = 1; roll.up = roll.peek = 0; },
     /** 한 장을 그리는 데 걸리는 시간(밀리초). 한 점을 읽어 다 그려질 때까지 기다린다 */
-    cost() { if (!view || gl.isContextLost()) return 0; const a = performance.now(); paint(S); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return performance.now() - a; },
+    cost() { if (!view || !S.light /* 가려진 채 앉아 아직 한 장도 안 그렸다 */ || gl.isContextLost()) return 0; const a = performance.now(); paint(S); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return performance.now() - a; },
+    /** 지금 그림에 멈춘다. 받고 있던 다른 쪽 그림이 와도 갈아 끼우지 않는다 */
+    still() { sizing += 1; },
     close() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }

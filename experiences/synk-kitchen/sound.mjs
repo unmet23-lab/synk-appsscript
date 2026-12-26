@@ -3,10 +3,10 @@ import { ALWAYS, grab, spoil } from './net.mjs';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-/** 아이폰의 소리 자리. 무음 단추를 눌러 둔 전화에서도 들리게 한다. 놀이 셋이 한 곳에서 함께 세어, 앞 놀이의 소리가 줄어드는 사이 다음 놀이가 앉아도 마지막 놀이가 놓을 때만 앱이 쓰던 자리로 되돌린다. 그사이 앱이 다른 자리로 바꾸었으면 그대로 둔다. 답은 놓는 손잡이다 */
+/** 아이폰의 소리 자리. 무음 단추를 눌러 둔 전화에서도 들리게 한다. 놀이 셋이 한 곳에서 함께 세어, 앞 놀이의 소리가 줄어드는 사이 다음 놀이가 앉아도 마지막 놀이가 놓을 때만 앱이 쓰던 자리로 되돌린다. 그사이 앱이 다른 자리로 바꾸었으면 그대로 두고, 그 뒤에 앉는 놀이는 바뀐 자리를 돌려줄 자리로 적는다. 답은 놓는 손잡이다 */
 function soundSeat() {
   const s = globalThis.navigator?.audioSession; if (!s) return () => {}; const all = globalThis[Symbol.for('synk.games.sound')] ??= { n: 0, was: null }; let mine = true;
-  try { if (!all.n) all.was = s.type; s.type = 'playback'; } catch { /* 바꾸지 못하는 기기 */ } all.n += 1;
+  try { if (!all.n || s.type !== 'playback') all.was = s.type; s.type = 'playback'; } catch { /* 바꾸지 못하는 기기 */ } all.n += 1;
   return () => { if (!mine) return; mine = false; all.n -= 1; try { if (!all.n && s.type === 'playback') s.type = all.was; } catch { /* 바꾸지 못하는 기기 */ } };
 }
 
@@ -26,9 +26,9 @@ export class Sound {
   /** 첫 손길에서 부른다 */
   unlock() {
     if (this.shut) return; if (!this.ctx) {
-      const C = window.AudioContext ?? window.webkitAudioContext; if (!C) return; let c; try { c = this.ctx = new C({ latencyHint: 'interactive' }); } catch { return; } this.off = soundSeat();
+      const C = window.AudioContext ?? window.webkitAudioContext; if (!C) return; let c; try { c = this.ctx = new C({ latencyHint: 'interactive' }); } catch { return; } this.off = soundSeat(); try {
       const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3.2; comp.attack.value = 0.004; comp.release.value = 0.16; this.master = c.createGain(); this.master.gain.value = this.mute ? 0 : 1; this.master.connect(comp); comp.connect(c.destination);
-      this.bus = {}; for (const [n, g] of [['fx', 1], ['amb', 1], ['vo', 1.05]]) { const b = this.bus[n] = c.createGain(); b.gain.value = g; b.connect(this.master); } if (this.phone) this.wire(); this.decode();
+      this.bus = {}; for (const [n, g] of [['fx', 1], ['amb', 1], ['vo', 1.05]]) { const b = this.bus[n] = c.createGain(); b.gain.value = g; b.connect(this.master); } if (this.phone) this.wire(); this.decode(); } catch (e) { this.close(); throw e; }          // 짓다 넘어졌으면 연 소리판은 닫고 까닭을 던진다
     }
     if (this.ctx.state !== 'running') this.ctx.resume();
   }
@@ -81,7 +81,7 @@ export class Sound {
   resume() { this.ctx?.resume(); }
   /** 소리가 나는 채로 나가면 0.6초쯤에 걸쳐 줄이고 닫는다. 가려진 화면이거나 자고 있던 소리판은 바로 닫는다 */
   close() {
-    this.shut = true; this.asked = {}; const c = this.ctx, m = this.master, end = () => { c.close(); this.off?.(); }; this.ctx = this.master = null; if (!c) return; if (c.state !== 'running' || globalThis.document?.hidden) { end(); return; }
+    this.shut = true; this.asked = {}; const c = this.ctx, m = this.master, end = () => { c.close(); this.off?.(); }; this.ctx = this.master = null; if (!c) return; if (!m || c.state !== 'running' || globalThis.document?.hidden) { end(); return; }
     m.gain.cancelScheduledValues(c.currentTime); m.gain.setTargetAtTime(0, c.currentTime, 0.2); setTimeout(end, 900);
   }
 }

@@ -2,10 +2,10 @@
 import { grab } from './grab.mjs';
 const AC = globalThis.AudioContext ?? globalThis.webkitAudioContext, OFF = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext;
 const db = (x) => 10 ** (x / 20);
-/** 아이폰의 소리 자리. 무음 단추를 눌러 둔 전화에서도 들리게 한다. 놀이 셋이 한 곳에서 함께 세어, 앞 놀이의 소리가 줄어드는 사이 다음 놀이가 앉아도 마지막 놀이가 놓을 때만 앱이 쓰던 자리로 되돌린다. 그사이 앱이 다른 자리로 바꾸었으면 그대로 둔다. 답은 놓는 손잡이다 */
+/** 아이폰의 소리 자리. 무음 단추를 눌러 둔 전화에서도 들리게 한다. 놀이 셋이 한 곳에서 함께 세어, 앞 놀이의 소리가 줄어드는 사이 다음 놀이가 앉아도 마지막 놀이가 놓을 때만 앱이 쓰던 자리로 되돌린다. 그사이 앱이 다른 자리로 바꾸었으면 그대로 두고, 그 뒤에 앉는 놀이는 바뀐 자리를 돌려줄 자리로 적는다. 답은 놓는 손잡이다 */
 function soundSeat() {
   const s = globalThis.navigator?.audioSession; if (!s) return () => {}; const all = globalThis[Symbol.for('synk.games.sound')] ??= { n: 0, was: null }; let mine = true;
-  try { if (!all.n) all.was = s.type; s.type = 'playback'; } catch { /* 바꾸지 못하는 기기 */ } all.n += 1;
+  try { if (!all.n || s.type !== 'playback') all.was = s.type; s.type = 'playback'; } catch { /* 바꾸지 못하는 기기 */ } all.n += 1;
   return () => { if (!mine) return; mine = false; all.n -= 1; try { if (!all.n && s.type === 'playback') s.type = all.was; } catch { /* 바꾸지 못하는 기기 */ } };
 }
 const fetchTo = (url, rate) => grab(url, async (r) => { const data = await r.arrayBuffer(); return new Promise((done, fail) => { new OFF(1, 1, rate).decodeAudioData(data, done, fail); }); });
@@ -58,18 +58,19 @@ export async function remix(log, buf, marks, from, seconds, rate = 44100) {
 
 /** ctx를 주면 그 소리판을 이어 쓴다. 아이폰은 손이 닿은 때에 연 소리판만 소리를 내니, 노래를 바꿀 때마다 새로 열지 않는다 */
 export function createAudio({ song, base, foley, mute = false, keep = false, latency = 0, log = null, ctx: shared = null, held = null /* 앞 노래가 잡아 둔 아이폰의 소리 자리를 놓는 손잡이. 자리는 노래가 바뀌어도 한 판에 하나다 */, wait = null }) {
-  let ctx = shared, buf = null, marks = null, mix = shared ? wire(shared, mute ? 0 : .92) : null, soft = null, from = 0, startAt = 0, live = null, state = 'idle', near = 'near', drift = 0, seen = -1, off = latency, silent = mute, always = keep, shut = false, woke = -9999, playback = held;
+  let ctx = shared, buf = null, marks = null, mix = shared ? wire(shared, mute ? 0 : .92) : null, soft = null, from = 0, startAt = 0, live = null, state = 'idle', near = 'near', drift = 0, seen = -1, off = latency, silent = mute, always = keep, shut = false, early = 0, woke = -9999, playback = held;
   const small = (navigator.deviceMemory ?? 8) <= 2, rate = small ? 32000 : 44100, lead = song.audio.lead;
   // 손맛 소리를 먼저 받아 첫 누름부터 소리가 난다. 노래는 그 뒤에 온다. 못 받았으면 다음에 찾을 때 다시 받는다
-  let bits = null, coming = null, eager = null; const load = () => Promise.resolve(wait).then(async () => { setTimeout(warm, 150); if (foley && !bits) { bits = await fetchTo(foley.url, 44100); const f = eager; eager = null; if (!shut) f?.(); } return Promise.all([song.audio.vocal, song.audio.back].map((f) => fetchTo(new URL(f, base), rate))); }).then(([voice, back]) => {
+  let bits = null, coming = null, eager = null; const load = () => Promise.resolve(wait).then(async () => { if (shut) return []; early = setTimeout(warm, 150); if (foley && !bits) { bits = await fetchTo(foley.url, 44100); const f = eager; eager = null; if (!shut) f?.(); } return Promise.all([song.audio.vocal, song.audio.back].map((f) => fetchTo(new URL(f, base), rate))); }).then(([voice, back]) => {
     if (shut) return; buf = { voice, back, bits }; marks = { voice: (markOf(voice.getChannelData(0), voice.sampleRate) ?? song.audio.mark) + lead, back: (markOf(back.getChannelData(0), back.sampleRate) ?? song.audio.mark) + lead };
   });
   const run = (act, t, e = {}) => { log?.push({ t, act, ...e }); return acts[act]?.(mix, buf ?? { bits }, marks, t, e); };
   const open = () => { ctx = new AC({ latencyHint: 'interactive' }); mix = wire(ctx, silent ? 0 : .92); };
   /** 소리판을 처음 여는 동안 브라우저는 소리 장치를 깨우느라 손을 붙잡는다(PC에서 0.4초, 붐비면 2초). 첫 그림이 보인 바로 뒤에 미리 열어 두면 첫 누름이 멈칫하지 않는다. 손이 닿은 때에 연 것만 소리를 내는 아이폰과 사파리에서는 열지 않는다 */
   function warm() { if (!ctx && !shut && navigator.userAgentData) open(); }
+  /** 손이 닿을 때마다 부른다. 닫은 뒤에 온 손으로는 다시 열지 않는다 */
   function wake() {
-    playback ||= soundSeat(); if (!ctx) open();
+    if (shut) return null; playback ||= soundSeat(); if (!ctx) open();
     if (ctx.state !== 'running' && state !== 'paused') { woke = performance.now(); ctx.resume?.()?.catch?.(() => {}); }
     return ctx;
   }
@@ -97,7 +98,7 @@ export function createAudio({ song, base, foley, mute = false, keep = false, lat
   /** 떼창의 말을 불러낸다. 소리가 늦게 나가는 기기에서는 앞머리를 조금 넘겨, 반주보다 80밀리초 넘게 뒤처지지 않게 한다 */
   const sing = (a, b, gain = 1) => { if (mix && buf) run('sing', ctx.currentTime, { a: a + Math.max(0, Math.min(fed() - a - .08, b - a - .12)), b, gain }); };
   /** 소리판이 정말 돌기 시작할 때까지 기다린다. 끝내 깨어나지 않으면 false */
-  const awake = async () => { const c = wake(); if (c.state !== 'running') await Promise.race([c.resume?.()?.catch?.(() => {}), new Promise((r) => { setTimeout(r, 900); })]); return ctx === c && c.state === 'running'; };
+  const awake = async () => { const c = wake(); if (!c) return false; if (c.state !== 'running') await Promise.race([c.resume?.()?.catch?.(() => {}), new Promise((r) => { setTimeout(r, 900); })]); return ctx === c && c.state === 'running'; };
   const lid = (o = {}) => { if (mix) run('lid', ctx.currentTime, o); };
   /** 손맛 소리 한 토막 */
   function touch(name, { gain = 1, rate: r = 1, late = 0, loose = .03 } = {}) { const m = foley?.marks?.[name]; if (!m || !bits || !ctx || (ctx.state !== 'running' && performance.now() - woke > 300)) return null; /* 방금 깨운 소리판에 건 소리는 돌기 시작하자마자 난다 */ return run('touch', ctx.currentTime + late, { at: m, rate: r * (1 + (Math.random() * 2 - 1) * loose), gain }); }
@@ -122,10 +123,10 @@ export function createAudio({ song, base, foley, mute = false, keep = false, lat
     encore(perf) { if (state !== 'playing' || !live || !buf) return null; sync(perf); const x = at(perf); return x < buf.back.duration - marks.back - .5 ? x : null; },
     /** 소리가 나는 채로 나가면 0.6초쯤에 걸쳐 줄이고 닫는다. 화면이 먼저 걷혀도 노래는 숨을 고르며 물러난다. 가려진 화면에서는 바로 닫는다 */
     close() {
-      const c = ctx, seat = playback, end = () => { c?.close?.()?.catch?.(() => {}); seat?.(); };
+      clearTimeout(early); const c = ctx, seat = playback, end = () => { c?.close?.()?.catch?.(() => {}); seat?.(); };
       if ((live || soft) && c?.state === 'running' && !globalThis.document?.hidden) { const g = mix.out.gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(0, c.currentTime, .20); live = null; setTimeout(end, 850); } else { stop(); end(); } soft = null; shut = true; playback = null; ctx = null; mix = null; buf = bits = eager = null;
     },
     /** 소리판은 다음 노래에 넘기고 이 노래의 길만 걷는다 */
-    part() { stop(); soft = null; shut = true; mix?.out.disconnect(); ctx = null; mix = null; buf = bits = eager = null; },
+    part() { clearTimeout(early); stop(); soft = null; shut = true; mix?.out.disconnect(); ctx = null; mix = null; buf = bits = eager = null; },
   };
 }

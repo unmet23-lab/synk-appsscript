@@ -59,9 +59,12 @@ export class Scene {
   /** 색을 맞추는 표(32칸의 세제곱, 세 색). 길이가 다르면 한 번 더 받고, 그래도 다르면 서지 않는다 */
   async lut(tries) { const url = `${this.base}/lut.bin`; for (let i = 0; ; i++) { const a = new Uint8Array(await this.get(url, 'arrayBuffer', tries)); if (a.length === 32 ** 3 * 3) return a; if (i) throw new Error('깨졌다: ' + url); spoil(url); } }
 
+  /** 그림판을 놓는다. 무대를 짓다 넘어졌어도 연 것은 놓는다 */
+  close() { if (this.st) this.st.G.dispose(); else if (this.opened) this.canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); }
+
   /** 첫 그림에 드는 것만 싣는다: 구운 판과 빛, 처음부터 놓여 있는 손님(전화기). 셰이더부터 짓기 시작해 두고 그림을 받는다 */
   async load({ key, who = [], tries = 4 } = {}) {
-    const b = this.base, st = this.st = new Stage(this.canvas, key[0] === 'w', this.get), { G } = st, early = who.length ? [...G.programs, guestProgram(G)] : [...G.programs]; this.full = false;
+    this.opened = true; const b = this.base, st = this.st = new Stage(this.canvas, key[0] === 'w', this.get), { G } = st, early = who.length ? [...G.programs, guestProgram(G)] : [...G.programs]; this.full = false;
     const [l] = await Promise.all([this.lut(tries), st.load(key, b, tries), G.ready(early)]); st.post.tone(l); st.use(key); const { s } = st; this.models = new Models(G); this.skins = { eomuk: null }; this.props = new Props(G); this.air = new Air(st);
     const P = s.pan; this.pot = new Pot(G, { x: P.x, y: P.y, floor: P.floor, base: P.base, top: P.top, h: P.h }, { size: 1024 }); this.heap = new Heap(this.pot, this.models, this.skins);
     const W = s.bowl; this.bowlAt = [W.x, W.y, W.z + 0.006]; this.dish = new Pot(G, { x: W.x, y: W.y, floor: this.bowlAt[2] + W.floor, base: W.base * 1.02, top: W.top, h: W.h }, { size: 512, sim: 128, dye: 128 }); this.dishHeap = new Heap(this.dish, this.models, this.skins, R, { f: 0.80, R: W.base * 1.32 });
