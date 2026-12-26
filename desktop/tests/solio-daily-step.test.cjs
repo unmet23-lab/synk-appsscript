@@ -405,6 +405,8 @@ test('오늘 줄은 종류마다 하나이고 해당이 없으면 서지 않는�
   assert.equal(hand.detail,'오늘 14:00에 주문을 건넵니다. 날짜가 지난 1건은 건넸는지 적어 주세요.\n머그컵  2026-12-20 14:00, 다 받음\n머그컵  14:00, 받은 돈을 아직 적지 않음');
   assert.equal(money.detail,'지금 받을 돈이 20,000원 있습니다.\n머그컵  받은 돈을 아직 적지 않음\n머그컵  건넨 주문, 남은 돈 20,000원');
   assert.match(cards[6].detail,/2026-12-28에 120,000원이 모자랄/);
+  // 모자란다는 카드만 그렇다고 표시한다. 지난 수입과 지출을 적으시라는 카드와 갈라야, 통장 파일로 본 줄이 설 때 이것만 거른다
+  assert.equal(cards[6].short,true);assert.equal('short' in make([],{shortage:null,overdue:2})[0],false);
   assert.deepEqual([cards[8].title,cards[8].detail],['단골 01 손님께 연락하기','보통 10일마다 주문하셨고, 지난 주문은 2026-12-01입니다.']);
   const many=make([],none,[],[],Array.from({length:8},(_,i)=>person('손님'+i,'까닭')));
   assert.deepEqual([many.length,many[0].title,many[0].detail.split('\n').length,many[0].detail.split('\n').at(-1)],[1,'연락해 볼 손님 8명 챙기기',8,'그 밖에  2명']);

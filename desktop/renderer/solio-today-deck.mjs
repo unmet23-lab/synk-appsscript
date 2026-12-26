@@ -65,7 +65,9 @@ const LOCAL_KEEPS = Object.freeze(['reply', 'post', 'safe']);
    무엇을 준비했는지는 줄의 열쇠로 안다. 알아보지 못한 줄에는 그 친구의 두루 쓰는 말을 쓴다 */
 const KIND = Object.freeze([
   [/^queue:replies$/, 'reply'], [/^queue:accounts$/, 'account'], [/^ops:day-hand-/, 'hand'], [/^ops:day-(?:change|reply)-/, 'heard'], [/^ops:day-money-|^ops:money-/, 'paid'],
-  [/^ops:tax-files$/, 'files'], [/^ops:tax-asks$/, 'asks'], [/^ops:tax-(?:vat|file)$/, 'vat'], [/^ops:tax-pay-/, 'pay'], [/^ops:tax-due-/, 'taxed'],
+  [/^ops:tax-files$/, 'files'], [/^ops:tax-asks$/, 'asks'], [/^ops:tax-(?:vat|file)$/, 'vat'], [/^ops:tax-pay-/, 'pay'], [/^ops:tax-income-/, 'income'],
+  [/^ops:tax-receipt-/, 'slip'], [/^ops:tax-wage-pay-/, 'wage'], [/^ops:tax-wage-/, 'staff'], [/^ops:tax-bill-list$/, 'bill'], [/^ops:tax-bill-cash$/, 'cashbill'], [/^ops:tax-bill-due-/, 'owed'],
+  [/^ops:tax-year-hold-/, 'taxed'], [/^ops:tax-year-pre-/, 'pre'], [/^ops:tax-year-shop-/, 'report'], [/^ops:tax-year-short$/, 'short'],
   [/^ops:day-quiet-/, 'quiet'], [/^ops:day-send-/, 'send'], [/^ops:day-cash-/, 'cash'], [/^ops:day-job-/, 'job'], [/^ops:sales-balance-/, 'due'], [/^ops:sales-wait-/, 'slot'],
   [/^collect:/, 'found'], [/^check:/, 'look'], [/^setup:/, 'setup'],
 ]);
@@ -85,6 +87,16 @@ const GIVE = Object.freeze({
   vat: { money: () => '낼 부가세를 미리 세어 두었어요.' },
   pay: { money: () => '보낼 돈, 세금까지 떼어 보았어요.' },
   taxed: { money: () => '떼어 둔 세금을 낼 때예요.' },
+  income: { money: () => '종합소득세를 미리 세어 두었어요.' },
+  slip: { money: () => '영수증에서 읽은 것, 맞는지 봐 주세요.' },
+  wage: { money: () => '직원 월급을 계산해 두었어요.' },
+  staff: { money: () => '직원 일로 챙길 것을 모아 두었어요.' },
+  bill: { money: () => '세금계산서 끊을 것을 모아 두었어요.' },
+  cashbill: { money: () => '현금영수증 끊을 것을 찾아 두었어요.' },
+  owed: { money: () => '아직 못 받은 돈을 찾아 두었어요.' },
+  pre: { money: () => '미리 낼 세금을 챙겨 두었어요.' },
+  report: { money: () => '신고에 적을 숫자를 세어 두었어요.' },
+  short: { money: () => '통장이 빠듯해질 날을 미리 보았어요.' },
   job: { guard: () => '오늘 하실 일을 챙겨 두었습니다.' },
   account: { guard: () => '다시 로그인할 곳이 있습니다.' },
   found: { grant: () => '삐빅! 새 공고 찾았어!', mkt: () => '음… 볼 만한 게 있더라.' },

@@ -171,8 +171,6 @@ export function installRoomScene(core) {
     if (!core.std || (x.account === acct && x.got === 'none')) return null;
     return { snap, ask: core.stdAsk?.account === acct ? core.stdAsk.id : null, state: snap ? 'ready' : x.account === acct && x.got === 'failed' ? 'failed' : 'loading' };
   }
-  /* 새 장부가 부가세 신고를 맡은 기간에는 매출 관리의 부가세 줄을 함께 세우지 않는다 */
-  const withoutVat = m => (m && m.vat ? { ...m, vat: null } : m);
   function todaySources(state, { cockpit, officeCockpit, fixes, due }) {
     const acct = state.accountKey, t = now(), s = core.schedOf(acct), slot = todaySlotOf(s.time, t);
     const live = core.todoSeen.live || null, loads = Object.values(live?.load || {}).filter(v => v !== 'none'), lost = loads.filter(v => v === 'failed').length;
@@ -180,7 +178,8 @@ export function installRoomScene(core) {
     const agendaOn = !!core.getAgendaApi() && core.agendaAllowed() && core.agendaStatus !== 'off';
     const curAgenda = agendaOn && core.agendaKey === acct ? core.agendaRow : null;
     const off = readApi.office && core.reads.office.account === acct ? core.reads.office.result : null;
-    const taxRows = core.taxCtl.todayRows(), money = core.taxCtl.covers() ? withoutVat(core.extraOf('money', state)) : core.extraOf('money', state);
+    // 세금 장부가 같은 일을 알면 한 줄만 세운다(solio-tax-once.mjs)
+    const { money, data, rows: taxRows } = core.taxCtl.today({ money: core.extraOf('money', state), data: opsOn ? core.opsData : null });
     const seatOf = d => d.feature === CONTESTS_FEATURE && d.deptId === SOLIO_SEAT;
     const seat = core.desk.account === acct ? core.desk.list.find(seatOf) : null, canon = core.extra.canon;
     const line = scheduleLine(s, t, { firstrun: due, names: TODAY_ROW_NAME }), ask = askWords(s), next = nextSlotWords(s, t, { firstrun: due });
@@ -191,7 +190,7 @@ export function installRoomScene(core) {
       // checking: 아직 읽는 중인 자료(사무실, 백업, 기능 판 따위). 목록은 솔리오 자리 소식의 카드를 내는 그 판만 기다린다
       queue: { queue: live?.queue || [], ...(curAgenda ? { agenda: curAgenda } : {}), later: live?.later || [], past: live?.past || [], checking: Object.keys(live?.load || {}).filter(k => live.load[k] === 'checking'),
         state: !loads.length ? (curAgenda ? 'ready' : agendaOn && core.agendaStatus === 'loading' ? 'loading' : 'none') : loads.includes('checking') ? 'loading' : lost === loads.length && !live?.queue.length && !curAgenda ? 'failed' : lost ? 'partial' : 'ready' },
-      ops: { data: opsOn ? core.opsData : null, money, state: joinStates(!opsOn ? 'none' : core.opsData ? 'ready' : core.opsStatus === 'error' ? 'failed' : 'loading', moneyStateOf(acct)) },
+      ops: { data, money, state: joinStates(!opsOn ? 'none' : core.opsData ? 'ready' : core.opsStatus === 'error' ? 'failed' : 'loading', moneyStateOf(acct)) },
       collect: { snap: seat?.snap || null, state: typeof readApi.office?.featureSnapshot !== 'function' ? 'none' : !off ? (core.readLost('office') ? 'none' : 'loading') : !core.deskWants(off).some(seatOf) ? 'none' : seat ? 'ready' : core.desk.loading || core.desk.from !== off ? 'loading' : 'failed' },
       bots: { snap: core.extraOf('bots', state) },
       calls: { snap: core.extraOf('calls', state) },

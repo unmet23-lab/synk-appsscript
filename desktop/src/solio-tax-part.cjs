@@ -13,20 +13,29 @@
 //        g는 장부에 세는 비용, got은 통장에서 나간 금액이다. got이 있으면 앞뒤 이레의 같은 금액 출금 가운데 이름(who, 없으면 name)이 닿거나 이름이 적히지 않은 것과 한 건으로 합친다.
 //        cat은 OUT_CATS의 하나. why는 부가세 칸에 설 까닭(「인건비」), say는 자세히에 설 문장, account는 간편장부의 계정과목(없으면 분류를 따른다), proof는 간편장부의 비고
 // lines  (things, raws) => [줄]. 장부의 바탕에 더할 줄. 파일에서 읽은 줄과 같은 꼴이다: {id, kind, date, name, g, vat, …}(solio-tax-read.cjs). 파일의 줄과 똑같이 맞추고 합친다.
+//        deduct: 'no'인 줄에는 부가세를 빼 주지 않는 까닭을 why로 준다(「접대」). 적지 않으면 장부가 「홈택스 불공제」라고 말한다
 //        things는 이 갈래가 적은 것, raws는 파일에서 읽은 줄 전부다. 파일에 이미 있는 것은 여기서 빼고 준다. 둘이 그대로면 같은 답을 내야 한다(날짜나 시각을 보지 않는다)
+// splits (b) => [{id, to, g}]. 이미 매출로 센 거래(to, 세금계산서)를 나눠 받은 입금(id)과 그 몫(g). 이 물음을 얹기 전의 장부를 보고 답한다. 통째로 쓴 입금만 장부가 「같은 매출인가요」라고 여쭙고, 같다고 하시면 한 번만 센다
+// sames  (b) => [{id, to}]. 이 갈래에 이미 같은 매출이라고 말씀하신 입금(id)과 그 증빙(to). 장부가 바로 그것을 「같은 매출인가요」라고 여쭐 자리에서만, 또 여쭙지 않고 그렇게 센다. 장부에서 손수 고르신 답이 먼저다
+// moves  (b) => [{from, to}]. 이 갈래가 세웠던 줄(from)이 파일의 줄(to)로 바뀐 것. 앞의 줄과 견주어 하신 답이 새 줄에 그대로 이어져, 같은 것을 또 여쭙지 않는다
 // snap   (b, kit, a) => 화면에 줄 값. JSON으로 넘어가는 것만. 화면을 그릴 때마다 불리니 오래 걸리는 셈은 b를 열쇠로 WeakMap에 둔다. 줄 것이 없으면 null
 // stop   () => {}. 앱을 닫거나 계정이 바뀔 때. 켜 둔 프로그램이 있으면 여기서 끈다
 //
-// b      {today, entries, book, data: {files, raws, read, prefs}, kinds, kind, known, shop, others, things, set, parts}. 읽기만 한다. 고치면 던진다.
+// b      {today, entries, book, data: {files, raws, read, prefs, pays}, kinds, kind, known, shop, billed, money, others, things, set, parts}. 읽기만 한다. 고치면 던진다.
 //        entries: 거래 전부(날짜순), book.within({from, to}), things: {종류: [{id, …}]} 적은 차례, 없는 종류는 undefined다. set: kit.set으로 적은 칸, 없으면 {}
 //        data.raws는 갈래가 더한 줄까지, data.read는 파일에서 읽은 줄만. parts: 앞에 선 갈래의 snap({receipt: …}). 없으면 undefined다
-//        부가세는 require('./solio-tax-view.cjs')의 spans(b)와 taxOn(b, 기간).vat, 날짜와 기한은 solio-tax-days.cjs, 손익은 solio-tax-vat.cjs의 net과 months로 센다
+//        data.files의 at은 넣으신 때, saved는 언제까지의 자료인가다(둘 다 ms). 같은 내용을 새로 받아 넣으시면 at은 그대로고 saved만 뒤로 간다. saved가 없으면 at으로 본다
+//        data.pays는 프리랜서에게 보낸 것과 보낼 것 {id, name, pay, state, date, keep}. billed: 올해 상반기에 세금계산서를 끊었는가. money: 매출 관리에 적어 두신 받을 돈(owed, 얼마인지 확인하셔야 하는 것은 doubt, 매출 관리가 말하지 못하는 동안이면 lost)과 나갈 돈(fixed, plans). 없으면 빈 것이다(solio-tax-money.cjs)
+//        끊어 드린 세금계산서의 줄(kind 'io')에는 파일에 적혀 있으면 상대의 boss(대표자)와 mail, 영수로 끊은 것이면 paid: true가 함께 있다
+//        부가세는 require('./solio-tax-view.cjs')의 spans(b)와 taxOn(b, 기간).vat, 날짜와 기한은 solio-tax-days.cjs, 자료가 언제까지의 것인가는 solio-tax-reach.cjs, 손익은 solio-tax-vat.cjs의 net과 months로 센다
 // kit    today() → '2026-12-24', clock() → Date, bad(글) → 던질 것
 //        same(a) → 아직 그 계정인가, changed(a) → 화면에 다시 읽으라고 알린다, hold(a) → 앱을 켜 둔 동안만 쥐는 자리(객체 하나). 읽는 중인 걸음처럼 저장하지 않을 것을 둔다
 //        book(a) → b, done(a) → 밖으로 내는 파일을 지을 때의 b. 파일을 읽는 중이면 거절한다
 //        put(a, 종류, id, 값) → 표. 값에는 id가 함께 적힌다. undefined면 지운다. set(a, 칸, 값) → 표. 이 갈래의 설정 한 칸
-//        many(a, w => { w.put(종류, id, 값); w.set(칸, 값); }) → 표 하나. 여럿을 한 번에 적고 한 번에 되돌린다. 하나라도 던지면 아무것도 적지 않는다
+//        many(a, w => { w.put(종류, id, 값); w.set(칸, 값); w.answer(거래의 id, 답); }) → 표 하나. 여럿을 한 번에 적고 한 번에 되돌린다. 하나라도 던지면 아무것도 적지 않는다
+//        answer는 장부가 그 거래에 여쭌 것(solio-tax-answers.cjs의 ASKS)에 함께 답한다. 그 거래 하나에만 적고 같은 곳의 다른 거래와 규칙은 그대로 둔다. 여쭙지 않은 거래거나 그 물음의 답이 아니면 아무것도 적지 않고 거짓을 준다
 //        folder(a, 이름) → 이 계정 장부 안의 폴더 길. 없으면 만든다. 파일은 require('./write-guard.cjs').fs로만 쓴다
+//        a.root → 이 계정 장부의 폴더 길. 아직 없을 수 있다. 무엇이 있는지만 볼 때는 folder를 부르지 말고 이 길 아래를 본다. 앱을 켜기만 했는데 빈 폴더가 생기면 안 된다
 //        save(a, 이름, 내용) → 「내보내기」 폴더에 적은 파일의 길. 같은 이름이 있으면 번호를 붙인다. show(길) → 그 파일이 든 폴더를 연다. 참거짓
 //        browse(주소) → https 주소를 브라우저로 연다. 참거짓. copy(글) → 복사한다. talk(글) → 복사하고 카카오톡을 앞으로 꺼낸다. 참거짓
 //        choose({title, name, ext: ['jpg']}) → 고르신 파일의 길들. 그만두시면 null. picture() → 복사해 두신 그림(PNG) 또는 null
@@ -34,9 +43,10 @@ const B = require('./solio-tax-book.cjs');
 const T = require('./solio-tax-takes.cjs');
 const {KINDS} = require('./solio-tax-read.cjs');
 const {OUT_CATS} = require('./solio-tax-words.cjs');
+const {answer} = require('./solio-tax-answers.cjs');
 
 /* 붙어 있는 갈래. 이 차례로 서고, 뒤의 갈래는 앞의 갈래가 낸 값(b.parts)을 읽는다 */
-const PARTS = Object.freeze([]);
+const PARTS = Object.freeze([require('./solio-receipt.cjs'), require('./solio-wage.cjs'), require('./solio-bill.cjs'), require('./solio-income.cjs'), require('./solio-year.cjs')].map(m => m.part || m));
 
 const isKey = v => typeof v === 'string' && /^[a-z]{2,12}$/.test(v);
 /* 갈래의 동작이 받는 칸: 「갈래.동작」 → 칸 → 꼴 */
@@ -67,6 +77,22 @@ function createParts(parts, core) {
   }
   const spends = data => parts.flatMap(p => (p.spends ? safely(p, 'spends', () => p.spends(ownOf(data.things, p.key), data.read).map(x => ({...fitSpend(x), part: p.key})), []) : []));
 
+  /* 이미 매출로 센 세금계산서를 나눠 받은 입금: Map(입금 → 세금계산서들). 다른 매출과 섞여 온 돈은 통째로 뺄 수 없어 여기서 말하지 않는다. 개인 돈이라고 하신 입금은 그대로 둔다 */
+  function splits(b) {
+    const got = new Map(), out = new Map();
+    for (const p of parts) if (p.splits) for (const [id, to, g] of safely(p, 'splits', () => p.splits(viewOf(p, b)).map(({id, to, g}) => { if (typeof id !== 'string' || typeof to !== 'string' || !Number.isSafeInteger(g) || g <= 0) throw Error('SPLIT'); return [id, to, g]; }), [])) { const x = got.get(id) || {to: [], g: 0}; if (!x.to.includes(to)) x.to.push(to); x.g += g; got.set(id, x); }
+    if (got.size) for (const e of b.entries) { const x = e.ask === 'in' && !e.own ? got.get(e.id) : null; if (x && x.g >= e.g) out.set(e.id, x.to.sort()); }
+    return out;
+  }
+  /* 갈래에 이미 같은 매출이라고 말씀하신 입금: Map(입금 → 장부에서 고르셨을 때와 같은 답) */
+  function sames(b) {
+    const said = new Map(parts.flatMap(p => (p.sames ? safely(p, 'sames', () => p.sames(viewOf(p, b)).map(({id, to}) => [id, to]), []) : []))), out = new Map();
+    if (said.size) for (const e of b.entries) if (e.ask === 'dup' && e.pick === undefined && e.twin && said.get(e.id) === e.twin) out.set(e.id, answer(e, 'same'));
+    return out;
+  }
+  /* 갈래의 줄이 파일의 줄로 바뀐 것: Map(앞의 열쇠 → 지금 열쇠) */
+  const moves = b => new Map(parts.flatMap(p => (p.moves ? safely(p, 'moves', () => p.moves(viewOf(p, b)).map(({from, to}) => [from, to]), []) : [])));
+
   /* ── 화면에 주는 것 ── */
   /* 갈래마다의 b. 장부가 그대로면 같은 객체라 갈래가 셈을 기억해 둘 열쇠로 쓴다. parts는 앞에 선 갈래부터 채운다 */
   const views = new WeakMap(), seat = b => { let m = views.get(b); if (!m) views.set(b, m = {parts: {}, of: new Map(), full: false}); return m; };
@@ -82,7 +108,8 @@ function createParts(parts, core) {
   function kitOf(p) {
     const {key} = p, many = (a, work) => core.remember(a, core.write(a, db => {
       const steps = [];
-      work({put: (kind, id, v) => { if (!/^[a-z][a-zA-Z]{0,19}$/.test(kind) || typeof id !== 'string' || !id) throw Error('PUT'); steps.push(B.thing(db, `${key}:${kind}`, id, v === undefined ? undefined : {...v, id})); }, set: (k, v) => { steps.push(B.setSub(db, setOf(key), k, v)); }});
+      work({put: (kind, id, v) => { if (!/^[a-z][a-zA-Z]{0,19}$/.test(kind) || typeof id !== 'string' || !id) throw Error('PUT'); steps.push(B.thing(db, `${key}:${kind}`, id, v === undefined ? undefined : {...v, id})); }, set: (k, v) => { steps.push(B.setSub(db, setOf(key), k, v)); },
+        answer: (id, v) => { const told = core.answer(a, id, v); for (const s of told || []) steps.push(B.pick(db, s.scope, s.id, s.field, s.value)); return !!told; }});
       return steps;
     }));
     return Object.freeze({
@@ -103,7 +130,7 @@ function createParts(parts, core) {
     for (const file of paths) { const ext = /\.([a-z0-9]{1,8})$/i.exec(file)?.[1].toLowerCase(), p = parts.find(x => x.drops?.ext.includes(ext)); if (!p) { rest.push(file); continue; } const what = `${p.key}.${p.drops.act}`; if (!given.has(what)) given.set(what, []); given.get(what).push(file); }
     return {given: [...given], rest};
   }
-  return {join, spends, snaps, share, acts, takes, faults: () => new Map(faults), stop: () => { for (const p of parts) if (p.stop) safely(p, 'stop', () => p.stop()); }};
+  return {join, spends, splits, sames, moves, snaps, share, acts, takes, faults: () => new Map(faults), stop: () => { for (const p of parts) if (p.stop) safely(p, 'stop', () => p.stop()); }};
 }
 
 module.exports = {PARTS, createParts, takesOf};
