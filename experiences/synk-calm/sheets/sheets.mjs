@@ -1,6 +1,6 @@
-// 시트의 틀: 소리, 기록, 근거. 넓은 화면은 오른쪽에서, 휴대폰은 아래에서 나온다.
+// 시트의 틀: 소리, 기록, 근거, 도움 전화. 넓은 화면은 오른쪽에서, 휴대폰은 아래에서 나온다.
 // 열면 첫 단추로 초점이 가고, 닫으면 열었던 단추로 돌아간다. 휴대폰은 머리를 끌어내려 닫는다.
-import { UI_COPY, UX_COPY } from '../core/index.mjs';
+import { NEAR_COPY, UI_COPY, UX_COPY } from '../core/index.mjs';
 import { ICON, NEW_COPY, esc } from '../ui/dom.mjs';
 import { mountSound, soundBody } from './sound-sheet.mjs';
 import { mountRecords } from './records-sheet.mjs';
@@ -22,16 +22,20 @@ const sheet = (id, title, body, foot = '') => `
 /** 읽기만 하는 시트의 몸. 누를 것이 없으므로 몸에 초점이 서야 방향키로 밀 수 있다 */
 const reading = (sheetId, id) => `<div class="sheet-body" id="${id}" tabindex="0" role="region" aria-labelledby="${sheetId}Title"></div>`;
 
+/** 도움 전화. PC에서는 눌러도 걸리지 않으니 번호가 글로 보여야 한다 */
+const call = ([number, name]) => `<a class="call" href="tel:${number}"><b class="num">${number}</b><span>${esc(name)}</span></a>`;
+
 export const sheetsMarkup = () => `
   <div class="scrim" id="drawerScrim" hidden></div>
   ${sheet('soundDrawer', UX_COPY.soundSpace, `<div class="sheet-body">${soundBody()}</div>`)}
   ${sheet('recordsDrawer', UX_COPY.records, reading('recordsDrawer', 'recordsDrawerBody'))}
-  ${sheet('scienceModal', UI_COPY.scienceButton, reading('scienceModal', 'scienceBody'), `<p class="sheet-foot">${esc(UX_COPY.scienceFooter)}</p>`)}`;
+  ${sheet('scienceModal', UI_COPY.scienceButton, reading('scienceModal', 'scienceBody'), `<p class="sheet-foot">${esc(UX_COPY.scienceFooter)}</p>`)}
+  ${sheet('nearSheet', NEAR_COPY.title, `<div class="sheet-body">${NEAR_COPY.calls.map(call).join('')}<p class="part-hint">${esc(NEAR_COPY.always)}<br />${esc(NEAR_COPY.limit)}</p></div>`)}`;
 
 export function mountSheets(app) {
   const { root } = app;
   const $ = (s) => root.querySelector(s);
-  const nodes = { sound: $('#soundDrawer'), records: $('#recordsDrawer'), science: $('#scienceModal') };
+  const nodes = { sound: $('#soundDrawer'), records: $('#recordsDrawer'), science: $('#scienceModal'), near: $('#nearSheet') };
   const scrim = $('#drawerScrim');
   const timers = new Map();
   const low = window.matchMedia('(max-width: 860px) and (orientation: portrait), (max-width: 559px)'); // 시트가 아래에서 오르는 화면(styles/sheets.css와 같은 조건)
@@ -70,7 +74,7 @@ export function mountSheets(app) {
     node.style.transform = '';
     node.hidden = false;
     scrim.hidden = false;
-    if (kind === 'sound') sound.open(); else if (kind === 'records') records.render(); else science.render(app.protocol());
+    if (kind === 'sound') sound.open(); else if (kind === 'records') records.render(); else if (kind === 'science') science.render(app.protocol());
     requestAnimationFrame(() => {
       scrim.classList.add('is-open');
       node.classList.add('is-open');

@@ -37,7 +37,7 @@
     return hit && (hit.closest(KEY) || hit) === (el.closest(KEY) || el) ? [x, y, r.width, r.height].map(Math.round) : null;
   };
   const SPOTS = {
-    curtain: '.way.curtain strong', strings: '.way.strings strong', noya: '.way.noya strong', records: '#recordsBtn',
+    curtain: '.way.curtain strong', strings: '.way.strings strong', noya: '.way.noya strong', window: '.way.window strong', help: '.own .help', records: '#recordsBtn',
     back: '#backBtn', more: '#moreBtn', mute: '#mute', begin: '#begin', pause: '#pause', stop: '#stop', again: '#again', homeBtn: '#homeBtn', answer: '#answer',
     openSound: '#moreMenu [data-open-sheet="sound"]', openRecords: '#moreMenu [data-open-sheet="records"]', rain: '[data-layer-key="rain"]', close: '.sheet.is-open .sheet-close',
     reset: '#scenes [data-id="reset"]', focus: '#scenes [data-id="focus"]', recover: '#scenes [data-id="recover"]', sleep: '#scenes [data-id="sleep"]',
@@ -49,13 +49,20 @@
     tap.getFloatTimeDomainData(wave);
     return Math.round(20 * Math.log10(Math.sqrt(wave.reduce((s, v) => s + v * v, 0) / wave.length) + 1e-5));
   }
-  /** 이끄는 동안 숨이 갈릴 때마다 적힌 소리의 몫. 화면이 꺼진 사이에도 늘어야 한다 */
+  /** 유리창의 한 자리(0에서 1)에 김이 얼마나 서렸는지. 0이면 맑고 1이면 가득하다. 그림 장치에 물어보는 일이라 시킬 때만 읽는다 */
+  window.__fog = (...spots) => {
+    const { gl, now } = window.__synkCalmDebug.own.room.pane;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, now.f);
+    return spots.map(([u, v]) => { const out = new Float32Array(4); gl.readPixels(Math.floor(u * now.w), Math.floor((1 - v) * now.h), 1, 1, gl.RGBA, gl.FLOAT, out); return Math.round(out[0] * 100) / 100; });
+  };
+  let asked = 0; // 톡 건드려 보라고 한 번이라도 알렸는지. 한참 알려도 안 누르면 거두므로, 느린 기계에서는 볼 때 이미 물러나 있다
   window.__look = () => {
     const o = { wall: Date.now(), ready: 0, size: [innerWidth, innerHeight], path: location.pathname + location.search, hidden: document.hidden ? 1 : 0, stops, awakeLock: awake, err: err.slice(0, 6), ev: ev.splice(0) };
     const d = window.__synkCalmDebug;
     if (!d) return o;
     try {
       const { app, shell } = d;
+      const own = d.own.active ? d.own : null; // 숨을 이끌지 않는 방(유리창)
       const { S } = shell;
       const s = d.getState();
       const t = d.getTelemetry();
@@ -63,16 +70,19 @@
       const home = d.getView() === 'home';
       const covered = document.querySelector('.cover:not(.is-gone)');
       Object.assign(o, {
-        view: d.getView(), step: home ? '-' : d.getStep(), room: home ? '-' : app.root.dataset.room, ready: !covered && (home ? app.root.classList.contains('is-lit') : shell.ready) ? 1 : 0,
+        view: d.getView(), step: home ? '-' : own ? 'own' : d.getStep(), room: home ? '-' : app.root.dataset.room, ready: !covered && (home ? app.root.classList.contains('is-lit') : own ? app.root.dataset.ready === 'true' : shell.ready) ? 1 : 0,
         clips: [...document.querySelectorAll('.scene video')].map((v) => (v.paused ? '멈춤' : +v.currentTime.toFixed(1))).join(),
-        words: say.classList.contains('on') ? [say.children[0].querySelector('.whole')?.textContent ?? say.children[0].textContent, say.children[1].textContent].filter(Boolean).join(' / ') : '',
+        words: own ? (own.room?.hint.classList.contains('on') ? own.room.hint.textContent : '') : say.classList.contains('on') ? [say.children[0].querySelector('.whole')?.textContent ?? say.children[0].textContent, say.children[1].textContent].filter(Boolean).join(' / ') : '',
         status: s.status, scene: s.protocolId, sec: +s.elapsedSec.toFixed(1), left: document.querySelector('#left').textContent, breath: S.b ? S.b.i : -1, turn: S.turn, amount: +S.breath.toFixed(2),
         read: shell.natural ? +shell.natural.period.toFixed(2) : 0, first: s.lastResult ? +s.lastResult.first.toFixed(1) : 0, last: s.lastResult ? +s.lastResult.last.toFixed(1) : 0,
         audio: t.contextState || '없음', engaged: t.engaged ? 1 : 0, beds: t.beds.join(), db: loud(), clock: window.__ac ? +window.__ac.currentTime.toFixed(1) : 0, kind: navigator.audioSession ? navigator.audioSession.type : '없음',
-        frames: shell.frames, quality: +shell.pace.quality.toFixed(2), flat: S.flat ? 1 : 0, shown: app.root.dataset.awake === 'true' ? 1 : 0,
+        frames: shell.frames, quality: +shell.pace.quality.toFixed(2), flat: (own ? own.flat : S.flat) ? 1 : 0, shown: app.root.dataset.awake === 'true' ? 1 : 0,
         sheet: d.getOpenDrawer() || '-', menu: d.isMenuOpen() ? 1 : 0, deep: history.state?.calm || 0, answer: document.querySelector('#answerSay').textContent, picked: String(getSelection()).slice(0, 20) || '-',
-        fit: covered || !window.__fit ? [] : window.__fit(d.getView()), at: Object.fromEntries(Object.entries(SPOTS).map(([k, sel]) => [k, mid(sel)])),
+        fit: covered || !window.__fit ? [] : window.__fit(own ? 'pane' : d.getView()), at: Object.fromEntries(Object.entries(SPOTS).map(([k, sel]) => [k, mid(sel)])),
       });
+      if (own?.room) { const { S: w } = own.room; Object.assign(o, { wrote: w.wrote ? 1 : 0, clear: +w.clear.toFixed(1), breath: w.breath ? 1 : 0, touching: own.room.hands.size, rung: d.sound.room?.rung ?? -1, seen: window.__seen ?? [] }); }
+      if (/톡 건드/.test(o.words)) asked = 1;
+      o.asked = asked;
     } catch (e) { o.err.push(String(e)); }
     return o;
   };

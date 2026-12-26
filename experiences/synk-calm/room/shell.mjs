@@ -1,4 +1,4 @@
-// 방의 껍데기. 세 방이 함께 쓰는 흐름이다: 고르기 -> 손에서 지금 숨 읽기 -> 이끌기 -> 끝.
+// 숨을 이끄는 방의 껍데기. 커튼과 가야금과 노야가 함께 쓰는 흐름이다: 고르기 -> 손에서 지금 숨 읽기 -> 이끌기 -> 끝. 유리창은 제 흐름으로 돈다(room/own.mjs).
 // 되풀이, 손끝, 글, 소리 단추는 여기 하나뿐이고 방(rooms/)은 그림과 손의 대답과 소리만 안다. 시계는 세션 셈(core/session-engine.mjs)이 갖는다.
 import { PROTOCOLS, SESSION_STATUS, UI_COPY, at, turnAt, turns } from '../core/index.mjs';
 import { curtain } from '../rooms/curtain.mjs';
@@ -765,8 +765,16 @@ export function createShell(app) {
   window.addEventListener('blur', raise); // 누른 채 다른 창으로 가면 떼는 소식이 오지 않는다
 
   return {
-    S, finger, view, end, words,
+    S, finger, view, end, words, ear,
     enter, leave, pick, lead, begin, choose, finish, back, render, key, label, fit, stir, prompt, chores, snap,
+    /** 숨을 이끌지 않는 방(room/own.mjs)이 들어온다. 이 껍데기의 방을 곧바로 놓는다 */
+    clear() {
+      visit += 1;
+      if (!room) return;
+      S.step = 'pick';
+      session.reset();
+      drop();
+    },
     /** 메뉴나 시트를 여는 동안에는 이끄는 중에도 조작을 거두지 않는다. 고르는 화면에서 닫으면 소리를 섞느라 잡아 둔 스피커를 놓는다 */
     keep(on) {
       if (S.step === 'lead') { if (!S.paused) S.awake = on ? Infinity : S.t + 3; } else if (!on && S.step === 'pick') { sound.engage(false); stir(); }
