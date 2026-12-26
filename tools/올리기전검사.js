@@ -448,8 +448,8 @@ function ocrVideo(file, dir, label, { passData, allowHan, repo, sheetFile: sheet
 }
 
 // 같은 틀로 만든 판(LAB 나라별 판 넷 등)은 같은 자리에서 같은 줄이 걸린다. 종류마다 한 줄로 합치되, 영상마다 군데 수와 장면표는 모두 남기고
-// 예는 가장 많이 걸린 영상에서 든다.
-function mergeAcrossFiles(list) {
+// 예는 가장 많이 걸린 영상에서 든다. 최종 확인에서 미흡을 받은 그대로인 영상이 섞인 줄에는 「미흡받은영상」을 붙인다(글자까닭올림이 지난 미흡을 영상마다 센다).
+function mergeAcrossFiles(list, 같은영상 = () => false) {
   const byCode = new Map();
   for (const f of list) {
     if (!byCode.has(f.code)) byCode.set(f.code, []);
@@ -461,6 +461,7 @@ function mergeAcrossFiles(list) {
     const sheets = group.map((f) => f.sheet).filter(Boolean);
     const counts = group.length > 1 ? `(${group.map((f) => `${short(f.where)} ${f.count}`).join(' · ')})` : '';
     return { level: group.some((f) => f.level === FIX) ? FIX : LOOK, code: top.code, where: group.length > 1 ? `영상 ${group.length}개` : top.where,
+      ...(group.some((f) => 같은영상(f.file)) ? { 미흡받은영상: true } : {}),
       message: `${KINDS[top.kind]} ${group.reduce((n, f) => n + f.count, 0)}군데${counts} — ${top.examples.join(' · ')}${top.note ? ` · ${top.note}` : ''}${sheets.length ? ` · 장면표 ${sheets.join(' · ')}` : ''}` };
   });
 }
@@ -1918,7 +1919,7 @@ async function run(dir, opts = {}) {
       if (light) r = await checkVideo(file, out, { skipOcr: true, repo: bundle.repo, allowHan, label, light: true });
       else {
         r = await checkVideo(file, out, { skipOcr: opts.skipOcr, repo: bundle.repo, allowHan, label, compareHomage: pending.get(file), shots, framing });
-        ocrFindings.push(...r.ocrFindings);
+        ocrFindings.push(...r.ocrFindings.map((f) => ({ ...f, file })));
       }
       findings.push(...r.findings);
       fileSummaries.push({ 경로: 묶음.rel(bundle, file), 판, ...r.summary });
@@ -1947,7 +1948,7 @@ async function run(dir, opts = {}) {
     }
     for (const [message, accounts] of byMessage) add(LOOK, 'cover-safe-area', `표지(${accounts.join(' · ')})`, message);
   }
-  findings.push(...mergeAcrossFiles(ocrFindings));
+  findings.push(...mergeAcrossFiles(ocrFindings, 까닭.같은영상));
   let voice = { findings: [], summary: null };
   try { voice = await voiceFindings(bundle, [...videos.keys()], { scriptText: script.text }); } catch (error) {
     voice.findings.push({ level: LOOK, code: 'voice-failed', where: '목소리', message: `목소리 검사를 못 했다(${error.message}) — 귀로 듣는다` });
@@ -2064,7 +2065,7 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
-module.exports = { run, audienceTestFindings, 게시관문권고, checkVideo, parseArgs, videoGroups, videoChecks, 영상판지문, 판지문계산, landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices, measureTangle, measureTangleRust, measureTanglePython, pyFixed, 엉킴행맞음,
+module.exports = { run, audienceTestFindings, 게시관문권고, checkVideo, mergeAcrossFiles, parseArgs, videoGroups, videoChecks, 영상판지문, 판지문계산, landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices, measureTangle, measureTangleRust, measureTanglePython, pyFixed, 엉킴행맞음,
   scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록, 포집올리기전검사판정,
   현지어검사결과, 포집현지어검사결과,
   resourcePdfFindings, 자료PDF안전, 자료PDF끔,

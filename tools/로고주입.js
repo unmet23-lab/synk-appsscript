@@ -23,7 +23,7 @@ const 로고 = require('./lib/로고정본.js');
 const 루트 = path.resolve(__dirname, '..');
 const DIR = path.resolve(루트, 'docs', '발표물');
 
-// 기업 홈페이지의 현재 제작·배포 원천은 SYNK-website다. 과거 홈페이지 시안은
+// 기업 홈페이지의 현재 제작·배포 원천은 experiences/synk-home-v2/public이다. 과거 홈페이지 시안은
 // 비교 기록이므로 발표물의 일괄 주입 대상으로 삼지 않는다.
 
 /**

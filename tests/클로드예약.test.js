@@ -176,6 +176,8 @@ test('목록: 스키마 · 24종(19 + 1 + 4) · 중복 없음 · 시각 형식',
   assert.equal(고침.l0Runner, 'tools/ci고침감시.js');
   assert.deepEqual(cat.tasks.find((t) => t.id === 'synk-friday-judgment').schedule, { type: 'weekly', days: ['Tuesday', 'Friday'], times: ['10:00'] });
   assert.equal(cat.tasks.find((t) => t.id === 'synk-sns-final-check').schedule.times.length, 8);
+  // 12-26 SNS 최종 확인: 다시 볼 편도 등록할 편도 없으면 L0(tools/단순편성실행.mjs)가 0토큰으로 끝낸다
+  assert.equal(cat.tasks.find((t) => t.id === 'synk-sns-final-check').l0Runner, 'tools/단순편성실행.mjs');
   // 12-16 네이버 질문형 글 주간 회차: 같은 browser-publish 그룹의 월요일 작업과 시간이 겹치지 않는다
   const geo = cat.tasks.find((t) => t.id === 'synk-geo-qa-weekly');
   assert.deepEqual(geo.schedule, { type: 'weekly', days: ['Monday'], times: ['09:30'] });

@@ -5,7 +5,7 @@
 
 - 원본은 바꾸지 않는다. 키트 폴더에는 사본(같은 파일)과 크기만 줄인 파생본만 둔다.
 - 마스코트는 docs/캐릭터/정본_4K(4096², 투명)에서 1400px webp로 줄인다. 투명 영역은 그대로 둔다.
-- 사업별 펠트 물건 누끼·자수 로고는 synk.im(SYNK-website/dist/assets)의 공개본을 복사한다.
+- 사업별 펠트 물건 누끼와 자수 로고는 이미 assets에 있는 사본을 그대로 쓴다.
 - 유호님 사진은 실제 인터뷰 4K 마스터(1:23.5) 한 프레임을 4:5로 잘라 쓴다. 합성 얼굴은 쓰지 않는다.
   다른 사진이 필요하면 바탕화면 HappyGangster_20260930/얼굴세트의 승인 얼굴이나 실제 사진만 쓴다.
 """
@@ -19,7 +19,6 @@ from PIL import Image, ImageEnhance
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'docs', '디자인', 'SNS키트', 'assets')
 BRAND_MASTER_PNG = os.path.join(ROOT, 'docs', '디자인', '브랜드로고_정본_20261209', 'png')
-WEB = os.path.join(os.path.dirname(ROOT), 'SYNK-website', 'dist', 'assets')
 TOOL = os.path.join(ROOT, 'docs', '마케팅', '맞춤도구', 'assets')
 MASCOT = os.path.join(ROOT, 'docs', '캐릭터', '정본_4K')
 INTERVIEW = 'C:/Users/q1212/Videos/SYNK_Premium_Interview_20260925/revision9/render/SYNK_Founder_Film_4K60_v9.mp4'
@@ -35,16 +34,6 @@ COPY = [
     (TOOL, 'sticker-search.webp', 'sticker-search.webp'),
     (TOOL, 'sticker-time.webp', 'sticker-time.webp'),
     (TOOL, 'laptop-felt.webp', 'felt-laptop.webp'),
-    (WEB, 'brand-lab.webp', 'logo-lab.webp'),
-    (WEB, 'brand-path.webp', 'logo-path.webp'),
-    (WEB, 'embroidered-lab-20260918.webp', 'stitch-lab.webp'),
-    (WEB, 'embroidered-shift-20260918.webp', 'stitch-shift.webp'),
-    (WEB, 'embroidered-pulse-20260918.webp', 'stitch-pulse.webp'),
-    (WEB, 'embroidered-path-20260918.webp', 'stitch-path.webp'),
-    (os.path.join(WEB, 'index'), 'lab-object-cut-20260930.webp', 'hero-lab.webp'),
-    (os.path.join(WEB, 'index'), 'shift-work-hero-cut-20260930.webp', 'hero-shift.webp'),
-    (os.path.join(WEB, 'index'), 'pulse-listening-hero-cut-20260930.webp', 'hero-pulse.webp'),
-    (os.path.join(WEB, 'index'), 'path-vr-hero-cut-20260930.webp', 'hero-path.webp'),
 ]
 
 MASCOTS = ['몽글_본체', '몽글_놀람', '몽글_눈웃음', '몽글_집중', '몽글_궁금함', '몽글_응원',

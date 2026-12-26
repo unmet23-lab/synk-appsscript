@@ -349,7 +349,7 @@ test('B4 L0 초보 수집 — 원천이 모두 비면 완결, 원천이 있으�
   } finally { rm(repo); }
 });
 
-test('B5 L0 수요 스캔 · 공모 감시 · 게시 — 인계 없음은 완결 · 깨짐은 에스컬레이션, 볼 공고가 있거나 결과 형식이 틀리면 워커, 게시는 완료 표시가 있을 때만 완결', () => {
+test('B5 L0 수요 스캔 · 공모 감시 · 게시 — 인계 없음은 완결 · 깨짐은 에스컬레이션, 볼 공고가 있거나 결과 형식이 틀리면 워커, 게시는 완료 표시가 있을 때만 완결, SNS 최종 확인은 볼 편이 없을 때만 완결', () => {
   const repo = tmp('l0-misc-');
   try {
     const now = Date.parse('2026-12-10T19:30:00+09:00');
@@ -386,13 +386,39 @@ test('B5 L0 수요 스캔 · 공모 감시 · 게시 — 인계 없음은 완결
     assert.equal(q(['--작업', 'synk-daily-publish']).code, 0);
     assert.equal(q(['--작업', 'synk-daily-threads']).code, 4, '다른 작업의 완료 표시는 상관없다');
     assert.equal(q(['--작업', 'nope']).code, 2);
+    // 12-26 SNS 최종 확인: 다시 볼 편도 등록할 편도 없으면 AI를 열지 않는다. 21시 40분 몫과 목록을 못 읽은 회차는 연다
+    const 세기 = (json, { 때 = now, code = 0 } = {}) => q(['--작업', 'synk-sns-final-check'], { nowMs: 때, finalCheckRunner: () => ({ exists: true, code, json }) });
+    const 없음 = { 다시볼편: [], 등록할편: [], 못읽은편: [] };
+    const 맡은편 = { 편: 'a', 맡음: { 누가: '다른 회차', 시각: '2026-12-10T10:00:00Z' } }, 안맡은편 = { 편: 'b', 맡음: null };
+    const 빈회차 = 세기(없음);
+    assert.deepEqual([빈회차.code, 빈회차.result.판정], [0, 'l0_completed']);
+    assert.equal(세기({ ...없음, 다시볼편: [맡은편] }).code, 0, '다른 회차가 맡은 편만 있으면 열지 않는다');
+    assert.equal(세기({ ...없음, 다시볼편: [맡은편, 안맡은편] }).code, 4, '맡지 않은 편이 하나라도 있으면 연다');
+    assert.equal(세기({ ...없음, 등록할편: [{ 편: 'c' }] }).code, 4, '등록할 편도 AI가 한다');
+    // PC가 꺼져 있었거나 앞 회차의 일을 먼저 올리느라 늦게 시작해도, 다음 회차인 0시 40분 앞이면 21시 40분 몫이다
+    for (const [때, 끝코드] of [['10T18:40', 0], ['10T21:40', 4], ['10T22:01', 4], ['10T23:59', 4], ['11T00:39', 4], ['11T00:40', 0], ['11T03:40', 0]]) {
+      assert.equal(세기(없음, { 때: Date.parse(`2026-12-${때}:00+09:00`) }).code, 끝코드, `${때}: 게시 대조는 하루 한 번 늘 연다`);
+    }
+    // 실패, 시간 초과(끝 코드 없음), 깨진 출력, 꼴이 바뀐 결과를 「볼 편 없음」으로 세지 않는다
+    for (const [json, code] of [[없음, 1], [없음, null], [null, 0], [{}, 0], [{ ...없음, 등록할편: null }, 0]]) {
+      const r = 세기(json, { code });
+      assert.deepEqual([r.code, r.result.판정, r.result.원천상태], [4, 'escalate', '읽기 실패']);
+    }
+    // 회차가 작업 폴더를 따로 받으면(실행기의 --작업폴더) 그 폴더의 편을 센다
+    const 오늘 = l0.kstDate(), 게시 = path.join(repo, 'docs', '마케팅', `synkbrief_새편_${오늘.replaceAll('-', '')}`, '게시');
+    fs.mkdirSync(게시, { recursive: true });
+    fs.writeFileSync(path.join(게시, 'final.mp4'), '영상');
+    fs.writeFileSync(path.join(게시, '준비.json'), JSON.stringify({ 브랜드: 'synkbrief', 슬롯: 오늘, 상태: '완성', 검사: { 결과: '확인할 것' }, 최종본: '게시/final.mp4',
+      판: [{ 계정: 'synkbrief-instagram', 파일: '게시/final.mp4', 시각: `${오늘}T21:00:00+09:00` }] }));
+    const 폴더회차 = q(['--작업', 'synk-sns-final-check']);
+    assert.deepEqual([폴더회차.code, 폴더회차.result.까닭], [4, '볼 편 1, 등록할 편 0']);
   } finally { rm(repo); }
 });
 
-test('B6 클로드예약 목록 — 단순 편성 다섯 건과 공모 발표 확인, GitHub 시험 고침이 해당 실행기를 쓴다', () => {
+test('B6 클로드예약 목록 — 단순 편성 여섯 건과 공모 발표 확인, GitHub 시험 고침이 해당 실행기를 쓴다', () => {
   const cat = 공통.loadCatalog();
   const with0 = cat.tasks.filter((t) => t.l0Runner).map((t) => t.id).sort();
-  assert.deepEqual(with0, ['synk-beginner-collect', 'synk-ci-repair', 'synk-contest-result-watch', 'synk-contest-stall-watch', 'synk-daily-publish', 'synk-daily-threads', 'synk-monday-trend-scan-2']);
+  assert.deepEqual(with0, ['synk-beginner-collect', 'synk-ci-repair', 'synk-contest-result-watch', 'synk-contest-stall-watch', 'synk-daily-publish', 'synk-daily-threads', 'synk-monday-trend-scan-2', 'synk-sns-final-check']);
   for (const t of cat.tasks.filter((x) => x.l0Runner)) {
     assert.equal(t.l0Runner, { 'synk-contest-result-watch': 'tools/공모발표확인.js', 'synk-ci-repair': 'tools/ci고침감시.js' }[t.id] || 'tools/단순편성실행.mjs');
     assert.ok(fs.existsSync(path.join(ROOT, t.l0Runner)));
@@ -427,10 +453,11 @@ test('B7 클로드예약 L0 관문 — 완결이면 워크트리 · 워커 없�
   const seen = [];
   const wd = tmp('l0-workdir-');
   try {
-    const r0 = 예약.runL0Gate({ ...base, workDir: wd, spawnSyncImpl: (cmd, args, o) => { seen.push({ args, cwd: o.cwd }); return { status: 0, stdout: '{"완결":true,"판정":"l0_completed"}', stderr: '' }; } });
+    const r0 = 예약.runL0Gate({ ...base, workDir: wd, spawnSyncImpl: (cmd, args, o) => { seen.push({ args, cwd: o.cwd, timeout: o.timeout }); return { status: 0, stdout: '{"완결":true,"판정":"l0_completed"}', stderr: '' }; } });
     assert.equal(r0.completed, true);
     assert.equal(seen[0].args[seen[0].args.indexOf('--저장소') + 1], path.resolve(wd));
     assert.equal(seen[0].cwd, path.resolve(wd));
+    assert.ok(seen[0].timeout > 540_000, '볼 편을 세는 도구의 한도(9분)보다 길다');
   } finally { rm(wd); }
   assert.equal(예약.runL0Gate({ ...base, repoRoot: tmp('no-runner-'), spawnSyncImpl: 판정('') }).reason, 'l0_runner_missing');
   assert.equal(예약.runL0Gate({ ...base, task: { ...task, l0Runner: '../x.mjs' }, spawnSyncImpl: 판정('') }).reason, 'bad_l0_runner_path');

@@ -145,6 +145,17 @@ test('볼 것 목록은 한 자리만 가리키고, 때를 찾는 줄에는 한�
   }
 });
 
+test('아침 알림은 앞의 몇 건만 싣는다. 돈이 걸린 비용 차단은 다른 자료가 여럿 함께 늦은 날에도 맨 앞에 선다', async (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-outcome-first-'));
+  t.after(() => fs.rmSync(방, { recursive: true, force: true }));
+  const 파일 = path.join(방, '닷새 전.json');
+  fs.writeFileSync(파일, '{"at":"2026-12-21T00:00:00Z"}');
+  const 볼것 = 실제목록.볼것.filter((x) => !x.이미알림 && x.한도시간).map(({ 이름, 늦으면, 한도시간, 먼저 }) => ({ 이름, 늦으면, 한도시간, 먼저, 파일, 찾기: '"at":"([^"]+)"' }));
+  const 줄 = await 아침줄({ 지금: 아침('2026-12-26'), 목록: { ...볼것없음, 볼것 }, 예약큐인자: ['--폴더', path.join(방, '없는폴더')] });
+  assert.ok(줄.length > 5, 줄.join('\n'));
+  assert.match(줄[0], /^PATH 영상의 비용 차단이 이번 달 비용을 0원으로 읽고 있어요/);
+});
+
 test('공모를 알리는 서버가 조용히 멈추면 다음 날 아침에 말한다', async () => {
   const 것 = 실제목록.볼것.find((x) => x.이름 === '서버의 공모 알림');
   const 기록 = JSON.stringify({ schema: 'synk-contest-alerted/v1', at: '2026-12-25T15:05:00.000Z', ledger: 'a1', sessions: { '접수:g': { 알린때: '2026-12-25T10:00:00.000Z' } } });

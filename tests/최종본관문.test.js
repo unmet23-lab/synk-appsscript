@@ -794,8 +794,8 @@ test('관문 밖 편은 재지 않는다 — LAB · 「사람편」 아닌 브�
 
 // ── 까닭 관문(11-23 넘김 막기 — .tmp/검수/설계검토_넘김막기_20261123.md) ──
 const 관문들 = require('../tools/lib/최종본관문.js');
-const 켬 = (미흡 = []) => ({ 켬: true, 미흡: new Set(미흡) });
-const 끔 = { 켬: false, 미흡: new Set() };
+const 켬 = (미흡 = []) => ({ 켬: true, 미흡: new Set(미흡), 같은영상: () => true });
+const 끔 = { 켬: false, 미흡: new Set(), 같은영상: () => false };
 
 test('까닭 관문 — 최종 확인 전 편의 되풀이 · 같은구도 · 끝소리 확인할 것은 「최종본판단」 까닭이 없으면 고칠 것, 굳음 · 화면멈춤 · 조용구간(yuhobuilds)은 그대로', (t) => {
   const { bundle, video } = fixture(t, { 브랜드: 'yuhobuilds' });
@@ -808,9 +808,45 @@ test('까닭 관문 — 최종 확인 전 편의 되풀이 · 같은구도 · �
   assert.match(글, /「최종본판단」 \{"같은구도@7\.92": "까닭"\}에 적는다\(점검표 50/);
   bundle.prep.최종본판단 = { 되풀이: '교차 편집 — 듣는 사람과 화면을 번갈아', '같은구도@7.92': '숫자가 바뀌는 순간을 같은 자리에서 보인다', 끝소리: '끝 말이 마지막 한 방' };
   assert.deepEqual(등급(켬()), { 굳음: LOOK, 같은판: LOOK, 되풀이: LOOK, 끝소리: LOOK, 같은구도: LOOK, 화면멈춤: LOOK, 조용구간: LOOK });
-  // 최종 확인이 그 번호로 미흡이면 까닭이 있어도 고칠 것 — 새 판정 기록이 생길 때까지
+  // 최종 확인이 그 번호로 미흡이면 까닭이 있어도 고칠 것 — 영상을 다시 렌더할 때까지
   const 미흡 = 등급(켬([50]));
   assert.deepEqual([미흡.되풀이, 미흡.같은구도, 미흡.끝소리], [FIX, FIX, LOOK]);
+});
+
+test('까닭 관문 — 미흡을 받은 영상은 내용이 그대로인 동안 까닭이 있어도 고칠 것으로 남고, 그 영상을 다시 렌더하면 풀린다', (t) => {
+  const 확인 = require('../tools/lib/최종확인.js'), 묶음 = require('../tools/lib/게시묶음.js'), { mergeAcrossFiles } = require('../tools/올리기전검사.js');
+  const 본편 = '게시/최종.mp4', 쇼츠 = '게시/쇼츠.mp4';
+  const 표 = [   // [무엇을 고쳤나, 새로 쓴 파일, 본편 자리, 본편 되풀이, 본편 글자 자리, 쇼츠 글자 자리]
+    ['그대로', {}, 본편, FIX, FIX, FIX],
+    ['게시글만', { '게시글.md': '맞춤법만 고침\n' }, 본편, FIX, FIX, FIX],
+    ['자료 주소만', { '게시/자료.json': '{"주소":"https://b.example"}' }, 본편, FIX, FIX, FIX],
+    ['표지만', { '게시/표지.jpg': '새 표지' }, 본편, FIX, FIX, FIX],
+    ['이름만', { '게시/최종 2.mp4': '첫 렌더' }, '게시/최종 2.mp4', FIX, FIX, FIX],
+    ['폴더만', { '게시/자막 없이/최종.mp4': '첫 렌더' }, '게시/자막 없이/최종.mp4', FIX, FIX, FIX],
+    ['다른 판만 다시 렌더', { [쇼츠]: '둘째 쇼츠' }, 본편, FIX, FIX, LOOK],
+    ['이름을 바꾸고 다른 판을 다시 렌더', { '게시/v2.mp4': '첫 렌더', [쇼츠]: '둘째 쇼츠' }, '게시/v2.mp4', FIX, FIX, LOOK],
+    ['본편만 다시 렌더', { [본편]: '둘째 렌더' }, 본편, LOOK, LOOK, FIX],
+    ['둘 다 다시 렌더', { [본편]: '둘째 렌더', [쇼츠]: '둘째 쇼츠', '게시글.md': '새 글\n' }, 본편, LOOK, LOOK, LOOK],
+  ];
+  const 결과 = 표.map(([이름, 고침, 자리]) => {
+    const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-')), dir = path.join(뿌리, 'docs', '마케팅', 'synkbrief_시험_20261226');
+    t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+    const 쓰기 = (것) => { for (const [rel, 글] of Object.entries(것)) { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), 글); } };
+    const 묶기 = (영상) => {
+      쓰기({ '게시/준비.json': JSON.stringify({ 브랜드: 'synkbrief', 슬롯: '2026-12-27', 상태: '완성', 최종본: 영상, 검사: { 결과: '통과' },
+        최종본판단: { 되풀이: '교차 편집이라 일부러 되풀이했다', 'text-right@1': '화면 캡처 속 이름표다' },
+        판: [{ 계정: 'synkbrief-instagram', 파일: 영상, 표지: '게시/표지.jpg', 시각: '2026-12-27T19:00:00+09:00' }, { 계정: 'synkbrief-youtube', 파일: 쇼츠, 시각: '2026-12-27T19:00:00+09:00' }] }) });
+      return 묶음.load(dir);
+    };
+    쓰기({ [본편]: '첫 렌더', [쇼츠]: '첫 쇼츠', '게시/표지.jpg': '첫 표지', '게시/자료.json': '{"주소":"https://a.example"}', '게시글.md': '첫 게시글\n' });
+    확인.write(묶기(본편), '미흡', '본편 3초에 같은 구도가 되풀이되고 글자가 단추에 가린다', { 갈래: ['50', '5'] });
+    쓰기(고침);
+    const b = 묶기(자리), 관문 = 관문들.까닭관문(b), 영상들 = [...확인.videos(b).values()];
+    const 되풀이 = finalCutFindings(b, 영상들, { run: (f) => ({ 걸림: path.basename(f) === '쇼츠.mp4' ? [] : [{ 항목: '되풀이', 초: 3, 글: '같은 그림이 3번 나온다' }] }), save: false, 관문 }).find((f) => f.code === 'final-cut-되풀이').level;
+    const 글자 = (rel) => 관문들.글자까닭올림(mergeAcrossFiles([{ level: LOOK, code: 'text-right', kind: 'right', where: rel, count: 1, examples: ['0.0초'], sheet: null, file: path.join(dir, rel) }], 관문.같은영상), b.prep, 관문)[0].level;
+    return [이름, 되풀이, 글자(자리), 글자(쇼츠)];
+  });
+  assert.deepEqual(결과, 표.map(([이름, , , ...기대]) => [이름, ...기대]));
 });
 
 test('까닭 관문 — 글자 자리(⑤ text-* · cover-safe-area)는 「<code>@<군데 수>」 까닭이 없으면 고칠 것, 군데가 늘면 다시 고칠 것, 번호 없는 확인할 것은 그대로', () => {
@@ -826,7 +862,9 @@ test('까닭 관문 — 글자 자리(⑤ text-* · cover-safe-area)는 「<code
   assert.match(관문들.글자까닭올림(목록, prep, 켬())[0].message, /「최종본판단」: 화면 캡처 속 이름표/);
   const 늘어남 = [f('text-right', '오른쪽 단추 자리 5군데 — 다시 렌더')];
   assert.equal(관문들.글자까닭올림(늘어남, prep, 켬())[0].level, FIX, '까닭을 적은 뒤 군데가 늘면 옛 까닭이 덮지 않는다');
-  assert.equal(관문들.글자까닭올림(목록, prep, 켬([5]))[0].level, FIX, '최종 확인이 글자 가림으로 미흡이면 까닭이 있어도 고칠 것');
+  const 미흡 = (덧) => 관문들.글자까닭올림(목록.map((x) => ({ ...x, ...덧 })), prep, 켬([5])).slice(0, 2).map((x) => x.level);
+  assert.deepEqual(미흡({ 미흡받은영상: true }), [FIX, FIX], '글자 가림으로 미흡을 받은 그 영상이면 까닭이 있어도 고칠 것');
+  assert.deepEqual(미흡({}), [LOOK, FIX], '다시 렌더한 영상의 글자 자리는 세지 않고, 표지는 미흡을 받은 영상이 편에 남아 있으면 센다');
 });
 
 test('까닭 관문 — 끝 화면 길이(end-card)는 12-02부터 시작한 편만 까닭이 없으면 고칠 것, 앞서 시작한 편은 확인할 것 그대로 알림만(12-01)', () => {
@@ -891,11 +929,20 @@ test('까닭 관문은 LAB 새 편이 최종 확인 관문에 들어도 켜지 �
 });
 
 test('까닭 관문을 켜는 편 — 두 브랜드에서 최종 확인을 아직 받지 않은 차례(제작 중 · 검사 고칠 것 · 다시 볼 차례 · 고칠 차례)만, 미흡 갈래는 번호로', () => {
-  const 가짜 = (차례, 기록 = null, prep = { 브랜드: 'synkbrief', 슬롯: FINAL_FROM }) => 관문들.까닭관문({ prep },
-    { required: (p) => p.브랜드 === 'synkbrief', stage: () => ({ 차례 }), read: () => 기록 });
+  // 가짜 영상은 파일 이름이 곧 내용 지문이다
+  const 가짜 = (차례, 기록 = null, prep = { 브랜드: 'synkbrief', 슬롯: FINAL_FROM }, 지금 = ['첫판']) => 관문들.까닭관문({ prep },
+    { required: (p) => p.브랜드 === 'synkbrief', stage: () => ({ 차례 }), read: () => 기록 && { 파일: [{ 경로: '게시/최종.mp4', sha256: '첫판' }], ...기록 }, videos: () => new Map(지금.map((f) => [f, f])), sha256: (f) => f });
   for (const 차례 of ['제작 중', '검사 고칠 것', '다시 볼 차례', '고칠 차례']) assert.equal(가짜(차례).켬, true, 차례);
   for (const 차례 of ['열림', '이미 걸림', '이미 나감', '등록 기다림', '판정 끝']) assert.equal(가짜(차례).켬, false, 차례);
   assert.equal(가짜('제작 중', null, { 브랜드: 'LAB' }).켬, false, 'LAB은 최종 확인 관문 밖');
   assert.deepEqual([...가짜('고칠 차례', { 결과: '미흡', 갈래: ['글자표', '끝약함', '50', '점프컷'] }).미흡].sort((a, b) => a - b), [2, 50]);
+  for (const 차례 of ['제작 중', '검사 고칠 것', '다시 볼 차례']) {
+    const 기록 = { 결과: '미흡', 갈래: ['글자표', '끝약함', '50'] };
+    assert.equal(가짜(차례, 기록, undefined, ['둘째판']).미흡.size, 0, `${차례}: 다시 렌더한 편은 지난 미흡 번호를 세지 않는다`);
+    assert.equal(가짜(차례, 기록).미흡.size, 2, `${차례}: 영상이 그대로면 센다`);
+    const 섞임 = 가짜(차례, 기록, undefined, ['첫판', '둘째판']);
+    assert.deepEqual([섞임.미흡.size, 섞임.같은영상('첫판'), 섞임.같은영상('둘째판')], [2, true, false], `${차례}: 미흡을 받은 그 영상만 가른다`);
+  }
+  assert.equal(가짜('다시 볼 차례', { 결과: '통과', 갈래: ['50'] }).미흡.size, 0);
   assert.equal(관문들.까닭관문({ prep: { 브랜드: 'synkbrief' } }, { required: () => true, stage: () => { throw Error('못 읽음'); } }).켬, false, '차례를 못 읽으면 켜지 않는다');
 });
