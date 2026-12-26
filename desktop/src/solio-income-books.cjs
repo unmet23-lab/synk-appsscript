@@ -102,6 +102,8 @@ function yearIn(b, year) {
       const text = textOf(e); if ((e.prepaid || /부가/.test(text)) && !ODD_TAX.test(text) && vatDays(text, e.date).every(d => kindAt(b.kinds, d) === 'simple')) { costN++; lines.push({to: 'cell', cell: 'tax', g: e.g, m, id, once: true, tax: true}); }
       return;
     }
+    // 급여 갈래의 줄이 0원이면 직원에게서 이미 뗀 돈만 나간 것이라 비용이 아니다
+    if (e.part && !g) return;
     costN++;
     const cell = CELL_OF[e.cat] || 'etc', say = e.cat === '보험' ? textOf(e) : '', gear = gears.get(id), of = e.g < 0 && e.of ? gears.get(e.of.id) : null;
     // 급여 갈래가 더한 줄에는 가게 몫만 적혀 있다. 이름에 「국민연금」이 있어도 직원의 것이라 사장님의 소득공제가 아니다

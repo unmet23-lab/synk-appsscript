@@ -3,14 +3,14 @@
    한꺼번에 여러 줄이 서지 않게 접는다. 보낼 급여가 다섯을 넘으면 급한 넷만 세우고 나머지는 급여 판에 두고, 기한이 지난 보험료와 지급명세서는 둘부터 한 줄로 여쭙는다.
    금액은 모두 본체가 세고 여기서는 글과 조각으로만 옮긴다. 화면 글에는 가운뎃점과 줄표를 쓰지 않는다 */
 import { won, dayKo, dayIn, monthIn, monthOf } from './solio-tax-today.mjs';
-import { yearKo, timeKo, namesKo, titled, reportRows, reportSay } from './solio-wage-report.mjs';
+import { yearKo, timeKo, namesKo, titled, reportRows, reportSay, backSay } from './solio-wage-report.mjs';
 export { timeKo };
 
 const mon = m => `${monthOf(m)}월`, num = n => n.toLocaleString('ko-KR'), monthOn = d => String(d).slice(0, 7);
 /* 지난 날과 달은 접점의 dayIn과 monthIn으로 말한다. 오래된 것에는 해가 붙는다. 이어지는 두 날이나 두 달은 해가 같으면 앞에만 붙인다 */
 const between = (say, plain) => (a, b, today) => `${say(a, today)}부터 ${a.slice(0, 4) === b.slice(0, 4) ? plain(b) : say(b, today)}까지`, daysIn = between(dayIn, dayKo), monthsIn = between(monthIn, mon);
 const shift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-const nextMonth = m => { const [y, n] = m.split('-').map(Number); return n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`; };
+const nextMonth = m => { const [y, n] = m.split('-').map(Number); return n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`; }, lastMonth = m => shift(m + '-01', -1).slice(0, 7);
 const CUTS = [['np', '국민연금'], ['hi', '건강보험'], ['lc', '장기요양보험'], ['ei', '고용보험'], ['a', '소득세'], ['b', '지방소득세']], INS = { np: '국민연금', hi: '건강보험과 장기요양', ei: '고용보험', wc: '산재보험' };
 const insOf = c => c.np + c.hi + c.lc + c.ei, taxOf = c => c.a + c.b, sumOf = o => Object.values(o).reduce((n, x) => n + x, 0), addUp = (l, f) => l.reduce((n, v) => n + f(v), 0);
 /* 달을 세는 말: 「두 달 치」, 「넉 달 치」 */
@@ -129,6 +129,7 @@ function payRow(s, ui, x, p, rank) {
   if (p.asks.includes('edge')) alert(`앞달에 약속보다 적게 일하셔서 여쭙니다. ${edge}는 두 달에 걸친 한 주라, 이때 빠진 날이 있었으면 이달 주휴수당이 한 번 줄어듭니다. 정하시기 전에는 다 나오신 것으로 계산합니다.`);
   if (q.back) alert(`${backIn(q, s.today)} 급여에서 더 떼었던 보험료 지원금 ${won(backOf(q))}을 함께 보냅니다.`);
   if (p.applied) alert('보험료 지원을 신청해 두셨습니다. 정해지기 전에는 다 떼는 것으로 계산합니다.');
+  if (q.lost) { const names = q.lost.map(k => NAMES[k]).join('과 '); alert(`보험료 지원금은 다음 달 보험료에서 빼 주는데, 다음 달에는 ${names}을 낼 직원이 없습니다. 그래서 이번 ${names}은 지원 없이 다 떼는 것으로 계산했습니다.`); }
   if (p.alone) alert('부양가족을 모르니 본인 한 분으로 보고 세금이 더 나오는 쪽으로 계산했습니다.', x.inner('family', '가족 수 적기', 'open', { ui: 'book', form: 'staff', id: p.who }));
   // 다섯 명 이상인 가게에서 한 주 15시간 이상 일하는 시급은 쉬신 빨간 날에도 하루치를 받는다. 그때그때 정하는 날은 날짜표에 없어 그렇다고 말한다
   const paidRed = hour && w.crew !== false && p.week >= 900;
@@ -170,7 +171,7 @@ function payRow(s, ui, x, p, rank) {
   ];
   return x.item('pay-' + p.id, { rank, title: `${name} 보내기`, line: p.saw ? `${day(p.saw.date)}에 통장에서 나갔습니다.` : none ? '떼고 나면 이번에는 보낼 돈이 없습니다.' : ago > 0 && !daily ? `월급날이 지났습니다. ${line}` : hour && !p.texts.work ? `약속한 시간대로면 ${line}` : line, fp: [p.id], head: `${name} 보내기`,
     lead: daily ? `${spanKo(q, s.today)} 일하신 일당입니다.${q.regular ? '' : ' 하루 15만 원까지는 소득세가 없습니다.'}` : `${spanKo(q, s.today)} 일하신 급여입니다. ${hour ? '일한 시간만 적으시면 주휴수당과 떼는 돈까지 계산합니다.' : '달라진 것이 없으면 그대로 보내시면 됩니다.'}`,
-    blocks, note: `${sumOf(q.shop) ? `이 급여에 사장님이 따로 내실 보험료는 예상 ${won(sumOf(q.shop))}입니다. ${q.shopPlan && !q.old ? `${yearKo(q.month)} 산재보험 요율은 아직 예고된 값입니다. ` : ''}` : ''}뗀 돈은 낼 때가 되면 오늘 목록에서 알려 드립니다.`,
+    blocks, note: `${sumOf(q.shop) > 0 ? `이 급여에 사장님이 따로 내실 보험료는 예상 ${won(sumOf(q.shop))}입니다. ${q.shopPlan && !q.old ? `${yearKo(q.month)} 산재보험 요율은 아직 예고된 값입니다. ` : ''}` : ''}뗀 돈은 낼 때가 되면 오늘 목록에서 알려 드립니다.`,
     acts: [x.act('talk', s.talk ? '복사하고 카카오톡 열기' : '글 복사', 'copy', { ui: 'talk', id: p.id, text }, { go: !done, disabled: off }), x.act('sent', sentKo, 'do', { do: 'sent', id: p.id, date: sent }, { ends: true, go: done, disabled: off }),
       ...(daily ? [x.open('edit', '고치기', { form: 'staff', id: p.id }), x.act('drop', '지우기', 'do', { do: 'drop', id: p.id }, { ends: true })] : [x.act('file', '명세서 파일 만들기', 'do', { do: 'file', id: p.id, date }, { disabled: off }), x.open('edit', '직원 정보 고치기', { form: 'staff', id: p.who })]), ...acts] });
 }
@@ -203,8 +204,8 @@ function restRow(s, x, list, rank, shown, each) {
 
 /* ── 낼 것 ── */
 const wonOr = n => (n ? won(n) : '없음'), insName = list => (list.some(t => t.rows.some(([k, a, b]) => (k === 'np' || k === 'hi') && a + b)) ? '4대보험료' : '고용보험료와 산재보험료');
-/* 지원받을 수 있는 분이 있는데 아직 켜지 않으셨으면, 이미 받고 계신지를 고지서에서 보시게 한다. 지원금을 뺀 고지서(less)에서는 말하지 않는다 */
-const billKo = (s, list) => `고지서에 적힌 금액이 맞습니다. 여기에는 사장님 본인의 보험료가 들어 있지 않습니다.${!list.some(t => t.less) && s.parts.wage.staff.some(p => p.small && !p.aided) ? ' 고지서에 「두루누리지원금」이 적혀 있으면 직원 정보에서 보험료 지원을 그 앞달 보험료부터 받는 중으로 바꿔 주세요.' : ''}`, GUESS = '보냈다고 적지 않으신 급여는 약속한 금액대로 계산했습니다.';
+/* 지원받을 수 있는 분이 있는데 아직 켜지 않으셨으면, 이미 받고 계신지를 고지서에서 보시게 한다. 지원금은 그 앞달의 몫이라 앞달에 다니신 분이 있을 때만 말하고, 지원금을 뺀 고지서(less)에서는 말하지 않는다 */
+const mayHelp = (p, m) => p.small && !p.aided && monthOn(p.start) <= m && !(p.end && monthOn(p.end) < m), billKo = (s, list) => `고지서에 적힌 금액이 맞습니다. 여기에는 사장님 본인의 보험료가 들어 있지 않습니다.${!list.some(t => t.less) && list.some(t => s.parts.wage.staff.some(p => mayHelp(p, lastMonth(t.month)))) ? ' 고지서에 「두루누리지원금」이 적혀 있으면 직원 정보에서 보험료 지원을 그 앞달 보험료부터 받는 중으로 바꿔 주세요.' : ''}`, GUESS = '보냈다고 적지 않으신 급여는 약속한 금액대로 계산했습니다.';
 function insRow(s, x, t) {
   const late = s.today > t.due, all = t.staff + t.shop, rows = [], name = insName([t]);
   if (t.was) rows.push({ text: `앞서 ${won(t.was)}을 냈다고 적으셨는데, 그 뒤에 적으신 급여가 더해져 예상 금액이 늘었습니다. 고지서를 보시고 「냈어요」를 한 번 더 눌러 주세요.` });
@@ -224,9 +225,11 @@ function insRow(s, x, t) {
 function insLate(s, ui, x, list) {
   const { acts, put, turned } = pager(ui, x), all = t => t.staff + t.shop, unseen = list.filter(t => t.unseen), rows = [], name = insName(list);
   if (unseen.length) rows.push({ text: `넣어 주신 통장 자료에는 ${unseen.length === list.length ? '이' : unseen.length > 3 ? monthsKo(unseen.length) : unseen.map(t => monthIn(t.month, s.today)).join(', ')} 보험료가 나간 것이 보이지 않습니다. 다른 통장이나 카드로 내셨으면 「냈어요」를 눌러 주세요.` });
+  if (list.some(t => t.less)) rows.push({ text: `나라에서 지원받는 ${won(addUp(list, t => t.less || 0))}을 뺀 금액입니다. 고지서에 「두루누리지원금」이 없으면 직원 정보에서 보험료 지원을 「받지 않음」으로 바꿔 주세요.` });
+  if (list.some(t => t.help)) rows.push({ text: '기한 안에 내지 못하신 달의 보험료 지원금은 받지 못하실 수 있습니다.' });
   if (list.some(t => t.guess)) rows.push({ text: GUESS });
   if (list.some(t => t.old || t.plan || t.caps)) rows.push({ text: '아직 정해지지 않은 요율이나 기준으로 계산한 달이 있어 고지서와 다를 수 있습니다.' });
-  const months = turned('late', list, (t, i) => ({ name: monthIn(t.month, s.today), line: t.was ? `앞서 냈다고 적으신 ${won(t.was)}보다 늘었습니다` : `${dayIn(t.due, s.today)}까지`, text: `예상 ${won(all(t))}`, acts: [put('paid' + i, '냈어요', 'do', { do: 'insured', month: t.month })] }), '달 치');
+  const months = turned('late', list, (t, i) => ({ name: monthIn(t.month, s.today), line: (t.was ? `앞서 냈다고 적으신 ${won(t.was)}보다 늘었습니다` : `${dayIn(t.due, s.today)}까지`) + (t.less ? `, 지원금 ${won(t.less)} 뺌` : ''), text: `예상 ${won(all(t))}`, acts: [put('paid' + i, '냈어요', 'do', { do: 'insured', month: t.month })] }), '달 치');
   return x.item('ins-late', { rank: 36, title: `${name} ${monthsKo(list.length)}, 내셨나요`, line: `기한이 지난 것을 더하면 예상 ${won(addUp(list, all))}입니다.`, fp: list.map(t => t.month),
     lead: '기한이 지났는데 냈다고 적지 않으신 달입니다. 자동이체로 나갔거나 이미 내셨으면 「모두 냈어요」만 눌러 주세요.', blocks: [{ t: 'list', title: '달마다 낼 돈', side: '직원 몫과 사장님 몫', rows: months }, rows.length ? { t: 'alerts', rows } : null], note: billKo(s, list),
     acts: [x.act('levy', '고지서 보고 내기', 'open', { do: 'levy' }, { go: unseen.length > 0 }), x.act('insuredAll', '모두 냈어요', 'do', { do: 'insuredAll', to: list.at(-1).month }, { ends: true, go: !unseen.length }), ...acts] });
@@ -262,7 +265,7 @@ const KIND = { month: '월급', hour: '시급' };
 /* 직원 수를 모르면 다섯 명 이상인 가게의 금액으로 맞춘다. 그래서 금액이 달라지는 분이 있으면 그 자리에서 몇 명인지 여쭙는다 */
 function riseRow(s, x, t) {
   const soon = t.month > monthOn(s.today), sized = t.list.some(p => p.sized), names = namesKo(t.list), acts = sized ? [x.inner('few', '네 명까지', 'do', { do: 'crew', on: false }), x.inner('many', '다섯 명부터', 'do', { do: 'crew', on: true })] : [];
-  return x.item('rise-' + t.month, { rank: 187, title: soon ? `${mon(t.month)}부터 최저임금 ${won(t.hour)}에 맞추기` : `최저임금 ${won(t.hour)}에 맞추기`, line: `${names.length > 16 ? `직원 ${t.list.length}명` : names}의 급여가 모자랍니다.`, fp: [t.month, ...t.list.map(p => p.id)],
+  return x.item('rise-' + t.month, { rank: 187, title: soon ? `${mon(t.month)}부터 최저임금 ${won(t.hour)}에 맞추기` : `최저임금 ${won(t.hour)}에 맞추기`, line: `${names.length > 16 ? `직원 ${t.list.length}명` : names}의 급여가 모자랍니다.`, fp: [t.month, soon, ...t.list.map(p => p.id)],
     lead: `${yearKo(t.month)}에는 한 시간에 ${won(t.hour)}부터 드려야 합니다.${soon ? ' 그 전에 일한 급여는 지금 금액 그대로 계산합니다.' : ''}`,
     blocks: [{ t: 'table', rows: t.list.map(p => [`${p.name}님`, `${KIND[p.kind]} ${won(p.now)}에서 ${won(p.need)}으로`]) }, ...(sized ? [{ t: 'alerts', rows: [{ text: '직원이 다섯 명 이상이면 하루 8시간이나 한 주 40시간을 넘긴 시간에 절반을 더 드려야 해서, 그 금액으로 맞춰 두었습니다. 네 명까지면 더 적습니다.' }] }, { t: 'choice', show: true, label: '사장님을 빼고 일하는 분이 모두 몇 명인가요', acts: acts.map(a => a.id) }] : [])], note: '맞춘 금액보다 더 드리실 분은 장부의 급여에서 고쳐 적으시면 됩니다.',
     acts: [x.act('rise', `${mon(t.month)} 급여부터 맞추기`, 'do', { do: 'rise', month: t.month }, { go: true, ends: true }), x.open('page', '급여 보기', { page: true }), x.later(), ...acts] });
@@ -290,9 +293,10 @@ function page(s, ui, x) {
   // 달라질 것이 없는 월급은 목록의 첫 줄에서 한 번에 적는다
   const { date, list: each } = eachOf(s, ui, x), bulk = each.length ? [{ name: `월급 ${each.length}명 한 번에`, line: `${namesKo(each)}입니다. 달라진 것이 없으면 ${date === s.today ? '오늘' : `${dayIn(date, s.today)}에`} 보내신 것으로 적습니다.`, text: won(addUp(each, p => p.slip.send)), acts: [put('each', '모두 보냈어요', 'do', { do: 'sentEach', list: each.map(p => ({ id: p.id, date, send: p.slip.send })) })] }] : [];
   const pays = turned('pays', w.pays, (p, i) => ({ name: p.kind === 'day' ? `${p.name}님 일당` : payName(p, s.today), line: [p.kind === 'day' ? `${dayIn(p.day, s.today)}${p.n > 1 ? `까지 ${p.n}일` : '에'} 일하셨습니다.` : p.saw ? '' : p.day < s.today ? `${dayIn(p.day, s.today)} 월급날이 지났습니다.` : `${dayKo(p.day)}이 월급날입니다.`, stateOf(p, s.today)].filter(Boolean).join(' '), text: won(p.slip.send), alert: lateOn(s)(p), acts: [put('pay' + i, '열기', 'do', { ui: 'pick', id: p.id, row: 'pay-' + p.id })] }), '건');
-  // 지금 일하시는 분, 그만두신 분, 하루 일당 차례다
+  // 지금 일하시는 분, 그만두신 분, 하루 일당 차례다. 그만두신 분은 보험료 지원을 받는 중이라고 하지 않고, 더 떼신 보험료가 남았으면 그것을 말한다
+  const owed = p => w.report?.owed.find(q => q.id === p.id)?.back, aidKo = p => (owed(p) ? `, 돌려 드릴 보험료 ${won(owed(p))}` : p.end && p.end < s.today ? '' : p.helped ? ', 보험료 지원 중' : p.aid && p.aided === undefined ? ', 보험료 지원 신청함' : '');
   const turn = p => (p.kind === 'day' ? 2 : p.end && !p.next ? 1 : 0), people = turned('people', [...w.staff].sort((a, b) => turn(a) - turn(b)), (p, i) => (p.kind === 'day' ? { name: p.name, line: '하루 일당', text: p.sent ? `${p.sent}번 보냄` : '' }
-    : { name: p.name, line: `${KIND[p.kind]} ${won(p.pay)}${p.soon ? `(${monthIn(p.soon.on, s.today)}부터 ${p.soon.kind ? `${KIND[p.soon.kind]} ` : ''}${won(p.soon.pay)})` : ''}, ${p.week} ${p.hours}씩, ${paydayKo(p)}${p.helped ? ', 보험료 지원 중' : p.aid && p.aided === undefined ? ', 보험료 지원 신청함' : ''}`, text: p.end ? `${dayIn(p.end, s.today)}까지` : !p.next ? '' : p.next < s.today ? `${dayIn(p.next, s.today)}부터 밀림` : `다음 ${dayKo(p.next)}`, dim: !!p.end && !p.next, acts: [put('edit' + i, '고치기', 'open', { ui: 'book', form: 'staff', id: p.id }), ...(p.sent ? [] : [put('cut' + i, '지우기', 'do', { do: 'remove', id: p.id })])] }), '명');
+    : { name: p.name, line: `${KIND[p.kind]} ${won(p.pay)}${p.soon ? `(${monthIn(p.soon.on, s.today)}부터 ${p.soon.kind ? `${KIND[p.soon.kind]} ` : ''}${won(p.soon.pay)})` : ''}, ${p.week} ${p.hours}씩, ${paydayKo(p)}${aidKo(p)}`, text: p.end ? `${dayIn(p.end, s.today)}까지` : !p.next ? '' : p.next < s.today ? `${dayIn(p.next, s.today)}부터 밀림` : `다음 ${dayKo(p.next)}`, dim: !!p.end && !p.next, acts: [put('edit' + i, '고치기', 'open', { ui: 'book', form: 'staff', id: p.id }), ...(p.sent ? [] : [put('cut' + i, '지우기', 'do', { do: 'remove', id: p.id })])] }), '명');
   const sent = turned('sent', w.slips, (p, i) => ({ k: dayIn(p.sent, s.today), name: `${p.name}님 ${p.daily ? '일당' : `${monthIn(p.month, s.today)} 급여`}`, line: `${p.cut ? `${won(p.g)}에서 ${won(p.cut)}을 뗐습니다` : '뗀 돈이 없습니다'}${p.back ? `. 보험료 지원금 ${won(p.back)}을 더했습니다` : ''}${p.bank ? '. 통장에서도 확인했습니다' : ''}`, text: won(p.send), acts: [put('file' + i, '명세서', 'do', { do: 'file', id: p.id, date: p.sent }), put('back' + i, '다시 적기', 'do', { do: 'back', id: p.id })] }), '번');
   const skips = turned('skips', w.skips, (p, i) => ({ name: `${p.name}님 ${monthIn(p.month, s.today)}`, line: '', text: '', dim: true, acts: [put('skip' + i, '다시 적기', 'do', { do: 'back', id: p.id })] }), '달');
   return { label: '급여', head: '직원과 급여', lead: '월급날이 다가오면 오늘 목록에 보낼 금액과 급여명세서를 준비해 둡니다.',
@@ -307,8 +311,8 @@ function page(s, ui, x) {
 }
 /* 장부에서 고르신 거래가 급여에서 온 것일 때. 오래전에 보내신 급여도 여기서 명세서를 만들고 거두실 수 있다 */
 function told(r, s, x) {
-  const id = r.refs[0] || '';
-  if (!id || id.startsWith('ins.')) return { text: id ? '직원 4대보험료 가운데 비용으로 세는 몫입니다.' : '직원 급여에 적으신 것입니다.', acts: [x.open('page', '급여 보기', { page: true })] };
+  const id = r.refs[0] || '', ins = id.startsWith('ins.') && (r.g === 0 ? '급여에서 떼어 두신 직원 몫으로 내신 4대보험료입니다.' : '직원 4대보험료 가운데 비용으로 세는 몫입니다.'), back = id.startsWith('back.') && '보험료 지원이 정해져 직원에게 돌려 드린 돈입니다.';
+  if (!id || ins || back) return { text: ins || back || '직원 급여에 적으신 것입니다.', acts: [x.open('page', '급여 보기', { page: true })] };
   return { text: '직원 급여에 적으신 것입니다.', acts: [x.act('file', '명세서 파일 만들기', 'do', { do: 'file', id, date: r.date }), x.act('back', '보내지 않은 것으로 고치기', 'do', { do: 'back', id })] };
 }
 
@@ -319,9 +323,9 @@ const NONE = { pays: [], staff: [], first: '2026-07', crew: null, min: [] }, isD
 const minOn = (w, day) => (w.min.filter(m => m.from <= day).at(-1) || w.min[0])?.hour || 0, wonBox = (key, label, hint, value) => ({ key, label, hint, max: 14, num: true, unit: '원', value: value ? num(value) : '' });
 /* 그날 보내는 급여가 지난달에 일한 몫인가. 새로 적으실 때는 월급날이 15일까지면 지난달 몫, 그 뒤면 그달 몫을 먼저 세운다. 칸을 둘(early, late)로 나눠, 월급날을 그 사이로 옮기시면 맞는 쪽이 다시 선다. 이미 적으신 분의 칸(lag)은 월급날을 바꾸셔도 고르신 대로다 */
 const sideOf = payday => (payday <= 15 ? 'early' : 'late'), lagOf = (v, payday) => (v.lag || v[sideOf(payday)] || (payday <= 15 ? 'last' : 'same')) === 'last';
-/* 나라의 보험료 지원을 어느 달 보험료부터 받는지. 들어오신 달부터 이번 달까지, 한 해 안에서 고른다. 그달부터 다 떼고 보낸 급여가 있으면 본체가 다음 급여에 더해 돌려 드린다 */
+/* 나라의 보험료 지원을 어느 달 보험료부터 받는지. 들어오신 달부터 이번 달까지, 한 해 안에서 고른다. 그달부터 다 떼고 보낸 급여가 있으면 본체가 다음 급여에 더해 돌려 드린다. 들어온 날을 뒤로 고치셔도 이미 고르신 달은 목록에 남긴다. 빠지면 칸이 비어 그대로 저장하실 때 지원이 꺼진다 */
 function aidField(who, today) {
-  const now = who.aided ? monthOn(who.aid) : '', first = monthOn(who.start), till = [monthOn(today), now, first].sort().at(-1), ago = nextMonth(`${till.slice(0, 4) - 1}${till.slice(4)}`), months = now && now < ago ? [now] : []; for (let m = first > ago ? first : ago; m <= till; m = nextMonth(m)) months.push(m);
+  const now = who.aided ? monthOn(who.aid) : '', first = monthOn(who.start), till = [monthOn(today), now, first].sort().at(-1), ago = nextMonth(`${till.slice(0, 4) - 1}${till.slice(4)}`), months = now && (now < ago || now < first) ? [now] : []; for (let m = first > ago ? first : ago; m <= till; m = nextMonth(m)) months.push(m);
   return { key: 'aided', label: '나라의 보험료 지원 (두루누리)', options: [['', who.aid && who.aided === undefined ? '신청하고 기다리는 중' : '받지 않음'], ...months.reverse().map(m => [m, `${monthIn(m, today)}${m === ago && first < ago ? '이나 그 전' : ''} 보험료부터 받는 중`])], value: now };
 }
 /* 적으시는 금액을 어느 날의 최저임금과 견줄지. 본체가 적을 때 보는 날과 같다(solio-wage.cjs의 staff와 daily): 이번 달과 새 금액을 쓰는 첫 달 가운데 늦은 달이고, 그 전에 그만두셨으면 그만두신 달이다 */
@@ -383,7 +387,7 @@ export const part = {
   forms: { staff: { label: '직원 적기', form, take } },
   fields: { ...Object.fromEntries(LIVE.map(k => [k, (v, s, id) => ({ do: 'draft', id, k, v: v.slice(0, 60) })])), date: (v, s, id) => (id.includes('.') ? null : { do: 'draft', id, k: 'date', v }) },
   say: {
-    staff: (p, r) => (r.fresh ? `${r.name}님을 적었습니다.${lowSay(r) || (r.late ? ' 월급날이 지난 급여부터 오늘 목록에 준비해 두었습니다.' : r.next ? ` ${dayKo(r.next)} 월급날에 맞춰 보낼 금액을 준비해 두겠습니다.` : '')}` : `${r.name}님 정보를 고쳤습니다.${r.back ? ` 그동안 더 떼신 ${won(r.back)}은 ${mon(r.month)} 급여에 더해 두었습니다.` : ''}${lowSay(r)}`),
+    staff: (p, r) => (r.fresh ? `${r.name}님을 적었습니다.${lowSay(r) || (r.late ? ' 월급날이 지난 급여부터 오늘 목록에 준비해 두었습니다.' : r.next ? ` ${dayKo(r.next)} 월급날에 맞춰 보낼 금액을 준비해 두겠습니다.` : '')}` : `${r.name}님 정보를 고쳤습니다.${backSay(r)}${lowSay(r)}`),
     daily: (p, r) => `${r.name}님 일당을 오늘 목록에 올렸습니다.${lowSay(r)}`,
     sent: (p, r) => `${r.name}님 급여를 ${r.none ? '보낸 돈 없이 ' : ''}장부에 적었습니다.${r.tax ? ` 뗀 세금 ${won(r.tax)}은 낼 때가 되면 알려 드립니다.` : ''}`, sentEach: (p, r) => `${r.n}명의 월급을 장부에 적었습니다. 급여명세서는 아래 「보낸 급여」에서 만드실 수 있습니다.`, sentAll: (p, r) => `${r.name}님 급여 ${r.n}달 치를 장부에 적었습니다.`, off: (p, r) => `${r.name}님은 이번 달에 일하지 않은 것으로 넘겼습니다.`, back: (p, r) => `${r.name}님 급여를 아직 보내지 않은 것으로 고쳤습니다.`,
     remove: (p, r) => `${r.name}님을 지웠습니다.`, drop: (p, r) => `${r.name}님 일당을 지웠습니다.`, crew: () => '직원 수에 맞춰 다시 계산했습니다.', long: () => '다시 계산했습니다.', enrolled: () => '다시 계산했습니다.', edge: () => '다시 계산했습니다.', cover: () => '다시 계산했습니다.', raise: p => `${won(p.pay)}으로 고쳐 다시 계산했습니다.`, rise: (p, r) => `${r.n}명의 급여를 ${mon(p.month)}부터 최저임금에 맞췄습니다.`,

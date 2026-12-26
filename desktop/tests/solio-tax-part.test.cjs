@@ -134,9 +134,14 @@ test('장부가 셀 수 없는 줄을 주면 그 갈래의 줄을 모두 받지 
   for (const wrong of [{kind: 'nope'}, {date: '2026-13-01'}, {g: 0}, {g: NaN}, {id: ''}, {name: undefined}]) {
     const x = place(t, {parts: [{key: 'odd', lines: () => [{id: 'a', kind: 'biz', date: '2026-12-01', name: '가', g: 1000, ...wrong}]}]}), s = await x.tax.snapshot(); assert.deepEqual([s.ok, s.broken, s.tally.total], [true, ['odd.lines'], 0], JSON.stringify(wrong));
   }
-  for (const wrong of [{cat: '없는 분류'}, {g: -1}, {got: 0}, {name: ''}, {say: 1}]) {
+  for (const wrong of [{cat: '없는 분류'}, {g: -1}, {g: 0}, {g: 0, got: 0}, {got: 0}, {name: ''}, {say: 1}]) {
     const x = place(t, {parts: [{key: 'odd', spends: () => [{id: 'a', date: '2026-12-01', name: '가', g: 1000, cat: '급여', ...wrong}]}]}), s = await x.tax.snapshot(); assert.deepEqual([s.ok, s.broken], [true, ['odd.spends']], JSON.stringify(wrong));
   }
+});
+test('비용이 0원인 줄은 통장의 그 출금과 한 건이 되어, 이미 다른 줄에 든 돈을 두 번 세지 않는다', async t => {
+  // 급여에서 떼어 둔 국민연금만 나간 고지서다. 이 줄이 없으면 통장의 43,700원이 비용으로 한 번 더 선다
+  const x = place(t, {at: new Date(2027, 0, 12, 10), parts: [{key: 'odd', spends: () => [{id: 'a', date: '2027-01-11', name: '12월 국민연금 보험료', g: 0, got: 43700, who: '국민연금공단', cat: '보험', why: '면세', say: '모두 직원 몫입니다.'}]}]}); await x.act('drop', {paths: [x.put('통장.csv', bank([['2027-01-05 09:00', '알파상사', 50000, 0, 950000], ['2027-01-11 09:00', '국민연금공단', 43700, 0, 906300]]))]});
+  const s = await x.tax.snapshot(); assert.deepEqual(s.broken, []); const rows = (await x.tax.ledger({})).rows, fee = rows.filter(r => /국민연금/.test(r.name)); assert.deepEqual([rows.length, fee.length, fee[0].g, fee[0].name], [2, 1, 0, '12월 국민연금 보험료']);
 });
 test('기다리는 사이에 계정이 바뀌면 아무것도 적지 않고, 앞 계정이 적은 것은 새 계정에 보이지 않는다', async t => {
   const x = world(t); await x.act('demo.add', buy()); let go; x.demo.wait = new Promise(r => { go = r; });

@@ -33,7 +33,7 @@ export function vatCell(r, free, simple = false) {
   return [r.open ? '정하기 전' : r.why || '없음', false];
 }
 // 나간 돈은 앞에 빼기를 붙인다. 지출을 취소해 돌아온 돈은 빼기 없이 적는다
-const signed = r => num(r.io === 'in' || (r.io === 'move' && /입금|돌려받은|매출/.test(r.cat + r.why)) ? r.g : -r.g);
+const signed = r => num(r.io === 'in' || (r.io === 'move' && /입금|돌려받은|매출/.test(r.cat + r.why)) ? r.g : 0 - r.g);
 
 const halfOf = d => d.slice(0, 4) + (d.slice(5, 7) < '07' ? 1 : 2);
 /* 겹친 파일에 적힌 값이 장부에 센 값과 다르면 그 파일의 값을 함께 보인다 */

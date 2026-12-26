@@ -11,6 +11,7 @@
 // drops  {ext: ['jpg', 'png'], act: '동작'}. 창에 놓은 파일 가운데 이 갈래가 맡는 것. 그 동작은 {paths: PATHS}만 받고, 화면은 파일의 자리를 모른다
 // spends (things, raws) => [{id, date, name, g, cat, why, got, who, say, account, proof}]. 장부에 더할 나간 돈.
 //        g는 장부에 세는 비용, got은 통장에서 나간 금액이다. got이 있으면 앞뒤 이레의 같은 금액 출금 가운데 이름(who, 없으면 name)이 닿거나 이름이 적히지 않은 것과 한 건으로 합친다.
+//        g가 0이면 비용으로 세지 않는 출금이다(이미 다른 줄에 비용으로 든 돈). 통장 줄이 그대로 비용이 되지 않게 그 줄과 맞춰 둘 때만 쓰므로, got이 꼭 있어야 한다
 //        cat은 OUT_CATS의 하나. why는 부가세 칸에 설 까닭(「인건비」), say는 자세히에 설 문장, account는 간편장부의 계정과목(없으면 분류를 따른다), proof는 간편장부의 비고
 // lines  (things, raws) => [줄]. 장부의 바탕에 더할 줄. 파일에서 읽은 줄과 같은 꼴이다: {id, kind, date, name, g, vat, …}(solio-tax-read.cjs). 파일의 줄과 똑같이 맞추고 합친다.
 //        deduct: 'no'인 줄에는 부가세를 빼 주지 않는 까닭을 why로 준다(「접대」). 적지 않으면 장부가 「홈택스 불공제」라고 말한다
@@ -56,7 +57,7 @@ const ownOf = (things, key) => Object.freeze(Object.fromEntries([...things].filt
 const said = v => v === undefined || typeof v === 'string';
 /* 장부가 셀 수 있는 줄인가. 하나라도 아니면 그 갈래의 줄을 모두 받지 않는다. 장부가 멈추는 것보다 낫다 */
 function fitLine(r) { if (!r || typeof r.id !== 'string' || !r.id || !KINDS.includes(r.kind) || !T.DAY.ok(r.date) || typeof r.name !== 'string' || !Number.isSafeInteger(r.g) || !r.g) throw Error('LINE'); return r; }
-function fitSpend(x) { if (!x || typeof x.id !== 'string' || !x.id || !T.DAY.ok(x.date) || typeof x.name !== 'string' || !x.name || !Number.isSafeInteger(x.g) || x.g <= 0 || !(x.got === undefined || Number.isSafeInteger(x.got) && x.got > 0) || !OUT_CATS.includes(x.cat) || ![x.why, x.who, x.say, x.account, x.proof].every(said)) throw Error('SPEND'); return x; }
+function fitSpend(x) { if (!x || typeof x.id !== 'string' || !x.id || !T.DAY.ok(x.date) || typeof x.name !== 'string' || !x.name || !Number.isSafeInteger(x.g) || !(x.g > 0 || x.g === 0 && x.got > 0) || !(x.got === undefined || Number.isSafeInteger(x.got) && x.got > 0) || !OUT_CATS.includes(x.cat) || ![x.why, x.who, x.say, x.account, x.proof].every(said)) throw Error('SPEND'); return x; }
 
 /* parts: 갈래들. core: 장부의 창구(solio-tax-desktop.cjs)가 주는 손 */
 function createParts(parts, core) {
