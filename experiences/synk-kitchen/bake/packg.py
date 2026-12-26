@@ -17,7 +17,19 @@ for name, p in M['parts'].items():
         continue
     a = load(f'{name}_base')
     if name == 'body' and 'body_open' in M['parts']:          # 머리의 그늘은 반만 남긴다
-        a = a * 0.45 + load('body_open_base') * 0.55
+        k = M.get('open', 0.55)
+        a = a * (1 - k) + load('body_open_base') * k
+        if M.get('mend'):          # 고개에 가려지던 목 속은 까맣다. 고개를 기울이면 한 점 드러나니 둘레의 털빛으로 메운다
+            from scipy.ndimage import binary_dilation, distance_transform_edt
+            al = np.maximum(a[..., 3:], 1e-4)
+            c, lum = a[..., :3] / al, cv2.GaussianBlur(a[..., :3].max(-1) / al[..., 0], (0, 0), 1.2)
+            solid = a[..., 3] > 0.02
+            top = np.arange(a.shape[0])[:, None] < a.shape[0] * 0.5
+            hole = binary_dilation(solid & top & (lum < M['mend'] * np.median(lum[solid])), iterations=3) & solid
+            at = distance_transform_edt(hole | (a[..., 3] < 0.9), return_distances=False, return_indices=True)
+            fill = cv2.GaussianBlur(c[at[0], at[1]], (0, 0), 2.0)
+            a = np.where(hole[..., None], np.concatenate([fill * al, a[..., 3:]], -1), a)
+            print('메운 자리', int(hole.sum()))
     b = list(p['box'])
     f = load(f'{name}_fire') if 'fire' in p['groups'] else None
     h, w = a.shape[:2]
@@ -60,7 +72,7 @@ for tag, im, q in (('', Image.fromarray(enc(C, mc)), Q), ('_a', Image.fromarray(
     im.save(p, quality=q, method=6)
     tot += os.path.getsize(p)
 R = lambda v: [R(x) if isinstance(x, (list, tuple)) else round(float(x), 6) for x in v]
-js = dict(who=who, cam=M.get('cam') or dict(cam=[0, -3.35, 3.05], aim=[0, 0.07, 0.265], fov=46.0, res=[1560, 2532]), w=W, h=H, max=round(mc, 4), fire=round(mf, 4), light=M['light'], faces=M['faces'], **{k: M[k] for k in ('map', 'behind', 'blink', 'float', 'hold', 'still') if k in M},
+js = dict(who=who, cam=M.get('cam') or dict(cam=[0, -3.35, 3.05], aim=[0, 0.07, 0.265], fov=46.0, res=[1560, 2532]), w=W, h=H, max=round(mc, 4), fire=round(mf, 4), light=M['light'], faces=M['faces'], **{k: M[k] for k in ('map', 'behind', 'tuck', 'ruddy', 'seat', 'blink', 'float', 'hold', 'still') if k in M},
           parts={n: dict(rect=[p['at'][0], p['at'][1], p['a'].shape[1], p['a'].shape[0]], box=R(p['box']), fire=p['f'] is not None, **{k: (R(v) if isinstance(v, list) else v) for k, v in p['meta'].items()}) for n, p in parts.items()})
 json.dump(js, open(os.path.join(out, f'{who}.json'), 'w'))
 print(who, (H, W), '최대', round(mc, 2), round(mf, 2), round(tot / 1024), 'KB')

@@ -1,4 +1,4 @@
-// node experiences/synk-level/qa/link.mjs [장면 이름 앞글자,…]
+// node experiences/synk-level/qa/link.mjs [장면 이름 앞글자,…] [--account=<폴더>]   폴더를 주면 계정 화면의 파일을 거기서 먼저 찾는다(공개본에 얹은 후보를 눌러 볼 때)
 // 글을 맡기려는데 로그인이 끝나 있을 때, 진짜 통로(lib/link.mjs)와 진짜 계정 화면(experiences/synk-account의 dist/client.js)을 지나 쓰던 글로 돌아오는지 눌러 본다.
 // 로그인 서버와 선생님만 가짜다. 바깥으로는 아무것도 나가지 않는다. 캡처는 .tmp/synk-level-link-qa/에 남긴다.
 import assert from 'node:assert/strict';
@@ -11,6 +11,13 @@ import { run, shot, stored } from './kit.mjs';
 import { at, btn, giveSound, walker } from './walk.mjs';
 
 const HERE = path.join(import.meta.dirname, '..'), ACCOUNT = path.join(HERE, '../synk-account'), AUTH = 'https://auth.example.test', NOTE = 'u13-12';
+const SHOTS = '.tmp/synk-level-link-qa', FLAG = process.argv.slice(2).find((x) => x.startsWith('--account')), GIVEN = FLAG?.startsWith('--account=') ? FLAG.slice(10) : ''; // 폴더가 틀렸는데 본선 것을 눌러 보고 통과라고 하지 않게 먼저 본다
+if (FLAG && !(GIVEN && ['client.html', 'dist/client.js'].every((name) => fs.existsSync(path.join(GIVEN, name))))) throw new Error(`--account=<폴더>에 client.html과 dist/client.js가 없다: ${GIVEN || '빈칸'}`);
+// 캡처 폴더는 시작할 때 통째로 비운다. 그 안에 둔 후보는 함께 지워진다
+const real = (dir) => { try { return fs.realpathSync.native(dir); } catch { return path.resolve(dir); } }, shots = path.join(HERE, '../..', SHOTS);
+if (GIVEN && [[shots, path.resolve(GIVEN)], [real(shots), real(GIVEN)]].some(([box, dir]) => { const way = path.relative(box, dir); return !way.startsWith('..') && !path.isAbsolute(way); })) throw new Error(`${SHOTS}은 시작할 때 비우는 폴더다. 후보를 다른 곳에 두고 다시 친다: ${GIVEN}`);
+// 준 폴더에 없는 것은 모양과 그림만 본선에서 가져온다. 쪽과 코드가 없으면 없는 대로 보여야 한다
+const accountFile = (name) => [GIVEN || ACCOUNT, /\.(css|webp|png|svg|woff2|webmanifest)$/.test(name) && ACCOUNT].filter(Boolean).map((dir) => path.join(dir, name)).find((file) => fs.existsSync(file));
 const units = giveSound(['u13', 'u14'].map((name) => packUnit(name).data)), walk = walker(units), { hash } = buildBank();
 const MINE = '다음 주 월요일부터 두 주 동안 아침 샌드위치를 팔아요. 주문은 카운터에서 받아 줘요.';
 const CONFIG = { version: 1, supabaseUrl: AUTH, supabasePublishableKey: 'sb_publishable_synthetic', portalUrl: 'https://synk.im/id/', clients: { world: { clientId: 'world-web', redirectUri: 'https://synk.im/account/client.html?product=world' } } };
@@ -22,12 +29,12 @@ async function serve({ page }, says) {
   const seen = { login: 0, renew: 0, teacher: [] }, good = new Set(['token-0']);
   let codes = 0;
   const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: JSON.stringify(body) });
-  await page.context().route((url) => url.origin === AUTH || /^\/(account|learning-hub)\//.test(url.pathname), async (route) => {
+  await page.context().route((url) => url.origin === AUTH || /^\/(account|(try\/)?learning-hub)\//.test(url.pathname), async (route) => {
     const request = route.request(), url = new URL(request.url());
     if (request.method() === 'OPTIONS') return json(route, 200, {});
-    if (url.pathname.startsWith('/learning-hub/')) return route.fulfill({ contentType: 'text/javascript', body: '' });
+    if (url.pathname.includes('/learning-hub/')) return route.fulfill({ contentType: 'text/javascript', body: '' });
     if (url.pathname === '/account/config.json') return json(route, 200, CONFIG);
-    if (url.pathname.startsWith('/account/')) { const file = path.join(ACCOUNT, url.pathname.slice(9)); return fs.existsSync(file) ? route.fulfill({ contentType: MIME[path.extname(file)], body: fs.readFileSync(file) }) : route.fulfill({ status: 404, body: '' }); }
+    if (url.pathname.startsWith('/account/')) { const file = accountFile(url.pathname.slice(9)); return file ? route.fulfill({ contentType: MIME[path.extname(file)], body: fs.readFileSync(file) }) : route.fulfill({ status: 404, body: '' }); }
     if (url.pathname === '/auth/v1/oauth/authorize') {
       seen.login += 1;
       const back = new URL(url.searchParams.get('redirect_uri'));
@@ -101,4 +108,4 @@ scenes['끊겼다가다시'] = async () => {
   await page.locator('#retry-connect').click(); 
   return { s: t.s, bad: await finish(t, 1) };
 };
-await run(scenes, { out: '.tmp/synk-level-link-qa', minutes: 5, make: { fake: units, fakeTeacher: true } });
+await run(scenes, { out: SHOTS, minutes: 5, make: { fake: units, fakeTeacher: true } });

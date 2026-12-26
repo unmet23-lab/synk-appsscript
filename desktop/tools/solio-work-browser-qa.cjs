@@ -73,6 +73,9 @@ async function open(browser, s, { width = 1440, height = 900, light = false } = 
       const toast = root.querySelector('.wk-toast')?.getBoundingClientRect(), detail = root.querySelector('.wk-detail')?.getBoundingClientRect();
       if (toast && detail?.height && detail.bottom > toast.top + 1 && detail.right > toast.left && detail.left < toast.right) seen.push(`알림이 자세히를 덮음: ${Math.round(toast.top)} < ${Math.round(detail.bottom)}`);
       for (const el of root.querySelectorAll('.wk-menu,.wk-toast')) { const b = el.getBoundingClientRect(); if (b.top < r.top || b.bottom > r.bottom + 1) seen.push(`위아래로 잘림: .${el.className} ${Math.round(b.top)}~${Math.round(b.bottom)} (창 ${Math.round(r.height)})`); }
+      // 만들기 전에 여쭙는 칸은 한눈에 들어올 크기면 단추까지 합계 줄 위로 올라와 있어야 한다
+      const ask = root.querySelector('.wk-detail [data-pan="ask"]'), sum = root.querySelector('.wk-detail .wk-do.wk-sum')?.getBoundingClientRect();
+      if (ask && sum && ask.getBoundingClientRect().height < sum.top - detail.top - 24) for (const el of ask.querySelectorAll('button')) if (el.getBoundingClientRect().bottom > sum.top + 1) seen.push(`여쭙는 단추가 합계 줄에 가림: ${el.textContent}`);
       const text = root.innerText;
       for (const w of ['undefined', 'null', 'NaN', '[object', '·', '—']) if (text.includes(w)) seen.push(`글에 ${w}: ${text.slice(Math.max(0, text.indexOf(w) - 24), text.indexOf(w) + 24)}`);
       if (root.querySelectorAll('.wk-detail .wk-go').length > 1) seen.push(`노란 단추 ${root.querySelectorAll('.wk-detail .wk-go').length}개: ${[...root.querySelectorAll('.wk-detail .wk-go')].map(x => x.textContent).join(' / ')}`);

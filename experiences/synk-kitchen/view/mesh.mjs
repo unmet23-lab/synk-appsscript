@@ -68,8 +68,12 @@ float h3(vec3 p){ uvec3 q = uvec3(ivec3(p))*uvec3(1597334673u, 3812015801u, 2798
 float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
 // 아주 밝은 값은 눌러 둔다. 그래야 가장자리를 네 번 찍어 고를 때 흰 톱니가 남지 않는다
 vec3 knee(vec3 c){ float m = max(c.r, max(c.g, c.b)); return c/(1. + max(m - 1.1, 0.)*.42); }
+// 냄비 뒤에 있는 것은 눈길이 냄비 테의 둥근 자리를 먼저 지나면 가려진다
+uniform vec3 cE; uniform vec4 cRim; uniform float cOn;
+float clearOfPan(vec3 p){ vec3 d = p - cE; float t = (cRim.z - cE.z)/min(d.z, -1e-4), r = length((cE + d*t).xy - cRim.xy), a = fwidth(r)*.75 + 1e-5; return cOn < .5 || t > 1. ? 1. : smoothstep(cRim.w - a, cRim.w + a, r); }
 void main(){
   float cx = vO.x + vO.y*uClipK; bool sunk = uSink > -1. && vN.z < .02; if (cx < uClipA || cx > uClipB || (sunk && vP.z < uSink) || vP.y > uGulp) discard;
+  float clear = clearOfPan(vP); if (clear < .004) discard;
   vec3 n = normalize(vN), v = normalize(uEye - vP); if (!gl_FrontFacing) n = -n;
   // 국자에 담긴 국물도 잔물결이 인다
   if (uRip > 0.){ vec2 q = vP.xy; float t = uTime; q += .012*vec2(sin(q.y*31. + t*1.1), sin(q.x*27. - t*.9)); vec2 g = vec2(.94, .34)*cos(dot(q, vec2(.94, .34))*36. + t*2.3) + vec2(-.42, .91)*cos(dot(q, vec2(-.42, .91))*47. - t*2.9)*.8 + vec2(.71, -.70)*cos(dot(q, vec2(.71, -.70))*61. + t*3.4)*.55 + vec2(.12, .99)*cos(dot(q, vec2(.12, .99))*23. + t*1.7)*.9; n = normalize(n + vec3(g*uRip*.21, 0.)); }
@@ -98,11 +102,11 @@ void main(){
     col += mix(uSauce*irradiance(vec3(0., 0., 1.))*.18, ev, up)*fresnel(nv, f0, ro)*uSpec; for (int i = 0; i < 3; i++) col += orbSpec(vP, n, v, uBulbP[i], uBulbC[i], uBulbR, max(ro*ro, .006), f0)*uSpec;
     col += (orbSpec(vP, n, v, uFireP, uFireC, .16, max(ro*ro, .02), f0) + winSpec(vP, n, v, ro, f0))*uSpec;
     // 맑은 국물은 속이 비치고 테두리만 짙다
-    if (uClear > .5){ float rim = pow(1. - max(dot(n, v), 0.), 1.6); o = vec4(knee((col - a*d/PI)*1.4 + d*mix(vec3(.24, .25, .26), uSauce*.62, uWarm)*(.05 + .55*rim)), .06 + .42*rim)*uFade; return; }
+    if (uClear > .5){ float rim = pow(1. - max(dot(n, v), 0.), 1.6); o = vec4(knee((col - a*d/PI)*1.4 + d*mix(vec3(.24, .25, .26), uSauce*.62, uWarm)*(.05 + .55*rim)), .06 + .42*rim)*uFade*clear; return; }
   }
   col *= mix(.50, 1., smoothstep(-.004, .036, uGulp - vP.y));          // 털실에 닿은 자리는 그늘진다
   if (sunk) col = mix(uSauce*irradiance(vec3(0., 0., 1.))/PI*.55, col, smoothstep(.0, .016, vP.z - uSink));
-  o = vec4(knee(col), 1.)*uFade;
+  o = vec4(knee(col), 1.)*uFade*clear;
 }`;
 
 const DEF = { uMetal: 0, uRough: 0.34, uCoat: 0, uStain: 0, uThick: 0, uWet: 0, uFade: 1, uSpec: 1, uSss: 0.35, uTint: [1, 1, 1], uSauce: [0.45, 0.04, 0.005], uClipA: -9, uClipB: 9, uClipK: 0, uInner: 0, uMorph: 0, uBend: [0, 0, 0, 0], uHasSkin: 0, uBrush: 1, uHor: 0, uBelow: [0, 0, 0], uTea: [1, 1, 1], uSink: -9, uGlow: 0, uRip: 0, uTime: 0, uClear: 0, uWarm: 0, uRaw: 0, uGulp: 99 };
@@ -110,10 +114,10 @@ const DEF = { uMetal: 0, uRough: 0.34, uCoat: 0, uStain: 0, uThick: 0, uWet: 0, 
 export class Props {
   get pr() { return this.G.propProgram ??= this.G.program(VS, FS, ['p', 'n', 't', 'c', 'p2', 'n2']); }
   constructor(G) { this.G = G; this.white = G.texture(1, 1, { data: new Uint8Array([255, 255, 255, 255]) }); }
-  /** items: [{ mesh, m, skin, metal, rough, … }] 가까운 것이 먼 것을 가리도록 깊이 판이 있는 그림판에 그린다 */
-  draw(items, cam, fit, light) {
+  /** items: [{ mesh, m, skin, metal, rough, … }] 가까운 것이 먼 것을 가리도록 깊이 판이 있는 그림판에 그린다. rim은 냄비 뒤에 놓인 것을 그릴 때만 준다 */
+  draw(items, cam, fit, light, rim = null) {
     const { G } = this, { gl } = G; if (!items.length) return; gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    G.use(this.pr, { ...light, uVP: cam.vp, uFit: fit });
+    G.use(this.pr, { ...light, uVP: cam.vp, uFit: fit, ...(rim ? { cE: rim.cE, cRim: rim.cRim, cOn: 1 } : { cOn: 0 }) });
     for (const q of items) { G.use(this.pr, { ...DEF, ...q.u, uM: q.m, uFit: q.fit ?? fit, uSkin: q.skin ?? this.white, uHasSkin: q.skin ? 1 : 0 }); if (q.front) gl.enable(gl.CULL_FACE); gl.bindVertexArray(q.mesh.vao); gl.drawElements(gl.TRIANGLES, q.mesh.count, gl.UNSIGNED_SHORT, 0); if (q.front) gl.disable(gl.CULL_FACE); }          // front: 앞을 보는 면만(물줄기). 얇은 관의 앞뒷면이 섞이면 가장자리에 톱니가 선다
     gl.disable(gl.DEPTH_TEST);
   }
