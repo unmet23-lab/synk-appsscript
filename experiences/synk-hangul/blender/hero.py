@@ -602,9 +602,9 @@ def gen(what, ppu, samples, out, every=1, at=()):
     def only(*on):
         for o in allof:
             o.gone(o not in on)
-    fire_box = (CX - 0.50, CX + 0.50, -0.14, 0.96)
+    fire_box = (CX - 0.50, CX + 0.50, -0.14, 1.20)            # 막 솟는 불꽃의 끝까지 담는다
     wide_box = (CX - 0.52, CX + 0.52, -0.14, 1.22)
-    burst_box = (CX - 0.92, CX + 0.92, -0.16, 1.50)
+    burst_box = (CX - 0.92, CX + 1.24, -0.16, 1.50)           # 오른쪽으로 멀리 나는 양털이 틀에 잘리지 않게
 
     def fire_in(i):
         only(fw)
