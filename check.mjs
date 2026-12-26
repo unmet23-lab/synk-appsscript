@@ -251,7 +251,7 @@ await step('모형 밀기', async () => {
 });
 
 await step('시각 자', async () => {
-  const s = await see(), [x, y, w, h] = s.ruler, to = 960, fx = (m) => x + w * .02 + (w * .96) * (m - 360) / 1080;
+  const s = await see(), [x, y, w, h] = s.ruler, to = s.m > 1260 ? s.m - 120 : s.m + 120, fx = (m) => x + w * .02 + (w * .96) * (m - 360) / 1080;
   await finger([[fx(s.m), y + h / 2], [fx((s.m + to) / 2), y + h / 2], [fx(to), y + h / 2]], 700); await rest(); const e = await see();
   check(e.m !== s.m, '노란 점을 끌면 시각이 바뀐다', { 앞: s.m, 뒤: e.m, 바란것: to }); await sleep(500); await looks('03-ruler', '자로 옮긴 뒤');
 });
