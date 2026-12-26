@@ -318,8 +318,8 @@ function askedCount(raw,full=raw){
   take(YES,false);
   take(at(THING),true);take(TOTAL,true);take(LONE,true);
   take(at(SOME),false);take(PORTION,false);
-  // 사람 수는 한 사람 값을 받는 가게에서만 수량이다. 사진이나 음식이면 수량으로 넣지 않는다
-  const eat=/사진|촬영|스냅|먹|드실|드시|케이크|케익|가족|커플|부부/.test(full);
+  // 사람 수는 한 사람 값을 받는 가게에서만 수량이다. 사진이나 음식, 강의면 수량으로 넣지 않는다
+  const eat=/사진|촬영|스냅|먹|드실|드시|케이크|케익|가족|커플|부부|(?:강의|강연|특강|세미나|워크[숍샵]|(?<![가-힣])교육)(?!용|실|생|장|자료|교재|에| ?(?:끝|때|도시락|간식|다과|음료|커피|케이터링|답례|기념|선물|현수막|배너))/.test(full);
   text=text.replace(at(PEOPLE),(all,word)=>{const n=valueOf(word);if(n>1){if(eat||n>999)doubt=Math.max(doubt,1);else hits.push({n,sure:false,before:'',after:''});}return ' ';});
   take(TIMES,false);take(BARE,false);
   // 「2개, 같은 걸로 2개 더」는 네 개다. 앞의 수에 더하는 말이면 하나로 정하지 않는다

@@ -1432,7 +1432,7 @@ test('한글 카드 사본은 gift-form.mjs의 GIFT_FORM_URL을 다른 주소나
   assert.equal(공개사본({ 원본, 기준, 출력, 경로: 한글이름 }), 출력);
 });
 
-test('몽골어 이름 체험의 핵심 행동은 카드 저장이고 사전예약과 견적 열기 · 보냄은 따로 센다', () => {
+test('몽골어 이름 체험의 핵심 행동은 카드 만들기이고 사전예약과 견적 열기 · 보냄은 따로 센다', () => {
   const { 화면별행동 } = require('../tools/사이트방문/방문셈.js');
   const 시각 = Date.parse('2026-12-20T12:00:00+09:00');
   const 범위 = { measured: [한글이름], retiredMeasured: [] };

@@ -196,3 +196,14 @@ test('the deploy tool reads the billing account from the project instead of nami
   assert.match(source, /projects\/\$\{PROJECT\}\/billingInfo/);
   assert.match(source, /environmentVariables: \{ BUCKET, BILLING \}/, 'the function is told which account to hear');
 });
+
+test('the deploy tool stops on an argument it does not know, and reads before it deploys', async () => {
+  const { spawnSync } = await import('node:child_process'), { readFileSync } = await import('node:fs'), { fileURLToPath } = await import('node:url');
+  const tool = fileURLToPath(new URL('../tools/path-media-cap/deploy.mjs', import.meta.url));
+  for (const wrong of [['--최건'], ['--amount', '9000', '최근']]) {
+    const r = spawnSync(process.execPath, [tool, ...wrong], { encoding: 'utf8', env: { ...process.env, HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9' }, timeout: 60_000 });
+    assert.equal(r.status, 1); assert.match(r.stderr, /unknown argument, nothing was deployed/);
+  }
+  const source = readFileSync(tool, 'utf8');
+  assert.ok(source.indexOf("includes('--최근')) {") > 0 && source.indexOf("includes('--최근')) {") < source.indexOf('/billingInfo'), 'the read-only branch ends the run before the first deploy step');
+});

@@ -96,12 +96,9 @@ export function 저절로여는날(꼴, j) {
   const m = /^(?:20)?(\d\d)\.(\d\d)\.(\d\d)(?!\d)/.exec(j?.COMMON?.vacation?.expired_at || '');
   return m ? `20${m[1]}-${m[2]}-${m[3]}` : '';
 }
-// 한 대화에 이어 도는 예약이 답을 남기고 끝난 마지막 때와, 하루 안에 남긴 알림 말. 앱이 적는 last_run_at은 시작한 때라 사용량 한도나
+// 대화 기록에서 예약이 답을 남기고 끝난 마지막 때와, 하루 안에 남긴 알림 말을 읽는다. 앱이 적는 last_run_at은 시작한 때라 사용량 한도나
 // 오류로 아무것도 못 하고 끝난 회차에도 새로 찍힌다. 알림 말은 앱 안에만 보여 12월 24일 13시에 브라우저가 멈춘 것을 아무도 몰랐다.
-function 최근회차(집, { id, target_thread_id: 대화 }, 지금) {
-  const 방들 = ['sessions', 'archived_sessions'].map((방) => path.join(집, 방)).filter((방) => fs.existsSync(방));
-  const [파일] = 방들.flatMap((방) => fs.readdirSync(방, { recursive: true }).filter((f) => f.endsWith(`${대화}.jsonl`)).map((f) => path.join(방, f)));
-  if (!파일) throw 꼴오류('예약이 붙은 대화 기록이 없다');
+function 대화읽기(파일, id, 지금) {
   const fd = fs.openSync(파일, 'r');
   try {
     const 크기 = fs.fstatSync(fd).size;
@@ -124,16 +121,39 @@ function 최근회차(집, { id, target_thread_id: 대화 }, 지금) {
     return { ...r, 남긴말: r.남긴말.slice(0, 3) };
   } finally { fs.closeSync(fd); }
 }
-// Codex 앱이 돌리는 예약의 상태와 마지막으로 돈 때. 같은 이름이 둘이면 켜진 것을 본다.
+// 한 대화에 이어 도는 예약은 그 대화만 본다.
+function 이어도는회차(집, { id, target_thread_id: 대화 }, 지금) {
+  const 방들 = ['sessions', 'archived_sessions'].map((방) => path.join(집, 방)).filter((방) => fs.existsSync(방));
+  const [파일] = 방들.flatMap((방) => fs.readdirSync(방, { recursive: true }).filter((f) => f.endsWith(`${대화}.jsonl`)).map((f) => path.join(방, f)));
+  if (!파일) throw 꼴오류('예약이 붙은 대화 기록이 없다');
+  return 대화읽기(파일, id, 지금);
+}
+// 회차마다 새 대화를 여는 예약은 답을 남긴 가장 새 회차로 센다. 시작한 때만 보면 빈손인 회차도 「돎」으로 보인다(12월 25일부터 27번 이어 그랬다).
+// 앱은 회차를 보관하며 답을 함께 적고, 보관하지 않은 회차의 답은 만든 날의 대화 기록에만 남긴다. 답이 하나도 없으면 가장 오래된 회차부터 센다.
+function 새대화회차(집, { id, last_run_at: 시작한때 }, 회차들, 지금) {
+  const 답있음 = ({ thread_id: 대화, created_at: 만든때 }) => {
+    const 방 = path.join(집, 'sessions', ...한국날(만든때).split('-'));
+    const 파일 = fs.existsSync(방) && fs.readdirSync(방).find((f) => f.endsWith(`${대화}.jsonl`));
+    return Boolean(파일 && 대화읽기(path.join(방, 파일), id, 지금).지난);
+  };
+  const 끝난회차 = 회차들.find((r) => r.말 || 답있음(r));
+  return { 지난: Number(끝난회차?.updated_at ?? 회차들.at(-1)?.created_at ?? 시작한때) || 0, 남긴말: [] };
+}
+// Codex 앱이 돌리는 예약의 상태와 마지막으로 끝까지 돈 때. 같은 이름이 둘이면 켜진 것을 본다.
 async function 코덱스예약(이름, env, 지금) {
   const 집 = env.CODEX_HOME || path.join(os.homedir(), '.codex');
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(path.join(집, 'sqlite', 'codex.db'), { readOnly: true, timeout: 2000 });
-  let 줄;
+  let 줄, 회차들 = [];
   try {
     줄 = db.prepare("SELECT id, status, last_run_at, target_thread_id FROM automations WHERE name = ? ORDER BY status = 'ACTIVE' DESC, last_run_at DESC LIMIT 1").get(이름);
+    if (줄 && !줄.target_thread_id) {
+      회차들 = db.prepare(`SELECT thread_id, created_at, updated_at, archived_assistant_message AS 말 FROM automation_runs
+        WHERE automation_id = ? ORDER BY created_at DESC LIMIT 40`).all(줄.id);
+    }
   } finally { db.close(); }
-  return { 상태: 줄?.status || '', ...줄?.target_thread_id ? 최근회차(집, 줄, 지금) : { 지난: Number(줄?.last_run_at) || 0, 남긴말: [] } };
+  if (!줄) return { 상태: '', 지난: 0, 남긴말: [] };
+  return { 상태: 줄.status || '', ...줄.target_thread_id ? 이어도는회차(집, 줄, 지금) : 새대화회차(집, 줄, 회차들, 지금) };
 }
 // 전달 기록(tools/책자동화/크몽전달.mjs)은 주문을 맡을 때 「<주문>.claim」을, 보낸 것을 확인한 뒤 「<주문>/sent」를 남긴다.
 // 맡은 지 한 시간이 넘도록 보낸 표시가 없으면 돈을 낸 손님이 기다리고 있을 수 있다. 손으로 챙긴 뒤에도 기록은 그대로 남으니

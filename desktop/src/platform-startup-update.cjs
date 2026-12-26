@@ -51,7 +51,8 @@ function createStartupUpdateGate({updater,platform=process.platform,onChange=()=
     });
   }
   /* 넘겨받은 것은 메모리에만 있어 앱을 바꾸면 사라진다. 지금 판을 열어 화면에 닿게 하고, 새 판은 뒤에서 받아 쉬거나 끌 때 바꾼다 */
-  const openFirst=()=>{if(!carrying())return false;finish();void updater.checkInBackground?.();return true;};
+  const openNow=()=>{finish();void updater.checkInBackground?.();return true;};
+  const openFirst=()=>carrying()&&openNow();
   async function attempt(){
     const existing=updater.snapshot().state,join=(['checking','downloading','opening'].includes(existing)||updater.isBusy?.())&&updater.waitForIdle;
     stage=existing==='downloading'?'download':existing==='opening'?'handoff':'check';
@@ -65,7 +66,12 @@ function createStartupUpdateGate({updater,platform=process.platform,onChange=()=
       fail(failed);return;
     }
     if(openFirst())return;
-    if(result.state!=='ready'){stage='download';publish('downloading');result=await updater.downloadUpdate({automatic:true});}
+    if(result.state!=='ready'){
+      // 아직 받지 않은 새 판을 기다리게 하지 않는다. 지금 판을 열고 뒤에서 받아 쉬거나 끌 때 바꾼다. 받아 둔 판은 여기서 바꾼다
+      const kept=await updater.hasDownloaded?.();if(!active||disposed)return;
+      if(!kept){openNow();return;}
+      stage='download';publish('downloading');result=await updater.downloadUpdate({automatic:true});
+    }
     if(!active||disposed)return;
     if(!result.ok||result.state!=='ready'){fail(result.code||'UPDATE_FAILED');return;}
     if(openFirst())return;

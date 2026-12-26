@@ -190,13 +190,19 @@ function createPlatformUpdater({enabled=false,config,currentVersion,currentBuild
     if(disposed||state!=='ready'||error?.updateCode&&!OFFLINE.has(error.updateCode))throw error;
     return {...snapshot(),ok:false,code:'UPDATE_NETWORK_FAILED'};
   }));}
+  const fileOf=selected=>path.join(cacheRoot,`${selected.releaseId}-${selected.buildId}-${platform}-${arch}-${selected.artifact.sha256}.${platform==='win32'?'exe':'dmg'}`);
+  /* 이 새 판의 파일을 이미 다 받아 두었는지. 해시는 설치하기 바로 앞에서 다시 본다 */
+  async function hasDownloaded(){
+    if(!candidate||candidate.current)return false;if(readyPath)return true;
+    try{const file=await fsp.lstat(fileOf(candidate));return file.isFile()&&!file.isSymbolicLink()&&file.size===candidate.artifact.bytes;}catch{return false;}
+  }
   async function downloadTask(signal){
     if(!candidate||candidate.current||state==='opening')return {...snapshot(),ok:false,code:'UPDATE_NOT_AVAILABLE'};
     const selected=candidate,artifact=selected.artifact;
     progress=0;publish('downloading');
     await fsp.mkdir(cacheRoot,{recursive:true,mode:0o700});
     const directory=await fsp.lstat(cacheRoot);if(!directory.isDirectory()||directory.isSymbolicLink())fail('UPDATE_INVALID_CACHE');
-    const target=path.join(cacheRoot,`${selected.releaseId}-${selected.buildId}-${platform}-${arch}-${artifact.sha256}.${platform==='win32'?'exe':'dmg'}`);
+    const target=fileOf(selected);
     try{await verifyFile(target,artifact);if(disposed||signal.aborted)fail('UPDATE_CANCELLED');readyPath=target;progress=100;publish('ready');return snapshot();}
     catch(error){if(error.updateCode==='UPDATE_CANCELLED')throw error;if(error.code!=='ENOENT')await fsp.unlink(target);}
     // 쓸모없어진 앞 판과 받다 만 조각을 먼저 치운다. 받은 뒤에 치우면 저장 공간이 빠듯한 PC에서는 새 판을 영영 받지 못한다
@@ -335,6 +341,6 @@ function createPlatformUpdater({enabled=false,config,currentVersion,currentBuild
   function start({check=true}={}){if(started||!valid||disposed)return;started=true;if(check)void checkForUpdate();if(checkIntervalMs>0){timer=repeat(()=>{void checkInBackground();},checkIntervalMs);timer.unref?.();}}
   function dispose(){disposed=true;backgroundEpoch++;controller?.abort();if(timer!==null)clearRepeat(timer);timer=null;}
   function deferAutomaticRelease(releaseId){if(typeof releaseId==='string'&&/^platform-preview-\d+\.\d+\.\d+$/.test(releaseId))deferredReleases.add(releaseId);}
-  return {snapshot,checkForUpdate,downloadUpdate,installUpdate,completeInstall,cancelInstall,cancelPending:()=>controller?.abort(),waitForIdle:()=>operation?.promise||Promise.resolve(snapshot()),isBusy:()=>!!operation,setStartupActive,deferAutomaticRelease,checkInBackground,reopenCheck,noticeUse,quitAfterInstall,needsInstallHandoff:()=>!handoff&&(state==='opening'&&platform==='win32'||readyOnQuit()),start,dispose};
+  return {snapshot,checkForUpdate,downloadUpdate,installUpdate,completeInstall,cancelInstall,cancelPending:()=>controller?.abort(),waitForIdle:()=>operation?.promise||Promise.resolve(snapshot()),isBusy:()=>!!operation,setStartupActive,deferAutomaticRelease,hasDownloaded,checkInBackground,reopenCheck,noticeUse,quitAfterInstall,needsInstallHandoff:()=>!handoff&&(state==='opening'&&platform==='win32'||readyOnQuit()),start,dispose};
 }
 module.exports={MANIFEST_URL,MAX_MANIFEST_BYTES,MAX_INSTALLER_BYTES,SIGNATURE_CONTEXT,UPDATE_SIGNING_KEYS,compareVersion,validateManifest,signedManifestPayload,verifyManifestSignature,trustedSigningKeys,restful,createPlatformUpdater};
