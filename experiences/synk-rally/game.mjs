@@ -29,13 +29,20 @@ export async function warm({ skin = 'hangul' } = {}) { try { const dress = SKIN[
 /** 게임을 앉힌다. 여는 도중에 틀어지면 벌여 놓은 것을 치우고 앱에 알린다 */
 export async function mount(el, o = {}) { const bin = [], seen = []; try { return await seat(el, o, bin, seen); } catch (e) { clear(bin); clear(seen); throw e; } }
 /** 나간다고 앱에 알린다. 앱이 약속을 돌려주면 마지막 그림을 그때까지(길어야 1.5초) 세워 두었다가 걷고, 아니면 바로 걷는다 */
-const bow = (tell, bare) => { let till; try { till = tell?.(); } finally { if (till?.then) Promise.race([till, nap(1500)]).then(bare, bare); else bare(); } };
+const bow = (tell, bare) => { let till, late; const done = () => { clearTimeout(late); bare(); }; try { till = tell?.(); } finally { if (till?.then) Promise.race([till, new Promise((r) => { late = setTimeout(r, 1500); })]).then(done, done); else bare(); } };
+/** 아이폰의 소리 자리. 무음 단추를 눌러 둔 전화에서도 들리게 한다. 놀이 셋이 한 곳에서 함께 세어, 앞 놀이의 소리가 줄어드는 사이 다음 놀이가 앉아도 마지막 놀이가 놓을 때만 앱이 쓰던 자리로 되돌린다. 그사이 앱이 다른 자리로 바꾸었으면 그대로 둔다. 답은 놓는 손잡이다 */
+function soundSeat() {
+  const s = globalThis.navigator?.audioSession; if (!s) return () => {}; const all = globalThis[Symbol.for('synk.games.sound')] ??= { n: 0, was: null }; let mine = true;
+  try { if (!all.n) all.was = s.type; s.type = 'playback'; } catch { /* 바꾸지 못하는 기기 */ } all.n += 1;
+  return () => { if (!mine) return; mine = false; all.n -= 1; try { if (!all.n && s.type === 'playback') s.type = all.was; } catch { /* 바꾸지 못하는 기기 */ } };
+}
 
 async function seat(el, { deck = null, skin = 'hangul', lang = 'mn', calm, mute, best = null, onward: ahead = '', onEnd, onLeave, seed = 0, rung, bot = '', at = 0, manual = false, audio = null, music = true, alone = false }, bin, seen) {          // seen: 화면에 남는 것. 다른 것을 다 거둔 뒤에 걷는다
   const listen = (who, type, fn) => { who.addEventListener(type, fn); bin.push(() => who.removeEventListener(type, fn)); };
   if (!SKIN[skin]) skin = 'hangul'; let fresh = !best; best = recall(best, skin);
   calm ??= globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false; const [suit, brush] = SKIN[skin](), first = brush.then((m) => m.art()), type = brush.then((m) => m.faces()).then(() => true, () => false), coat = brush.then((m) => m.style(el)); for (const q of [suit, first]) q.catch(() => {}); seen.push(await coat); const K = await suit;
-  const canvas = document.createElement('canvas'), dict = K.dictionary(deck, lang), keep = { kind: 'map', seed: 1, rung: 0, ...(best ?? {}), skin, pace: best?.pace ?? 'normal', mute: mute ?? best?.mute ?? false, known: { ...best?.known } }; canvas.style.visibility = 'hidden'; el.prepend(canvas); seen.push(() => canvas.remove());
+  const canvas = document.createElement('canvas'), dict = K.dictionary(deck, lang), keep = { kind: 'map', seed: 1, rung: 0, ...(best ?? {}), skin, pace: best?.pace ?? 'normal', mute: mute ?? best?.mute ?? false, known: { ...best?.known } }; canvas.style.visibility = 'hidden'; el.append(canvas);          // 같은 자리에서 앞 판이 마지막 그림을 세워 두고 있으면 그 위에 선다
+  seen.push(() => canvas.remove());
   const H = K.hud(el, { lang, calm, dict }), cue = K.prompter({ hud: H, dict, calm }); H.box.style.visibility = 'hidden'; seen.push(() => H.free());          // 첫 그림이 다 될 때까지는 앱의 자리를 가리지 않는다
   if (!seed && rung === undefined && cleared(best)) onto(K, deck, keep); if (seed) keep.seed = seed; if (rung !== undefined) keep.rung = rung;          // 지난번에 모두 알아들었으면, 「계속」으로 나갔다 돌아온 사람에게도 다음 길을 편다
   // 느린 망에서는 첫 그림과 글꼴부터 다 받고, 그다음에 소리를 받는다. 글꼴이 유난히 늦으면 조금만 기다리고 먼저 연다
@@ -44,7 +51,7 @@ async function seat(el, { deck = null, skin = 'hangul', lang = 'mn', calm, mute,
   const rouse = () => { if (!audio) ctx?.resume?.()?.catch?.(() => {}); }, doze = () => { if (!audio) ctx?.suspend?.()?.catch?.(() => {}); };          // 소리 판을 깨우고 재운다. 나가느라 끊긴 약속은 흘려보낸다
   // 소리가 나는 채로 나가면 0.6초쯤에 걸쳐 줄이고 닫는다. 가려진 화면이거나 자고 있던 소리 판은 바로 닫는다
   const shush = [], quiet = () => { if (!audio) ctx?.close?.()?.catch?.(() => {}); clear(shush); };
-  bin.push(() => { const slow = !audio && ctx?.state === 'running' && !document.hidden; S?.end(slow ? 0.2 : undefined); if (slow) setTimeout(quiet, 900); else quiet(); }); seen.push(() => end?.close());
+  bin.push(() => { const slow = ctx?.state === 'running' && !document.hidden; S?.end(slow ? 0.2 : undefined); if (slow) setTimeout(quiet, 900); else quiet(); }); seen.push(() => end?.close());
 
   /** 새 판을 편다. 불을 다 켤 때까지는 같은 동네를 다시 달린다. */
   function deal(from = 0) {
@@ -74,8 +81,7 @@ async function seat(el, { deck = null, skin = 'hangul', lang = 'mn', calm, mute,
   function tune() { if (S) return; ctx ??= audio?.ctx ?? speaker(); paused || document.hidden ? doze() : rouse(); if (D) S = K.sound(ctx, D, { now: audio?.now, mute: keep.mute }); }
   /** 소리 판을 하나 연다. audioSession은 아이폰에만 있다. 무음 단추를 눌러 둔 전화에서도 말이 들린다. 깨우는 중에 재우라고 하면 흘려듣고 뒤늦게 깨어나는 때가 있어, 쉬는 중에 깨어났으면 다시 재운다 */
   function speaker() {
-    const a = navigator.audioSession; if (a) shush.push(K.lend(a, 'type', () => { const was = a.type; a.type = 'playback'; return () => { a.type = was; }; }));
-    const c = new Ctx({ latencyHint: 'interactive' }); c.addEventListener('statechange', () => { if (c.state === 'running' && (paused || document.hidden)) doze(); }); return c;
+    shush.push(soundSeat()); const c = new Ctx({ latencyHint: 'interactive' }); c.addEventListener('statechange', () => { if (c.state === 'running' && (paused || document.hidden)) doze(); }); return c;
   }
   /** 누르면 곧바로 떠난다. 목소리가 아직이면 눈만 차 뒤로 돌아가고, 차는 목소리가 오는 대로 달린다. 너무 늦으면 글로 먼저 달리고, 오는 대로 소리를 켠다 */
   function go() { if (phase !== 'ready' || paused) return; phase = 'go'; began = T; left = performance.now(); H.phase('run', T); tune(); S?.go(); }
@@ -121,7 +127,7 @@ async function seat(el, { deck = null, skin = 'hangul', lang = 'mn', calm, mute,
     if (pace.was) { if (avg > pace.was * 0.94) { sharp = Math.min(2, sharp / 0.84); pace.stop = true; fit(); return; } pace.was = 0; }
     if (avg > 20.5 && sharp > 1.05) { pace.was = avg; sharp = Math.max(1, sharp * 0.84); fit(); }
   }
-  const loop = (now) => { if (!live) return; requestAnimationFrame(loop); const ms = now - last; last = now; if (!paused) { mind(ms); frame(Math.min(0.05, ms / 1000 || 0.016)); } };
+  let raf = 0; bin.push(() => cancelAnimationFrame(raf)); const loop = (now) => { if (!live) return; raf = requestAnimationFrame(loop); const ms = now - last; last = now; if (!paused) { mind(ms); frame(Math.min(0.05, ms / 1000 || 0.016)); } };
 
   const menu = () => H.rest({ pace: keep.pace, mute: keep.mute, leave: !!(onLeave || ahead), keyed, onResume: () => api.resume(), onRestart: () => { api.resume(); reset(); }, onPace: (p) => { keep.pace = p; g.hand = K.HAND[p]; }, onMute: (m) => { keep.mute = m; S?.mute(m); }, onLeave: () => api.leave() });
   const away = () => { if (document.hidden) { if (phase === 'run' || phase === 'go') api.pause(); doze(); } else if (!paused) rouse(); }, wake = () => { if (!paused && ctx?.state !== 'running') rouse(); };
@@ -133,10 +139,10 @@ async function seat(el, { deck = null, skin = 'hangul', lang = 'mn', calm, mute,
   const api = {
     pause() { if (paused || !live) return; paused = true; hand.rest(true); doze(); if (phase === 'run' || phase === 'go') menu(); },
     resume() { if (!paused || !live) return; paused = false; hand.rest(false); last = performance.now(); H.menu.hidden = true; rouse(); if (keep.mute && g.talk) g.talk.still = true; },          // 소리를 끈 채로 돌아왔으면 하던 말의 나머지는 글로 보인다
-    leave() { if (!live) return; live = false; clear(bin); H.box.inert = true; bow(onLeave, () => clear(seen)); },
+    leave() { if (!live) return; live = false; clear(bin); H.box.inert = true; end?.still(); bow(onLeave, () => clear(seen)); },
     // 아래는 시험과 영상 뽑기에 쓴다
     get g() { return g; }, get phase() { return phase; }, get team() { return team; }, get coach() { return C; }, get sound() { return S; }, get stat() { return stat; }, set stat(v) { stat = v; }, get sharp() { return sharp; }, get end() { return end; }, get data() { return D; }, set drive(k) { drive = k ? robot(k) : null; }, view, hud: H, tick, frame, go, loading, full,
   };
   // 첫 그림이 다 그려진 뒤에 보이고 앱에 돌려준다. 까만 화면도 불러오는 표시도 보이지 않는다. 가려 둔 그림판에 그린 것은 화면에 나가지 않으니, 보이는 그 자리에서 한 장 더 그린다
-  frame(1 / 240); await drawn(view.gl); canvas.style.visibility = H.box.style.visibility = ''; frame(1e-4); view.rest(); if (!manual) requestAnimationFrame((now) => { last = now; loop(now); }); return api;
+  frame(1 / 240); await drawn(view.gl); canvas.style.visibility = H.box.style.visibility = ''; frame(1e-4); view.rest(); if (!manual && live) raf = requestAnimationFrame((now) => { last = now; loop(now); }); return api;
 }

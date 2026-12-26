@@ -9,7 +9,6 @@ import { traffic } from './traffic.mjs';
 export { hud } from './hud.mjs';
 export { stage } from './view/stage.mjs';
 export { art, faces, style } from './view/art.mjs';
-export { lend } from '../view/art.mjs';
 export { load, sound } from './sound.mjs';
 export { ending } from './end.mjs';
 

@@ -16,7 +16,7 @@ export function ending(el, { lap, g, lang, calm, dict, view, sound, all, time, b
   let held = false, hold = 0, ask = 0, stale = true, done = false, doneAt = 0, late = 0, wide = false, now = 0, S = null, hearing = null; for (const [e, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false], ['pointerleave', false]]) key.addEventListener(e, () => { held = v; }); key.setAttribute('aria-label', big); onPress(key, () => (ahead ? onLeave() : onAgain()));
   for (let i = Math.max(0, Math.floor((g.s - 30) / 2)); i < g.lit.length; i++) g.lit[i] = 1;          // 시청 앞은 늘 불이 켜져 있다
   view.say(big);
-  function size() { wide = el.clientWidth > el.clientHeight * 1.05; const w = Math.min(frame.clientWidth, (frame.clientHeight * W) / H); if (w > 20) map.fit(w); stale = true; }
+  function size() { if (box.inert) return; wide = el.clientWidth > el.clientHeight * 1.05; const w = Math.min(frame.clientWidth, (frame.clientHeight * W) / H); if (w > 20) map.fit(w); stale = true; }
   /** 문장과 뜻을 칸에 써넣고, 들리는 대로 밝힐 낱말들을 준다 */
   const fill = (into, i) => { const c = call(i), [a, b] = into.children, form = document.createElement('b'), says = document.createElement('span'); into.className = 'l-tell line'; a.textContent = ''; a.lang = form.lang = 'ko'; form.textContent = dict.ko(c.form); says.textContent = dict.mean(c.form); b.replaceChildren(form, says); return lay(a, c); };
   /** 글 칸은 이 판에서 가장 긴 문장과 뜻에 맞춰 미리 잡는다. 등을 누를 때마다 지도가 움찔하거나, 긴 뜻이 젤리를 덮지 않는다. 앱이 아주 긴 풀이를 건네도 지도의 자리는 남기고, 넘치는 글은 칸 안에서 밀어 읽는다 */
@@ -42,6 +42,8 @@ export function ending(el, { lap, g, lang, calm, dict, view, sound, all, time, b
       { const q = done && !calm ? (u - doneAt - 0.5) / 1.5 : 9; ask = q > 0 && q < 2 ? 0.34 + Math.sin((q % 1) * Math.PI) ** 2 * 0.34 : 0; }          // 길을 다 이으면 젤리의 불이 두 번 부풀어, 누르는 것임을 알린다
       if (moving || stale || (all && done && u - doneAt < 1.4)) { map.paint(at, all && done ? smooth((u - doneAt) / 1.2) : 0); stale = false; }
     },
+    /** 나가는 동안 세워 둔다. 더는 눌리지도, 자리에 맞춰 다시 그려지지도 않는다 */
+    still() { ro.disconnect(); box.inert = pins.inert = true; },
     close() { ro.disconnect(); map.close(); box.remove(); },
   };
 }

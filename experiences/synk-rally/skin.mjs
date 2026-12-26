@@ -8,7 +8,7 @@ import { CREW, rivals } from './rivals.mjs';
 
 export { hud } from './hud.mjs';
 export { stage } from './view/stage.mjs';
-export { art, faces, lend, style } from './view/art.mjs';
+export { art, faces, style } from './view/art.mjs';
 export { load, sound } from './sound.mjs';
 export { ending } from './end.mjs';
 export { coach } from './coach.mjs';

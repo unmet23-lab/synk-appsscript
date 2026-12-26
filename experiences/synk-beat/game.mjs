@@ -48,7 +48,7 @@ export async function warm({ deck = null, song: pick = null } = {}) {
 /** 연 것을 놓는 일들. 앉히면서 하나씩 쌓고, 나갈 때나 앉히다 넘어졌을 때 거꾸로 모두 놓는다. 화면에 남는 것(shown)은 따로 쌓아 맨 나중에 걷는다 */
 const empty = (bin) => { while (bin.length) { try { bin.pop()(); } catch { /* 이미 놓았다 */ } } };
 /** 나간다고 앱에 알린다. 앱이 약속을 돌려주면 마지막 그림을 그때까지(길어야 1.5초) 세워 두었다가 걷고, 아니면 바로 걷는다 */
-const bow = (tell, clear) => { let till; try { till = tell(); } finally { if (till?.then) Promise.race([till, new Promise((r) => { setTimeout(r, 1500); })]).then(clear, clear); else clear(); } };
+const bow = (tell, clear) => { let till, late; const done = () => { clearTimeout(late); clear(); }; try { till = tell(); } finally { if (till?.then) Promise.race([till, new Promise((r) => { late = setTimeout(r, 1500); })]).then(done, done); else clear(); } };
 export async function mount(el, options) { const bin = [], shown = []; try { return await seat(el, bin, shown, options); } catch (e) { empty(bin); empty(shown); throw e; } }
 
 async function seat(el, bin, shown, { deck = null, skin = 'level', lang = 'en', calm = false, mute = false, best = null, onward = null, onEnd = () => {}, onLeave = () => {}, song: pick = null, options = {} } = {}) {
@@ -69,13 +69,13 @@ async function seat(el, bin, shown, { deck = null, skin = 'level', lang = 'en', 
     [song, deck] = got; chars = song.notes.map((n) => n[0]); wordIndex = song.notes.map((n) => n[5]); sectionOf = song.lines.map((l) => song.sections.find((x) => x.id === l.sec));
     wordsOf = song.lines.map((_, li) => { const m = new Map(); song.notes.forEach((n, i) => { if (n[4] === li) { if (!m.has(n[5])) m.set(n[5], []); m.get(n[5]).push(i); } }); return [...m.values()]; });
     ({ lineAt, turnAt, again } = paging(song)); peekAt = []; beside = [];
-    const old = audio, mine = audio = createAudio({ song, base: folder, foley: { url: new URL('art/foley.wav', HERE), marks }, mute, latency: options.offset ?? 0, log: options.log ?? null, ctx: old?.ctx ?? null, held: old?.held ?? false, wait }); if (old) { old.untaste(); later(() => old.part(), 400); }
+    const old = audio, mine = audio = createAudio({ song, base: folder, foley: { url: new URL('art/foley.wav', HERE), marks }, mute, latency: options.offset ?? 0, log: options.log ?? null, ctx: old?.ctx ?? null, held: old?.held ?? null, wait }); if (old) { old.untaste(); later(() => old.part(), 400); }
     mine.ready.catch(() => {});      // 못 받은 것은 시작을 누를 때 다시 받는다
     if (wait) arrived.then(() => { if (!gone && root.dataset.state !== 'none') for (const x of [song.audio.back, song.audio.vocal]) keep(new URL(x, folder)); });      // 그림이 다 왔으면 무대를 짓는 사이에 노래를 받아 둔다. 그림과 함께 받으면 좁은 길에서 그림이 밀린다
   }
   let rise; const risen = new Promise((r) => { rise = r; }), taken = take(first.id, risen); taken.catch(() => {});        // 악보와 무대를 나란히 받는다. 노래는 첫 그림이 선 뒤에 푼다
   await Promise.all([document.fonts?.load?.('800 100px "SUIT"', '한글'), document.fonts?.load?.('700 100px "Inter Tight"', 'A1Ө')].map((p) => p?.catch?.(() => {})));
-  const raise = () => createStage(canvas, { art: new URL('art/', HERE), info, calm: still }); let stage = await raise(), lost = false; shown.push(() => stage?.close());
+  const raise = () => createStage(canvas, { art: new URL('art/', HERE), info, calm: still }); let stage = null, lost = false; shown.push(() => { if (stage) stage.close(); else canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); }); stage = await raise();          // 무대를 짓다 넘어졌어도 연 그림판은 놓는다
   if (!stage) { root.dataset.state = 'none'; $('.b-front').textContent = T.noStage; root.addEventListener('click', (e) => { if (e.target.closest('[data-do=leave]')) leave(); }); return { pause() {}, resume() {}, leave }; }
 
   // ── 고른 것 ──

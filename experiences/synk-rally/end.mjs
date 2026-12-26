@@ -16,7 +16,7 @@ export function ending(el, { lap, g, lang, calm, dict, sound, all, time, before,
   const hint = T(all ? 'full' : 'tap'), fill = (into, p) => { into.className = 'r-line word'; into.replaceChildren(...keysOf(p).map((key) => { const pair = document.createElement('span'), b = document.createElement('b'), s = document.createElement('span'); pair.className = 'r-pair'; b.className = 'r-ko'; b.textContent = WORDS[key].ko; s.textContent = dict.mean(key); pair.append(b, s); return pair; })); };          // 말과 뜻은 한 덩이라, 줄은 덩이 사이에서만 바뀐다
   /** 글 칸은 이 판에서 가장 긴 말과 뜻에 맞춰 미리 잡고, 지도는 남은 자리에 맞춘다. 등을 누를 때마다 단추가 오르내리거나 글에 덮이지 않는다 */
   function room() { const probe = document.createElement('p'); probe.style.cssText = `position:absolute;visibility:hidden;min-height:0;width:${foot.clientWidth}px`; probe.className = 'r-line'; probe.textContent = hint; foot.append(probe); const tall = () => Math.ceil(probe.getBoundingClientRect().height); let top = tall(); for (const p of new Map(rows.map((r) => [keysOf(r.part).join(), r.part])).values()) { fill(probe, p); top = Math.max(top, tall()); } probe.remove(); line.style.minHeight = `${top}px`; const s = getComputedStyle(box); return foot.offsetHeight + ['paddingTop', 'paddingBottom', 'rowGap'].reduce((n, k) => n + (parseFloat(s[k]) || 0), 6); }
-  function size() { if (!foot.clientWidth) return; const wide = el.clientWidth > el.clientHeight * 1.05, under = room(); map.fit(wide ? Math.min(el.clientWidth * 0.5, (el.clientHeight * 0.92 * W) / H) : Math.min(el.clientWidth * 0.94, ((el.clientHeight - under) * W) / H)); held = -1; }
+  function size() { if (!foot.clientWidth || box.inert) return; const wide = el.clientWidth > el.clientHeight * 1.05, under = room(); map.fit(wide ? Math.min(el.clientWidth * 0.5, (el.clientHeight * 0.92 * W) / H) : Math.min(el.clientWidth * 0.94, ((el.clientHeight - under) * W) / H)); held = -1; }
   const ro = new ResizeObserver(() => map.im && size()); ro.observe(el);
   /** 등 하나를 눌렀다: 그 말을 다시 들려주고 뜻을 보인다 */
   function ask(i) { map.pick(i); held = -1; const p = rows[i].part, call = lap.calls[p.call], S = sound(); let n = 0; while (S?.data.vm[`${call.id}.${n}.calm`]) n++; S?.say(`${call.id}.${n ? (map.passed + i) % n : 0}.calm`, { strong: true }); fill(line, p); }
@@ -31,6 +31,8 @@ export function ending(el, { lap, g, lang, calm, dict, sound, all, time, before,
       if (at >= rows.length && !done) { done = true; passedAt = u; box.dataset.done = '1'; line.textContent = hint; S?.say(all ? 'all.0' : 'left.0', { strong: true }); foot.inert = pins.inert = false; if (keyed?.()) btn.focus({ preventScroll: true }); }
       if (moving || held !== 0 || (all && u - passedAt < 1.4)) { map.paint(at, all && done ? smooth((u - passedAt) / 1.2) : 0); held = 0; } foot.style.opacity = done ? String(smooth((u - passedAt) / 0.35).toFixed(3)) : '0';
     },
+    /** 나가는 동안 세워 둔다. 더는 눌리지도, 자리에 맞춰 다시 그려지지도 않는다 */
+    still() { ro.disconnect(); box.inert = pins.inert = true; },
     close() { ro.disconnect(); map.close(); box.remove(); },
   };
 }
