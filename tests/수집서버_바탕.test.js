@@ -106,12 +106,12 @@ test('한국 시각: 시간대(TZ)와 상관없이 날짜 · 때 · 회차 표�
   }
 });
 
-test('예약표: 목록.json의 일 30개(12-18 강사 모집 넷 더함)가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
+test('예약표: 목록.json의 일 31개(12-18 강사 모집 넷, 12-26 새 공모 글 읽기 더함)가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
   const { 목록읽기, 회차들, 최근회차, 마감시각 } = await 부르기('lib/목록.mjs');
   const { 서울에서 } = await 부르기('lib/바탕.mjs');
   const 목록 = 목록읽기();
-  assert.equal(목록.length, 30);
-  assert.equal(new Set(목록.map((j) => j.id)).size, 30);
+  assert.equal(목록.length, 31);
+  assert.equal(new Set(목록.map((j) => j.id)).size, 31);
   for (const job of 목록) {
     assert.ok(fs.existsSync(path.join(코드, job.prompt)), `${job.id} 요청문`);
     assert.ok(fs.existsSync(path.join(코드, '조건표', `${job.section}.md`)), `${job.section} 조건표`);
@@ -140,12 +140,21 @@ test('예약표: 목록.json의 일 30개(12-18 강사 모집 넷 더함)가 꼴
   assert.equal(최근회차(공모, 서울에서('2026-12-03', '10:29')), 서울에서('2026-12-02', '10:30'));
   assert.equal(최근회차(공모, 서울에서('2026-12-03', '10:30')), 서울에서('2026-12-03', '10:30'));
   assert.equal(마감시각(공모, 서울에서('2026-12-03', '10:30')), 서울에서('2026-12-03', '12:30'));
+  // 새 공모 글 읽기(12-26): 밤 목록 보기가 담은 글을 GPT가 읽고, 남은 글은 아침에 제미나이 공모 조사가 대신 읽는다
+  const 읽기 = 목록.find((j) => j.id === 'contest-read-gpt');
+  assert.deepEqual([읽기.section, 읽기.lane, 읽기.export, 읽기.schedule, 읽기.list], ['contest', 'gpt', 'contest-report', { times: ['06:20', '13:00', '22:45'], weekdays: null }, { main: true, max: 30 }]);
+  assert.deepEqual(목록.filter((j) => j.list).map((j) => [j.id, j.list.olderMin]), [['contest-read-gpt', undefined], ['contest-gemini', 600]]);
   // 틀린 예약표로는 돌지 않는다
   const dir = 임시(t);
   const raw = JSON.parse(fs.readFileSync(path.join(코드, '목록.json'), 'utf8'));
   raw.jobs[0] = { ...raw.jobs[0], lane: 'docs' };
   fs.writeFileSync(path.join(dir, '목록.json'), JSON.stringify(raw));
   assert.throws(() => 목록읽기(path.join(dir, '목록.json')), /lane/);
+  for (const list of [{}, { max: 0 }, { max: 3, olderMin: '600' }, { max: 3, main: false }]) {
+    raw.jobs[0] = { ...raw.jobs[0], lane: raw.jobs[0].who, list };
+    fs.writeFileSync(path.join(dir, '목록.json'), JSON.stringify(raw));
+    assert.throws(() => 목록읽기(path.join(dir, '목록.json')), /list/, JSON.stringify(list));
+  }
 });
 
 test('가리기: 메일 · 전화 · 주민번호 꼴만 가리고 날짜 · 금액 · 공고번호는 남기며, 두 번 걸어도 같다', async () => {

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { files } from '../../play-common/me/build.mjs';
 import { build } from '../build.mjs';
 import {
   GIFT_FORM_URL,
@@ -22,7 +23,8 @@ const out = fs.mkdtempSync(path.join(tmp, 'name-mn-'));
 const copy = path.join(out, 'copy');
 console.log('QA', path.relative(root, out));
 공개사본({ 원본: build(path.join(out, 'dist')), 기준: path.join(root, 'tools/사이트방문/site-visit-scope.json'), 경로: prefix, 출력: copy });
-const mime = { '.html':'text/html', '.css':'text/css', '.mjs':'text/javascript', '.woff2':'font/woff2', '.webp':'image/webp' };
+const me = files(); // SYNK 앱들이 함께 부르는 /assets/me/
+const mime = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.mjs':'text/javascript', '.woff2':'font/woff2', '.webp':'image/webp' };
 const sample = ['Анужин', 'Наран', 'Туул', 'Отгонбаясгалан', 'Мөнхнасанбаяржаргал'];
 const visit = process.env.SYNK_VISIT_ASSET ? fs.readFileSync(process.env.SYNK_VISIT_ASSET,'utf8') :
   "export const FORM={action:'https://docs.google.com/forms/d/e/test/formResponse',record:'entry.1'};export const counting=()=>true;export const pageOf=href=>new URL(href).pathname;";
@@ -114,6 +116,7 @@ async function check(width,rapid) {
     }
     if(url.origin===site) {
       if(url.pathname==='/assets/v10/visit-count.js') return send(visit,'text/javascript');
+      if(url.pathname.startsWith('/assets/me/') && me[path.basename(url.pathname)]) return send(me[path.basename(url.pathname)],mime[path.extname(url.pathname)]);
       if(url.pathname==='/reserve/') return send('<!doctype html><title>OK</title>','text/html');
       if(url.pathname==='/favicon.ico') return route.fulfill({status:204});
       if(rapid && url.pathname===prefix+'core-action.mjs') await new Promise(r=>setTimeout(r,550));
@@ -125,8 +128,16 @@ async function check(width,rapid) {
     errors.push('unexpected '+url.pathname);
     return route.abort();
   });
+  // 고르신 이름은 이 기기의 상자(synk.me.v1)에 한 줄만 남는다. 그 줄을 뺀 저장 칸과 주소 어디에도 이름이 없어야 한다
   async function storageState() {
-    return page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,location.href]));
+    return page.evaluate(()=>{
+      const kept={...localStorage}, box=JSON.parse(kept['synk.me.v1']??'null');
+      if(box) {
+        for(const row of Object.keys(box.rows)) if(row.startsWith('name|name|')) delete box.rows[row];
+        kept['synk.me.v1']=JSON.stringify(box);
+      }
+      return JSON.stringify([kept,sessionStorage,location.href]);
+    });
   }
   async function checkData(before='') {
     const after=await storageState();

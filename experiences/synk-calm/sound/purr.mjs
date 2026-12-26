@@ -131,7 +131,7 @@ export class PurrSound extends Parts {
     h.vl.gain.setTargetAtTime(s * 0.55 * press, t, 0.06);
     h.hi.to(1500 + 2000 * k + 1000 * quick, t, 0.05);
     h.mid.to(380 + 420 * k + 320 * quick, t, 0.06);
-    h.p.pan?.setTargetAtTime((x - 0.5) * 1.1, t, 0.08);
+    this.lean(h.p, x);
   }
 
   /**

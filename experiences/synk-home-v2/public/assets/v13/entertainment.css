@@ -69,7 +69,7 @@ video[data-src].on{opacity:1}
 .life .big3{font-weight:700;font-size:var(--big);letter-spacing:-.06em;line-height:1;white-space:nowrap;padding:.1em 0 .42em;margin-left:calc(var(--pad) - .04em)}
 .walk{display:flex;height:calc(100vh - 88px - var(--big)*1.52);height:calc(100svh - 88px - var(--big)*1.52);min-height:460px}
 .walk a{position:relative;flex:1 1 0;min-width:0;overflow:hidden;color:#fff;transition:flex-grow .6s cubic-bezier(.25,.8,.25,1)}
-.walk a.on{flex-grow:2.1}
+.walk a.on{flex-grow:var(--wide,2.1)}
 .walk img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--x) 50%}
 .walk a::after{content:'';position:absolute;inset:auto 0 0;height:46%;background:linear-gradient(to top,rgba(6,9,15,.62),transparent)}
 .walk h3{position:absolute;z-index:1;left:24px;bottom:22px;font-weight:700;font-size:min(3.3vw,58px);letter-spacing:-.055em;line-height:1.05;white-space:nowrap}
@@ -120,7 +120,9 @@ video[data-src].on{opacity:1}
 :lang(en) .life{--big:min(5vw,12vh);--big:min(5vw,12svh)}
 :lang(en) .wall p{font-size:min(1.72vw,29px);line-height:1.26;letter-spacing:-.03em}
 :lang(en) .wall b{font-size:min(3.3vw,68px)}
-:lang(en) .walk h3{font-size:min(2.9vw,52px)}
+:lang(en) .walk h3{font-size:min(calc(2.8vw - 4px),52px)}
+/* 한 칸을 넓혀 볼 때 좁아지는 옆 칸에서 Career in Korea가 잘리지 않게, 한국어보다 덜 넓힌다 */
+:lang(en) .walk{--wide:1.8}
 
 /* 눕힌 휴대폰: PULSE 칸을 길게 세우고, 칸 제목을 덮는 긴 영어 앱 이름은 세운 휴대폰처럼 사진 아래에 둔다 */
 @media (max-width:1000px) and (orientation:landscape){

@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { files } from '../../play-common/me/build.mjs';
 import { syncStudyData } from '../sync-data.mjs';
 
 syncStudyData();
@@ -26,6 +27,7 @@ const source = path.resolve(import.meta.dirname, '..');
 const output = path.resolve(source, '../../.tmp/study-cost-check-qa');
 const site = new URL('https://synk.im/study-abroad/check/');
 const mimes = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const ME = files(); // SYNK 앱들이 함께 부르는 /assets/me/
 const LOCALES = { ko: 'ko-KR', en: 'en-US', mn: 'mn-MN' };
 fs.mkdirSync(output, { recursive: true });
 for (const f of fs.readdirSync(output)) if (/\.(png|json)$/.test(f)) fs.rmSync(path.join(output, f));
@@ -49,6 +51,8 @@ async function open({ width, locale, storageBlocked = false, clipboard = false }
   await context.route('**/*', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
+    const shared = url.origin === site.origin && url.pathname.startsWith('/assets/me/') && ME[path.basename(url.pathname)];
+    if (shared) return route.fulfill({ contentType: mimes[path.extname(url.pathname)], body: shared });
     // 공개 사본 생성기가 붙이는 방문 송신 파일은 원본에 없다. 이 화면이 직접 부르는 자산만 원본에서 낸다.
     if (req.method() !== 'GET' || url.origin !== site.origin || !url.pathname.startsWith(site.pathname)) {
       errors.push('unexpected request ' + req.method() + ' ' + url.href);

@@ -33,6 +33,8 @@ const sessions=new Map();
 let speakingHost=null;
 // Atlas 엔진의 입구와 판 묶음(/atlas/ — 공개 사이트와 같은 자리). 다른 판을 열어 볼 때만 SYNK_ATLAS_DEV_OUT에 그 묶음 폴더를 준다.
 const atlasOut=process.env.SYNK_ATLAS_DEV_OUT||await import('./local-atlas.mjs').then(m=>m.localAtlas()).catch(error=>{console.error(`Atlas 엔진을 짓지 못했다: ${error?.stack||error}`);return null;});
+// SYNK 앱들이 함께 쓰는 상자(/assets/me/). 지은 폴더(play-common/me/dist)는 git에 없으므로 여기서 지어 낸다.
+const meOut=await import('./local-atlas.mjs').then(m=>m.localMe()).catch(error=>{console.error(`SYNK 앱들이 함께 쓰는 상자를 짓지 못했다: ${error?.stack||error}`);return null;});
 // Atlas 새 기록 길 리허설(재설계 단계 4 ④ — 단계4_계획 §18-2 11): 합성 계정마다 메모리에서 talk와 같은 검사 · 같은 서버 접기로 답한다(rehearsal-trail.mjs).
 // 엔진은 브라우저가 받는 그 묶음(atlasOut). 스위치는 SYNK_WORLD_ATLAS_TRAIL(기본 on · off · player-a 같은 쉼표 목록).
 // 처음 판 파일은 자료 폴더에 묶는다(town과 같은 꼴) — 저장소 폴더에 하나면 다른 자료 폴더로 함께 켠 리허설 서버가 서로의 판을 덮었다(Fable 5.2 합친 끝 판 넘친 #25).
@@ -123,8 +125,7 @@ const server=http.createServer(async(req,res)=>{
   // 앱 안 실전 모의(world-full-mock.mjs): 공개본처럼 같은 출처의 /korean/topik-mock/에서 웹 시험장 빌드(experiences/topik-mock/dist)만 낸다. 원천 · 검수 · 시안은 내지 않는다.
   else if(pathname.startsWith('/korean/topik-mock/')){base=path.resolve(root,'../topik-mock/dist');pathname=pathname.slice('/korean/topik-mock'.length);}
   else if(pathname==='/assets/launch-notice.js'){base=path.resolve(root,'../launch-notice');pathname='/launch-notice.js';}
-  // SYNK 앱들이 함께 쓰는 상자: node experiences/play-common/me/build.mjs로 지은 것만 낸다. 아직 짓지 않았으면 없는 채로 열린다.
-  else if(/^\/assets\/me\/[a-z0-9.-]+$/i.test(pathname)){base=path.resolve(root,'../play-common/me/dist/assets/me');pathname=pathname.slice('/assets/me'.length);}
+  else if(/^\/assets\/me\/[a-z0-9.-]+$/i.test(pathname)&&meOut){base=meOut;pathname=pathname.slice('/assets/me'.length);}
   else if(allowedGames.has(first)){base=path.resolve(root,'..',first);pathname=pathname.slice(first.length+1);}
   // 내 위치 짧은 진단의 낱말 듣기(world-diagnostic-items.mjs): 레이싱은 게임 폴더를 열지 않고 낱말 녹음만 내준다.
   else if(/^\/korean-racing\/assets\/narration\/w\d{4}\.mp3$/.test(pathname)){base=path.resolve(root,'../korean-racing');pathname=pathname.slice('/korean-racing'.length);}

@@ -90,7 +90,7 @@ export class WindSound extends Parts {
     const t = this.now;
     this.rubV.gain.setTargetAtTime(Math.min(1, speed / 700) ** 0.8 * 0.22, t, 0.08);
     this.rubF.to(600 + Math.min(700, speed * 0.8), t, 0.1);
-    this.rubP.pan?.setTargetAtTime((x - 0.5) * 1.1, t, 0.08);
+    this.lean(this.rubP, x);
   }
 
   touch() { this.tap(104, 58, 0.16, 0.36); }

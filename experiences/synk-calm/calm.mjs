@@ -47,16 +47,16 @@ export function mountCalm(root) {
   root.innerHTML = `${homeMarkup({ platform })}${roomMarkup()}${sheetsMarkup()}`;
   const $ = (id) => root.querySelector(`#${id}`);
 
+  const quiet = window.matchMedia('(prefers-reduced-motion: reduce)');
   const app = {
     root, sound, session, storage, platform, now,
     view: 'home',
-    still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    get still() { return quiet.matches; }, // 움직임 줄이기. 앱을 연 뒤에 켜도 곧바로 따른다
     fast: globalThis.__synkCalmClock !== undefined,
     protocol: () => session.getState().protocol,
     /** 장면마다 고른 길이(초). 고른 적이 없으면 그 장면에 권하는 길이 */
     lengthOf: (scene) => storage.getPrefs().length[scene] ?? null,
     remember: (partial) => storage.savePrefs(partial),
-    stillOf: (id, phone) => app.home.stillOf(id, phone),
   };
 
   // ---------------------------------------------------------------- 화면 바깥의 빛: 상태 줄과 주소창이 화면의 위아래 끝을 따른다
@@ -132,7 +132,7 @@ export function mountCalm(root) {
     const which = scene || kept.scene[id] || getRoom(id).best || sceneOfHour(new Date().getHours());
     const cover = bare ? null : app.home.open(id, grow && app.view === 'home', shell.snap());
     const opened = shell.enter(id, { scene: which, length: length ?? kept.length[which] ?? null, grown: !bare });
-    if (!(await opened)) { if (cover && app.view === 'home') cover.reveal(); return false; }
+    if (!(await opened)) return false;
     await cover?.covered;
     if (app.view === 'home') return false; // 자라는 동안 되돌아갔다
     cover?.reveal();
@@ -143,10 +143,11 @@ export function mountCalm(root) {
 
   app.goHome = () => {
     if (app.view === 'home') return;
+    const { step } = shell.S;
     app.sheets.close({ restoreFocus: false });
     app.setView('home');
     shell.leave();
-    app.home.back();
+    app.home.back(root.dataset.room, step);
     prime(400);
   };
   /** 한 단계 되돌아간다. 숨을 쉬는 중이거나 끝 화면이면 그 방의 고르는 화면으로, 고르는 화면이면 첫 화면으로. to가 0이면 어디서든 첫 화면까지 */
