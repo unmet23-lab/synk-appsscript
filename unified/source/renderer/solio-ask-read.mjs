@@ -294,12 +294,13 @@ export function askRead(raw, note, today, sample = null, shot = false, own = '')
   if (!v.price) v.price = sample ? sample.price : maybe.item && maybe.price ? String(maybe.price) : '';
   if (!v.count && maybe.count) v.count = String(maybe.count);
   if (!v.time) v.time = timeGuess(text);
-  // like는 가격을 빌려 온 가격표의 이름이다
-  const base = { item: v.item, price: v.price, like: way === 'front' && v.price ? listed : '', open: asks.filter(k => k === 'item' || k === 'price') }, week = !sample && way !== 'other' && list(note?.days).length ? { days: note.days, off: list(note.off), base, way: !!way } : null, to = dayPrice(week, own || v.date, own ? '' : text) || base;
+  // like는 가격을 빌려 온 가격표의 이름이다. 모르는 말이 섞여 다 읽지 못한 가격표에서 찾은 값(loose)도 어디 것인지 말한다
+  const base = { item: v.item, price: v.price, like: (way === 'front' || note?.loose) && v.price ? listed : '', open: asks.filter(k => k === 'item' || k === 'price') }, week = !sample && way !== 'other' && list(note?.days).length ? { days: note.days, off: list(note.off), base, way: !!way } : null, to = dayPrice(week, own || v.date, own ? '' : text) || base;
   Object.assign(v, { item: to.item, price: to.price });
   asks = ASK_FIELDS.filter(k => asks.includes(k) || to.open.includes(k));
   const blank = asks.filter(k => !v[k]), guessed = ['item', 'count', 'date', 'time'].filter(k => v[k] && (k === 'item' ? asks.includes(k) : !f[k]) && (k !== 'count' || !!maybe.count));
-  return { values: v, asks, like: to.like, apart: !!to.apart, plus: !!note?.plus && !!v.item && !v.price, steps: !!note?.steps && !!v.item && !v.price, moved: to.price !== base.price, week, per: sample || way === 'other' ? '' : str(note?.per), title: askTitle(blank), blank, guessed };
+  // sheet는 가격을 여쭐 때 곁에 보여 드릴, 사장님이 적어 두신 가격표다. rough면 모르는 말이 섞여 다 읽지 못한 것이다
+  return { values: v, asks, loose: !!note?.loose && !!v.price, sheet: sample ? '' : str(note?.sheet), rough: !sample && note?.rough === true, like: to.like, apart: !!to.apart, plus: !!note?.plus && !!v.item && !v.price, steps: !!note?.steps && !!v.item && !v.price, moved: to.price !== base.price, week, per: sample || way === 'other' ? '' : str(note?.per), title: askTitle(blank), blank, guessed };
 }
 /* 되풀이 주문의 견적은 다음 달이나 그다음 달 회차(cycle)의 것일 수 있다. 「25일」은 그 회차의 달에서 세고, 어느 주인지 알 수 없는 「토요일」이나 「내일」은 비워 둔다 */
 function dayIn(text, today, cycle) {
@@ -318,5 +319,5 @@ export function askNote(raw, note, today, { again = false, shot = false, keep = 
   const all = r ? r.guessed : ['date', 'time'].filter(k => v[k]), guessed = all.filter(k => !keep.includes(k)), plain = !!r && !f.count && !!v.count && !all.includes('count') && !keep.includes('count');
   // 짐작한 품목이면 가격도 그 품목의 것이다. 가격표에 없거나 덧붙는 값이 있으면 비운다
   const put = names => ({ ...f, ...Object.fromEntries(names.map(k => [k, v[k]])), ...(names.includes('item') || r?.moved ? { price: Number(v.price) || null } : {}) });
-  return { ...note, like: guessed.includes('item') || r?.moved ? r?.like || '' : '', apart: !!r?.apart, week: r?.week || null, fields: put([...guessed, ...(plain ? ['count'] : [])]), heard: put(all), unread: unread.filter(k => !all.includes(k)), guessed, plain };
+  return { ...note, loose: !!r?.loose && guessed.includes('item'), sheet: r ? r.sheet : '', like: guessed.includes('item') || r?.moved ? r?.like || '' : '', apart: !!r?.apart, week: r?.week || null, fields: put([...guessed, ...(plain ? ['count'] : [])]), heard: put(all), unread: unread.filter(k => !all.includes(k)), guessed, plain };
 }

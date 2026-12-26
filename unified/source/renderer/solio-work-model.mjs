@@ -57,10 +57,10 @@ export const unitKo = per => (per === '인' ? '명' : /^(?:ea|pcs|갠)$/i.test(s
 export const countKo = (n, o) => `${num(n)}${str(o?.unit) || '개'}`;
 /* 주문과 그 품목들에 세는 말(unit)을 붙인다. 그렇게 파는 상품이 없는 가게면 받은 것을 그대로 둔다 */
 const unitsIn = catalog => {
-  const by = new Map(catalog.filter(c => c.per).flatMap(c => [c.item, c.raw].filter(Boolean).map(name => [same(name), unitKo(c.per)])));
+  const by = new Map(catalog.filter(c => c.per).flatMap(c => [c.item, c.raw].filter(Boolean).map(name => [same(name), unitKo(c.per)]))), known = new Set(catalog.map(c => same(c.item))), of = item => by.get(same(item)) || (known.has(same(item)) ? '' : by.get(kinOf([...by.keys()], item)));
   const put = o => {
     if (!o || typeof o !== 'object') return o;
-    const unit = by.get(same(o.item)), next = unit ? { ...o, unit } : { ...o };
+    const unit = of(o.item), next = unit ? { ...o, unit } : { ...o };
     for (const k of ['lines', 'goods', 'returns', 'returnable']) if (Array.isArray(o[k])) next[k] = o[k].map(put);
     for (const k of ['pending', 'amend']) if (o[k]) next[k] = put(o[k]);
     return next;
@@ -79,11 +79,11 @@ const growthOf = g => ({
 const hoursOf = x => ({ saved: !!x.saved, open: str(x.open), close: str(x.close), closed: list(x.closed), holidays: list(x.holidays), leadHours: int(x.leadHours), dayLimit: int(x.dayLimit), hourly: int(x.hourly) || 0, say: str(x.say), old: !!x.old });
 export function readWork(model) {
   const m = model && typeof model === 'object' ? model : {}, d = m.daily && typeof m.daily === 'object' ? m.daily : {};
-  const ledger = d.ledger || {}, finance = d.finance || {}, routine = d.routine || {}, setup = d.setup || {}, saved = setup.saved || {}, unit = unitsIn(list(m.catalog));
+  const ledger = d.ledger || {}, finance = d.finance || {}, routine = d.routine || {}, setup = d.setup || {}, saved = setup.saved || {}, unit = unitsIn([...list(m.units), ...list(m.catalog)]);
   return {
     ready: !!model, shop: str(m.shop), elsewhere: list(m.elsewhere), hours: hoursOf(m.hours && typeof m.hours === 'object' ? m.hours : {}), today: str(ledger.today) || localDay(Date.now()),
     orders: list(m.orders).map(unit), rows: list(ledger.rows).map(unit), external: list(ledger.external), customers: list(ledger.customers), undo: ledger.undo || null, usage: ledger.usage || null,
-    rules: list(m.rules), proposals: list(m.proposals), catalog: list(m.catalog), fees: list(m.fees), tomorrow: str(m.tomorrow), prep: { day: str(m.prep?.day), jobs: list(m.prep?.jobs), needs: list(m.prep?.needs), incomplete: !!m.prep?.incomplete }, profit: str(m.profit), report: str(m.report), options: list(m.options),
+    rules: list(m.rules), proposals: list(m.proposals), catalog: list(m.catalog), fees: list(m.fees), units: list(m.units), tomorrow: str(m.tomorrow), prep: { day: str(m.prep?.day), jobs: list(m.prep?.jobs), needs: list(m.prep?.needs), incomplete: !!m.prep?.incomplete }, profit: str(m.profit), report: str(m.report), options: list(m.options),
     training: m.training && typeof m.training === 'object' ? m.training : null, notice: str(m.notice), mobile: list(d.mobile?.orders),
     finance: { ...finance, rows: list(finance.rows), flow: list(finance.flow), events: list(finance.events), tests: list(finance.tests), omitted: list(finance.omitted), base: finance.base || null, oldCount: finance.oldCount || 0, shortage: finance.shortage || null },
     growth: growthOf(d.growth && typeof d.growth === 'object' ? d.growth : {}),
@@ -631,6 +631,15 @@ const same = s => str(s).normalize('NFKC').replace(/\s/g, '').toLowerCase();
 /* 가격표에서 그 이름의 줄 찾기. raw는 가격표에 적힌 이름이다(「티셔츠 1장」) */
 const listed = (rows, item) => rows.find(c => same(c.item) === same(item)) || rows.find(c => c.raw && same(c.raw) === same(item)) || null;
 export const catalogOf = (w, item) => listed(w.catalog, item);
+/* 「흰색 단체 티셔츠」처럼 가격표의 이름에 말을 덧붙인 품목이면 그 이름. 「티셔츠 세트」는 묶음이라 티셔츠로 세지 않는다 */
+const kinOf = (names, item) => { const it = same(item); return names.filter(n => n.length > 1 && it.includes(n) && !/세트|박스|상자|묶음|팩|봉지|꾸러미/.test(it.replace(n, ' '))).sort((a, b) => b.length - a.length)[0]; };
+/* 그 품목을 세는 말. 다 읽지 못한 가격표에 「12,000원/장」으로 적은 상품(units)도 「장」으로 센다 */
+export const perOf = (w, item) => {
+  const own = catalogOf(w, item) || listed(list(w.units), item);
+  if (own) return unitKo(own.per);
+  const rows = [...w.catalog, ...list(w.units)].filter(c => c.per), kin = kinOf(rows.map(c => same(c.item)), item);
+  return unitKo(rows.find(c => same(c.item) === kin)?.per);
+};
 /* 가격표의 더하는 돈(「토퍼 추가금」, 「배송비」). 만들 물건이 아니라서 비용 줄에 넣는다. 품목으로 넣으면 만드는 수량으로 세어 하루 제작 한도에 걸린다 */
 export const feeOf = (w, item) => listed(w.fees, item);
 /* 더한 줄의 이름을 적거나 고를 때. 「품목 더하기」에서 더하는 돈을 골랐으면 비용 줄로 바꾸고, 이름을 다시 바꾸면 품목으로 돌린다. 「비용 더하기」로 연 줄은 그대로 비용이다.
@@ -724,6 +733,18 @@ export function applyParse(v, note, was = null) {
 const UNREAD = { item: '품목', count: '수량', date: '날짜', time: '시각', price: '가격' };
 /* 가격표에 꼭 같은 이름이 없어 비슷한 상품의 가격을 채웠으면 그 이름을 말한다. 새 견적과 오늘 카드가 함께 쓴다 */
 export const likeWords = name => (name ? `가격은 가격표의 「${name}」 것을 넣었습니다.` : '');
+/* 가격을 여쭐 때 곁에 보여 드리는, 사장님이 적어 두신 가격표. 지금 품목의 이름만 굵게 보이도록 [글, 굵은지]로 가른다. 어느 줄이 이 품목의 것인지는 짐작하지 않는다.
+   「단체티셔츠」라고 붙여 적으셔도 「단체 티셔츠」를 찾는다. 이름 전체가 없으면 크기를 뺀 이름, 그것도 없으면 낱말을 찾는다 */
+const spelled = names => names.map(w => { const cs = [...w.replace(/\s/g, '')]; return cs.length ? (/[a-z\d]/i.test(cs[0]) ? '(?<![a-z\\d])' : '') + cs.map(c => (/[가-힣a-z\d]/i.test(c) ? c : `\\${c}`)).join('\\s*') + (/[a-z\d]/i.test(cs.at(-1)) ? '(?![a-z\\d])' : '') : ''; }).filter(Boolean).sort((a, b) => b.length - a.length).join('|');
+const wordsIn = item => { const all = str(item).normalize('NFKC').match(/[가-힣]+|[a-z]{2,}/gi) || [], long = all.filter(w => w.length > 1); return long.length ? long : all; };
+const findIn = (text, names) => { const p = spelled(names); return p && new RegExp(p, 'i').test(text) ? p : ''; };
+export function sheetBits(sheet, item) {
+  // 보이는 글은 적으신 글자 그대로 둔다(①, ㎡). 자모로 풀린 한글만 모은다
+  const text = str(sheet).normalize('NFC'), name = str(item).normalize('NFKC').trim(), at = findIn(text, [name]) || findIn(text, [name.replace(/\s*\d+\s*[가-힣a-z]*$|\s+(?:[특대중소]형?|미니)$/i, '')]) || findIn(text, wordsIn(name));
+  return at ? text.split(new RegExp(`(${at})`, 'i')).map((s, i) => [s, i % 2 === 1]).filter(([s]) => s) : text ? [[text, false]] : [];
+}
+/* 그 품목이 가격표에 적혀 있는가. 다 읽지 못한 가격표(rough)면 비슷한 이름까지 본다 */
+export const inSheet = (sheet, item, rough = false) => { const text = str(sheet).replace(/[①-⓿❶-➓㉑-㊿]/g, ' ').normalize('NFKC'); return !!(findIn(text, [str(item).normalize('NFKC').trim()]) || rough && findIn(text, wordsIn(item))); };
 /* 요일마다 값이 다른 가게에서 그날의 값을 모를 때, 평소 가격이 있는데도 비워 둔 까닭을 말한다 */
 export const apartWords = on => (on ? '요일에 따라 가격이 다른 것 같아 가격은 비워 두었습니다.' : '');
 /* 토퍼나 레터링처럼 추가금이 적힌 것을 부탁한 글이라 비워 둔 까닭 */
