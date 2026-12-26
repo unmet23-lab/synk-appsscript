@@ -77,9 +77,11 @@ test('받는 날 하루 앞 낮부터 확인 글을 보낼 때가 된다. 확인
   assert.throws(check,/최신 주문/,'두 번 적지 않는다');
   f.undo();
   assert.deepEqual(at('2026-12-23','12:02'),ask,'되돌리면 다시 묻는다');
-  check();f.o.time='16:00';
-  assert.deepEqual(at('2026-12-23','13:00'),ask,'확인한 것은 앞의 시각이다');
-  check();f.o.date='2026-12-25';
+  // 조건을 바꿔 다시 확정하면 그때를 적는다(solio-studio-flow.cjs). 확인한 것은 앞의 약속이다
+  const move=over=>{Object.assign(f.o,over);(f.data.daily.records[id].changes??=[]).push({at:now+day+60000});};
+  check();move({time:'16:00'});
+  assert.deepEqual(at('2026-12-23','13:00'),none,'오늘 다시 정한 약속이다');
+  move({date:'2026-12-25'});
   assert.deepEqual([at('2026-12-23','14:00'),at('2026-12-24','14:00')],[none,ask]);
   assert.deepEqual([at('2026-12-25','09:00'),at('2026-12-26','14:00')],[none,none],'그날이 되면 건네는 일이 맡는다');
   assert.throws(check,/최신 주문/);
@@ -97,15 +99,18 @@ test('오늘 막 정한 약속은 오늘 다시 묻지 않고, 하루 앞이 쉬
   const eve=(over,canon,on,hhmm)=>{const f=fixture({confirmed:true,confirmedAt:now-2*day,...over});Object.assign(f.ctx,{today:on,nowHHmm:hhmm,canon});return f.row().eve;};
   const noon=Date.UTC(2026,11,23,3);
   assert.deepEqual([eve({confirmedAt:noon},{},'2026-12-23','15:00'),eve({confirmedAt:undefined,issuedAt:noon},{},'2026-12-23','15:00'),eve({confirmedAt:noon-day},{},'2026-12-23','15:00')],['','','ask']);
-  // 조건을 바꿔 다시 확정한 주문은 처음 확정한 때가 그대로 남는다. 바꾼 때를 함께 본다
-  const again=at=>{const f=fixture({confirmed:true,confirmedAt:now-2*day});f.data.daily.records={[id]:{version,eve:'2026-12-24 11:00',changes:[{at}]}};Object.assign(f.ctx,{today:'2026-12-23',nowHHmm:'15:00'});return f.row().eve;};
-  assert.deepEqual([again(noon),again(noon-day)],['','ask']);
+  // 조건을 바꿔 다시 확정한 주문은 처음 확정한 때가 그대로 남는다. 바꾼 때를 함께 본다. 확인한 뒤에 옮겼다가 처음 날과 시각으로 돌아와도 새 약속이다
+  const again=(eve,at)=>{const f=fixture({confirmed:true,confirmedAt:now-5*day});f.data.daily.records={[id]:{version,eve,changes:[{at}]}};Object.assign(f.ctx,{today:'2026-12-23',nowHHmm:'15:00'});return f.row().eve;};
+  assert.deepEqual([again(noon-2*day,noon),again(noon-2*day,noon-day),again(noon-day+1,noon-day)],['','ask','done']);
   // 받는 날은 목요일이다. 수요일에 쉬면 화요일 낮부터, 화요일도 쉬면 월요일 낮부터 묻는다
   const shut=pricing=>['2026-12-21 13:00','2026-12-22 11:00','2026-12-22 13:00','2026-12-23 09:00'].map(s=>eve({},{pricing},...s.split(' ')));
   assert.deepEqual(shut('휴무일: 수요일'),['','','ask','ask']);
   assert.deepEqual(shut('휴무일: 화요일, 2026-12-23'),['ask','ask','ask','ask']);
   assert.deepEqual(shut('휴무일: 연중무휴'),['','','','']);
   assert.deepEqual(shut('휴무일: 그때그때 다름'),['','','',''],'쉬는 날을 읽지 못하면 하루 앞만 본다');
+  // 보름 넘게 쉬어도 마지막으로 여는 날 낮부터 묻는다
+  const long='휴무일: '+Array.from({length:16},(_,i)=>new Date(Date.UTC(2026,11,8+i)).toISOString().slice(0,10)).join(', ');
+  assert.deepEqual(['2026-12-06 13:00','2026-12-07 11:00','2026-12-07 13:00','2026-12-08 09:00','2026-12-23 09:00'].map(s=>eve({confirmedAt:now-30*day},{pricing:long},...s.split(' '))),['','','ask','ask','ask']);
 });
 test('확인 글에는 날과 시각, 품목과 수량, 그날까지 받을 돈만 든다',()=>{
   const say=(over={},act=()=>{},canon={})=>{
@@ -128,15 +133,20 @@ test('확인 글에는 날과 시각, 품목과 수량, 그날까지 받을 돈�
 });
 test('일부를 먼저 건넨 주문은 남은 것으로 여쭙고, 남은 약속을 오늘 옮겼으면 오늘은 묻지 않는다',()=>{
   const f=fixture({confirmed:true,confirmedAt:now-2*day}),at=(on,hhmm='13:00')=>{Object.assign(f.ctx,{today:on,nowHHmm:hhmm});return f.row();};
-  f.edit('part',{...yes,date:today,qty:[1],nextDate:'2026-12-23',nextTime:'15:00'});
-  assert.equal(at(today).eve,'','오늘 건네며 남은 날을 정했다');
+  f.edit('part',{...yes,date:'2026-12-21',qty:[1],nextDate:'2026-12-23',nextTime:'15:00'});
+  assert.equal(at(today).eve,'','어제 건넨 것을 오늘 적으며 남은 날을 정했다');
+  f.edit('fixPart',{...yes,index:0,date:'2026-12-20',qty:[1],reason:'날짜 고침'});
+  assert.equal(at(today).eve,'','건넨 날을 고쳐도 남은 날을 정한 때는 그대로다');
+  const [had]=f.data.daily.records[id].parts;f.data.daily.records[id].parts=[{date:had.date,qty:had.qty}];
+  assert.equal(at(today).eve,'ask','앞 판에서 적어 적은 때가 없으면 건넨 날로 본다');
+  f.data.daily.records[id].parts=[had];
   f.edit('visit',{...yes,nextDate:'2026-12-24',nextTime:'15:30',reason:'손님 부탁'});
   const r=at('2026-12-23');
   assert.deepEqual([r.eve,r.draft.split('\n')[1]],['ask','12월 24일 목요일 오후 3시 30분, 앞서 드리고 남은 머그컵입니다.']);
-  f.edit('eve',yes);assert.equal(at('2026-12-23').eve,'done');
-  f.edit('visit',{...yes,nextDate:'2026-12-24',nextTime:'17:00',reason:'손님 부탁'},now+day);
+  f.edit('eve',yes,now+day);assert.equal(at('2026-12-23').eve,'done');
+  f.edit('visit',{...yes,nextDate:'2026-12-24',nextTime:'17:00',reason:'손님 부탁'},now+day+60000);
   assert.equal(at('2026-12-23').eve,'','방금 다시 정한 약속이다');
-  f.edit('visit',{...yes,nextDate:'2026-12-26',nextTime:'17:00',reason:'손님 부탁'},now+day);
+  f.edit('visit',{...yes,nextDate:'2026-12-26',nextTime:'17:00',reason:'손님 부탁'},now+day+60000);
   assert.equal(at('2026-12-25').eve,'ask');
 });
 test('확인할 주문은 오늘 줄 하나로 모인다. 돈을 적을 주문도 함께 서고, 끝낸 것은 셈에 남는다',()=>{

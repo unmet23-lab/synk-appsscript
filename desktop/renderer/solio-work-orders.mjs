@@ -9,7 +9,9 @@ import { phoneActs, phoneFile, phonePanel, phoneSave } from './solio-work-phone.
 import { QUOTE_SOURCE as FORM, quoteActs, quoteEdit, quoteField, quoteMove, quoteView } from './solio-work-quote.mjs';
 
 const isQuote = key => key === 'new' || FORM.test(key), baseOf = key => String(key).replace(FORM, '');
-const mark = r => `${r.key}:${r.version || 0}:${r.amend?.version || 0}:${r.step}`;
+/* 복사한 글이 아직 맞는지 보는 표식. 돈을 적어 글의 금액이 달라지면 앞에 복사한 글은 낡은 것이다 */
+const mark = r => `${r.key}:${r.version || 0}:${r.amend?.version || 0}:${r.step}:${r.draft || ''}`;
+const still = r => w => { const x = rowOf(w, r.key); return !!x && mark(x) === mark(r); };
 const act = (b, r, extra) => ({ ...b, do: b.act, key: r.key, ...extra });
 const plan = (c, r) => orderPlan(r, c.w, { copied: c.s.copied === mark(r), made: !!r.amend && c.s.made === `${r.id}:${r.amend.version}` });
 const copyOf = d => ({ do: 'copyText', text: d.text, ok: '글을 복사했습니다. 손님께 보내 주세요.' });
@@ -228,7 +230,7 @@ const memoOf = (f, r) => { const fresh = f.who === '+' && !!f.code.trim(); retur
 
 /* ── 누른 일 ── */
 /* 본체가 써 둔 글(다시 연락할 글, 확인 글)을 복사한다 */
-const copyDraft = async (c, r) => { if (await c.copy(r.draft)) { c.s.copied = mark(r); c.draw(); } };
+const copyDraft = async (c, r) => { if (await c.copy(r.draft, still(r))) { c.s.copied = mark(r); c.toast(copyOf({}).ok); } };
 const key = r => ({ id: r.id, version: r.version });
 /* 손님의 답과 주소는 손님이 보고 있는 견적의 판으로 주고받는다. 조건을 바꾸는 중이면 바꾼 견적의 것이다 */
 const ask = r => ({ id: r.id, version: r.amend?.version ?? r.version });
@@ -314,7 +316,7 @@ export const ordersActs = {
     if (!askedOf(r, w)) return;
     await c.run(async () => {
       const { response } = await c.studio('link', ask(r), { look: look(r) });
-      if (await c.copy(askText(r, w, response.link))) { c.s.copied = mark(r); c.toast(`${r.amend ? '바꾼 견적 글' : '견적 글'}을 복사했습니다. 손님께 보내 주세요.`); }
+      if (await c.copy(askText(r, w, response.link), still(r))) { c.s.copied = mark(r); c.toast(`${r.amend ? '바꾼 견적 글' : '견적 글'}을 복사했습니다. 손님께 보내 주세요.`); }
     }, '');
   }),
   copyFollow: with_(copyDraft),

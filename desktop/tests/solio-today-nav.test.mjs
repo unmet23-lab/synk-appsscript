@@ -562,13 +562,27 @@ const workBridge = (seed = {}) => {
 };
 const at = h => [h.room().prog, h.room().subnav?.back.key ?? null, h.room().subnav?.here ?? null];
 
-test('앱을 켜 둔 채 낮 12시나 날이 바뀌는 때를 지나면 가게의 줄을 저절로 한 번 다시 읽는다. 읽지 못하면 서 있던 줄을 그대로 두고 1분 뒤에 다시 읽는다', async t => {
-  const clock = { at: new Date(2026, 11, 22, 9).getTime() }, beats = new Set(), x = workBridge();
+/* 앱을 켜 둔 하루. go(날, 시, 분, 초)는 그때까지 시계를 옮기고 [가게를 읽은 횟수, 서 있는 줄]을 준다 */
+async function daylong(t, x) {
+  const clock = { at: new Date(2026, 11, 22, 9).getTime() }, beats = new Set();
   // 저절로 도는 점검도 끝나면 다시 읽는다. 여기서는 꺼 두고 시계만 본다
   const off = { [TODAY_SCHEDULE_KEY + ACCOUNT]: JSON.stringify({ v: 2, on: false, time: '09:00', picked: true, since: clock.at - 3 * D }) };
   const h = await enter(t, { productBridges: { solioOps: x.api } }, { storage: greeted(off), now: () => clock.at, setInterval: fn => { beats.add(fn); return fn; }, clearInterval: fn => { beats.delete(fn); } });
-  const go = async (day, hour, min = 0, sec = 0) => { clock.at = new Date(2026, 11, day, hour, min, sec).getTime(); for (const f of [...beats]) f(); await settle(18); return [x.reads, opsRows(h).length]; };
-  assert.deepEqual([x.reads, opsRows(h).length, beats.size > 0], [1, 2, true]);
+  assert.ok(beats.size > 0);
+  return { h, go: async (day, hour, min = 0, sec = 0) => { clock.at = new Date(2026, 11, day, hour, min, sec).getTime(); for (const f of [...beats]) f(); await settle(18); return [x.reads, opsRows(h).length]; } };
+}
+test('처음에 가게의 줄을 읽지 못했으면 다음 반나절에 저절로 다시 읽는다. 그때도 읽지 못하면 1분마다 다시 읽는다', async t => {
+  const x = workBridge();
+  x.answer = { ok: false };
+  const { h, go } = await daylong(t, x);
+  assert.deepEqual([x.reads, opsRows(h).length, await go(22, 9, 5), await go(22, 11, 59)], [1, 0, [1, 0], [1, 0]], '그 반나절에는 다시 누르실 때까지 기다린다');
+  assert.deepEqual([await go(22, 12), await go(22, 12, 0, 30)], [[2, 0], [2, 0]]);
+  x.answer = null;
+  assert.deepEqual([await go(22, 12, 1), await go(22, 12, 2), await go(22, 23, 59)], [[3, 2], [3, 2], [3, 2]]);
+});
+test('앱을 켜 둔 채 낮 12시나 날이 바뀌는 때를 지나면 가게의 줄을 저절로 한 번 다시 읽는다. 읽지 못하면 서 있던 줄을 그대로 두고 1분 뒤에 다시 읽는다', async t => {
+  const x = workBridge(), { h, go } = await daylong(t, x);
+  assert.deepEqual([x.reads, opsRows(h).length], [1, 2]);
   assert.deepEqual([await go(22, 10), await go(22, 11, 59)], [[1, 2], [1, 2]]);
   x.data = { ...x.data, revision: 'r2', cards: [owed('b1')] };
   assert.deepEqual([await go(22, 12), await go(22, 12, 1), await go(22, 23, 59)], [[2, 1], [2, 1], [2, 1]], '낮에 선 줄이 그 자리에서 바뀌고, 저녁까지 다시 읽지 않는다');

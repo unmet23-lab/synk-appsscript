@@ -197,6 +197,9 @@ test('확인 글의 제목은 건넬 날과 몇 분인지로 부른다. 같은 �
   const [part, paid] = workPack({ id: 'day-eve-20261222', label: '주문 보기', open: { tab: 'orders', id: 'a' }, jobs: [job('a', { count: 3, left: 2, parts: [{ date: '2026-12-20', qty: [1] }] }), job('b', { step: 'paid', paid: null, can: ['deposit', 'payment', 'deliver', 'edit', 'cancel', 'eve'] })] }, TODAY).jobs;
   assert.deepEqual([part.who, part.table.find(([k]) => k === '남은 수량')], ['딸기 케이크 1호 2개', ['남은 수량', '2개']]);
   assert.deepEqual([paid.acts.map(a => a.label), paid.table.at(-1)], [['확인 글 복사', '이미 확인했어요', '바꾸거나 취소한대요', '오늘은 넘기기'], ['받은 돈', '아직 적지 않음']]);
+  // 같은 상품을 같은 시각에 받는 손님은 적어 두신 이름으로 가린다. 보낼 글에는 이름을 넣지 않는다
+  const same = workPack({ id: 'day-eve-20261222', label: '주문 보기', open: { tab: 'orders', id: 'a' }, jobs: ['초록공방', '파랑꽃집', ''].map((code, i) => job('j' + i, { code })) }, TODAY).jobs;
+  assert.deepEqual(same.map(j => [j.lead.split('.')[0], j.draft.text]), [['초록공방 손님께 내일 오후 3시에 건넬 주문입니다', '글'], ['파랑꽃집 손님께 내일 오후 3시에 건넬 주문입니다', '글'], ['내일 오후 3시에 건넬 주문입니다', '글']]);
 });
 
 test('정해 둔 일은 단계를 하나씩 누르지 않고 한 번에 끝내며 다음 차례를 말한다. 되돌리면 눌러 둔 단계까지 그대로 돌아온다', async t => {

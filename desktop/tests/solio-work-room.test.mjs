@@ -1512,6 +1512,49 @@ test('칸을 열어 둔 뒤에 건넨 품목으로도 바꾸기 전과 후를 �
   assert.match(v.text(), /가격 올림, 딸기 케이크 1호/);
 });
 
+test('받는 날을 앞둔 낮에 확인 글이 서고, 복사하면 「확인했어요」로 바뀐다. 두 번 눌러도 확인까지 적지 않고, 남은 금액이 달라지면 앞에 복사한 글을 거둔다', async t => {
+  const s = shop('eve'), o = await booked(s);
+  await s.daily('ledger', { ...ref(o), op: 'payment', paid: 20000, due: '2026-12-24', received: '2026-12-16' });
+  s.to(23, 13);
+  let works = true;
+  const v = await mount(t, s, { copy: () => works, target: { tab: 'orders', id: o.id, seq: 1 } }), group = () => v.row('딸기').closest('section').querySelector('h3').textContent, eve = async () => (await rowsOf(s))[0].eve;
+  const add = async won => { await v.click('받은 돈 적기'); await v.type(`pay:${o.id}|add`, won); await v.click('이렇게 적기'); };
+  assert.deepEqual([v.kick(), group(), v.go().textContent], ['내일 건넬 주문', '지금 할 일1', '확인 글 복사']);
+  await v.click('확인 글 복사');
+  assert.match(v.copied.at(-1), /12월 24일 목요일 오후 3시, 딸기 케이크 1호입니다\.\n남은 금액은 22,000원입니다\./);
+  assert.match(v.toast(), /글을 복사했습니다/);
+  v.go().dispatchEvent(new v.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }));
+  await pause(0);
+  await v.idle();
+  assert.deepEqual([v.go().textContent, await eve()], ['확인했어요', 'ask'], '이어 누른 둘째 누름은 그 자리에 새로 선 단추를 누르지 않는다');
+  await add('5,000원');
+  assert.equal(v.go().textContent, '확인 글 복사', '남은 금액이 달라졌으니 다시 복사한다');
+  works = false;
+  await v.click('확인 글 복사');
+  assert.match(v.root.querySelector('[data-hand]').textContent, /남은 금액은 17,000원입니다/);
+  await add('7,000원');
+  assert.equal(v.root.querySelector('[data-hand]'), null, '낡은 글을 손으로 복사하게 두지 않는다');
+  works = true;
+  await v.click('확인 글 복사');
+  assert.match(v.copied.at(-1), /남은 금액은 10,000원입니다/);
+  await v.click('확인했어요');
+  assert.match(v.toast(), /약속을 확인했다고 적었습니다\.되돌리기/);
+  assert.deepEqual([group(), await eve(), v.btn('확인 글 복사')], ['건넬 예정1', 'done', undefined]);
+  await v.click('되돌리기');
+  assert.deepEqual([v.kick(), group(), await eve()], ['내일 건넬 주문', '지금 할 일1', 'ask']);
+});
+
+test('받은 돈을 적을 주문은 돈이 먼저이고 확인 글은 「더 하기」에 있다. 거기서 복사해도 복사했다고 말한다', async t => {
+  const s = shop('eve-paid'), o = await booked(s);
+  s.to(23, 13);
+  const v = await mount(t, s, { target: { tab: 'orders', id: o.id, seq: 1 } });
+  assert.equal(v.go().textContent, '42,000원 다 받았어요');
+  await more(v, '확인 글 복사');
+  assert.deepEqual([v.copied.length, /글을 복사했습니다/.test(v.toast()), /금액/.test(v.copied[0])], [1, true, false]);
+  await more(v, '약속을 확인했어요');
+  assert.deepEqual([(await rowsOf(s))[0].eve, v.go().textContent], ['done', '42,000원 다 받았어요']);
+});
+
 test('덜 받고 건넨 주문은 받을 날을 정하면 기다리는 중으로 가고, 그날이 되면 여쭐 글과 함께 다시 선다. 받으면 끝난다', async t => {
   const s = shop('owing'), o = await booked(s);
   s.to(24, 15);

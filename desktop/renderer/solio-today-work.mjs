@@ -66,8 +66,10 @@ function orderJob(c, name, j, today) {
   if (name === 'money' && claim.name) table.push([claim.name, won(claim.amount)]);
   if (['hand', 'money', 'eve'].includes(name)) table.push(Number.isSafeInteger(r.paid) ? ['남은 돈', rest > 0 ? won(rest) : '없음'] : ['받은 돈', '아직 적지 않음']);
   if (str(r.terms)) table.push(['조건', r.terms.replace(/\s*\n\s*/g, ' ')]);
-  // 조건이나 받을 돈이 바뀌면 다른 일이다. 오늘은 넘겼어도 다시 선다
-  return { ...base, ...(name === 'eve' ? { on: onShort(r.date, today), by: str(j.code) || j.id } : {}), mark: [r.version, r.date, r.time, r.amount, r.left || 0, name === 'money' ? claim.amount : 0], when: name === 'hand' && !late ? clockKo(r.time) : name === 'money' ? won(claim.amount) : name === 'eve' ? whenOf(r, today) : dayKo(r.date, today), lead: clockKo(p.lead), table,
+  // 조건이나 받을 돈이 바뀌면 다른 일이다. 오늘은 넘겼어도 다시 선다.
+  // 같은 상품을 같은 시각에 받는 손님이 여럿일 수 있어, 확인 글은 적어 두신 손님 이름으로 누구께 보낼지 말한다. 손님께 가는 글에는 이름을 넣지 않는다
+  const whom = name === 'eve' && str(j.code) ? `${str(j.code)} 손님께 ` : '';
+  return { ...base, ...(name === 'eve' ? { on: onShort(r.date, today), by: str(j.code) || j.id } : {}), mark: [r.version, r.date, r.time, r.amount, r.left || 0, name === 'money' ? claim.amount : 0], when: name === 'hand' && !late ? clockKo(r.time) : name === 'money' ? won(claim.amount) : name === 'eve' ? whenOf(r, today) : dayKo(r.date, today), lead: whom + clockKo(p.lead), table,
     draft: p.draft?.text ? { text: p.draft.text, label: p.draft.label } : null, acts };
 }
 function routineJob(c, j, today) {

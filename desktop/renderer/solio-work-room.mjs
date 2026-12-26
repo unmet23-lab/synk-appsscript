@@ -88,13 +88,14 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
   }
   /* 체크처럼 바로 켜지는 일. 여러 개를 잇달아 눌러도 차례대로 보낸다 */
   async function quiet(fn, done) { const mine = s; try { await fn(); } catch (e) { if (!dead && mine === s) fail(e); } finally { if (!dead && mine === s) { done?.(); draw(); } } }
-  /* 복사가 막히면 복사하려던 글 전체를 그 자리에 보이고 미리 골라 둔다. 견적 글은 손님이 답할 주소까지 들어 있어야 쓸 수 있다 */
-  async function copyText(text) {
+  /* 복사가 막히면 복사하려던 글 전체를 그 자리에 보이고 미리 골라 둔다. 견적 글은 손님이 답할 주소까지 들어 있어야 쓸 수 있다.
+     still(w)은 그 글이 아직 맞는지다. 그사이 금액이나 조건이 바뀌면 낡은 글을 거둔다 */
+  async function copyText(text, still = null) {
     const mine = s;
     let ok = false;
     try { ok = copy ? await copy(text) !== false : (await win.navigator.clipboard.writeText(text), true); } catch { ok = false; }
     if (dead || mine !== s) return false;
-    s.hand = ok ? null : { at: here(), text };
+    s.hand = ok ? null : { at: here(), text, still };
     draw();
     if (ok) return true;
     const box = root.querySelector('[data-hand] [data-draft]');
@@ -118,6 +119,7 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
       }
       lastModel = model;
       w = readWork(model);
+      if (s.hand?.still && !s.hand.still(w)) s.hand = null;
     }
     if (w.ready) s.error = '';
     const came = ensure();
@@ -259,11 +261,16 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
     s.toast = null;
     if (await run(() => c.daily('ledger', { op: 'undo', token }), '되돌렸습니다.') && id && s.tab === 'orders' && w.rows.some(r => r.id === id)) c.pick(id);
   }
+  /* 같은 자리를 이어 누르신 둘째 누름이 그사이 바뀐 단추에 닿으면 받지 않는다. 「글 복사」를 두 번 누르신 손이 그 자리에 선 「보냈어요」까지 적는다. 이름이 그대로인 단추(달 넘기기)는 이어 눌러도 된다 */
+  let pressed = '';
   function onClick(e) {
     for (let n = e.target; n && n !== root; n = n.parentNode) {
       const a = actOf(n);
       if (!a) continue;
       if (n.getAttribute('aria-disabled') === 'true' || n.disabled) return;
+      const name = n.getAttribute('aria-label') || n.textContent;
+      if (e.detail > 1 && name !== pressed) return;
+      pressed = name;
       const rowClick = a.do === 'select';
       Promise.resolve(act(a, e)).then(() => { if (!rowClick) keepFocus(); }).catch(fail);
       if (!rowClick) keepFocus();

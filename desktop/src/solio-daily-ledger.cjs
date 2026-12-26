@@ -33,8 +33,8 @@ const moneyOf=(o,r,today)=>!Number.isSafeInteger(r.paid)?'paid':r.paid<worth(o,r
 // 일부를 먼저 건넨 주문은 남은 것을 건네기로 한 때를 본다
 const visit=(o,r)=>({date:r.nextVisit?.date||o.date,time:r.nextVisit?.time||o.time});
 // 약속을 잊고 안 오시는 손님이 없게, 받는 날 하루 앞 낮부터 확인 글을 보낼 때(ask)가 된다. 이미 확인한 약속이면 done이다(2026-12-26).
-// 그 하루 앞에 가게가 쉬면 그 앞의 여는 날부터 선다. 오늘 막 정한 약속(오늘 확정했거나, 바꾼 조건으로 다시 확정했거나, 남은 것을 건넬 날을 정했다)은 그날 다시 묻지 않는다.
-// 확인한 약속은 그 날과 시각으로 적어 두므로(r.eve), 뒤에 날이나 시각을 옮기면 저절로 다시 묻는다
+// 그 하루 앞에 가게가 쉬면 그 앞의 여는 날부터 선다. 오늘 막 정한 약속은 그날 다시 묻지 않는다.
+// 확인한 때(r.eve)가 지금 약속을 정한 때보다 뒤여야 확인한 것이다. 그래서 날이나 시각을 옮기면, 옮겼다가 처음 시각으로 돌아와도, 저절로 다시 묻는다
 const NOON='12:00',dayBefore=d=>new Date(Date.parse(d)-day).toISOString().slice(0,10);
 function shutDays(ctx){
   let days=[];
@@ -42,15 +42,19 @@ function shutDays(ctx){
   try{days=settings(ctx).days;}catch{}
   return d=>days.includes(d)||days.includes('일월화수목금토'[new Date(d).getUTCDay()]+'요일');
 }
+// 지금 약속을 정한 때. 예약을 확정했거나, 조건을 바꿔 다시 확정했거나, 일부를 건네며 남은 것을 건넬 날을 정했거나, 그 날을 옮긴 때 가운데 마지막이다.
+// 앞 판에서 적은 부분 납품에는 적은 때(at)가 없어 건넨 날로 본다
+const agreedAt=(o,r)=>Math.max(o.confirmedAt||o.issuedAt||0,...[...(r.changes||[]),...(r.parts||[]),...(r.residualChanges||[]),...(r.partEdits||[]).filter(e=>e.op==='visit')].map(e=>e.at??Date.parse(e.date)));
 function eveOf(ctx,o,r,shut){
-  const {today,nowHHmm}=ctx,{date,time}=visit(o,r);
+  const {today,nowHHmm}=ctx,{date}=visit(o,r);
   if(!o.confirmed||o.cancelled||o.pending||r.proposal||r.delivered||date<=today)return '';
-  if(r.eve===date+' '+time)return 'done';
+  const at=agreedAt(o,r);
+  if(r.eve>at)return 'done';
+  // 받는 날 바로 앞의 여는 날을 오늘까지 거슬러 찾는다. 오늘부터 받는 날까지 내내 쉬면 그 여는 날은 이미 지났다
   let from=dayBefore(date);
-  for(let n=0;n<14&&shut(from);n++)from=dayBefore(from);
-  if(today<from||today===from&&!(nowHHmm>=NOON))return '';
-  const made=[{at:o.confirmedAt||o.issuedAt},...(r.changes||[]),...(r.residualChanges||[]),...(r.partEdits||[]).filter(e=>e.op==='visit')].map(e=>localDay(new Date(e.at)));
-  return made.includes(today)||r.parts?.at(-1)?.date===today?'':'ask';
+  while(from>today&&shut(from))from=dayBefore(from);
+  if(from>today||!shut(today)&&!(nowHHmm>=NOON))return '';
+  return localDay(new Date(at))===today?'':'ask';
 }
 // 손님께 보낼 확인 글. 물건을 파는 가게도 예약을 받는 가게도 그대로 보낼 수 있는 말이고, 하루 뒤에 읽으실 수도 있어 「내일」이라고 하지 않고 날과 요일로 적는다. per는 그 상품을 세는 말이다.
 // 돈은 그날까지 받을 것만 말한다. 받은 돈을 아직 적지 않았으면 얼마가 남았는지 모르고, 받는 날 뒤에 받기로 한 돈은 이 글에서 여쭐 것이 아니다
@@ -289,7 +293,7 @@ function modify(ctx,data,v,now){
   }else if(v.op==='part'){
     check(o.confirmed&&v.approved===true);
     check(!o.pending,'바꾸는 중인 조건이 있습니다. 변경안을 먼저 정한 뒤 적어 주세요.');
-    fulfill.part(ctx,data,o,r,v);
+    fulfill.part(ctx,data,o,r,v,now);
     data.extended=true;
   }else if(v.op==='link'){
     check(v.code===''||people.some(c=>c.code===v.code));
@@ -320,8 +324,7 @@ function modify(ctx,data,v,now){
     r.follow=v.result;r.followAsked=proof.asked||0;
   }else if(v.op==='eve'){
     check(eveOf(ctx,o,r,shutDays(ctx))==='ask'&&v.approved===true);
-    const {date,time}=visit(o,r);
-    r.eve=date+' '+time;
+    r.eve=now;
   }else if(v.op==='cancel'){
     check(!o.pending,'바꾸는 중인 조건이 있습니다. 변경안을 먼저 정한 뒤 취소해 주세요.');
     check(!r.parts?.length&&!r.returns?.length,'일부를 건넨 주문입니다. 남은 것을 하지 않기로 한 것으로 적어 주세요.');
