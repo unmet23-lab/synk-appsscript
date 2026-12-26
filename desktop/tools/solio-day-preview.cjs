@@ -81,7 +81,7 @@ function realEar() {
   const { createKit, createTranscriber } = require('../src/solio-call-stt.cjs'), kit = createKit({ dir: path.resolve(dir), keep: true }), t = createTranscriber({ kit, ffmpeg: null, topics: () => null });
   return { ready: async how => { const why = await kit.prepare(how); return why === 'ready' ? true : { why }; }, dictate: t.dictate };
 }
-/* 날마다 제 일정을 갖는다. 하루를 새로 열면(fresh) 새로 서고, 저녁과 다음 날 아침은 앞서 연 그대로 잇는다 */
+/* 날마다 제 일정을 갖는다. 하루를 새로 열면(fresh) 새로 서고, 저녁과 다음 날 아침(night)은 한 일정을 함께 쓰며 앞서 연 그대로 잇는다 */
 function moonHost(day, at, fresh = false) {
   if (at) moonAt = at;
   if (fresh || !moons.has(day)) moons.set(day, moonBuild(day));
@@ -97,8 +97,8 @@ async function moonBuild(shop) {
   const agenda = createAgenda({ ...seat, canNotify: () => false }), stt = realEar() ?? { ready: async ({ onGet }) => { for (let p = 0; p <= 100; p += 25) { onGet(p); await new Promise(r => setTimeout(r, 60)); } return true; }, dictate: async () => SAID };
   const put = async (title, days_, time) => { const l = await agenda.invoke({ action: 'list', compartment: 'company' }), day = new Date(seat.now() + days_ * D).toLocaleDateString('sv-SE', { timeZone: zone }); await agenda.invoke({ action: 'save', compartment: 'company', session: l.session, revision: l.revision, title, start: Date.parse(`${day}T${time}:00+09:00`), minutes: 60, before: 0, after: 0, notes: '' }); };
   // 가게를 처음 켠 날과 할 일이 없는 날에는 약속도 없다
-  if (['usual', 'busy'].includes(shop)) { back = 2 * D; await put('가온 상담', 1, '15:00'); back = 0; }
-  if (['usual', 'busy'].includes(shop)) for (const [title, days_, time] of [['이지은 전화', 0, '16:00'], ['한빛 유치원 배달', 1, '10:30'], ['다온상점 미팅', 3, '14:00'], ['이지은 찾아가기', 4, '11:00'], ['크림 발주', 7, '14:00']]) await put(title, days_, time);
+  const booked = !['first', 'quiet'].includes(shop); if (booked) { back = 2 * D; await put('가온 상담', 1, '15:00'); back = 0; }
+  if (booked) for (const [title, days_, time] of [['이지은 전화', 0, '16:00'], ['한빛 유치원 배달', 1, '10:30'], ['다온상점 미팅', 3, '14:00'], ['이지은 찾아가기', 4, '11:00'], ['크림 발주', 7, '14:00']]) await put(title, days_, time);
   // 부서와 부서 기능은 두지 않는다. 방을 열고 약속을 보는 데는 들지 않는다
   const none = async () => ({ ok: false, code: 'NOT_AVAILABLE' }), chief = require('../src/solio-chief-host.cjs').createSolioChiefHost({ ...seat, office: { snapshot: none, act: none }, appRoot: APP });
   return { moon: createMoon({ ...seat, stt }), agenda, chief: { invoke: ({ call, input }) => (Object.hasOwn(chief.channelByMethod, call) ? chief[call](input) : { ok: false, code: 'VALUE' }) } };
@@ -155,15 +155,15 @@ function subs(now) {
 }
 
 /* 앱 스크립트보다 먼저 도는 글: 화면의 시계를 가게의 시계에 맞추고, 합성 다리가 부르는 electron을 이 서버로 잇는다 */
-function before(day, at) {
+function before(day, at, seat) {
   const D0 = DAYS[day], keep = { ['synk.solio.today.' + ACCOUNT]: { v: 2, on: true, time: '03:00', since: at - 2 * D, picked: true, last: { startedAt: at - 6 * 36e5, finishedAt: at - 6 * 36e5 + 9e4, how: 'auto', result: 'done' } } };
   if (D0.empty) delete keep['synk.solio.today.' + ACCOUNT];
   return `(()=>{
   const R=Date,by=${at}-R.now();globalThis.Date=class extends R{constructor(...a){if(a.length)super(...a);else super(R.now()+by);}static now(){return R.now()+by;}};
-  const mark='synk.day.preview',day=${JSON.stringify(day)};
+  const mark='synk.day.preview',day=${JSON.stringify(day)},seat=${JSON.stringify(seat)};
   if(sessionStorage.getItem(mark)!==day+'|'+performance.timeOrigin){localStorage.clear();sessionStorage.setItem(mark,day+'|'+performance.timeOrigin);}
   const keep=${JSON.stringify(keep)};for(const [k,v] of Object.entries(keep))localStorage.setItem(k,JSON.stringify(v));
-  const ask=(what,input)=>fetch('/__day/ops',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({day,what,input})}).then(r=>r.json());
+  const ask=(what,input)=>fetch('/__day/ops',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({day,seat,what,input})}).then(r=>r.json());
   const std=(what,asked)=>fetch('/__day/std',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({day,what,asked})}).then(r=>r.json());
   const heard=new Set();let wire=null;
   const hear=(ch,fn)=>{if(ch!=='orb-qa-std-changed')return;heard.add(fn);wire??=Object.assign(new EventSource('/__day/std-news?day='+day),{onmessage:e=>{const value=JSON.parse(e.data);for(const f of heard)f({},value);}});};
@@ -184,12 +184,12 @@ const after = (day, at) => `(()=>{
 })();`;
 
 async function page(day, hour = 0) {
-  const s = await host(day, true), at = Number(s.clock.at) + hour * 36e5;
-  desk(day, at); await moonHost(day, at, !hour);
+  const s = await host(day, true), at = Number(s.clock.at) + hour * 36e5, seat = hour ? 'night' : day;
+  desk(day, at); await moonHost(seat, at, !hour);
   await s.api.snapshot();
   const html = fs.readFileSync(path.join(APP, 'renderer', 'index.html'), 'utf8');
   const fixture = `(function(require,process){${fs.readFileSync(path.join(__dirname, 'orb-face-fixture.cjs'), 'utf8')}\n})(window.__dayRequire,{argv:window.__dayArgv,platform:'win32',versions:{}});`;
-  const put = `<script>${before(day, at)}</script>\n<script>${fixture.replace(/<\/script/g, '<\\/script')}</script>\n<script>${after(day, at)}</script>\n`;
+  const put = `<script>${before(day, at, seat)}</script>\n<script>${fixture.replace(/<\/script/g, '<\\/script')}</script>\n<script>${after(day, at)}</script>\n`;
   return html.replace('<head>', '<head>\n  <base href="/">').replace('<script src="/assets/launcher/engine.js"></script>', put + '<script src="/assets/launcher/engine.js"></script>').replace('<title>솔리오</title>', `<title>솔리오, ${DAYS[day].title}</title>`);
 }
 const body = req => new Promise((ok, no) => { const c = []; let n = 0; req.on('data', b => { n += b.length; if (n > 6e6) { req.destroy(); no(Error('TOO_BIG')); } else c.push(b); }); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); req.on('error', no); });
@@ -200,8 +200,8 @@ http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://127.0.0.1');
     if (req.method === 'POST' && u.pathname === '/__day/ops') {
-      const { day, what, input } = JSON.parse(await body(req));
-      if (what === 'moon') { const h = await moonHost(day); return send(200, 'application/json; charset=utf-8', JSON.stringify(await h[['moon', 'chief'].includes(input.to) ? input.to : 'agenda'].invoke({ ...input.v, ...(typeof input.pcm === 'string' && input.pcm ? { pcm: Buffer.from(input.pcm, 'base64') } : {}) }))); }
+      const { day, seat, what, input } = JSON.parse(await body(req));
+      if (what === 'moon') { const h = await moonHost(seat); return send(200, 'application/json; charset=utf-8', JSON.stringify(await h[['moon', 'chief'].includes(input.to) ? input.to : 'agenda'].invoke({ ...input.v, ...(typeof input.pcm === 'string' && input.pcm ? { pcm: Buffer.from(input.pcm, 'base64') } : {}) }))); }
       if (!DAYS[day]) return send(404, 'application/json', '{"ok":false}');
       const s = await host(day);
       return send(200, 'application/json; charset=utf-8', JSON.stringify(await (what === 'run' ? s.api.run(input) : s.api.snapshot())));
