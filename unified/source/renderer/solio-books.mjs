@@ -13,8 +13,8 @@ export const BOOKS_WEBBOOK = 'https://synk.im/ai/manual/';
 export const BOOKS_COVER = './assets/book_obsidian.webp';
 export const BOOKS_DOWNLOAD_BASE = 'https://workspace.synk.im/api/store/downloads/';
 export const BOOKS_LEAD_BUY = '크몽에서 결제한 뒤 메시지로 받는 코드를 입력하면 이 서재에 책이 열립니다. 매주 새 글을 읽고 작업 폴더도 설치할 수 있습니다.';
-export const BOOKS_COMMON = '어느 구성이든 1년 매주 새 글, PDF\u00a084쪽, 작업 폴더\u00a011종은 모두 포함되며, 직접 도와드리는 범위만 다릅니다.';
-export const BOOKS_LEAD_OWNED = '주간 업데이트와 작업 폴더 11종 설치, AI 직원 바로 실행을 이 자리에서 쓸 수 있습니다.';
+export const BOOKS_COMMON = '어느 구성이든 1년 매주 새 글, PDF\u00a084쪽, 파일\u00a011개가 든 작업\u00a0폴더는 모두 포함되며, 직접 도와드리는 범위만 다릅니다.';
+export const BOOKS_LEAD_OWNED = '주간 업데이트와 작업 폴더 설치, AI 직원 바로 실행을 이 자리에서 쓸 수 있습니다.';
 /* 지금 파는 세 구성. 이름, 설명, 값은 판매 쪽(experiences/synk-ai-book/src/ko)에 공개한 것 그대로다 */
 export const BOOKS_PLANS = Object.freeze([
   Object.freeze({ id: 'year', name: '1년, 매주 새 글', line: '책을 보며 혼자 세팅하고 1년 동안 매주 새 글로 변화를 따라갈 분께 맞습니다.', price: 59000 }),
@@ -43,7 +43,7 @@ export const BOOKS_READER_CHANNELS = Object.freeze([
 ]);
 export const BOOKS_LIGHTS = Object.freeze({ change: '바꾸세요', watch: '지켜보세요', keep: '그대로 두세요' });
 export const BOOKS_UPDATES_TITLE = '이번 주 업데이트';
-export const BOOKS_INSTALL = '내 컴퓨터에 작업 폴더 11종 바로 설치';
+export const BOOKS_INSTALL = '내 컴퓨터에 작업 폴더 바로 설치';
 export const BOOKS_INSTALLING = '작업 폴더를 설치하고 있습니다';
 /* 판매 페이지 */
 export const BOOKS_SALE = 'https://synk.im/ai/book/';
@@ -108,13 +108,13 @@ const NOTICES = Object.freeze({
   OPEN_FAILED: '브라우저를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
   CLAIMED: '서재에 연결했습니다.',
   // 12-09 서재 고도화(네온 확정 문구)
-  READER_CLAIMED: '서재에 연결했습니다. 작업 폴더 11종 바로 설치와 독자 특전 30일이 열렸습니다.',
-  READER_CLAIMED_PLAIN: '서재에 연결했습니다. 작업 폴더 11종 바로 설치와 주간 업데이트를 바로 쓸 수 있습니다.',
+  READER_CLAIMED: '서재에 연결했습니다. 작업 폴더 바로 설치와 독자 특전 30일이 열렸습니다.',
+  READER_CLAIMED_PLAIN: '서재에 연결했습니다. 작업 폴더 바로 설치와 주간 업데이트를 바로 쓸 수 있습니다.',
   READER_SWITCHED: '같은 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨습니다. 남은 기간과 독자 특전은 그대로 유지됩니다.',
   READER_SWITCHED_PLAIN: '같은 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨으며 남은 업데이트 기간은 그대로 유지됩니다.',
   READER_CODE: '입력하신 코드가 맞지 않습니다. 크몽 메시지나 책 부록 2의 영문과 숫자 12자리에 오타가 없는지 다시 확인해 보시기 바랍니다.',
   READER_USED: '이미 다른 계정에 연결된 코드입니다. hello@synk.im으로 알려 주세요.',
-  INSTALLED: '작업 폴더 11종을 설치했습니다. 바로 열어 확인해 보세요.',
+  INSTALLED: '작업 폴더를 설치했습니다. 바로 열어 확인해 보세요.',
   INSTALL_CONFLICT: '선택한 폴더에 같은 이름의 파일이 이미 있습니다. 기존 파일을 보호하려고 설치를 멈췄습니다. 빈 폴더를 골라 다시 시도해 주세요.',
   INSTALL_CANCELLED: '폴더 선택을 취소했습니다.',
   INSTALL_WRITE: '선택한 폴더에 파일을 만들지 못했습니다. 쓰기 권한이 있는 다른 폴더를 골라 주세요.',
