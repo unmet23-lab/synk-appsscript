@@ -119,6 +119,9 @@ const 시작화면 = '<!doctype html><html lang="en"><meta charset="utf-8"><meta
 
 /** 누르면 두 글이 같은 자리에서 0.5초에 걸쳐 바뀐다. 움직임이 어디에 걸렸느냐에 따라 둘이 겹쳐 비치거나, 앞 글이 먼저 비켜선다. */
 const 장면바뀜 = (어디) => 틀(`${단추('다음 장면', "document.querySelectorAll('.장').forEach(x=>x.classList.toggle('켬'))")}<div style="position:relative;height:60px"><p class="장 켬">첫 장면에서 읽는 안내 글입니다</p><p class="장">둘째 장면에서 읽는 다른 글입니다</p></div>`, `<style>.장{position:absolute;margin:0;opacity:0}.장.켬{opacity:1}${어디}{transition:opacity .5s}</style>`);
+/** 먼 자리로 미끄러져 내려가는 링크. 0.2초 뒤의 두 번째 누름은 그 순간 지나가던 링크에 닿아 맨 위에 멈춘다. */
+const 내려가는링크 = 틀(`<p id="위">맨 위입니다</p><a href="#체험" style="display:block;padding:20px 0">무료 체험</a>${'<a href="#위" class="지나감">지나가는 링크</a>'.repeat(20)}<section id="체험" style="height:100vh"></section><script>onscroll=()=>{const 내림=scrollY>innerHeight;document.getElementById('위').textContent=내림?'내려왔습니다':'맨 위입니다';document.getElementById('체험').innerHTML=내림?'<p>케이크를 고릅니다</p><p>문구를 적습니다</p><p>값을 봅니다</p><p>답장을 보냅니다</p>':''}</script>`,
+  '<style>html{scroll-behavior:smooth}.지나감{display:block;height:400px;margin:0 -20px}</style>');
 /** 화면째로 바깥 접수 쪽에 보내는 양식. 기계가 바쁘면 보낸 뒤 길어진 화면을 훑는 사이에 넘어간다. */
 const 늦은접수 = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>x</title><h1>Join the first class</h1><form id="f" method="post" action="https://walk.example/apply"><button>Apply now</button></form><p id="done"></p><script>f.onsubmit=e=>{e.preventDefault();f.querySelector("button").disabled=true;fetch("/api/apply",{method:"POST",body:"x"}).then(()=>{done.innerHTML="We are sending your answers.<br>Please keep this page open.<br>It takes a moment.<div style=height:3000px></div>Thank you for waiting.";setTimeout(()=>f.submit(),900)})}</script>';
 /** 질의가 붙었을 뿐인 링크와, 주소에 담아 보내는 양식 넷(그대로, 새 창으로, 끼운 틀로, POST 양식 안의 GET 단추). 쪽을 떠날 때도 저장을 보낸다. */
@@ -131,7 +134,7 @@ const 미닫이 = 틀(`<main id="판" class="방"><section class="방 검은"><c
 <section class="방 흰"><div role="button" tabindex="-1" aria-label="사진 찍기" class="방 사진" onclick="this.nextElementSibling.textContent='한 장 찍었어요'"></div><p>찍을수록 또렷해져요</p><a href="#컷" onclick="판.dataset.곳='컷';this.previousElementSibling.textContent='눈을 크게 떠 보세요'">한 컷 찍기</a></section></main>`,
 '<style>html,body{height:100%;overflow:hidden}.방{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}.방>p,.방>a{position:absolute;left:20px;bottom:90px;margin:0;width:max-content}.방>a{bottom:40px}.검은{background:#0a0a0a;color:#fff}.검은 a{color:#fff}.흰{background:#fff;transform:translate(50vw,0)}.사진{width:50vw}[data-곳=잔] .흰{transform:translate(100vw,0)}[data-곳=컷] .흰{transform:none}</style>');
 
-const 쪽들 = new Map([['/멀쩡', 멀쩡한화면], ['/미닫이', 미닫이], ['/주소양식', 주소양식], ['/숨은양식', 숨은양식], ['/늦은접수', 늦은접수], ['/덜된글', 틀(`${바꾸는단추}<p>TODO 소개 글 넣기</p>`)], ['/넓어짐', 넓어지는칸], ['/곧바로', 곧바로넓어지는줄], ['/느리게', 느리게넓어지는줄], ['/밀어냄', 밀어내는줄], ['/거듭', 거듭나오는안내], ['/번호만다름', 번호만다른그림], ['/와도안보임', 와도안보이는글], ['/올라옴', 올라오는막대(false)], ['/붙박이글', 올라오는막대(true)], ['/스침', 장면바뀜('.장')], ['/비켜섬', 장면바뀜('.장.켬')], ['/꺼진그림', 틀(`${바꾸는단추}<img src="/꺼짐1"><img src="/꺼짐2"><img src="/꺼짐3">`)], ['/걸친단추', 걸친단추], ['/길어짐', 길어지는화면], ['/짧아짐', 짧아지는화면], ['/시작화면', 시작화면], ['/다음', 틀('<a href="/멀쩡">돌아가기</a>')],
+const 쪽들 = new Map([['/멀쩡', 멀쩡한화면], ['/내려감', 내려가는링크], ['/미닫이', 미닫이], ['/주소양식', 주소양식], ['/숨은양식', 숨은양식], ['/늦은접수', 늦은접수], ['/덜된글', 틀(`${바꾸는단추}<p>TODO 소개 글 넣기</p>`)], ['/넓어짐', 넓어지는칸], ['/곧바로', 곧바로넓어지는줄], ['/느리게', 느리게넓어지는줄], ['/밀어냄', 밀어내는줄], ['/거듭', 거듭나오는안내], ['/번호만다름', 번호만다른그림], ['/와도안보임', 와도안보이는글], ['/올라옴', 올라오는막대(false)], ['/붙박이글', 올라오는막대(true)], ['/스침', 장면바뀜('.장')], ['/비켜섬', 장면바뀜('.장.켬')], ['/꺼진그림', 틀(`${바꾸는단추}<img src="/꺼짐1"><img src="/꺼짐2"><img src="/꺼짐3">`)], ['/걸친단추', 걸친단추], ['/길어짐', 길어지는화면], ['/짧아짐', 짧아지는화면], ['/시작화면', 시작화면], ['/다음', 틀('<a href="/멀쩡">돌아가기</a>')],
   ['/영어', `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>x</title><h1>We make short films</h1><p id="a">지금 바로 문의하세요</p><button type="button" lang="ko" onclick="document.getElementById('b').textContent='짧은 영상을 만듭니다'">한국어</button><p id="b">We also teach.</p><p>Loading dock workers learn Korean here</p><button type="button" onclick="this.nextSibling.textContent='Thank you '+(window.n=(window.n||0)+1)">Say hello</button><p></p>`],
   ['/두번양식', 틀('<form id="f"><button>신청하기</button></form><p id="끝"></p><script>f.onsubmit=e=>{e.preventDefault();fetch("/api/apply",{method:"POST",body:"x"}).then(()=>{document.getElementById("끝").innerHTML="<b id=됨>신청을 받았습니다</b>"})}</script>')],
   // 스크립트로 그리는 앱. 열리고 몇 초는 빈 틀이 화면을 덮는다
@@ -237,6 +240,12 @@ test('누른 직후에만 겹쳐 비치는 글도 찾고, 앞 글이 먼저 비�
   if (브라우저없음) return t.skip(브라우저없음);
   const r = await 걷기(t, [길('스침'), 길('비켜섬')], [390, 1440]);
   assert.deepEqual(r.칸.map((x) => [x.길, x.누름, ...x.흠.map((v) => v.종류)].join(' ')).sort(), ['비켜섬 1', '비켜섬 1', '스침 1 순간 겹침', '스침 1 순간 겹침']);
+});
+
+test('먼 자리로 미끄러져 내려가는 링크를 두 번 눌러 그사이 지나가던 것에 닿은 것은, 되돌아간 것이 아니다', { timeout: 200_000 }, async (t) => {
+  if (브라우저없음) return t.skip(브라우저없음);
+  const r = await 걷기(t, [길('내려감')], [390, 1440]);
+  없어야(r.칸.flatMap((x) => x.흠.map((v) => `${x.이름} ${v.종류} ${v.글}`)));
 });
 
 test('마우스를 올리면 좁아지는 옆 칸의 잘린 글을 하나도 빠뜨리지 않고 브라우저와 상관없이 같은 말로 찾고, 자리에 와야 읽히는 글은 흠이 아니다', { timeout: 200_000 }, async (t) => {
@@ -475,14 +484,14 @@ test('링크: 404와 지운 유튜브 영상은 죽은 것, 403은 모름, 503�
   assert.equal(번, 3);
 });
 
-test('링크: 접속조차 안 되는 곳은 한 번만 두드리고 나머지 링크를 모두 보며, 한 쪽만 503인 서버의 다른 링크는 그대로 본다', async () => {
-  const 사전 = Array.from({ length: 30 }, (_, i) => `https://dict.example/${i}`), 산곳 = ['https://a.example/1', 'https://b.example/503', 'https://b.example/1', 'https://a.example/2'];
+test('링크: 아무 답도 못 받은 곳은 한 번만 두드리고 나머지 링크를 모두 보며, 한 쪽만 503인 서버의 다른 링크는 그대로 본다', async () => {
+  const 사전 = Array.from({ length: 30 }, (_, i) => `https://dict${i % 2}.example/${i}`), 산곳 = ['https://a.example/1', 'https://b.example/503', 'https://b.example/1', 'https://a.example/2'];
   const 두드림 = [], 답 = new Map();
   await 링크보기([...사전, ...산곳], (주소, v) => 답.set(주소, v.상태), { 보기: async (주소) => {
     두드림.push(주소);
-    return 주소.includes('dict.') ? { 상태: '서버', 까닭: 'UND_ERR_CONNECT_TIMEOUT' } : 주소.endsWith('503') ? { 상태: '서버', 까닭: 'HTTP 503' } : { 상태: '산다' };
+    return 주소.includes('dict') ? { 상태: '서버', 까닭: 주소.includes('dict0') ? 'UND_ERR_CONNECT_TIMEOUT' : 'TimeoutError' } : 주소.endsWith('503') ? { 상태: '서버', 까닭: 'HTTP 503' } : { 상태: '산다' };
   } });
-  assert.deepEqual(두드림.sort(), [...산곳, 사전[0]].sort());
+  assert.deepEqual(두드림.sort(), [...산곳, 사전[0], 사전[1]].sort());
   assert.deepEqual([사전.every((x) => 답.get(x) === '서버'), 답.get('https://b.example/1'), 답.size], [true, '산다', 34]);
 });
 
