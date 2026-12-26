@@ -9,8 +9,9 @@
 // acts   kit => ({동작(a, 값들) { return {undo}; }}). a는 지금 계정이다. undo에 되돌릴 표를 주면 화면에 「되돌리기」가 선다. 그 밖의 값도 그대로 화면의 say에 닿는다.
 //        사람이 고칠 수 있는 잘못은 throw kit.bad('까닭을 말하는 문장'). 기다리는 일(async)이 있으면 기다린 뒤에 kit.same(a)를 보고, 아니면 아무것도 적지 말고 null을 준다
 // drops  {ext: ['jpg', 'png'], act: '동작'}. 창에 놓은 파일 가운데 이 갈래가 맡는 것. 그 동작은 {paths: PATHS}만 받고, 화면은 파일의 자리를 모른다
-// spends (things, raws) => [{id, date, name, g, cat, why, got, who, say, account, proof}]. 장부에 더할 나간 돈.
+// spends (things, raws, set) => [{id, date, name, g, cat, why, got, who, say, account, proof}]. 장부에 더할 나간 돈. 셋 다 아래 b의 것과 같다
 //        g는 장부에 세는 비용, got은 통장에서 나간 금액이다. got이 있으면 앞뒤 이레의 같은 금액 출금 가운데 이름(who, 없으면 name)이 닿거나 이름이 적히지 않은 것과 한 건으로 합친다.
+//        g가 0이면 비용으로 세지 않는 출금이다(이미 다른 줄에 비용으로 든 돈). 통장 줄이 그대로 비용이 되지 않게 그 줄과 맞춰 둘 때만 쓰므로, got이 꼭 있어야 한다
 //        cat은 OUT_CATS의 하나. why는 부가세 칸에 설 까닭(「인건비」), say는 자세히에 설 문장, account는 간편장부의 계정과목(없으면 분류를 따른다), proof는 간편장부의 비고
 // lines  (things, raws) => [줄]. 장부의 바탕에 더할 줄. 파일에서 읽은 줄과 같은 꼴이다: {id, kind, date, name, g, vat, …}(solio-tax-read.cjs). 파일의 줄과 똑같이 맞추고 합친다.
 //        deduct: 'no'인 줄에는 부가세를 빼 주지 않는 까닭을 why로 준다(「접대」). 적지 않으면 장부가 「홈택스 불공제」라고 말한다
@@ -56,13 +57,13 @@ const ownOf = (things, key) => Object.freeze(Object.fromEntries([...things].filt
 const said = v => v === undefined || typeof v === 'string';
 /* 장부가 셀 수 있는 줄인가. 하나라도 아니면 그 갈래의 줄을 모두 받지 않는다. 장부가 멈추는 것보다 낫다 */
 function fitLine(r) { if (!r || typeof r.id !== 'string' || !r.id || !KINDS.includes(r.kind) || !T.DAY.ok(r.date) || typeof r.name !== 'string' || !Number.isSafeInteger(r.g) || !r.g) throw Error('LINE'); return r; }
-function fitSpend(x) { if (!x || typeof x.id !== 'string' || !x.id || !T.DAY.ok(x.date) || typeof x.name !== 'string' || !x.name || !Number.isSafeInteger(x.g) || x.g <= 0 || !(x.got === undefined || Number.isSafeInteger(x.got) && x.got > 0) || !OUT_CATS.includes(x.cat) || ![x.why, x.who, x.say, x.account, x.proof].every(said)) throw Error('SPEND'); return x; }
+function fitSpend(x) { if (!x || typeof x.id !== 'string' || !x.id || !T.DAY.ok(x.date) || typeof x.name !== 'string' || !x.name || !Number.isSafeInteger(x.g) || !(x.g > 0 || x.g === 0 && x.got > 0) || !(x.got === undefined || Number.isSafeInteger(x.got) && x.got > 0) || !OUT_CATS.includes(x.cat) || ![x.why, x.who, x.say, x.account, x.proof].every(said)) throw Error('SPEND'); return x; }
 
 /* parts: 갈래들. core: 장부의 창구(solio-tax-desktop.cjs)가 주는 손 */
 function createParts(parts, core) {
   const names = parts.map(p => p.key);
   if (!names.every(isKey) || new Set(names).size !== names.length) throw Error('PART_KEY');
-  const setOf = key => key + ':set';
+  const setOf = key => key + ':set', setIn = (data, key) => data.prefs[setOf(key)] || Object.freeze({});
   const faults = new Map();
   /* 갈래의 일 하나. 던지면 그 자리만 비운다. 다음에 잘 되면 흠도 지운다 */
   const safely = (p, what, work, none) => { const at = `${p.key}.${what}`; try { const v = work(); faults.delete(at); return v; } catch (e) { faults.set(at, e); return none; } };
@@ -75,7 +76,7 @@ function createParts(parts, core) {
     const all = base => { if (!memo.rows.length) return base; let l = memo.made.get(base); if (!l) memo.made.set(base, l = [...base, ...memo.rows]); return l; };
     return {...data, read: data.raws, raws: all(data.raws), others: data.others.map(all)};
   }
-  const spends = data => parts.flatMap(p => (p.spends ? safely(p, 'spends', () => p.spends(ownOf(data.things, p.key), data.read).map(x => ({...fitSpend(x), part: p.key})), []) : []));
+  const spends = data => parts.flatMap(p => (p.spends ? safely(p, 'spends', () => p.spends(ownOf(data.things, p.key), data.read, setIn(data, p.key)).map(x => ({...fitSpend(x), part: p.key})), []) : []));
 
   /* 이미 매출로 센 세금계산서를 나눠 받은 입금: Map(입금 → 세금계산서들). 다른 매출과 섞여 온 돈은 통째로 뺄 수 없어 여기서 말하지 않는다. 개인 돈이라고 하신 입금은 그대로 둔다 */
   function splits(b) {
@@ -96,7 +97,7 @@ function createParts(parts, core) {
   /* ── 화면에 주는 것 ── */
   /* 갈래마다의 b. 장부가 그대로면 같은 객체라 갈래가 셈을 기억해 둘 열쇠로 쓴다. parts는 앞에 선 갈래부터 채운다 */
   const views = new WeakMap(), seat = b => { let m = views.get(b); if (!m) views.set(b, m = {parts: {}, of: new Map(), full: false}); return m; };
-  function viewOf(p, b) { const m = seat(b); let v = m.of.get(p.key); if (!v) m.of.set(p.key, v = Object.freeze({...b, things: ownOf(b.data.things, p.key), set: b.data.prefs[setOf(p.key)] || Object.freeze({}), parts: m.parts})); return v; }
+  function viewOf(p, b) { const m = seat(b); let v = m.of.get(p.key); if (!v) m.of.set(p.key, v = Object.freeze({...b, things: ownOf(b.data.things, p.key), set: setIn(b.data, p.key), parts: m.parts})); return v; }
   function snaps(a, b) {
     const m = seat(b); m.full = true;
     for (const p of parts) { const v = p.snap ? safely(p, 'snap', () => p.snap(viewOf(p, b), kits.get(p.key), a), null) : null; if (v === null || v === undefined) delete m.parts[p.key]; else m.parts[p.key] = v; }

@@ -38,6 +38,13 @@ const DAYS_MIN = 8;
 /* 고용보험에 석 달 안 된 분도 드는 기준. 2026년은 시간(한 주 15시간, 시행령 제3조)이고 2027년부터는 한 달 보수다(고용보험법 제10조, 법률 제21473호). 80만 원은 고용노동부공고 제2026-357호로 예고한 값이다 */
 const EI_PAY = [{from: '2026-01-01', pay: 0}, {from: '2027-01-01', pay: 800000, plan: true}];
 
+/* 보험료 지원(두루누리). 한 달 보수가 pay보다 적은 새 직원의 국민연금과 고용보험을, 직원 몫과 사장님 몫 저마다 100분의 part만큼 나라가 낸다. 보수가 top보다 많으면 top의 보험료까지만 지원하고, 10원 아래는 버린다.
+   2026년: 보건복지부고시 제2026-15호 제2조부터 제5조(국민연금은 저마다 한 달 87,400원까지)와 고용노동부고시 제2024-97호(고용보험은 직원 16,560원, 사장님 21,160원까지). 2027년 60%: 국민연금공단 안내(npsonair.kr의 4056과 4062, 국민연금은 저마다 69,000원까지). 고용보험의 2027년 최대 금액은 2026년 12월 26일에 아직 나오지 않아 같은 식으로 센다
+   AID_MONTHS: 지원받는 달을 모두 더해 이만큼까지다. AID_CREW: 직원이 이만큼 되는 가게부터는 지원하지 않는다 */
+const AID = [{from: '2026-01-01', pay: 2700000, top: 2300000, part: 80}, {from: '2027-01-01', pay: 2700000, top: 2300000, part: 60, plan: true}], AID_MONTHS = 36, AID_CREW = 10;
+/* 고용보험과 산재보험에 한 해 치 보수총액을 신고하는 마지막 해와 그 기한. 2027년에 드린 것부터는 달마다 신고한다(고용산재보험료징수법 제16조의10, 법률 제21472호 부칙 제2조). open: 알리기 시작하는 날 */
+const TOTAL = {year: '2026', open: '2027-03-01', due: '2027-03-15'};
+
 /* 비과세 식대. 소득세법 제12조 제3호 러목. 2027년 개정(법률 제22151호)은 이 목을 바꾸지 않았다 */
 const MEAL = 200000;
 /* 하루 일당에서 떼는 세금: 하루 15만 원을 빼고(소득세법 제47조 제2항) 6%를 곱한 뒤(제129조 제1항 제4호) 55%를 깎는다(제59조 제3항). 한 번에 보내는 돈에서 뗄 세금이 1천 원이 안 되면 떼지 않는다(제86조 제1호) */
@@ -78,4 +85,4 @@ function monthTax(pay, family = 1, kids = 0) {
   return out < 1000 ? 0 : out;
 }
 
-module.exports = {on, KNOWN, FIRST, MIN, NP, NP_BASE, HI, LC, EI, WC, WEEK_MIN, MONTH_MIN, NP_RICH, DAYS_MIN, EI_PAY, MEAL, DAILY, monthTax};
+module.exports = {on, KNOWN, FIRST, MIN, NP, NP_BASE, HI, LC, EI, WC, WEEK_MIN, MONTH_MIN, NP_RICH, DAYS_MIN, EI_PAY, AID, AID_MONTHS, AID_CREW, TOTAL, MEAL, DAILY, monthTax};
