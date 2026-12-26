@@ -7,6 +7,74 @@ import { createMiniWindow } from './fixtures/mini-dom.mjs';
 const source = fs.readFileSync(new URL('../renderer/estimate/estimate-ui.js', import.meta.url), 'utf8');
 const settle = () => new Promise(resolve => setTimeout(resolve, 5));
 
+/* 견적 비서 창 하나를 작은 DOM에 띄운다. data를 바꾸고 push하면 본체가 새 판을 준 것과 같다. acted는 창이 본체에 부탁한 일이다 */
+async function open(t, first) {
+  const h = { data: first, acted: [], answer: () => ({ ok: true }) }, { window, document } = createMiniWindow();
+  let changed;
+  Object.defineProperty(Object.getPrototypeOf(document.createTextNode('')), 'nodeValue', { configurable: true, get() { return this.data; }, set(value) { this.data = String(value); } });
+  const root = h.root = document.createElement('div');
+  root.id = 'estimate-root';
+  document.body.appendChild(root);
+  document.readyState = 'complete';
+  document.getElementById = id => document.querySelector('#' + id);
+  window.solioEstimate = {
+    snapshot: async () => ({ ok: true, data: h.data }),
+    action: async (type, input) => { h.acted.push(JSON.parse(JSON.stringify([type, input]))); return { data: h.data, ...h.answer(type, input) }; },
+    onChanged(listener) { changed = listener; },
+  };
+  vm.runInNewContext(source, window);
+  await settle();
+  t.after(() => assert.deepEqual(window.__errors, []));
+  h.push = data => { h.data = data; changed({ ok: true, data }); };
+  h.button = text => [...root.querySelectorAll('button')].find(node => node.textContent === text);
+  h.input = name => [...root.querySelectorAll('input,select,textarea')].filter(node => node.name === name).at(-1);
+  h.type = (name, value) => { const n = h.input(name); n.value = value; for (const kind of ['input', 'change']) n.dispatchEvent(new window.Event(kind, { bubbles: true })); };
+  h.hints = () => [...root.querySelectorAll('.d-hint')].map(n => n.textContent).filter(Boolean);
+  return h;
+}
+const ASKED = { id: 't1', boxId: 'b1', kind: 'quote', status: 'reply', subject: '포스터 문의', evidenceId: 'e1', request: '견적 요청', from: '김서연' };
+const QUOTE = { id: 'q1', threadId: 't1', evidenceId: 'e1', version: 1, title: '포스터 견적', subject: '포스터 문의', total: 100000, replyDraft: '포스터 견적은 100,000원입니다.' };
+const DESK = { boxes: [{ id: 'b1', provider: 'naver', address: 'shop@example.com', label: 'shop@example.com', phase: 'complete' }], jobs: [], handoffs: [], threads: [ASKED], quotes: [QUOTE], capabilities: { connect: true, readyProviders: ['naver'] } };
+
+test('「오늘」에서 보낸다는 안내는 그 단추가 설 때만 한다', async t => {
+  const h = await open(t, DESK);
+  h.root.querySelector('[data-row-key="t:t1"]')?.click();
+  assert.ok(h.button('오늘에서 보내기'));
+  assert.ok(h.hints().some(x => x.includes('「오늘」')));
+  // 확인할 문의에는 초안만 보인다. 이미 답장이 나간 문의의 견적 기록에도 단추와 안내가 없다
+  h.push({ ...DESK, threads: [{ ...ASKED, status: 'review' }] });
+  assert.ok(h.button('초안 복사'));
+  assert.deepEqual([h.button('오늘에서 보내기'), h.hints().filter(x => x.includes('「오늘」'))], [undefined, []]);
+  h.push({ ...DESK, threads: [{ ...ASKED, status: 'done', sentQuoteReply: true }] });
+  h.root.querySelector('[data-fk="grp:saved"]').click(); h.root.querySelector('[data-row-key="s:t1"]').click();
+  assert.ok(h.button('답장 복사'));
+  assert.deepEqual([h.button('오늘에서 보내기'), h.hints().filter(x => x.includes('「오늘」'))], [undefined, []]);
+});
+
+test('저장한 견적에서 납기를 적는 방식만 바꾸셔도 아직 저장하지 않은 견적이다', async t => {
+  const h = await open(t, { ...DESK, quotes: [] });
+  h.button('견적 작성').click();
+  h.type('title', '포스터'); h.type('deadline', '2027-01-05');
+  h.button('견적 초안 저장').click(); await settle();
+  assert.equal(h.acted.at(-1)[0], 'quote');
+  h.type('deadlineMode', 'text');
+  h.root.querySelector('[data-row-key="t:t1"]')?.click();
+  h.button('오늘에서 보내기').click(); await settle();
+  assert.equal(h.acted.at(-1)[0], 'quote', '저장하지 않은 채 「오늘」을 열지 않는다');
+});
+
+test('다시 이은 메일함의 주소는 이어지면 연결 폼에서 비운다', async t => {
+  const cut = { ...DESK.boxes[0], problem: 'MAIL_AUTH' }, h = await open(t, { ...DESK, threads: [], quotes: [], boxes: [cut] });
+  h.button('다시 잇기').click();
+  assert.deepEqual([h.input('address').value, h.input('address').readOnly], ['shop@example.com', true]);
+  h.type('password', 'EXAMPLE-app-pass');
+  // 확인하는 사이 온 새 판에는 적던 것이 그대로다
+  h.push({ ...h.data, boxes: [{ ...cut }] });
+  assert.deepEqual([h.input('address').value, h.input('password').value], ['shop@example.com', 'EXAMPLE-app-pass']);
+  h.push({ ...h.data, boxes: [DESK.boxes[0]] });
+  assert.deepEqual([h.input('address').value, h.input('password').value, h.input('address').readOnly], ['', '', false]);
+});
+
 test('저장한 견적을 보는 중 문의가 메일 목록에 들어오면 채우기 단추와 고른 줄, 입력 칸이 바로 돌아온다', async () => {
   const thread = { id: 't1', boxId: 'b1', kind: 'quote', status: 'reply', subject: '포스터 문의', evidenceId: 'e1', request: '견적 요청' };
   const base = {

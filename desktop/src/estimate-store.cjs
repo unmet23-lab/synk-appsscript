@@ -3,10 +3,11 @@
 const fs = require('./write-guard.cjs').fs;
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { EXCERPT_INDEX_VERSION, REPEAT_REPLIED, fault, emptyState, compactMessage, inspectThread, updateJob, publicView, textValue, choiceApplies, handoffEvidenceMatches } = require('./estimate-domain.cjs');
+const { EXCERPT_INDEX_VERSION, REPEAT_REPLIED, UNASKED, ATTACHED, fault, emptyState, compactMessage, inspectThread, updateJob, publicView, textValue, choiceApplies, handoffEvidenceMatches } = require('./estimate-domain.cjs');
 const {gmailOriginalUrl}=require('./estimate-gmail.cjs');
 const {fromMessage}=require('./solio-cake-inquiry.cjs');
 const {mailProof}=require('./solio-order-mail.cjs');
+const {SCHEMA:REPLIES,createOutbox,envelopeOf,wordsOf}=require('./estimate-outbox.cjs');
 const {originalMessageUrl}=require('./estimate-outlook.cjs');
 
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -98,7 +99,7 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       CREATE INDEX IF NOT EXISTS thread_order ON threads(priority,at DESC);
       CREATE INDEX IF NOT EXISTS thread_box ON threads(box,generation);
       CREATE TABLE IF NOT EXISTS staging(box TEXT NOT NULL,id TEXT NOT NULL,group_id TEXT NOT NULL,generation INTEGER NOT NULL DEFAULT 0,v BLOB NOT NULL,PRIMARY KEY(box,id));
-      CREATE INDEX IF NOT EXISTS staging_group ON staging(box,group_id);`);
+      CREATE INDEX IF NOT EXISTS staging_group ON staging(box,group_id);`+REPLIES);
       if(!db.prepare('PRAGMA table_info(staging)').all().some(col=>col.name==='generation')){
         db.exec('ALTER TABLE staging ADD COLUMN generation INTEGER NOT NULL DEFAULT 0');
       }
@@ -177,6 +178,10 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       receiptReply:index>=0 ? thread.receiptReply : null,receiptConfirmed:index<0,
       reason:index<0 && next.status==='reply' ? '보낸 원문을 확인했어요. 원래 문의의 견적을 이어갈 수 있어요.' : next.reason};
   }
+  const handled=thread=>({for:thread.evidenceId,activity:thread.activityId||'',status:'done'});
+  // 묻는 말이 없는 손님 글(「26일 4시에 찾을게요」, 「네, 그걸로 할게요」)과, 앞 문의에 사진이나 파일을 붙여 이어 보낸 글. 답할 글로 함께 내고, 카드로 세울지는 가게 자료를 아는 본체가 정한다
+  const attached=thread=>thread.status==='review'&&thread.reason===ATTACHED;
+  const unasked=thread=>(attached(thread)||thread.status==='review'&&thread.reason===UNASKED)&&!thread.activityId;
   const putThread=(item,generation,verified=true,continuity=null)=>{
     const old=getThread(item.id);
     const messageId = item.sourceEvidenceId || item.evidenceId || '';
@@ -216,6 +221,7 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       let choice=old && choiceApplies(item,old.manual) ? old.manual : null;
       if(!choice){const row=db.prepare('SELECT v FROM thread_choice WHERE id=? AND box=?').get(item.id,item.boxId);if(row)choice=unseal('choice:'+item.id,row.v);}
       if(choice && choiceApplies(item,choice))item.manual=choice;
+      else if((item.status==='reply' || unasked(item)) && outbox.answered(item.boxId,item.sourceEvidenceId))item.manual=handled(item);
     }
     const priority=workload(choiceApplies(item)?item.manual.status:effectiveThread(item).status);
     db.prepare(`INSERT INTO threads(id,box,priority,at,generation,v) VALUES(?,?,?,?,?,?)
@@ -230,7 +236,7 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
   function register({provider,label,subject,credential}){
     const id=mailboxId(provider,subject);
     return transaction(()=>{
-      const previous=boxById(id);
+      const {problem,refused,...previous}=boxById(id)||{};
       const box={phase:'ready',checked:0,detail:'처음부터 확인할 준비가 되었어요.',...previous,id,label,subject,provider,credential};
       saveBox(box);return id;
     });
@@ -256,6 +262,7 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       }
       db.prepare('DELETE FROM thread_choice WHERE box=? AND id=?').run(box,from);
     }
+    outbox.moved(box,from,to);
     const work=getWork();
     let changed=false;
     for(const record of [...work.quotes,...work.handoffs]){
@@ -302,6 +309,9 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       if(cakeOrder)compact.cakeOrder=cakeOrder;
       const proof=compact.signals.complete&&mailProof(entry,box.label);
       if(proof)compact.orderMail=proof;
+      const replyTo=envelopeOf(entry,box.label);
+      if(replyTo){compact.replyTo=replyTo;outbox.heard(box.id,grp,compact.id,wordsOf(entry),replyTo.address);}
+      if(entry.outgoing&&!entry.draft)outbox.arrived(box.id,entry.messageId);
       if(prior && compact.id!==id){
         const old=getThread(grp);
         if(old && old.sourceEvidenceId===id && currentEvidence(old)){
@@ -370,6 +380,8 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
     if(result?.reading?.complete){
       const proof=current?current.orderMail:prior?.cakeEvidence===result.evidenceId&&prior.orderMail;
       if(proof)result.orderMail=proof;
+      const replyTo=current?current.replyTo:prior?.cakeEvidence===result.evidenceId&&prior.replyTo;
+      if(replyTo)result.replyTo=replyTo;
     }
     if(result?.reading?.complete && ['reply','review'].includes(result.status)){
       const note=current ? current.cakeOrder : prior?.cakeEvidence===result.evidenceId ? prior.cakeOrder : null;
@@ -386,7 +398,7 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       // Retain recent multi-message conversations only. Eviction and reopening both rebuild from the encrypted rows.
       let lastAt=prior?.lastAt ?? -Infinity;
       for(const message of messages)lastAt=Math.max(lastAt,message.at);
-      inspections.set(group,{generation,state,lastAt,cakeEvidence:result?.evidenceId,cakeOrder:result?.cakeOrder,orderMail:result?.orderMail});
+      inspections.set(group,{generation,state,lastAt,cakeEvidence:result?.evidenceId,cakeOrder:result?.cakeOrder,orderMail:result?.orderMail,replyTo:result?.replyTo});
       if(inspections.size>128)inspections.delete(inspections.keys().next().value);
     }
     const old=db.prepare('SELECT generation,at FROM threads WHERE box=? AND id=?').get(box.id,group);
@@ -412,7 +424,10 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
     if(part.messages?.length||part.removed?.length)stageMessages(box,part,generation);
     for(const entry of part.records||[]){
       if(entry.value){
-        putThread(entry.value,generation);
+        const {sentMail,words,...value}=entry.value;
+        for(const messageId of sentMail||[])outbox.arrived(id,messageId);
+        for(const w of words||[])outbox.heard(id,value.id,w.id,w.said,w.from);
+        putThread(value,generation);
         db.prepare('DELETE FROM pending_moves WHERE box=? AND id=?').run(id,entry.id);
       } else if(getThread(entry.id)){
         db.prepare('INSERT OR IGNORE INTO pending_moves(box,id) VALUES(?,?)').run(id,entry.id);
@@ -438,17 +453,22 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       db.prepare('DELETE FROM staging WHERE box=? AND generation<>?').run(id,generation);
       db.prepare('DELETE FROM threads WHERE box=? AND generation<>?').run(id,generation);
     }
+    // 메일함을 끝까지 읽은 적이 있는가. 그 뒤의 새 메일 확인은 카드를 멈추지 않는다(보내기 전에는 따로 새로 훑어 본다)
+    if(part.reset||part.complete)box.settled=Boolean(part.complete&&!blocking);
     box.excerptIndexVersion=EXCERPT_INDEX_VERSION;
     box.cursor=part.cursor;
     box.phase=part.complete?(incomplete?'partial':'complete'):'scanning';
     box.checked=db.prepare('SELECT count(*) AS n FROM threads WHERE box=? AND generation=?').get(id,generation).n;
-    if(part.complete&&!incomplete)box.completedAt=now();
+    // 한 장이라도 받아 적었으면 연결은 살아 있다
+    delete box.problem;delete box.refused;
+    if(part.complete&&!blocking)box.completedAt=now();
     box.detail=part.complete?(incomplete?'메일함의 일부만 확인했어요. 다시 확인해 주세요.':'등록한 메일함을 끝까지 확인했어요.'):'확인한 위치를 저장했어요. 아직 조사 중이에요.';
     if(part.detail)box.detail=textValue(part.detail,240);
     if(part.complete&&coverage?.label)box.detail=textValue(coverage.label,240);
     if(part.complete&&coverage?.limitedFolders>0)box.detail+=' 본문 미리보기만 확인한 폴더가 '+coverage.limitedFolders+'개예요.';
     if(Number(coverage?.unreadable)>0)box.detail='내용을 읽지 못한 메일이 '+Number(coverage.unreadable)+'통 있어요. 다시 확인해 주세요.';
     saveBox(box);
+    if(part.complete&&box.settled)outbox.tidy(id);
   }
   function commitPages(id,pages){
     return transaction(()=>{
@@ -470,6 +490,43 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       putThread(thread,generation,false);
     });
   }
+  const chosen=thread=>choiceApplies(thread)?thread.manual.status:'';
+  /* was는 고르시기 전의 표시다. 이미 끝낸 문의를 한 번 더 끝냈다고 하신 것은 새로 끝낸 것이 아니고, 끝낸 적 없는 새 글을 다시 여시는 것은 앞서 끝낸 글을 되돌리시는 것이 아니다 */
+  function choose(thread,manual,was=chosen(thread)){
+    const done=manual.status==='done';
+    if(done!==(was==='done'))outbox.shut(thread.id,done);
+    thread.manual=manual;
+    const {generation}=db.prepare('SELECT generation FROM threads WHERE id=?').get(thread.id);
+    db.prepare('INSERT INTO thread_choice(id,box,v) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET v=excluded.v').run(thread.id,thread.boxId,seal('choice:'+thread.id,manual));
+    putThread(thread,generation);
+  }
+  // 지금 답할 대화인가. 원문을 다 읽었고, 손님 글이 마지막이고, 아직 처리하지 않은 것만 낸다.
+  // 파일을 붙여 이어 보낸 글은 글이 비어 있어도 낸다. 앞의 문의까지 사라지면 안 된다. 다 읽었는지는 담아 둔 글(whole)이 따로 안다
+  function replyTarget(thread){
+    const box=thread&&boxById(thread.boxId);
+    if(!box||!currentEvidence(thread)||pendingEvidence(thread)||thread.reading?.complete!==true&&!attached(thread)||thread.orderMail?.blocked)return null;
+    const chosen=choiceApplies(thread),live=effectiveThread(thread),asks=(chosen?thread.manual:live).status==='reply';
+    if(!asks&&(chosen||!unasked(live)))return null;
+    const to=thread.replyTo||null;
+    return {thread,box,to,source:thread.sourceEvidenceId,since:thread.repliedAt||0,asks,
+      same:to&&thread.reading.stamp?fingerprint(['reply-same',box.id,to.address,textValue(thread.subject,240).replace(/^(?:\s*(?:re|fw|fwd|회신|답장|전달)\s*:)+\s*/iu,''),thread.reading.stamp]):''};
+  }
+  let outbox;
+  try{outbox=createOutbox({db,seal,unseal,transaction,fingerprint,boxById,saveBox,now,
+    target:id=>replyTarget(getThread(id)),
+    // 묻는 말이 없는 글은 담아 둔 글이 있을 때만 본다. 없으면 광고와 안내까지 모두 풀어 보게 된다
+    waiting:()=>db.prepare('SELECT id,at,v FROM threads WHERE priority=0 OR priority=1 AND id IN (SELECT thread FROM asks WHERE shut=0) ORDER BY priority,at DESC,id LIMIT 500').all()
+      .sort((a,b)=>b.at-a.at).map(row=>replyTarget(unseal('thread:'+row.id,row.v))).filter(Boolean),
+    current(id){
+      const thread=getThread(id),status=thread&&(choiceApplies(thread)?thread.manual:effectiveThread(thread)).status;
+      return ['reply','draft','review'].includes(status)?{source:thread.sourceEvidenceId,since:thread.repliedAt||0,to:thread.replyTo?.address||''}:null;
+    },
+    quotes:()=>getWork().quotes,
+    close(id,evidenceId){
+      const thread=getThread(id);
+      if(thread&&evidenceId&&thread.evidenceId===evidenceId)choose(thread,handled(thread));
+    }});}
+  catch(error){db.close();throw error;}
   function runAction(name,input){
     return transaction(()=>{
       const work=getWork();
@@ -484,17 +541,23 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       if(old?.receiptReply && !old.receiptConfirmed && ['quote','repeatPreview','saveRepeatedQuote','rememberQuote','handoff','accept'].includes(name)){
         throw fault('VALUE','먼저 보낸 답장의 원문을 확인해 주세요.');
       }
-      const effective=effectiveThread(old);
+      const effective=effectiveThread(old),was=old?chosen(old):'';
       const state={...work,threads:effective?[effective]:[]};
       const result = updateJob(state,name,input,()=>crypto.randomUUID(),now(),fingerprint);
       if (name === 'repeatPreview') return result;
       if(old&&['mark','reopen'].includes(name)){
-        old.manual=effective.manual;
-        const {generation}=db.prepare('SELECT generation FROM threads WHERE id=?').get(old.id);
-        db.prepare('INSERT INTO thread_choice(id,box,v) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET v=excluded.v').run(old.id,old.boxId,seal('choice:'+old.id,old.manual));
-        putThread(old,generation);
+        choose(old,effective.manual,was);
       } else saveWork({jobs:state.jobs,quotes:state.quotes,handoffs:state.handoffs});
     });
+  }
+  // 메일함의 첫 화면. 받은 메일이 지워졌어도 보낸메일함을 열어 볼 수 있다
+  function homeOf(box,outlookLink=''){
+    const personalOutlook=/@(?:hotmail|outlook|live|msn)\.(?:[a-z]{2,8}(?:\.[a-z]{2})?)$/iu.test(box?.label||'');
+    const outlookHome=outlookLink ? new URL('/mail/', outlookLink).href : personalOutlook
+      ? 'https://outlook.live.com/mail/' : 'https://www.microsoft.com/ko-kr/microsoft-365/outlook/log-in';
+    const homes={gmail:'https://mail.google.com/mail/?'+new URLSearchParams({authuser:box?.label||''}),outlook:outlookHome,naver:'https://mail.naver.com/'};
+    if(!box||!Object.hasOwn(homes,box.provider))throw fault('MISSING','현재 문의의 메일함을 찾지 못했어요.');
+    return homes[box.provider];
   }
   function originalTarget(input){
     const thread = effectiveThread(getThread(input.threadId));
@@ -509,14 +572,9 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       ref=choice.ref;
       subject=choice.subject;
     }else if(!input.evidenceId || input.evidenceId!==currentEvidence(thread))throw stale();
-    const outlookLink=box?.provider==='outlook' ? originalMessageUrl(thread.originalUrl) : '';
-    const personalOutlook=/@(?:hotmail|outlook|live|msn)\.(?:[a-z]{2,8}(?:\.[a-z]{2})?)$/iu.test(box?.label||'');
-    const outlookHome=outlookLink ? new URL('/mail/', outlookLink).href : personalOutlook
-      ? 'https://outlook.live.com/mail/' : 'https://www.microsoft.com/ko-kr/microsoft-365/outlook/log-in';
-    const homes={gmail:'https://mail.google.com/mail/?'+new URLSearchParams({authuser:box?.label||''}),outlook:outlookHome,naver:'https://mail.naver.com/'};
-    if(!box||!Object.hasOwn(homes,box.provider))throw fault('MISSING','현재 문의의 메일함을 찾지 못했어요.');
+    const outlookLink=box?.provider==='outlook' ? originalMessageUrl(thread.originalUrl) : '',home=homeOf(box,outlookLink);
     const web=box.provider==='gmail'?gmailOriginalUrl(box.label,ref?.id):outlookLink;
-    return {box,ref,web,home:homes[box.provider],subject,receiptStamp:thread.receiptReply && !thread.receiptConfirmed ? thread.reading?.stamp : null,
+    return {box,ref,web,home,subject,receiptStamp:thread.receiptReply && !thread.receiptConfirmed ? thread.reading?.stamp : null,
       checkReceipt:Boolean(thread.receiptReply && !thread.receiptConfirmed),needsTermsReview:Boolean(thread.needsTermsReview)};
   }
   function invalidateOriginal(input,expected){
@@ -589,12 +647,13 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
     work.quotes=work.quotes.filter(q=>!owned.has(q.threadId)&&q.boxId!==id);
     work.handoffs=work.handoffs.filter(h=>!owned.has(h.threadId)&&h.boxId!==id);
     saveWork(work);
+    outbox.forget(id);
     db.prepare('DELETE FROM thread_choice WHERE box=?').run(id);
     db.prepare('DELETE FROM thread_links WHERE box=?').run(id);
     db.prepare('DELETE FROM sent_proof WHERE box=?').run(id);
     db.prepare('DELETE FROM pending_moves WHERE box=?').run(id);
     db.prepare('DELETE FROM staging WHERE box=?').run(id);db.prepare('DELETE FROM threads WHERE box=?').run(id);db.prepare('DELETE FROM boxes WHERE id=?').run(id);
   });}
-  return { register,boxById,boxes,updateBox,commit,commitPages,runAction,confirmReceipt,originalTarget,invalidateOriginal,snapshot,forget,close(){try{db.close();}finally{inspections.clear();previousPage.clear();key.fill(0);}} };
+  return { register,boxById,boxes,updateBox,commit,commitPages,runAction,confirmReceipt,homeOf,originalTarget,invalidateOriginal,snapshot,forget,outbox,close(){try{db.close();}finally{inspections.clear();previousPage.clear();key.fill(0);}} };
 }
 module.exports={openVault,secureAvailable,mailboxId};

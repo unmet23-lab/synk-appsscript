@@ -13,9 +13,11 @@ function renderBoxesList() {
 function buildBoxList(R) {
   var boxes = state.data.boxes || [];
   R.appendChild(el('p', 't-k', '메일 연결'));
-  if (boxes.length) sayLines(R, '메일함 ' + boxes.length + '곳이', '연결되어 있습니다.');
+  var cut = boxes.filter(boxCut).length;
+  if (cut) sayLines(R, '메일함 ' + cut + '곳의', '연결이 끊겼습니다.');
+  else if (boxes.length) sayLines(R, '메일함 ' + boxes.length + '곳이', '연결되어 있습니다.');
   else sayLines(R, '아직 연결된', '메일함이 없습니다.');
-  R.appendChild(el('p', 't-tail', isDemoMode() ? '예시 계정입니다. 실제 메일함과 연결되지 않습니다.' : '원본 메일함은 읽기만 하고 바꾸거나 지우지 않습니다.'));
+  R.appendChild(el('p', 't-tail', isDemoMode() ? '예시 계정입니다. 실제 메일함과 연결되지 않습니다.' : '받은 메일은 바꾸거나 지우지 않습니다. 답장은 사장님이 보내기를 누를 때만 나갑니다.'));
   var ul = el('ul', 't-list');
   boxes.forEach(function (box) { ul.appendChild(boxRow(box)); });
   var addItem = el('li', 't-item');
@@ -23,7 +25,7 @@ function buildBoxList(R) {
   add.type = 'button';
   add.setAttribute('data-row-key', 'b:new');
   add.setAttribute('data-fk', 'row:b:new');
-  if (!state.selectedBoxId) add.setAttribute('aria-current', 'true');
+  if (!state.selectedBoxId && !againBox()) add.setAttribute('aria-current', 'true');
   var addMain = el('span', 't-main');
   var addLabel = el('span', 't-add');
   addLabel.appendChild(icon('plus'));
@@ -38,18 +40,17 @@ function buildBoxList(R) {
 
 function boxRow(box) {
   var providerName = PROVIDER_LABELS[box.provider] || '메일 서비스';
-  var bad = /^(error|failed)$/i.test(String(box.phase || '').trim());
-  var li = el('li', 't-item' + (bad ? ' late' : ''));
+  var li = el('li', 't-item' + (boxBad(box) ? ' late' : ''));
   var b = el('button', 't-row');
   b.type = 'button';
   b.setAttribute('data-row-key', 'b:' + box.id);
   b.setAttribute('data-fk', 'row:b:' + box.id);
   b.dataset.boxSelect = String(box.id);
-  if (state.selectedBoxId === box.id) b.setAttribute('aria-current', 'true');
+  if (state.selectedBoxId === box.id || againBox() === box) b.setAttribute('aria-current', 'true');
   var main = el('span', 't-main');
   main.appendChild(el('span', 't-t', box.label || providerName));
   var d = el('span', 't-d');
-  d.appendChild(el('em', '', phaseLabel(box.phase)));
+  d.appendChild(el('em', '', boxWord(box)));
   d.appendChild(document.createTextNode(providerName + (isDemoMode() ? ' 예시 계정' : '')));
   main.appendChild(d);
   b.appendChild(main);
@@ -68,11 +69,22 @@ function boxRow(box) {
   return li;
 }
 
+// 다시 잇다가 다른 메일함이나 새 메일함을 고르셨다. 적던 주소와 비밀번호를 비운다
+function leaveAgain() {
+  if (!state.connectForm.again) return;
+  state.connectForm.again = '';
+  state.connectForm.address = '';
+  state.connectForm.password = '';
+  renderBoxConnectHeaderAndButtons();
+  renderBoxConnectBody();
+}
+
 function selectBox(id, opts) {
   opts = opts || {};
   var changed = state.selectedBoxId !== (id || null);
   state.selectedBoxId = id || null;
   if (state.confirmDisconnectBoxId && state.confirmDisconnectBoxId !== id) state.confirmDisconnectBoxId = null;
+  leaveAgain();
   if (state.activeTab !== 'connections') {
     state.activeTab = 'connections';
     state.sheet = false;
@@ -114,28 +126,46 @@ function renderBoxDetail() {
 
 function buildBoxDetail(box) {
   var providerName = PROVIDER_LABELS[box.provider] || '메일 서비스';
-  var bad = /^(error|failed)$/i.test(String(box.phase || '').trim());
+  var cut = boxCut(box);
   var w = el('div', 'd-wrap');
   var k = el('p', 'd-k');
-  k.appendChild(el('span', bad ? 'late' : 'on', phaseLabel(box.phase)));
+  k.appendChild(el('span', boxBad(box) ? 'late' : 'on', boxWord(box)));
   k.appendChild(el('span', '', providerName));
   if (isDemoMode()) k.appendChild(el('span', '', '예시 계정'));
   w.appendChild(k);
   w.appendChild(el('h2', 'd-h', box.label || providerName));
   w.appendChild(el('p', 'd-lead', isDemoMode()
     ? '예시 계정이라 실제 메일함과 연결되지 않습니다.'
-    : '이 메일함을 읽기만 합니다. 원본 메일은 메일 서비스에 그대로 남습니다.'));
+    : (cut
+      ? providerName + '에서 로그인을 받아 주지 않아 새 문의를 읽지 못하고 있습니다. 다시 이으면 모아 둔 문의와 견적 그대로 이어집니다.'
+      : '받은 메일은 메일 서비스에 그대로 남습니다. 답장은 사장님이 보내기를 누를 때만 나갑니다.')));
   var sec = el('section', 'd-sec');
   sec.appendChild(secHead('연결 상태'));
   sec.appendChild(tabRows([
-    ['상태', phaseLabel(box.phase)],
+    ['상태', boxWord(box)],
     ['마지막 전체 확인', formatKoreanTime(box.completedAt) || '아직 없음'],
     Number.isInteger(box.checked) && box.checked >= 0 ? ['확인한 항목', box.checked + '개', 'n'] : null,
     box.detail ? ['읽은 범위', box.detail] : null,
     box.connectionNote && box.connectionNote !== box.detail ? ['안내', box.connectionNote] : null
   ]));
   w.appendChild(sec);
+  if (!isDemoMode() && state.data.watch && (state.data.watch.can || state.data.watch.on)) {
+    var ahead = el('section', 'd-sec');
+    ahead.appendChild(secHead('메일 문의 먼저 읽어 두기'));
+    ahead.appendChild(watchCheck(state.data.watch.on, function (on) {
+      runAction('watch', { on: on }, on ? '켜 두었습니다. 솔리오를 켤 때마다 새 문의를 먼저 읽습니다.' : '껐습니다. 새 문의는 견적 비서를 열 때만 읽습니다.', false);
+    }));
+    w.appendChild(ahead);
+  }
   var act = el('div', 'd-btns actions');
+  if (!isDemoMode() && cut) {
+    var again = el('button', 'go', '다시 잇기');
+    again.type = 'button';
+    again.setAttribute('data-fk', 'reconnect');
+    again.disabled = isLocked();
+    again.addEventListener('click', function () { reconnectBox(box); });
+    act.appendChild(again);
+  }
   var ask = el('button', 'danger', '연결 해제');
   ask.type = 'button';
   ask.setAttribute('data-fk', 'disconnect');
@@ -147,6 +177,36 @@ function buildBoxDetail(box) {
     w.appendChild(buildDisconnectConfirm(box, providerName));
   }
   return w;
+}
+
+// 먼저 읽어 두기의 켜고 끄는 칸. 스위치는 하나이고 이은 메일함 모두에 걸린다
+function watchCheck(on, onChange) {
+  var label = el('label', 'check');
+  var input = el('input', '');
+  input.type = 'checkbox';
+  input.name = 'watch';
+  input.setAttribute('data-fk', 'watch');
+  input.checked = on;
+  input.disabled = isLocked();
+  input.addEventListener('change', function () { onChange(input.checked); });
+  label.appendChild(input);
+  label.appendChild(el('span', '', '솔리오를 켤 때와 켜 둔 동안 5분마다 새 문의를 먼저 읽고 답장과 견적을 써 둡니다.'));
+  return label;
+}
+
+function reconnectBox(box) {
+  if (isDemoMode() || isLocked()) return;
+  selectBox(null, { open: true });
+  state.connectForm.provider = box.provider;
+  state.connectForm.chosen = true;
+  state.connectForm.address = box.provider === 'naver' ? String(box.label || '') : '';
+  state.connectForm.password = '';
+  state.connectForm.again = box.id;
+  renderBoxesList();
+  renderBoxConnectHeaderAndButtons();
+  renderBoxConnectBody();
+  refs.connDetail.scrollTop = 0;
+  (refs.naverPasswordInput || refs.connectSubmitBtn || refs.connDetail).focus();
 }
 
 function guardExplicitActivation(btn) {
@@ -255,20 +315,23 @@ function buildDisconnectConfirm(box, providerName) {
 }
 
 function renderBoxConnectHeaderAndButtons() {
-  var cap = state.data.capabilities;
+  var cap = state.data.capabilities, again = againBox();
   clearNode(refs.boxConnectHeader);
+  refs.boxConnectProviderRow.hidden = Boolean(again);
   var k = el('p', 'd-k');
-  k.appendChild(el('span', 'on', '메일함 연결'));
+  k.appendChild(el('span', 'on', again ? '다시 잇기' : '메일함 연결'));
   if (isDemoMode()) k.appendChild(el('span', '', '예시 화면'));
   refs.boxConnectHeader.appendChild(k);
-  refs.boxConnectHeader.appendChild(el('h2', 'd-h', '쓰는 메일을 고릅니다.'));
-  var lead = isDemoMode()
+  refs.boxConnectHeader.appendChild(el('h2', 'd-h', again ? '메일함을 다시 잇습니다.' : '쓰는 메일을 고릅니다.'));
+  var lead = again
+    ? (again.provider === 'naver' ? '새로 발급한 앱 비밀번호를 넣어 주세요.' : '다시 로그인해 주세요.') + ' 모아 둔 문의와 견적은 그대로 이어집니다.'
+    : isDemoMode()
     ? '실제 연결은 PC 솔리오의 견적 비서에서 합니다. 여기서는 연결 방법만 미리 봅니다.'
     : (!cap.connect
       ? '이 앱에는 아직 메일 연결 설정이 없습니다.'
-      : '고른 메일함을 읽기만 합니다. 원본 메일은 바꾸거나 지우지 않습니다.');
+      : '받은 메일은 바꾸거나 지우지 않습니다. 답장은 사장님이 보내기를 누를 때만 나갑니다.');
   refs.boxConnectHeader.appendChild(el('p', 'd-lead', lead));
-  if (cap.connectionNote && (isDemoMode() || state.connectForm.provider !== 'gmail' || cap.connectionNote !== '네이버는 IMAP 앱 비밀번호로 연결해요. Gmail과 Outlook은 솔리오 전용 앱 연결 설정이 필요해요.')) {
+  if (cap.connectionNote && !again && (isDemoMode() || state.connectForm.provider !== 'gmail' || cap.connectionNote !== '네이버는 IMAP 앱 비밀번호로 연결해요. Gmail과 Outlook은 솔리오 전용 앱 연결 설정이 필요해요.')) {
     refs.boxConnectHeader.appendChild(el('p', 'notice', cap.connectionNote));
   }
 
@@ -335,6 +398,24 @@ function renderBoxConnectBody() {
     return btn;
   }
 
+  // 잇는 자리에서 먼저 읽어 두기를 함께 켠다. 여기서 고른 대로 이은 메일함 모두에 걸린다
+  function watchRow() {
+    var wants = wantsWatch();
+    if (wants === null) return;
+    refs.boxConnectBody.appendChild(watchCheck(wants, function (on) {
+      state.connectForm.watch = on;
+      state.renderedConnectKey = getConnectRenderKey();
+    }));
+  }
+
+  function connectWith(payload, name) {
+    var wants = wantsWatch();
+    if (wants !== null) payload.watch = wants;
+    runAction('connect', payload, name + ' 메일함을 연결했습니다.' + (wants ? ' 이 창을 닫으셔도 새 문의를 읽어 둡니다.' : ''), false).then(function (ok) {
+      if (ok) state.connectForm.watch = null;
+    });
+  }
+
   // 연결 안내 한 구역: 이 창의 다른 구역처럼 제목 줄 아래에 둔다
   function guideSec(title, body) {
     var sec = el('section', 'd-sec');
@@ -386,6 +467,7 @@ function renderBoxConnectBody() {
     addrInput.placeholder = 'example@naver.com'; // 공개허용: 주소 입력 형식을 보여 주는 예시 자리표시자.
     addrInput.autocomplete = 'off';
     addrInput.value = state.connectForm.address;
+    addrInput.readOnly = Boolean(againBox());
     addrInput.addEventListener('input', function () {
       state.connectForm.address = addrInput.value;
     });
@@ -408,8 +490,9 @@ function renderBoxConnectBody() {
 
     refs.naverPasswordInput = pwInput;
     refs.boxConnectBody.appendChild(grid);
+    watchRow();
 
-    var naverBtn = submitRow('네이버 메일함 연결', false);
+    var naverBtn = submitRow(againBox() ? '다시 잇기' : '네이버 메일함 연결', false);
     naverBtn.addEventListener('click', function () {
       var address = String(state.connectForm.address || '').trim();
       var password = String(state.connectForm.password || '');
@@ -424,7 +507,7 @@ function renderBoxConnectBody() {
       };
       state.connectForm.password = '';
       pwInput.value = '';
-      runAction('connect', payload, '네이버 메일함을 연결했습니다.', false);
+      connectWith(payload, '네이버');
     });
   } else {
     if (!isReady && prov === 'gmail') {
@@ -463,9 +546,9 @@ function renderBoxConnectBody() {
     if (prov === 'gmail') {
       var scope = el('dl', 'd-scope');
       [
-        ['동의 직후', '자동 확인이 꺼져도 선택한 계정에서 보관한 메일과 스팸함, 휴지통을 포함해 기존 대화 본문까지 읽기 시작합니다.'],
-        ['5분마다 확인은 선택', '지원 업종(케이크 공방, 꽃집, 사진관, 주문제작)일 때 자동 확인을 따로 켜면 솔리오 앱이 실행되는 동안 연결된 메일함 전체를 확인합니다.'],
-        ['읽기 전용', '견적 비서는 메일을 보내거나 수정하거나 삭제하지 않습니다.']
+        ['동의 직후', '먼저 읽어 두기를 끄셔도 선택한 계정에서 보관한 메일과 스팸함, 휴지통을 포함해 기존 대화 본문까지 읽기 시작합니다.'],
+        ['먼저 읽어 두기는 선택', '켜 두시면 솔리오를 켤 때와 켜 둔 동안 5분마다 이은 메일함 전체를 확인합니다. 끄기는 메일 연결에서 언제든 할 수 있습니다.'],
+        ['읽기 전용 연결', '이 연결로는 메일을 보내거나 수정하거나 삭제하지 않습니다.']
       ].forEach(function (row) {
         var line = el('div');
         line.appendChild(el('dt', '', row[0]));
@@ -476,10 +559,11 @@ function renderBoxConnectBody() {
         el('p', 'notice', '주문 전용 Gmail 연결을 권장합니다. Google 심사를 아직 제출하지 않아 미인증 앱 안내나 조직 차단이 뜨면 연결을 멈춰 주세요.')
       );
     }
-    var oauthBtn = submitRow('브라우저에서 ' + providerTitle + ' 연결', !isReady);
+    if (isReady) watchRow();
+    var oauthBtn = submitRow('브라우저에서 ' + providerTitle + (againBox() ? ' 다시 연결' : ' 연결'), !isReady);
     oauthBtn.addEventListener('click', function () {
       if (!state.data.capabilities.connect || state.data.capabilities.readyProviders.indexOf(prov) === -1) return;
-      runAction('connect', { provider: prov }, providerTitle + ' 메일함을 연결했습니다.', false);
+      connectWith({ provider: prov }, providerTitle);
     });
   }
 

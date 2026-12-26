@@ -16,7 +16,7 @@ if(!process.versions.electron){
   // 한 판(mode)의 한도는 90분이다. main은 차례가 늘어 10분을 넘겼고(계정 건강 19번을 더한 11-20), 12-13에는 하위 흐름(todo · inbox · office-* …)까지 다 돌면 50분 가까이 걸려
   // 20분 한도에서 ETIMEDOUT으로 끊겼다(메뉴 정리 1단계 full2). 결과 한 줄(SYNK_ORB_QA)도 1MB 기본 한도에 가까워 넉넉히 받는다
   // 거래 장부(deal)는 본체 판에서만 돈다(solio-deal-browser-qa.cjs)
-  const modes=/^(?:card(?:-before)?|deal|office3d|work|tax-(?:day|rest|card|part|income|whole|wage|bill|receipt|year))$/.test(process.env.ORB_QA_ONLY||'')?['main']:['main','nowebgl','nocanvas'];
+  const modes=/^(?:card(?:-before)?|deal|office3d|reply|work|tax-(?:day|rest|card|part|income|whole|wage|bill|receipt|year))$/.test(process.env.ORB_QA_ONLY||'')?['main']:['main','nowebgl','nocanvas'];
   for(const mode of modes){
     const profile=fs.mkdtempSync(path.join(os.tmpdir(),PREFIX));
     try{
@@ -81,7 +81,7 @@ if(!process.versions.electron){
     const stdDesk=wc=>{let desk=stdDesks.get(wc.id);if(!desk){desk=createStdDesk({changed:value=>{if(!wc.isDestroyed())wc.send('orb-qa-std-changed',value);}});stdDesks.set(wc.id,desk);wc.once('destroyed',()=>{stdDesks.delete(wc.id);void desk.close();});}return desk;};
     ipcMain.handle('orb-qa-std',(event,...asked)=>stdDesk(event.sender).call(...asked));
     ipcMain.handle('orb-qa-std-set',(event,to)=>{stdDesk(event.sender).reset(to);});
-    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false,calls=false,officeDev=false,plan=false,hand=false,work=false,tax=false,swap=null}={}){
+    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false,calls=false,officeDev=false,plan=false,hand=false,work=false,deck=false,mail=false,tax=false,swap=null}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
       if(!ses.__orbQa){ses.__orbQa=true;ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,cb)=>{blockedRequests.push(details.url);cb({cancel:true});});const content=createNativeContent({appRoot:root});ses.protocol.handle('synk-desktop',swap?req=>swap(req,content):content);}
@@ -98,6 +98,8 @@ if(!process.versions.electron){
       if(officeDev)args.push('--orb-qa-office-dev');
       if(plan)args.push('--orb-qa-plan');
       if(work)args.push('--orb-qa-work');
+      if(deck)args.push('--orb-qa-deck');
+      if(mail)args.push('--orb-qa-mail');
       if(tax)args.push('--orb-qa-tax');
       if(hand)args.push('--orb-qa-hand');
       const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:args}});
@@ -276,6 +278,10 @@ if(!process.versions.electron){
         // 「가게 업무」 방(12-22): 오늘의 줄, 내 가게, 찾기에서 여는 길과 돌아오는 길. 실제 본체 모듈을 임시 폴더에 두고 누른다
         if(only('work')&&mode==='main'){
           await require('./solio-work-face-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
+        }
+        // 메일 답장을 오늘에서 바로 보내는 길(12-24). 실제 본체를 임시 폴더에 두고 메일 서버만 지어낸다
+        if(only('reply')&&mode==='main'){
+          await require('./solio-reply-face-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
         }
         // 가게 장부와 부가세(12-19): 오늘 목록의 줄, 장부 자리, 내 가게의 두 구역. 실제 본체 모듈을 임시 폴더에 두고 누른다
         const taxPart=ONLY.map(s=>/^tax-(day|rest|card|part|income|whole|wage|bill|receipt|year)$/.exec(s)?.[1]).find(Boolean);

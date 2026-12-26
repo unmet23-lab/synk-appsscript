@@ -81,9 +81,9 @@ function realEar() {
   const { createKit, createTranscriber } = require('../src/solio-call-stt.cjs'), kit = createKit({ dir: path.resolve(dir), keep: true }), t = createTranscriber({ kit, ffmpeg: null, topics: () => null });
   return { ready: async how => { const why = await kit.prepare(how); return why === 'ready' ? true : { why }; }, dictate: t.dictate };
 }
-async function moonHost(at) {
+async function moonHost(at, night) {
   if (at) moonAt = at;
-  if (moonHome) return moonHome;
+  if (moonHome) { if (night) await moonHome.plan(); return moonHome; }
   const { createMoon } = require('../src/solio-moon.cjs'), { createAgenda } = require('../src/solio-agenda.cjs'), { createAgendaStorage } = require('../src/solio-agenda-store.cjs'), userData = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'synk-moon-day-'));
   process.once('exit', () => fs.rmSync(userData, { recursive: true, force: true }));
   const zone = 'Asia/Seoul', seat = { userData, safeStorage: { isEncryptionAvailable: () => true, encryptString: v => Buffer.from(v), decryptString: v => v.toString() }, getAuthState: () => ({ signedIn: true, account: { synk_user_id: ACCOUNT }, sessionGeneration: 1 }), zone, now: () => moonAt };
@@ -91,8 +91,11 @@ async function moonHost(at) {
   await createAgendaStorage(userData, seat.safeStorage).write(ACCOUNT, 'company', { v: 1, days }, () => true, 'moon');
   const agenda = createAgenda({ ...seat, canNotify: () => false }), stt = realEar() ?? { ready: async ({ onGet }) => { for (let p = 0; p <= 100; p += 25) { onGet(p); await new Promise(r => setTimeout(r, 60)); } return true; }, dictate: async () => SAID };
   const put = async (title, days_, time) => { const l = await agenda.invoke({ action: 'list', compartment: 'company' }), day = new Date(moonAt + days_ * D).toLocaleDateString('sv-SE', { timeZone: zone }); await agenda.invoke({ action: 'save', compartment: 'company', session: l.session, revision: l.revision, title, start: Date.parse(`${day}T${time}:00+09:00`), minutes: 60, before: 0, after: 0, notes: '' }); };
-  await put('한빛 유치원 배달', 1, '10:30'); await put('다온상점 미팅', 3, '14:00'); await put('이지은 찾아가기', 4, '11:00'); await put('크림 발주', 7, '14:00');
-  return moonHome = { moon: createMoon({ ...seat, stt }), agenda };
+  // 약속 넷은 저녁달을 보는 두 주소에서만 적는다. 낮의 네 날에 적으면 할 일이 없는 날에도 오늘 카드가 한 장 선다
+  let told = null; const plan = () => (told ??= (async () => { await put('한빛 유치원 배달', 1, '10:30'); await put('다온상점 미팅', 3, '14:00'); await put('이지은 찾아가기', 4, '11:00'); await put('크림 발주', 7, '14:00'); })());
+  moonHome = { moon: createMoon({ ...seat, stt }), agenda, plan };
+  if (night) await plan();
+  return moonHome;
 }
 const open = new Map(), KEEP = path.resolve(APP, '..', '.tmp', 'solio-day', String(PORT)), OPS = 'SolioOps';
 const SIG = createHash('sha256').update(fs.readFileSync(path.join(APP, 'tests', 'fixtures', 'solio-work-shop.cjs'))).update(JSON.stringify(FOLDER) + usual + DAYS.quiet.build + DAYS.quiet.folder.주문).digest('hex').slice(0, 16);
@@ -176,7 +179,7 @@ const after = (day, at) => `(()=>{
 
 async function page(day, hour = 0) {
   const s = await host(day, true), at = Number(s.clock.at) + hour * 36e5;
-  desk(day, at); await moonHost(at);
+  desk(day, at); await moonHost(at, hour > 0);
   await s.api.snapshot();
   const html = fs.readFileSync(path.join(APP, 'renderer', 'index.html'), 'utf8');
   const fixture = `(function(require,process){${fs.readFileSync(path.join(__dirname, 'orb-face-fixture.cjs'), 'utf8')}\n})(window.__dayRequire,{argv:window.__dayArgv,platform:'win32',versions:{}});`;

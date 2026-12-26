@@ -412,6 +412,12 @@ test('오른쪽 클릭 메뉴는 그 줄에 서고 같은 동작을 부르며, E
   assert.equal(h.key('menu', 'row:setup:none'), false);
   h.key('menu', 'row:setup:firstrun'); h.c('menu-skip');
   assert.deepEqual([h.rows(), h.scene.menu], [['setup:ops-folder'], null]);
+  // 다른 줄을 보면서 메뉴로 넘기셔도 보던 줄에 그대로 있는다. 보던 줄을 넘기셨을 때만 옆 줄로 간다
+  const g = rig({ cards: [1, 2, 3, 4].map(n => work(`task:t${n}:failed`, `일 ${n}`)) }), row = n => `queue:task:t${n}:failed`;
+  for (const [cur, gone, next] of [[3, 4, 3], [3, 1, 3], [3, 3, 2]]) {
+    g.c('row:' + row(cur)); g.key('menu', 'row:' + row(gone)); g.c('menu-skip');
+    assert.deepEqual([g.scene.sel, g.rows().includes(row(gone))], [row(next), false]);
+  }
 });
 
 test('창 폭은 로그인하지 않은 동안 받은 것도 지킨다. 보기는 같은 폭을 다시 보내지 않는다(카본 화면 검수 D4)', () => {

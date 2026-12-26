@@ -31,7 +31,7 @@ test('읽기 전용 조회 시작, 링크 발급, 기한과 개별 완료 단계
   const cfg={userData:home,getAuthState:()=>({signedIn:true,account:{synk_user_id:'test-owner'},sessionGeneration:1}),
     readApp:async()=>({plan:{ok:true,canon:{identity:canon}},sites:{items:[]},estimate:{ok:true,data:{
       boxes:[{phase:'complete',id:'mail',label:'test@example.org',checked:169,completedAt:clock().getTime()}],threads:[],watch:{key:'mail',enabled:false}
-    }}}),setWatch:()=>{},now:clock,
+    }}}),setWatch:()=>{},setupMail:async()=>({can:true}),now:clock,
     cakeInbox:async p=>{calls.push(p);if(p.action==='close')throw Object.assign(Error('changed'),{code:'WEB_STALE'});if(p.action==='open')data=state;if(p.action==='finish')data={...state,entries:[]};return data;}};
   const ops=createOps(cfg);
   const pick=async(s,id,choice)=>{assert.ok(s.ok,s.message);const row=s.data.cards.find(c=>c.id===id);assert.ok(row?.choices.some(x=>x.id===choice),id+' '+choice);

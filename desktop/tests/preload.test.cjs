@@ -290,6 +290,52 @@ test('solioBots crosses only its fixed acts with the page key, each rebuilt with
   assert.equal(listeners.at(-1)[0], 'synk:solio-bots-changed');
 });
 
+test('손님 메일의 답장은 정해진 동작과 제 칸만 새 객체로 건너가고, 판(revision)을 요구하지 않는다', async () => {
+  const {exposed, calls, listeners} = load();
+  const {solioOps} = exposed[0][1];
+  assert.deepEqual(Object.keys(solioOps), ['snapshot', 'onChanged', 'run']);
+  const crossed = async run => { const from = calls.length; const out = await run(); return {out: plain(out), went: calls.slice(from).map(plain)}; };
+  const mark = '0123456789abcdef01234567', token = '7c0e2b9a-5f1d-4e3a-9b8c-2d4f6a1e3c5b', extra = {revision: 'f'.repeat(24), to: 'someone@example.com', note: 'drop me'};
+  for (const [input, value = input] of [
+    [{op: 'send', mark}], [{op: 'send', mark, text: '고친 글', first: true, quote: false}],
+    [{op: 'send', mark, text: '고친 글', quote: true}], [{op: 'send', mark, text: '35,000원입니다.', price: 35000}],
+    // 참과 거짓이 아닌 말은 건너가지 않는다
+    [{op: 'send', mark, first: 1, quote: 1}, {op: 'send', mark}],
+    [{op: 'draft', mark, text: ''}], [{op: 'draft', mark, text: '적는 중', first: true}, {op: 'draft', mark, text: '적는 중'}],
+    [{op: 'draft', mark, text: '적는 중', late: true}], [{op: 'draft', mark, text: '적는 중', late: 1}, {op: 'draft', mark, text: '적는 중'}], [{op: 'send', mark, late: true}, {op: 'send', mark}],
+    [{op: 'draft', mark, text: '적던 글', price: 0}], [{op: 'draft', mark, text: '', price: 3800}],
+    [{op: 'fill', mark, price: 45000}], [{op: 'open', mark, text: '글'}, {op: 'open', mark}], [{op: 'sent', mark}], [{op: 'unsent', mark}], [{op: 'unsend', token, mark}, {op: 'unsend', token}],
+  ]) {
+    const given = {action: 'reply', ...input, ...extra};
+    assert.deepEqual((await crossed(() => solioOps.run(given))).went, [['synk:solio-ops-run', {action: 'reply', ...value}]], JSON.stringify(input));
+    assert.notEqual(calls.at(-1)[1], given, 'a new object crosses');
+  }
+  for (const bad of [{}, {op: 'send'}, {op: 'send', mark: 'A'.repeat(24)}, {op: 'send', mark: mark + '0'}, {op: 'send', mark, text: 5}, {op: 'send', mark, price: 0}, {op: 'send', mark, price: '35000'}, {op: 'send', mark, text: '가'.repeat(12001)}, {op: 'draft', mark}, {op: 'draft', mark, text: '글', price: -1}, {op: 'draft', mark, text: '글', price: '0'},
+    {op: 'fill', mark}, {op: 'fill', mark, price: 0}, {op: 'fill', mark, price: 1.5}, {op: 'fill', mark, price: '45000'}, {op: 'unsend', token: mark}, {op: 'unsend', mark}, {op: 'delete', mark}, {op: ['send'], mark}]) {
+    const {out, went} = await crossed(() => solioOps.run({action: 'reply', ...bad, ...extra}));
+    assert.deepEqual([out, went], [{ok: false, code: 'VALUE'}, []], JSON.stringify(bad));
+  }
+  solioOps.onChanged(() => {});
+  assert.equal(listeners.at(-1)[0], 'synk:solio-ops-changed');
+});
+
+test('복사해 두신 글을 한 번 봐 달라는 부탁에는 이미 본 글의 지문만 건너간다', async () => {
+  const {exposed, calls} = load();
+  const {solioOps} = exposed[0][1];
+  const crossed = async run => { const from = calls.length; const out = await run(); return {out: plain(out), went: calls.slice(from).map(plain)}; };
+  const print = '1k2j3h4g5f6', most = Array.from({length: 24}, (_, i) => 'p' + i);
+  for (const seen of [[], [print], most]) {
+    assert.deepEqual((await crossed(() => solioOps.run({action: 'copied', seen, text: '토요일에 케이크 될까요?', revision: 'f'.repeat(24)}))).went, [['synk:solio-ops-run', {action: 'copied', seen}]]);
+    assert.notEqual(calls.at(-1)[1].seen, seen, 'a new list crosses');
+  }
+  for (const on of [true, false]) assert.deepEqual((await crossed(() => solioOps.run({action: 'copied', on, seen: [print], text: '글'}))).went, [['synk:solio-ops-run', {action: 'copied', on}]]);
+  for (const on of [1, 'on', null]) assert.deepEqual((await crossed(() => solioOps.run({action: 'copied', on}))).went, [], String(on));
+  for (const seen of [undefined, 'x', {}, [5], [''], ['토요일에 케이크 될까요?'], ['a'.repeat(17)], ['A1'], [...most, print]]) {
+    const {out, went} = await crossed(() => solioOps.run({action: 'copied', seen}));
+    assert.deepEqual([out, went], [{ok: false, code: 'VALUE'}, []], JSON.stringify(seen));
+  }
+});
+
 test('solioPlan crosses only the plan acts the main process accepts, each rebuilt with its own fields and the page key (2단계 설계 10장)', async () => {
   const {exposed, calls, listeners} = load();
   const {solioPlan} = exposed[0][1];

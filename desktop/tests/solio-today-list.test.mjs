@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import {
   TODAY_SOURCES, LIST_BANDS, ITEM_ID, TITLE_MAX, ACTS_MAX, LEDGER_DAYS, LEDGER_MAX, COPY_GUARD_MS, CANON_FIELDS, canonFillOf,
   placeWords, hashText, safeKey, cutTitle, dayWords, validateItem, degradeItem, rememberCheck, keptVerdicts, KEPT_ROWS, UNSET_WORDS, fromCheck, CHECK_SAY, queueFp, fromQueue, doneForQueue,
-  opsFp, fromOps, fromCollect, fromSetup, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, listHead, busyKey, buildTodayModel, buildTodayList, nextAfter,
+  opsFp, fromOps, fromCollect, fromSetup, mailOff, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, listHead, busyKey, buildTodayModel, buildTodayList, nextAfter,
 } from '../renderer/solio-today-list.mjs';
 import { TODAY_CTA, TODAY_PICK_ORDER } from '../renderer/solio-today-oneclick.mjs';
 import { solioQueue, solioTodoItems } from '../renderer/solio-queue.mjs';
@@ -400,7 +400,7 @@ test('가게 업무: 이미 끝낸 이번 주 카드와 그날의 묶음 카드�
   const pick = (id, label) => [{ id, label }];
   const { items } = fromOps({ cards: [
     { id: 'order-day', kind: 'work', title: '오늘 먼저 확인할 주문과 연락', detail: '오늘 받은 미처리 메일 2건', blocked: true },
-    { id: 'order-watch', kind: 'work', title: '5분마다 새 메일 확인  켜짐', choices: pick('stop', '5분마다 새 메일 확인 중지') },
+    { id: 'order-watch', kind: 'work', title: '메일 문의 먼저 읽어 두기  켜짐', choices: pick('stop', '끄기') },
     { id: 'order-notice-1', kind: 'work', title: '서류 준비 표시 완료 지원사업', choices: pick('ready', '준비 표시 취소') },
     { id: 'order-link-1', kind: 'work', title: '케이크 주문 메일 접수처 확인', draft: '주문 링크', choices: pick('clear', '접수처 선택 해제') },
     { id: 'receipt-1', kind: 'tax', title: '확인한 결제 메일', choices: pick('receipt', '확인 취소') },
@@ -504,6 +504,36 @@ test('처음 할 일: 줄에는 짧은 글이 서고, 사업계획서 심사는 
   assert.deepEqual(ids(fromSetup({ setups: plan, firstrunDue: true })), ['setup:firstrun'], '처음 안내가 곧 묻는다');
   // 목록의 좁은 칸에 들어가는 길이다
   for (const i of fromSetup({ canon: { ok: true, canon: {} }, setups: [SETUPS[0]], opsNoFolder: true, firstrunDue: true })) assert.ok(i.line.length <= 24, i.line);
+});
+
+test('메일 문의 먼저 읽어 두기: 꺼져 있고 켤 수 있을 때만 처음 할 일로 서고, 업무 줄로는 켜져 있든 꺼져 있든 서지 않는다', () => {
+  const data = (on, ...choices) => ({ mail: { reading: false, on }, cards: [{ id: 'order-watch', kind: 'work', title: '메일 문의 먼저 읽어 두기', choices: choices.map(id => ({ id, label: id === 'on' ? '켜 두기' : '끄기' })) }] });
+  assert.deepEqual([data(false, 'on'), data(false, 'on', 'stop'), data(true, 'stop'), data(false, 'stop'), { mail: { on: false }, cards: [] }, { mail: { on: false } }, {}, null].map(mailOff), [true, true, false, false, false, false, false, false]);
+  for (const d of [data(false, 'on'), data(true, 'stop')]) assert.deepEqual(fromOps(d).items, []);
+  const [it, ...rest] = fromSetup({ mailOff: true, opsNoFolder: true });
+  assert.deepEqual([it.id, it.title, it.line, acts(it), ids(rest)], ['setup:mail', '메일 문의 먼저 읽어 두기', '답장과 견적을 써 둡니다.', ['on:do:go', 'later:skip'], ['setup:ops-folder']]);
+  assert.deepEqual([it.detail.acts[0].label, it.detail.acts[0].run], ['켜 두기', { ops: { id: 'order-watch', choose: 'on', mail: true } }]);
+  assert.match(it.detail.lead, /보내는 것은 사장님이 누르실 때만/);
+  assert.deepEqual(validateItem(it), []);
+  assert.deepEqual(ids(fromSetup({})), [], '켜져 있거나 이 PC에서 켤 수 없으면 서지 않는다');
+});
+
+test('복사한 글 알아서 넣기: 손으로 넣어 보신 뒤에 한 번 권하고, 메일을 권하는 동안에는 기다린다', () => {
+  const [it, ...rest] = fromSetup({ copyOff: true, opsNoFolder: true });
+  assert.deepEqual([it.id, it.title, it.line, acts(it), ids(rest)], ['setup:copy', '복사한 글 알아서 넣기', '복사만 해 오시면 답장을 써 둡니다.', ['on:do:go', 'later:skip'], ['setup:ops-folder']]);
+  assert.deepEqual([it.detail.acts[0].label, it.detail.acts[0].run], ['켜 두기', { ops: { catch: true } }]);
+  assert.match(it.detail.lead, /앞으로 나온 그때 한 번만 보고, 문의가 아닌 글은 버립니다/);
+  assert.ok(it.line.length <= 24, it.line);
+  assert.deepEqual(validateItem(it), []);
+  assert.deepEqual(ids(fromSetup({ copyOff: true, mailOff: true })), ['setup:mail']);
+});
+
+test('끊긴 메일함은 지금 하실 일로 서고, 단추 하나가 다시 잇는 자리를 연다', () => {
+  const lost = { id: 'order-mail-lost', kind: 'work', title: '메일함 다시 잇기', detail: 'shop@example.com의 비밀번호가 맞지 않습니다.', blocked: true };
+  const { items } = fromOps({ cards: [lost] }), [it] = items;
+  assert.deepEqual([items.length, it.band, it.title, it.detail.acts.map(a => a.label)], [1, 'now', '메일함 다시 잇기', ['다시 잇기']]);
+  assert.deepEqual(it.detail.acts[0].run, { ops: { id: 'order-mail-lost', estimate: true } });
+  assert.deepEqual(validateItem(it), []);
 });
 
 /* 웹에서 넣은 견적 한 건(synk.im 솔리오 쪽의 「PC 앱에서 이어 쓰기」, 2026-12-23) */

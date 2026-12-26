@@ -36,7 +36,7 @@ const read = () => {
   return {
     here: vis(host), deck: tl?.dataset.deck || '', look: tl?.dataset.look || '', head: one('.td-head'), title: one('.tl-detail .d-h') || one('.tl-detail .d-s b'), at: one('.dk-at'), big: one('.dk-bar .btn.big') || one('.d-consent .btn.go'),
     more: q('.dk-more')?.getAttribute('aria-expanded') || '', extra: [...document.querySelectorAll('.dk-bar .btn:not(.big)')].filter(vis).map(b => b.innerText.trim()), slip: one('.td-slip.on .td-did'), won: one('.td-slip.on .tl-nm'), add: one('.td-slip.on .td-add'),
-    toast: one('.tl-toast'), foot: one('.tl-foot'), badge: one('.places .place b'), office: one('.of-head'), week: one('.td-link[data-dk="week"]'), ask: tl?.querySelector('[data-ask]') ? [...document.querySelectorAll('[data-ask]')].filter(vis).map(b => b.dataset.ask) : [],
+    wait: [...document.querySelectorAll('.tl-detail:not(.ghost) [aria-busy="true"],.dk-bar [aria-busy="true"]')].some(vis), toast: one('.tl-toast'), foot: one('.tl-foot'), badge: one('.places .place b'), office: one('.of-head'), week: one('.td-link[data-dk="week"]'), ask: tl?.querySelector('[data-ask]') ? [...document.querySelectorAll('[data-ask]')].filter(vis).map(b => b.dataset.ask) : [],
   };
 };
 /* 아침 인사의 큰 단추는 늘 방 아래쪽 제자리에 있고, 점검이 도는 동안 서는 상태줄에 덮이지 않는다. 장면 사이의 순간까지 그림마다 본다 */
@@ -144,7 +144,7 @@ async function walk(browser, port, width, theme) {
       let s = await until(x => x.deck === 'card', '첫 카드'), cards = 0, got = 0;
       assert.ok(await p.evaluate(sel => !!document.activeElement?.matches(sel), big), '첫 카드가 나왔는데 초점이 큰 단추에 없습니다');
       // 사무실과 머리의 숫자는 카드의 수와 같다. 다녀와도 보던 카드 그대로다
-      const total = digits(s.at.split('/')[1]), first = s.title;
+      const total = digits(s.at.split('/')[1]) || 1, first = s.title;   // 한 장뿐이면 번호가 서지 않는다
       await goTo('사무실');
       const o0 = await until(x => !x.here && x.office, '사무실');
       assert.deepEqual([digits(o0.office), digits(o0.badge)], [total, total], `카드는 ${total}장인데 사무실은 「${o0.office}」, 머리의 숫자는 ${o0.badge || '없음'}입니다`);
@@ -269,7 +269,10 @@ async function walk(browser, port, width, theme) {
         if (!again) { seen.add(key); await look(`카드${++n}`); }
         if (!again) {
           await press();
-          const r = await until(x => !x.here || x.deck !== 'card' || x.big !== s.big || x.title !== s.title || x.at !== s.at, '누른 뒤', 6000).catch(() => null);
+          // 본체가 답을 짓는 동안은 기다린다(바쁜 PC에서는 20초를 넘기도 한다). 일이 없는데 6초 동안 그대로면 그 자리에 머무는 단추다
+          const moved = x => !x.here || x.deck !== 'card' || x.big !== s.big || x.title !== s.title || x.at !== s.at;
+          let rest = Date.now();
+          const now = await until(x => { if (x.wait) rest = Date.now(); return moved(x) || Date.now() - rest > 6000; }, '누른 뒤', 120000), r = moved(now) ? now : null;
           if (r && !r.here) {
             // 다른 방을 여는 단추다. 다녀오면 그 카드가 그대로 있다
             await p.waitForTimeout(600);

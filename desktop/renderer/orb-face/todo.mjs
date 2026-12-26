@@ -2,6 +2,7 @@
 // 조립: ../orb-face.mjs
 import { SOLIO_SEAT } from '../solio-places.mjs';
 import { safeKey, doneForQueue } from '../solio-today-list.mjs';
+import { COPY_SAY } from '../solio-copy-turn.mjs';
 import { collectTodoItems, collectSourceSay, COLLECT_TEXT } from '../solio-collect-model.mjs';
 import { solioQueue, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, solioTodoMoved } from '../solio-queue.mjs';
 import { bizplanTodoItems } from '../office-bizplan-model.mjs';
@@ -555,6 +556,9 @@ export function installTodo(core) {
     });
   }
   function opsListAct(o, still) {
+    if (o.reply) return core.replyCtl.act(o, still);
+    // 기다리는 사이 다시 고르셨으면(null) 뒤에 고르신 것이 말한다
+    if (o.catch) return core.copyTurn.set(true).then(ok => (ok === null ? { stale: true } : ok ? { ok: true, gone: true, say: COPY_SAY.on } : { ok: false, note: OPS_NOTE.fail }));
     if (o.work) return core.workListAct(o, still);
     if (o.money) return moneyListAct(o.money, still);
     if (o.panel) return core.openWork(o.open || { tab: 'data', id: 'card:' + o.id }) ? { ok: true } : { ok: false, note: OPS_NOTE.open };
@@ -576,6 +580,8 @@ export function installTodo(core) {
         core.opsGen += 1; core.opsData = res.data; core.opsStatus = 'ready';
         // 파일 저장은 줄을 끝내지 않는다. 본체가 말한 저장한 폴더 이름을 그 줄의 결과로 보인다
         if (o.make) return { ok: true, note: typeof res.data.message === 'string' && res.data.message ? res.data.message : '자료를 저장했습니다.' };
+        // 메일 문의를 먼저 읽어 두는 일은 켜졌을 때만 끝난 것이다. 이은 메일함이 없으면 본체가 잇는 화면을 열고 그 말을 준다
+        if (o.mail) { const say = typeof res.data.message === 'string' ? res.data.message : ''; return res.data.mail?.on === true ? { ok: true, gone: true, say } : { ok: true, note: say }; }
         // 새 폴더는 본체가 빈 양식을 만들고 다음 일(시트에 적고 저장한 뒤 다시 읽기)을 답에 싣는다. 그 글을 알림으로 쓴다(Fable 화면 검수 F3)
         if (o.create && typeof res.data.message === 'string' && res.data.message) return { ok: true, gone: true, say: res.data.message };
         return o.choose ? { ok: true, say: '가게 업무에 적었습니다.' } : { ok: true, gone: true, say: '업무 폴더를 연결했습니다.' };

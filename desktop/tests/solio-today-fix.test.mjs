@@ -299,6 +299,31 @@ test('컨트롤러: 웹에서 넣은 견적은 로그인 전에 와도 들어온
   assert.equal(values(h)[2], '치즈 케이크');
 });
 
+test('컨트롤러: 견적 비서에서 「오늘에서 보내기」를 누르면 다른 방에 있어도 오늘로 옮겨 그 문의의 답장을 펼친다', async t => {
+  const hex = n => String(n).repeat(24), names = ['', '김서연', '이민준', '박지우'];
+  const reply = n => ({ mark: hex(n), title: '케이크 문의', kind: 'price', state: 'ready', to: { address: `guest${n}@example.com`, name: names[n] }, from: 'shop@example.com', provider: 'naver', said: '얼마인가요?', at: NOW - n * 60000, files: false,
+    text: `안녕하세요. ${names[n]}님께 드리는 답장입니다.`, edited: false, late: false, quote: null, first: false, why: [], open: [], need: '', item: '', can: 'send', where: '네이버 메일', reason: null });
+  const data = { source: '', shop: 's', revision: 'r1', asOf: '2026-12-24', orders: 0, recipes: [], cards: [1, 2, 3].map(n => ({ id: 'inbox-' + hex(n), kind: 'lead', title: '메일 문의', detail: '', draft: '', reply: reply(n) })), marks: { got: 0, firsts: {}, did: {} }, mail: { reading: false, on: true } };
+  const ops = { snapshot: async () => ({ ok: true, data }), run: async () => ({ ok: true, data }) };
+  const h = await enter(t, { collect: collectSnap(), greeted: true, desktop: true, ops }), at = () => [h.room().prog, h.room().deck.phase, list(h)?.sel, list(h)?.detail?.cur];
+  await until(() => h.room().deck?.phase === 'hello', '첫 화면의 인사가 서지 않았습니다');
+  // 첫인사를 보는 중이어도 그 카드를 바로 내민다
+  h.box.desktop({ type: 'open-reply', card: 'inbox-' + hex(3) });
+  await until(() => at()[1] === 'card', '그 답장의 카드가 서지 않았습니다');
+  assert.deepEqual(at(), ['oneclick', 'card', 'queue:replies', 'ops:inbox-' + hex(3)]);
+  // 다른 방에 있으면 오늘로 옮긴다
+  assert.equal(h.face.handle('prog', 'subs'), true);
+  await settle();
+  h.box.desktop({ type: 'open-reply', card: 'inbox-' + hex(2) });
+  await until(() => at()[0] === 'oneclick' && at()[3] === 'ops:inbox-' + hex(2), '오늘로 옮겨 펼치지 않았습니다');
+  // 꼴이 다른 부탁은 듣지 않는다
+  assert.equal(h.face.handle('prog', 'subs'), true);
+  await settle();
+  for (const card of ['inbox-1', 7, undefined]) h.box.desktop({ type: 'open-reply', card });
+  await settle();
+  assert.equal(h.room().prog, 'subs');
+});
+
 test('컨트롤러: 한 장씩 보기에서 첫인사나 첫 문의, 다른 카드를 보는 중에 웹에서 견적이 오면 값이 적힌 가게 정보 카드를 바로 내민다', async t => {
   const quote = { industry: 'cake', product: '딸기 케이크 1호', price: 42000, quantity: 1, option: '', extra: 0 };
   const empty = { ok: true, canon: { version: 2 }, expectedVersion: 2, sessionStamp: 's1', readiness: { percent: 0 }, bizplanAvailable: false };

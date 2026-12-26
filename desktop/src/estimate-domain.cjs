@@ -3,7 +3,7 @@
 // 같은 규칙을 PC 본체와 로컬 예시 우편함에서 사용한다.
 const textValue = (value, limit = 1000) => typeof value === 'string'
   ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, limit) : '';
-const EXCERPT_INDEX_VERSION = 47;
+const EXCERPT_INDEX_VERSION = 48;
 const { UNITS, readQuoteRequest, saidConditions, namesWork, repeatProposal, titleNeedsConfirmation, portfolioReference, referenceDisplay, hasOrderQuantity } = require('./estimate-repeat.cjs');
 
 // Gmail and IMAP supply a From header. Only a single, complete, unambiguous mailbox has a usable display name.
@@ -315,6 +315,8 @@ function latestBody(value,senderName='',incoming=false,keepSignature=false) {
   return current.filter(line=>!/^\s*--\s*$/u.test(line)).join('\n').trim();
 }
 
+// 끝까지 읽었지만 묻는 말이 없는 손님 글과, 파일을 붙여 이어 보낸 글. 주문이나 답일 수 있어 답장 장부(estimate-store.cjs)가 이 까닭을 본다
+const UNASKED='직접 답할 내용인지 확인해 주세요.',ATTACHED='새 참고 자료를 받았어요. 메일의 첨부 내용을 확인해 주세요.';
 function requestText(value){
   return value.replace(/https?:\/\/[^\s<>]+|[^\s<>()@,;:"?]+@[a-z0-9.-]+\.[a-z]{2,}|please (?:consider the environment|do not print|do not reply)[^\n]*/gi,s=>' '.repeat(s.length));
 }
@@ -787,7 +789,7 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
   const ordered = [...messages].sort((a, b) => a.at - b.at || compareTied?.(a,b) || String(a.id).localeCompare(String(b.id)));
   let {active = null, customer = null, hasQuote = false, draftAt = null,
     customerAddresses = [], customerOrigin = null, passive = null, directionReview = '',
-    lastSubject = '', answeredRequestId = null, sentPriceOrQuote = false, replied = false, said = [], weAsked = false} = continuation;
+    lastSubject = '', answeredRequestId = null, sentPriceOrQuote = false, replied = false, repliedAt = 0, said = [], weAsked = false} = continuation;
   // 손님이 말한 조건을 여러 통에 걸쳐 모으고, 한 번 들은 조건은 버리지 않는다. 같은 대화에서 다른 일을 맡기는 말은 이 일에 덧붙이는 말과 꼴이 같아
   // 가리기 어렵고(「명함도 같이 해 주세요」), 이미 적어 준 것을 되묻는 쪽이 새 일의 조건을 덜 묻는 쪽보다 나쁘다.
   function hear(m, facts, part) {
@@ -826,6 +828,8 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
     if((m.outgoing||m.draft) && customer && Array.isArray(m.recipients) &&
         !m.recipients.some(address=>customerAddresses.includes(address)))continue;
     if (m.draft) { if(!m.excluded)draftAt = m.at; continue; }
+    // 손님이 받았을 수 있는 우리 편지의 마지막 때. 이보다 나중에 온 손님 글은 아직 답하지 않은 것이다(estimate-outbox.cjs)
+    if ((m.outgoing || m.directionUncertain || m.possibleSelf) && !m.excluded) repliedAt = m.at;
     const excerpt = m.signals ? m.text : evidenceOf(latestBody(m.text,m.senderName,!m.outgoing&&!m.draft),subject);
     const part = { subject, originalRef:m.originalRef || null, originalUrl:m.originalUrl || '', reading:facts.reading, quoteRequest: facts.quoteRequest || null, request:excerpt, evidence:excerpt,
       evidenceId: String(m.id), lastAt: m.at, due: '', kind: 'general' };
@@ -882,7 +886,7 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
       customerAddresses=m.customerAddresses||[];
       directionReview = '';
       lastSubject = comparison;
-      active = { ...part, status:'review', reason:'새 참고 자료를 받았어요. 메일의 첨부 내용을 확인해 주세요.' };
+      active = { ...part, status:'review', reason:ATTACHED };
       continue;
     }
     const automaticNotice = facts.complete && !facts.hasTerms && !facts.quote && !facts.orderChange && (!facts.asks || facts.referral) &&
@@ -980,14 +984,14 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
       active = { ...current, status: 'waiting', reason: '내가 보낸 답장 뒤에 새 요청이 없어요.' };
     } else if (m.bulk || m.copied || !asks || (facts.empty&&!changedSubject&&!ASK.test(plainSubject))) {
       active = { ...part, status: 'review', reason: m.copied ? '참조로 받은 편지라 담당자를 확인해 주세요.'
-        : m.bulk ? '여러 사람에게 보낸 편지라 내 답이 필요한지 확인해 주세요.' : '직접 답할 내용인지 확인해 주세요.' };
+        : m.bulk ? '여러 사람에게 보낸 편지라 내 답이 필요한지 확인해 주세요.' : UNASKED };
     } else {
       active = { ...part, status: 'reply', reason: '손님 요청 뒤에 보낸 답장이 없어요.' };
     }
   }
   // A later batch starts before the display-only draft and promise adjustments below.
   Object.assign(continuation,{active,customer,hasQuote,draftAt,customerAddresses,customerOrigin,
-    passive,directionReview,lastSubject,answeredRequestId,sentPriceOrQuote,replied,said,weAsked});
+    passive,directionReview,lastSubject,answeredRequestId,sentPriceOrQuote,replied,repliedAt,said,weAsked});
   // 보낸 사람을 확인하지 못한 편지가 마지막이면, 손님이 그 안에 조건을 적었을 수 있다.
   if (directionReview) said=[...new Set([...said,'rest'])];
   if (!active && !passive) return null;
@@ -1003,7 +1007,7 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
   const followupPromise=sentQuoteReply && result.receiptReply?.status==='promise';
   return { ...result, ...(followupPromise ? {status:'promise',
     reason:sentPriceOrQuote ? '이 견적은 이미 보냈어요. 후속 회신의 원문과 남은 약속을 확인해 주세요.' : '진행 조건을 이미 안내했어요. 후속 회신의 원문과 남은 약속을 확인해 주세요.'} : {}),
-    customerOrigin, sentQuoteReply, repliedSinceRequest:replied, ...(sentQuoteReply ? {sentReplyKind:sentPriceOrQuote ? 'quote' : 'terms'} : {}), said, replyDraft: draftFor(result.kind, said) };
+    customerOrigin, sentQuoteReply, repliedAt, repliedSinceRequest:replied, ...(sentQuoteReply ? {sentReplyKind:sentPriceOrQuote ? 'quote' : 'terms'} : {}), said, replyDraft: draftFor(result.kind, said) };
 }
 
 const WORK = new Set(['reply','promise','draft']);
@@ -1157,7 +1161,7 @@ function updateJob(state, name, input, makeId, now, bindInputs=JSON.stringify) {
 function publicView(state, capabilities) {
   const source=state.quotes.find(quote=>quote.repeatMethod);
   const threads = state.threads.map(thread => {
-    const { manual, originalUrl, originalRef, tiedOriginals,receiptReply,receiptConfirmed,receiptHistory,receiptReadCount,customerOrigin,customerRequestId,customerFingerprint,customerMessageKey,customerMessageAt,said,...visible } = thread;
+    const { manual, originalUrl, originalRef, tiedOriginals,receiptReply,receiptConfirmed,receiptHistory,receiptReadCount,customerOrigin,customerRequestId,customerFingerprint,customerMessageKey,customerMessageAt,said,replyTo,repliedAt,...visible } = thread;
     // 초안 문장은 보여 줄 때 다시 쓴다. 예전에 저장한 문장은 이미 읽은 조건까지 모두 물었다.
     if (visible.replyDraft) visible.replyDraft=draftFor(thread.kind, saidIn(thread));
     // 화면의 조건 칸도 초안이 묻는 것과 같은 목록을 쓴다. 시안이 없는 일에는 수정 줄과 요약의 수정 횟수를 두지 않는다.
@@ -1180,9 +1184,10 @@ function publicView(state, capabilities) {
     if (choiceApplies(thread,manual)) return { ...visible, status: manual.status, reason: '직접 처리 상태를 표시했어요.' };
     return visible;
   }).sort((a,b) => Number(WORK.has(b.status)) - Number(WORK.has(a.status)) || b.lastAt - a.lastAt);
-  return { boxes: state.boxes.map(({ id,label,provider,phase,checked,detail,startedAt,completedAt }) => ({id,label,provider,phase,checked,detail,startedAt,completedAt})),
+  // cut: 로그인이 두 번 넘게 거절된 메일함. 다시 이을 때까지 새 문의를 읽지 못한다
+  return { boxes: state.boxes.map(({ id,label,provider,phase,settled,problem,refused,checked,detail,startedAt,completedAt }) => ({id,label,provider,phase,settled,problem,cut:problem==='MAIL_AUTH'&&refused?.n>1,checked,detail,startedAt,completedAt})),
     threads, jobs: state.jobs, quotes: state.quotes.map(({customerMessageKey,customerMessageAt,...quote})=>quote),
     handoffs: state.handoffs.map(({customerRequestId,...item}) => ({ ...item, excerpt: item.evidence || item.excerpt || '' })), capabilities };
 }
 
-module.exports = { EXCERPT_INDEX_VERSION, REPEAT_REPLIED, headerDisplayName, headerAddresses, submissionFlags, sameCurrentBody, originalBodyVersions, fault, textValue, jobFields, quoteFields, inspectThread, compactMessage, emptyState, updateJob, publicView, choiceApplies, handoffEvidenceMatches };
+module.exports = { EXCERPT_INDEX_VERSION, REPEAT_REPLIED, UNASKED, ATTACHED, asksSomething: text => ASK.test(requestText(text)), latestBody, headerDisplayName, headerAddresses, submissionFlags, sameCurrentBody, originalBodyVersions, fault, textValue, jobFields, quoteFields, inspectThread, compactMessage, emptyState, updateJob, publicView, choiceApplies, handoffEvidenceMatches };
