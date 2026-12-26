@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { AHEAD, glance, paging, READ } from '../experiences/synk-beat/chart.mjs';
 import { result } from '../experiences/synk-beat/judge.mjs';
+import { checkResult } from '../experiences/synk-games/deck.mjs';
 
 const read = (p) => JSON.parse(readFileSync(new URL(`../experiences/${p}`, import.meta.url), 'utf8')), foleys = read('synk-beat/art/foley.json');
 const noop = () => {}, fake = (own = {}) => new Proxy(own, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : noop) });
@@ -30,8 +31,8 @@ function phone(t, { width = 390, height = 844 } = {}) {
   return {
     tick, settle, parts, get root() { return root; }, /** 다음에 앉힐 화면의 크기. 글쇠로 치는 컴퓨터면 key가 참이다 */ size(w, h, key = false) { Object.assign(box, { width: w, height: h }); touch = !key; }, set foley(p) { foley = p; }, click: (dataset) => events.click({ target: { closest: () => ({ dataset, classList: { contains: () => false }, setAttribute: noop }) } }),
     async resize(w, h) { Object.assign(box, { width: w, height: h }); await resized(); tick(); }, tapPaper: () => events.pointerdown({ target: { closest: () => null }, preventDefault: noop, clientX: 180, clientY: 70, timeStamp: now, pointerId: 2 }),
-    async open(id, { deck = null, lang = 'mn', ...options } = {}) {
-      const { mount } = await import('../experiences/synk-beat/game.mjs'), coming = mount(element(), { song: id, lang, deck, options: { skipCount: true, lanes: 2, word: 1, hand: 'normal', seed: 7, ...options } }); let sat = false; coming.then(() => { sat = true; }, () => { sat = true; }); for (let k = 0; k < 2000 && !sat; k += 1) { await settle(); tick(); } assert.ok(sat, `${id}이 앉지 않는다`);
+    async open(id, { deck = null, lang = 'mn', onEnd, ...options } = {}) {
+      const { mount } = await import('../experiences/synk-beat/game.mjs'), coming = mount(element(), { song: id, lang, deck, onEnd, options: { skipCount: true, lanes: 2, word: 1, hand: 'normal', seed: 7, ...options } }); let sat = false; coming.then(() => { sat = true; }, () => { sat = true; }); for (let k = 0; k < 2000 && !sat; k += 1) { await settle(); tick(); } assert.ok(sat, `${id}이 앉지 않는다`);
       const game = await coming, a = game.inside, slot = (li) => a.stage.slotOf(`l${li}.${a.stage.frame.tall}`), seen = { flies: [], says: [], pads: [] }, { paint } = a.stage; games.push(game); a.stage.paint = (s) => { seen.flies = s.flies.filter((f) => !f.flat); seen.says = s.flies.filter((f) => f.flat).map((f) => f.text); seen.pads = s.pads; paint(s); };
       return { game, a, slot, seen, /** 노래를 시작한다 */ async start() { await a.begin(); tick(245); tick(30); }, to(time) { while (time - a.audio.at(now) > .0161) tick(); const left = (time - a.audio.at(now)) * 1000; if (left > 0) tick(left); }, /** 그 줄의 뜻이 드러난 만큼(0에서 1) */ meaning: (li) => glyph[(slot(li) * 64 + a.stage.footing(slot(li))?.mean) * 4] / .82, /** 종이에 앉은 글자의 [잉크, 번짐, 자국, 꼴] */ ink: (li, i) => { const s = a.stage.footing(slot(li)); return [...glyph.slice((slot(li) * 64 + s.marks.get(i)) * 4).slice(0, 4)]; } };
     },
@@ -100,6 +101,12 @@ test('여럿 가운데 하나만 치는 자리는 허리가 붙은 한 덩이다
     game.leave();
   }
   assert.ok(pairs > 6 && calls > 6, `살핀 짝이 ${pairs}, 떼창이 ${calls}뿐이다`);
+});
+
+test('한 판이 끝날 때마다 그 판의 결과를 한 번 알린다. 끝 화면에서 다시 하면 그 판이 끝날 때 또 알린다', async (t) => {
+  const p = phone(t), deck = read('synk-games/decks/level-u13.json'), ends = []; const { a, start, to, game } = await p.open('meeting', { deck, from: 140, onEnd: (r) => ends.push(r) }); await start();
+  for (const n of a.chart.notes) if (n.t > a.t && n.right !== false) { to(n.t); a.strike(n.lane, now); } for (let k = 0; k < 900 && a.state === 'play'; k += 1) p.tick(20); assert.equal(a.state, 'end'); assert.equal(ends.length, 1); a.finish(); p.tick(3000); assert.equal(ends.length, 1, '같은 판을 두 번 알렸다');
+  p.click({ do: 'again' }); await p.settle(); for (let k = 0; k < 60 && a.state !== 'play'; k += 1) { p.tick(20); await p.settle(); } assert.equal(a.state, 'play'); assert.equal(ends.length, 1); to(3); a.finish(); assert.equal(ends.length, 2); assert.ok(ends[1].seconds < 6 && ends[0] !== ends[1], `둘째 판의 길이가 ${ends[1].seconds}초다`); assert.deepEqual(ends.flatMap((r) => checkResult(r, deck)), []); game.leave();
 });
 
 test('효과음이 늦게 와도 처음 누른 단추는 한 번 소리 나고, 한참 뒤에 온 것은 내지 않는다', async (t) => {

@@ -1,6 +1,6 @@
 // SYNK 비트. 한 글자가 한 박이다. 내가 친 만큼 노래가 불린다.
 //   mount(el, { deck, skin, lang, calm, mute, best, onward, onEnd, onLeave }) → { pause(), resume(), leave() }
-// 앱은 말 묶음(deck)과 옷(skin)을 주고, 게임은 판이 끝나면 onEnd(result)를 한 번 부른다. 약속은 experiences/synk-games/README.md에 있다.
+// 앱은 말 묶음(deck)과 옷(skin)을 주고, 게임은 한 판이 끝날 때마다 onEnd(result)를 한 번 부른다. 약속은 experiences/synk-games/README.md에 있다.
 import { createAudio } from './audio.mjs';
 import { chart as makeChart, glance, learnt, paging, solos, stack as pile, tellAt, AHEAD, ROLL } from './chart.mjs';
 import { createRun, poured, refill, result as makeResult } from './judge.mjs';
