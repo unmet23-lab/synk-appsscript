@@ -595,9 +595,10 @@ test('마침표나 물음표 없이 이어 쓴 물음도 묻는 자리를 찾고
 test('유학원이 무엇을 달라는 말에는 조심할 글이, 비밀번호를 잊었다는 말에는 로그인 도움말이 먼저이고, 앱이 다루지 않는 일은 답을 지어내지 않는다', () => {
   const scam = (h) => /^post-scam-/.test(h?.item), sign = (h) => h?.item === 'help-sign-in', none = (h) => !h, said = (word, lang) => items.some((it) => `${it.title[lang]} ${it.lines[lang].join(' ')}`.toLowerCase().includes(word));
   assert.deepEqual(wrongOf([
-    ...['유학원에서 여권 원본 맡기라는데 맞아요?', '브로커가 비자 100% 나온다고 하는데 믿어도 돼요?'].map((q) => [q, 'ko', null, scam]), ...['An agent says he can guarantee my visa', 'The agency wants my bank password'].map((q) => [q, 'en', null, scam]),
+    ...['유학원에서 여권 원본 맡기라는데 맞아요?', '브로커가 비자 100% 나온다고 하는데 믿어도 돼요?', '유학원이 비자를 보장한다면서 돈을 먼저 달래요. 사기인지 어떻게 확인해요?'].map((q) => [q, 'ko', null, scam]), ...['An agent says he can guarantee my visa', 'The agency wants my bank password'].map((q) => [q, 'en', null, scam]),
     ...['비밀번호 잊어버렸어요', '로그인이 안 돼요'].map((q) => [q, 'ko', null, sign]), ...['I cannot log in', 'reset my password'].map((q) => [q, 'en', null, sign]),
-    ...[['유심', 'ko', '한국 유심 어디서 사요?'], ['원룸', 'ko', '원룸 보증금 얼마예요?'], ['거절', 'ko', '비자 거절되면 언제 다시 신청해요?'], ['운전면허', 'ko', '한국 운전면허 따는 법'], ['sim card', 'en', 'Where can I buy a SIM card in Korea?'], ['denied', 'en', 'My visa was denied. Can I apply again?']]
+    ...[['체류지', 'ko', '자취방으로 이사했는데 외국인등록증 주소 변경은 며칠 안에 해야 하나요?'], ['체류지', 'ko', '이사했어요. 신고 언제까지 해야 해요?'], ['체류지', 'ko', '여권 새로 만들었는데 출입국에 신고해야 돼요?'], ['change of address', 'en', 'I moved to a new apartment, how many days do I have to report my address change?'], ['change of address', 'en', 'I got a new passport, do I need to report it to immigration?'],
+      ['유심', 'ko', '한국 유심 어디서 사요?'], ['원룸', 'ko', '원룸 보증금 얼마예요?'], ['거절', 'ko', '비자 거절되면 언제 다시 신청해요?'], ['운전면허', 'ko', '한국 운전면허 따는 법'], ['sim card', 'en', 'Where can I buy a SIM card in Korea?'], ['denied', 'en', 'My visa was denied. Can I apply again?']]
       .filter(([word, lang]) => !said(word, lang)).map(([, lang, q]) => [q, lang, null, none])
   ]), []);
 });
