@@ -38,6 +38,7 @@ export function createRun(chart, { width = 'normal', seen = () => false } = {}) 
     for (let k = head; k < notes.length && notes[k].t <= t + reach; k += 1) {
       const n = notes[k]; if (done[k] || t > n.t + reach || !covers(n, lane) || lost(n)) continue;      // 못 고른 말의 남은 글자는 길에 없으니 손을 받지 않는다. 받으면 다음 말의 답을 가로챈다
       if (pick < 0) { pick = k; continue; }
+      if (n.kind === 'call' && notes[pick].follow !== undefined) continue;      // 앞 말의 남은 글자가 이 줄에 있는 동안에는 다음 말이 여기에 아직 떠오르지 않았다. 늦은 손은 그 글자의 것이다
       if (Math.abs(t - notes[pick].t) > win[1] && Math.abs(t - n.t) < Math.abs(t - notes[pick].t)) pick = k;
     }
     if (pick < 0) return { type: 'empty', lane };

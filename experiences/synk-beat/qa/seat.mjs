@@ -61,13 +61,14 @@ async function rough() {
   await a.page.evaluate(`(async () => { document.getElementById('seat')?.remove(); const deck = await ${deck}; await sit({ deck, song: 'meeting', onward: 'Үргэлжлүүлэх', options: { skipCount: true, from: 140 } }); const { inside } = now.api; inside.begin(); while (inside.state !== 'play') await new Promise((r) => { setTimeout(r, 50); }); await new Promise((r) => { setTimeout(r, 300); }); inside.finish(); })()`);
   await a.page.keyboard.press('Tab'); await a.page.keyboard.press('Enter'); await a.page.waitForTimeout(200); const early = await a.page.evaluate(() => [now.left, document.querySelector('.b-end').hasAttribute('data-ready')]); say('포스터가 뜨기 전에는 보이지 않는 단추가 눌리지 않는다', early[0] === 0, early.join(' ')); await a.context.close();
 }
-/** 20Mbps, 넉넉히 네 배 느린 손. 세 번 재어 가운데 값을 본다 */
+/** 20Mbps, 넉넉히 네 배 느린 손. 세 번 재어 가운데 값을 본다. 고르는 화면에서 미리 받아 둔 때도 함께 잰다 */
 async function slow() {
-  const took = []; for (let k = 0; k < 3; k += 1) {
+  const took = [], ready = []; for (let k = 0; k < 6; k += 1) {
     const a = await app(), cdp = await a.context.newCDPSession(a.page); await a.open(); await cdp.send('Network.enable'); await cdp.send('Network.setCacheDisabled', { cacheDisabled: true }); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 20e6 / 8, uploadThroughput: 10e6 / 8 }); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-    took.push(await a.page.evaluate(`(async () => { const deck = await ${deck}, from = performance.now(); await sit({ deck, song: 'meeting' }); return Math.round(performance.now() - from); })()`)); if (process.argv[3] && !k) await a.page.screenshot({ path: path.resolve(process.argv[3], 'first.png') }); await a.context.close();
+    const early = k % 2 === 1, idle = early && await a.page.evaluate(`(async () => { const deck = await ${deck}; await (await import('/game.mjs')).warm({ deck, skin: 'level', lang: 'mn', song: 'meeting' }); return kept.sounds.length + kept.boards.size + document.querySelectorAll('.beat, link').length; })()`); if (early && idle) say('미리 받을 때는 화면도 그림판도 소리판도 열지 않는다', false, String(idle));
+    (early ? ready : took).push(await a.page.evaluate(`(async () => { const deck = await ${deck}, from = performance.now(); await sit({ deck, song: 'meeting' }); return Math.round(performance.now() - from); })()`)); if (process.argv[3] && !k) await a.page.screenshot({ path: path.resolve(process.argv[3], 'first.png') }); await a.context.close();
   }
-  say('느린 휴대폰에서 첫 그림이 4초 안에 선다', took.sort((x, y) => x - y)[1] < 4000, `${took.join(', ')}ms`);
+  say('느린 휴대폰에서 첫 그림이 4초 안에 선다', took.sort((x, y) => x - y)[1] < 4000, `${took.join(', ')}ms, 미리 받아 두면 ${ready.sort((x, y) => x - y).join(', ')}ms`);
 }
 try { await Promise.all([again(), away()]); await Promise.all([broken(), end()]); await rough(); await slow(); } finally { await browser.close(); }
 console.log(wrong.length ? `틀린 것 ${wrong.length}: ${wrong.join(' / ')}` : '모두 맞음'); process.exitCode = wrong.length ? 1 : 0;
