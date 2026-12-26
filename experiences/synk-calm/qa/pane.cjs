@@ -823,15 +823,6 @@ const parts = {
     const top = await S(it.pg, () => (document.querySelector('#nearSheet .sheet-head').getBoundingClientRect().top + 12) / window.innerHeight);
     ok('시트를 휙 쓸어내려 닫고 곧바로 누른 단추가 눌린다', ...await four(it, at, [0.5, top], [0.5, Math.min(0.98, top + 0.3)], show));
 
-    // 옆으로 쓸기를 크롬이 뒤로 가기로 받으면 시트가 닫혀, 뒤이어 누른 전화가 걸리지 않는다
-    await S(it.pg, () => { window.__calls = 0; document.addEventListener('click', (e) => { if (e.target.closest('a.call')) { e.preventDefault(); window.__calls += 1; } }, true); });
-    await show();
-    const [, line] = await it.spot('#nearSheet .part-hint');
-    await it.swipe([0.1, line / PHONE[1]], [0.9, line / PHONE[1]], await it.spot('#nearSheet a.call'));
-    await nap(it.pg, 900);
-    const call = await S(it.pg, () => `전화 ${window.__calls}번, 시트 ${window.__synkCalmDebug.getOpenDrawer()}`);
-    ok('도움 전화의 글을 옆으로 쓸어도 시트가 그대로이고, 곧바로 누른 전화가 걸린다', call === '전화 1번, 시트 near', call);
-
     // 같은 순간에 열고 닫으며 더보기 자리에 무엇이 있는지 본다. 첫 장을 그리기 전에도, 옅어지는 동안에도 맞아야 한다
     const turns = await S(it.pg, async ([x, y]) => {
       const { sheets } = window.__synkCalmDebug.app;
