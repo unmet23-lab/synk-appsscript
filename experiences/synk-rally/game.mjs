@@ -27,20 +27,24 @@ const drawn = async (gl) => { const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLE
 export async function warm({ skin = 'hangul' } = {}) { try { const dress = SKIN[skin] ? skin : 'hangul'; await (await import(dress === 'level' ? './level/view/art.mjs' : './view/art.mjs')).warm(); await Promise.all(SKIN[dress]()); } catch { /* 앉힐 때 다시 받는다 */ } }
 
 /** 게임을 앉힌다. 여는 도중에 틀어지면 벌여 놓은 것을 치우고 앱에 알린다 */
-export async function mount(el, o = {}) { const bin = []; try { return await seat(el, o, bin); } catch (e) { clear(bin); throw e; } }
+export async function mount(el, o = {}) { const bin = [], seen = []; try { return await seat(el, o, bin, seen); } catch (e) { clear(bin); clear(seen); throw e; } }
+/** 나간다고 앱에 알린다. 앱이 약속을 돌려주면 마지막 그림을 그때까지(길어야 1.5초) 세워 두었다가 걷고, 아니면 바로 걷는다 */
+const bow = (tell, bare) => { let till; try { till = tell?.(); } finally { if (till?.then) Promise.race([till, nap(1500)]).then(bare, bare); else bare(); } };
 
-async function seat(el, { deck = null, skin = 'hangul', lang = 'mn', calm, mute, best = null, onward: ahead = '', onEnd, onLeave, seed = 0, rung, bot = '', at = 0, manual = false, audio = null, music = true, alone = false }, bin) {
+async function seat(el, { deck = null, skin = 'hangul', lang = 'mn', calm, mute, best = null, onward: ahead = '', onEnd, onLeave, seed = 0, rung, bot = '', at = 0, manual = false, audio = null, music = true, alone = false }, bin, seen) {          // seen: 화면에 남는 것. 다른 것을 다 거둔 뒤에 걷는다
   const listen = (who, type, fn) => { who.addEventListener(type, fn); bin.push(() => who.removeEventListener(type, fn)); };
   if (!SKIN[skin]) skin = 'hangul'; let fresh = !best; best = recall(best, skin);
-  calm ??= globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false; const [suit, brush] = SKIN[skin](), first = brush.then((m) => m.art()), type = brush.then((m) => m.faces()).then(() => true, () => false), coat = brush.then((m) => m.style(el)); for (const q of [suit, first]) q.catch(() => {}); bin.push(await coat); const K = await suit;
-  const canvas = document.createElement('canvas'), dict = K.dictionary(deck, lang), keep = { kind: 'map', seed: 1, rung: 0, ...(best ?? {}), skin, pace: best?.pace ?? 'normal', mute: mute ?? best?.mute ?? false, known: { ...best?.known } }; canvas.style.visibility = 'hidden'; el.prepend(canvas); bin.push(() => canvas.remove());
-  const H = K.hud(el, { lang, calm, dict }), cue = K.prompter({ hud: H, dict, calm }); H.box.style.visibility = 'hidden'; bin.push(() => H.free());          // 첫 그림이 다 될 때까지는 앱의 자리를 가리지 않는다
+  calm ??= globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false; const [suit, brush] = SKIN[skin](), first = brush.then((m) => m.art()), type = brush.then((m) => m.faces()).then(() => true, () => false), coat = brush.then((m) => m.style(el)); for (const q of [suit, first]) q.catch(() => {}); seen.push(await coat); const K = await suit;
+  const canvas = document.createElement('canvas'), dict = K.dictionary(deck, lang), keep = { kind: 'map', seed: 1, rung: 0, ...(best ?? {}), skin, pace: best?.pace ?? 'normal', mute: mute ?? best?.mute ?? false, known: { ...best?.known } }; canvas.style.visibility = 'hidden'; el.prepend(canvas); seen.push(() => canvas.remove());
+  const H = K.hud(el, { lang, calm, dict }), cue = K.prompter({ hud: H, dict, calm }); H.box.style.visibility = 'hidden'; seen.push(() => H.free());          // 첫 그림이 다 될 때까지는 앱의 자리를 가리지 않는다
   if (!seed && rung === undefined && cleared(best)) onto(K, deck, keep); if (seed) keep.seed = seed; if (rung !== undefined) keep.rung = rung;          // 지난번에 모두 알아들었으면, 「계속」으로 나갔다 돌아온 사람에게도 다음 길을 편다
   // 느린 망에서는 첫 그림과 글꼴부터 다 받고, 그다음에 소리를 받는다. 글꼴이 유난히 늦으면 조금만 기다리고 먼저 연다
-  let set = null, lost = false, round = 0, sized = ''; const view = new Proxy({}, { get: (_, k) => set[k], set: (_, k, v) => { set[k] = v; return true; } }), lettered = first.then(() => Promise.race([type, nap(1200)])), loading = lettered.then(() => K.load({ music })); loading.catch(() => {}); const pics = await first, dressed = await lettered; set = await K.stage(canvas, { art: pics, sharp: 2, face: dressed ? K.FACE : 'sans-serif' }); bin.push(() => set.free()); const hand = input(el, { onTap: () => tap() }); bin.push(() => hand.free());
+  let set = null, lost = false, round = 0, sized = ''; const view = new Proxy({}, { get: (_, k) => set[k], set: (_, k, v) => { set[k] = v; return true; } }), lettered = first.then(() => Promise.race([type, nap(1200)])), loading = lettered.then(() => K.load({ music })); loading.catch(() => {}); const pics = await first, dressed = await lettered; set = await K.stage(canvas, { art: pics, sharp: 2, face: dressed ? K.FACE : 'sans-serif' }); seen.push(() => set.free()); const hand = input(el, { onTap: () => tap() }); bin.push(() => hand.free());
   let D = null, S = null, ctx = null, deaf = false, lap, g, C, team = null, take = () => null, phase = 'ready', T = 0, began = 0, left = 0, over = 0, bank = 0, last = 0, live = true, paused = false, sharp = 2, drive = bot ? robot(bot) : null, end = null, stat = null; const bag = [], trail = [], teach = { taught: K.taught(deck, dict), quiet: () => !!g?.talk?.still };
   const rouse = () => { if (!audio) ctx?.resume?.()?.catch?.(() => {}); }, doze = () => { if (!audio) ctx?.suspend?.()?.catch?.(() => {}); };          // 소리 판을 깨우고 재운다. 나가느라 끊긴 약속은 흘려보낸다
-  bin.push(() => { S?.end(); if (!audio) ctx?.close?.()?.catch?.(() => {}); end?.close(); });
+  // 소리가 나는 채로 나가면 0.6초쯤에 걸쳐 줄이고 닫는다. 가려진 화면이거나 자고 있던 소리 판은 바로 닫는다
+  const shush = [], quiet = () => { if (!audio) ctx?.close?.()?.catch?.(() => {}); clear(shush); };
+  bin.push(() => { const slow = !audio && ctx?.state === 'running' && !document.hidden; S?.end(slow ? 0.2 : undefined); if (slow) setTimeout(quiet, 900); else quiet(); }); seen.push(() => end?.close());
 
   /** 새 판을 편다. 불을 다 켤 때까지는 같은 동네를 다시 달린다. */
   function deal(from = 0) {
@@ -70,7 +74,7 @@ async function seat(el, { deck = null, skin = 'hangul', lang = 'mn', calm, mute,
   function tune() { if (S) return; ctx ??= audio?.ctx ?? speaker(); paused || document.hidden ? doze() : rouse(); if (D) S = K.sound(ctx, D, { now: audio?.now, mute: keep.mute }); }
   /** 소리 판을 하나 연다. audioSession은 아이폰에만 있다. 무음 단추를 눌러 둔 전화에서도 말이 들린다. 깨우는 중에 재우라고 하면 흘려듣고 뒤늦게 깨어나는 때가 있어, 쉬는 중에 깨어났으면 다시 재운다 */
   function speaker() {
-    const a = navigator.audioSession; if (a) bin.push(K.lend(a, 'type', () => { const was = a.type; a.type = 'playback'; return () => { a.type = was; }; }));
+    const a = navigator.audioSession; if (a) shush.push(K.lend(a, 'type', () => { const was = a.type; a.type = 'playback'; return () => { a.type = was; }; }));
     const c = new Ctx({ latencyHint: 'interactive' }); c.addEventListener('statechange', () => { if (c.state === 'running' && (paused || document.hidden)) doze(); }); return c;
   }
   /** 누르면 곧바로 떠난다. 목소리가 아직이면 눈만 차 뒤로 돌아가고, 차는 목소리가 오는 대로 달린다. 너무 늦으면 글로 먼저 달리고, 오는 대로 소리를 켠다 */
@@ -129,7 +133,7 @@ async function seat(el, { deck = null, skin = 'hangul', lang = 'mn', calm, mute,
   const api = {
     pause() { if (paused || !live) return; paused = true; hand.rest(true); doze(); if (phase === 'run' || phase === 'go') menu(); },
     resume() { if (!paused || !live) return; paused = false; hand.rest(false); last = performance.now(); H.menu.hidden = true; rouse(); if (keep.mute && g.talk) g.talk.still = true; },          // 소리를 끈 채로 돌아왔으면 하던 말의 나머지는 글로 보인다
-    leave() { if (!live) return; live = false; clear(bin); onLeave?.(); },
+    leave() { if (!live) return; live = false; clear(bin); H.box.inert = true; bow(onLeave, () => clear(seen)); },
     // 아래는 시험과 영상 뽑기에 쓴다
     get g() { return g; }, get phase() { return phase; }, get team() { return team; }, get coach() { return C; }, get sound() { return S; }, get stat() { return stat; }, set stat(v) { stat = v; }, get sharp() { return sharp; }, get end() { return end; }, get data() { return D; }, set drive(k) { drive = k ? robot(k) : null; }, view, hud: H, tick, frame, go, loading, full,
   };

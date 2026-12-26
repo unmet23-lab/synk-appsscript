@@ -45,22 +45,24 @@ export async function warm({ deck = null, song: pick = null } = {}) {
   } catch { /* 목록이나 악보를 못 받았으면 앉힐 때 다시 받는다 */ } await first;
 }
 
-/** 연 것을 놓는 일들. 앉히면서 하나씩 쌓고, 나갈 때나 앉히다 넘어졌을 때 거꾸로 모두 놓는다 */
+/** 연 것을 놓는 일들. 앉히면서 하나씩 쌓고, 나갈 때나 앉히다 넘어졌을 때 거꾸로 모두 놓는다. 화면에 남는 것(shown)은 따로 쌓아 맨 나중에 걷는다 */
 const empty = (bin) => { while (bin.length) { try { bin.pop()(); } catch { /* 이미 놓았다 */ } } };
-export async function mount(el, options) { const bin = []; try { return await seat(el, bin, options); } catch (e) { empty(bin); throw e; } }
+/** 나간다고 앱에 알린다. 앱이 약속을 돌려주면 마지막 그림을 그때까지(길어야 1.5초) 세워 두었다가 걷고, 아니면 바로 걷는다 */
+const bow = (tell, clear) => { let till; try { till = tell(); } finally { if (till?.then) Promise.race([till, new Promise((r) => { setTimeout(r, 1500); })]).then(clear, clear); else clear(); } };
+export async function mount(el, options) { const bin = [], shown = []; try { return await seat(el, bin, shown, options); } catch (e) { empty(bin); empty(shown); throw e; } }
 
-async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = false, mute = false, best = null, onward = null, onEnd = () => {}, onLeave = () => {}, song: pick = null, options = {} } = {}) {
+async function seat(el, bin, shown, { deck = null, skin = 'level', lang = 'en', calm = false, mute = false, best = null, onward = null, onEnd = () => {}, onLeave = () => {}, song: pick = null, options = {} } = {}) {
   const T = say(lang), still = calm || matchMedia('(prefers-reduced-motion: reduce)').matches, at0 = el.getBoundingClientRect(), arrived = gather(at0.width || innerWidth, at0.height || innerHeight);
   // ── 겉 ──
   const root = document.createElement('div'); root.className = `beat beat-${skin}`; root.dataset.state = 'load'; root.lang = lang; if (!options.alone) root.dataset.app = '';
   root.innerHTML = `<canvas class="b-stage"></canvas><i class="b-run"></i><button class="b-pause" type="button" aria-label="${T.pause}"><i></i></button>${options.alone ? '' : `<button class="b-close" type="button" data-do="leave" aria-label="${T.leave}"><i></i></button>`}<div class="b-keys" aria-hidden="true"></div><p class="b-hint" hidden></p><p class="b-mean" aria-hidden="true"></p><div class="b-front"></div><div class="b-songs" role="group" aria-label="${T.songs}" hidden></div><div class="b-back" hidden></div><div class="b-end" hidden></div><p class="b-live" aria-live="polite"></p>`;
   const [list, info, marks] = await Promise.all([...[['songs/index.json', 0], ['art/stage.json', 'jelly', 'tall', 'wide'], ['art/foley.json', 'hit']].map(([x, ...need]) => json(new URL(x, HERE), ...need)), dress()]);
-  el.append(root); bin.push(() => root.remove()); const $ = (s) => root.querySelector(s), live = $('.b-live'); let canvas = $('.b-stage');
+  el.append(root); shown.push(() => root.remove()); const $ = (s) => root.querySelector(s), live = $('.b-live'); let canvas = $('.b-stage');
   // 묶음을 받으면 그 묶음의 노래만 튼다. 받지 않으면(혼자 열 때) 제목 종이에서 노래를 고른다
   const given = deck, songs = given ? list.filter((s) => s.decks.includes(given.id)) : list, first = songFor(list, given, pick);
   let song, chars, wordsOf, wordIndex, lineAt, sectionOf, turnAt, peekAt = [], beside = [], again, knows = [], audio, raf = 0, busy = false, gone = false;
   const later = (f, ms) => { const id = setTimeout(f, ms); timers.add(id); return id; }, timers = new Set(); bin.push(() => audio?.close(), () => { gone = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); });
-  function leave() { if (gone) return; empty(bin); onLeave(); }
+  function leave() { if (gone) return; empty(bin); root.inert = true; bow(onLeave, () => empty(shown)); }
   /** 노래 하나를 들인다. 노래에 매인 값은 모두 여기서만 바뀐다 */
   async function take(id, wait = null) {
     const folder = new URL(`songs/${id}/`, HERE), got = await Promise.all([json(new URL('song.json', folder), 'notes', 'lines', 'beats'), given ?? json(new URL('deck.json', folder), 'items')]); if (gone) return;
@@ -73,7 +75,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   }
   let rise; const risen = new Promise((r) => { rise = r; }), taken = take(first.id, risen); taken.catch(() => {});        // 악보와 무대를 나란히 받는다. 노래는 첫 그림이 선 뒤에 푼다
   await Promise.all([document.fonts?.load?.('800 100px "SUIT"', '한글'), document.fonts?.load?.('700 100px "Inter Tight"', 'A1Ө')].map((p) => p?.catch?.(() => {})));
-  const raise = () => createStage(canvas, { art: new URL('art/', HERE), info, calm: still }); let stage = await raise(), lost = false; bin.push(() => stage?.close());
+  const raise = () => createStage(canvas, { art: new URL('art/', HERE), info, calm: still }); let stage = await raise(), lost = false; shown.push(() => stage?.close());
   if (!stage) { root.dataset.state = 'none'; $('.b-front').textContent = T.noStage; root.addEventListener('click', (e) => { if (e.target.closest('[data-do=leave]')) leave(); }); return { pause() {}, resume() {}, leave }; }
 
   // ── 고른 것 ──

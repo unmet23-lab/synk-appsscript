@@ -72,5 +72,9 @@ export class Sound {
 
   pause() { this.ctx?.suspend(); }
   resume() { this.ctx?.resume(); }
-  close() { this.asked = {}; this.ctx?.close(); this.ctx = null; }
+  /** 소리가 나는 채로 나가면 0.6초쯤에 걸쳐 줄이고 닫는다. 가려진 화면이거나 자고 있던 소리판은 바로 닫는다 */
+  close() {
+    this.asked = {}; const c = this.ctx, m = this.master; this.ctx = this.master = null; if (!c) return; if (c.state !== 'running' || globalThis.document?.hidden) { c.close(); return; }
+    m.gain.cancelScheduledValues(c.currentTime); m.gain.setTargetAtTime(0, c.currentTime, 0.2); setTimeout(() => c.close(), 900);
+  }
 }

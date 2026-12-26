@@ -142,6 +142,6 @@ export function sound(ctx, data, { now = () => ctx.currentTime, mute = false } =
     rest() { if (!live) return; for (const k of LOOPS) to(live[k].g, k === 'night' ? 0.16 : 0, 0.5); to(wet.gain, 0, 0.5); to(car.gain, CAR, 0.1); to(hole.gain, 0, 0.1); },
     mute(on) { to(out.gain, on ? 0 : OUT, 0.03); }, hush(on) { to(out.gain, on ? 0 : OUT, 0.08); },
     /** 이 판의 소리를 모두 거둔다. 하던 말도 거둬, 다시 떠날 때 첫 말과 겹치지 않는다 */
-    end() { if (gone) return; gone = true; hang(out, [talk?.s, song?.a, song?.b, ...LOOPS.map((k) => live?.[k].s)], now()); },
+    end(tau) { if (gone) return; gone = true; hang(out, [talk?.s, song?.a, song?.b, ...LOOPS.map((k) => live?.[k].s)], now(), tau); },
   };
 }

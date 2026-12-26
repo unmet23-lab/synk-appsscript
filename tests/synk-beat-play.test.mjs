@@ -31,8 +31,8 @@ function phone(t, { width = 390, height = 844 } = {}) {
   return {
     tick, settle, parts, get root() { return root; }, /** 다음에 앉힐 화면의 크기. 글쇠로 치는 컴퓨터면 key가 참이다 */ size(w, h, key = false) { Object.assign(box, { width: w, height: h }); touch = !key; }, set foley(p) { foley = p; }, /** 3D 그림판이 없는 기기 */ set blind(v) { blind = v; }, click: (dataset) => events.click({ target: { closest: () => ({ dataset, classList: { contains: () => false }, setAttribute: noop }) } }),
     /** 화면의 크기를 바꾼다. 브라우저는 그 장을 그린 뒤에야 바뀐 크기를 알리고, 그 답이 끝나는 대로 화면에 내보낸다. look은 그 순간에 불린다 */ async resize(w, h, look = noop) { Object.assign(box, { width: w, height: h }); const done = resized(); await settle(); look(bare); await done; tick(); }, get bare() { return bare; }, tapPaper: () => events.pointerdown({ target: { closest: () => null }, preventDefault: noop, clientX: 180, clientY: 70, timeStamp: now, pointerId: 2 }),
-    async open(id, { deck = null, lang = 'mn', onEnd, ...options } = {}) {
-      const { mount } = await import('../experiences/synk-beat/game.mjs'), coming = mount(element(), { song: id, lang, deck, onEnd, options: { skipCount: true, lanes: 2, word: 1, hand: 'normal', seed: 7, ...options } }); let sat = false; coming.then(() => { sat = true; }, () => { sat = true; }); for (let k = 0; k < 2000 && !sat; k += 1) { await settle(); tick(); } assert.ok(sat, `${id}이 앉지 않는다`);
+    async open(id, { deck = null, lang = 'mn', onEnd, onLeave, ...options } = {}) {
+      const { mount } = await import('../experiences/synk-beat/game.mjs'), coming = mount(element(), { song: id, lang, deck, onEnd, onLeave, options: { skipCount: true, lanes: 2, word: 1, hand: 'normal', seed: 7, ...options } }); let sat = false; coming.then(() => { sat = true; }, () => { sat = true; }); for (let k = 0; k < 2000 && !sat; k += 1) { await settle(); tick(); } assert.ok(sat, `${id}이 앉지 않는다`);
       const game = await coming, a = game.inside, slot = (li) => a.stage.slotOf(`l${li}.${a.stage.frame.tall}`), seen = { flies: [], says: [], pads: [] }, { paint } = a.stage; games.push(game); a.stage.paint = (s) => { seen.flies = s.flies.filter((f) => !f.flat); seen.says = s.flies.filter((f) => f.flat).map((f) => f.text); seen.pads = s.pads; paint(s); };
       return { game, a, slot, seen, /** 노래를 시작한다 */ async start() { await a.begin(); tick(245); tick(30); }, to(time) { while (time - a.audio.at(now) > .0161) tick(); const left = (time - a.audio.at(now)) * 1000; if (left > 0) tick(left); }, /** 그 줄의 뜻이 드러난 만큼(0에서 1) */ meaning: (li) => glyph[(slot(li) * 64 + a.stage.footing(slot(li))?.mean) * 4] / .82, /** 종이에 앉은 글자의 [잉크, 번짐, 자국, 꼴] */ ink: (li, i) => { const s = a.stage.footing(slot(li)); return [...glyph.slice((slot(li) * 64 + s.marks.get(i)) * 4).slice(0, 4)]; } };
     },
@@ -50,6 +50,14 @@ test(`고르기 ${READ}초 앞이면 그 줄의 글이 다 드러나 있다. 넘
     game.leave();
   }
   assert.ok(looked.peel > 5 && looked.turn > 0, `살핀 물음이 ${JSON.stringify(looked)}뿐이다`);
+});
+
+test('나갈 때 앱이 약속을 돌려주면 마지막 그림을 그때까지 세워 둔다. 끝내 놓아 주지 않아도 1.5초면 걷고, 돌려주지 않으면 바로 걷는다', async (t) => {
+  const p = phone(t), free = Promise.withResolvers();
+  for (const [held, first, then] of [[undefined, 2, noop], [free.promise, 0, () => free.resolve()], [new Promise(noop), 0, () => { p.tick(1400); assert.equal(gone.length, 0); p.tick(200); }]]) {
+    var gone = []; let left = 0; const { a, game } = await p.open('meeting', { onLeave: () => { left += 1; return held; } }), { root } = p, { stage } = a, { close } = stage; stage.close = () => { gone.push('그림판'); close.call(stage); }; root.remove = () => { gone.push('종이'); };
+    game.leave(); game.leave(); await p.settle(); assert.deepEqual([left, gone.length, root.inert], [1, first, true]); then(); await p.settle(); assert.deepEqual(gone, ['그림판', '종이']);
+  }
 });
 
 test('늦게라도 제힘으로 맞힌 말은 도움받은 말이 되지 않는다. 답하기 전에 뜻이 저절로 열리지 않는다', async (t) => {

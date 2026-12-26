@@ -66,8 +66,14 @@ export async function mount(el, { deck = null, skin = null, lang = 'mn', calm = 
   // 멈추고 나가기. 첫 그림을 받는 동안에도 나가기 단추는 떠 있으니 맨 먼저 갖춘다. 앱이 멈춘 것(held)과 화면이 가려진 것은 따로여서, 둘 다 풀려야 다시 흐른다
   const sync = () => { const p = held || document.hidden; if (p === paused) return; paused = p; if (p) { snd.pause(); return; } last = performance.now(); if (night?.opened) snd.resume(); else if (due) open(); };
   const pause = () => { held = true; if (heir) heir.pause(); else sync(); }, resume = () => { held = false; if (heir) heir.resume(); else sync(); };
-  const shut = () => { if (!live) return; live = false; off.abort(); drop(); cancelAnimationFrame(raf); ro?.disconnect(); document.removeEventListener('visibilitychange', sync); wall?.hide(); snd.close(); hud.remove(); scene.gone = true; scene.st?.G.dispose(); };
-  const leave = () => { if (left) return; left = true; heir?.leave(); shut(); onLeave(); };
+  // still은 손과 시계와 소리를 멈추고, bare는 화면에 남은 그림을 걷는다
+  const still = () => { if (!live) return false; live = false; off.abort(); drop(); cancelAnimationFrame(raf); ro?.disconnect(); document.removeEventListener('visibilitychange', sync); snd.close(); return scene.gone = true; }, bare = () => { wall?.hide(); hud.remove(); scene.st?.G.dispose(); };
+  const shut = () => { if (still()) bare(); };
+  /** 나간다고 앱에 알린다. 앱이 약속을 돌려주면 마지막 그림을 그때까지(길어야 1.5초) 세워 두었다가 걷고, 아니면 바로 걷는다 */
+  const leave = () => {
+    if (left) return; if (heir) { heir.leave(); return; } left = true; const mine = still(), clear = () => { if (mine) bare(); }; hud.root.inert = true;
+    let till; try { till = onLeave(); } finally { if (till?.then) Promise.race([till, new Promise((ok) => setTimeout(ok, 1500))]).then(clear, clear); else clear(); }
+  };
   /** 앉는 차례의 한 걸음. 못 하면 치우고 까닭을 던진다. 그사이 나갔거나 앱이 자리를 치웠으면 거짓이다 */
   const seat = async (job) => { try { await job; } catch (e) { if (live) { shut(); throw e; } } if (live && here && !el.isConnected) shut(); return live; };
   const api = { pause, resume, leave, get set() { return heir ? heir.set : set; }, get scene() { return heir?.scene ?? scene; }, get hud() { return heir?.hud ?? hud; }, get snd() { return heir?.snd ?? snd; }, get wall() { return heir?.wall ?? wall; }, redOf, get night() { return heir?.night ?? night; }, set night(v) { night = v; } };
@@ -106,7 +112,7 @@ export async function mount(el, { deck = null, skin = null, lang = 'mn', calm = 
   // 휴대폰에서 다른 앱에 다녀오면 그림판이 날아갈 수 있다. 까만 화면으로 멈추지 않고, 돌아왔을 때 이 밤을 처음부터 다시 연다
   const revive = async () => {
     if (!live || heir) return; if (document.hidden) { document.addEventListener('visibilitychange', revive, { once: true }); return; } const quiet = snd.mute; shut();
-    for (let i = 0; i < 5 && !left; i++) { try { await mount(el, { deck, skin, lang, calm, mute: quiet, best: kept, onward, me, onEnd, onLeave: () => { if (!left) { left = true; onLeave(); } }, orders, auto: auto || !!night?.opened, base, tries: ALWAYS, began: (h) => { heir = h; if (held) h.pause(); } }); return; } catch (e) { console.error(e); heir = null; await new Promise((ok) => setTimeout(ok, 1500)); } }
+    for (let i = 0; i < 5 && !left; i++) { try { await mount(el, { deck, skin, lang, calm, mute: quiet, best: kept, onward, me, onEnd, onLeave: () => { if (!left) { left = true; return onLeave(); } }, orders, auto: auto || !!night?.opened, base, tries: ALWAYS, began: (h) => { heir = h; if (held) h.pause(); } }); return; } catch (e) { console.error(e); heir = null; await new Promise((ok) => setTimeout(ok, 1500)); } }
     leave();
   };
   let stood = false; hud.canvas.addEventListener('webglcontextlost', (e) => { if (!live) return; e.preventDefault(); gone = true; if (stood && !ended) revive(); });          // 아직 앉는 중이면 받던 것을 마저 받고 그 자리에서 다시 연다

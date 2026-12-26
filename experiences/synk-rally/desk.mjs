@@ -37,8 +37,8 @@ export function motor(N, ring, to, loud = 1) {
   };
 }
 
-/** 한 판의 소리를 거둔다. 문을 살짝 닫고(뚝 끊기는 소리가 나지 않게) 울리던 것을 멈춘다. 소리 판이 자고 있으면 줄일 새가 없으니 바로 떼어 낸다. 그러지 않으면 깨어날 때 옛 말이 이어서 들린다 */
-export function hang(out, all, t) { if (out.context.state !== 'running' && !out.context.startRendering) { out.disconnect(); for (const s of all) try { s?.stop(); } catch { /* 이미 멈췄다 */ } return; } out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(0, t, 0.015); for (const s of all) try { s?.stop(t + 0.1); } catch { /* 이미 멈췄다 */ } }
+/** 한 판의 소리를 거둔다. 문을 살짝 닫고(뚝 끊기는 소리가 나지 않게. tau가 크면 천천히) 울리던 것을 멈춘다. 소리 판이 자고 있으면 줄일 새가 없으니 바로 떼어 낸다. 그러지 않으면 깨어날 때 옛 말이 이어서 들린다 */
+export function hang(out, all, t, tau = 0.015) { if (out.context.state !== 'running' && !out.context.startRendering) { out.disconnect(); for (const s of all) try { s?.stop(); } catch { /* 이미 멈췄다 */ } return; } out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(0, t, tau); for (const s of all) try { s?.stop(t + tau * 4 + 0.04); } catch { /* 이미 멈췄다 */ } }
 
 const rooms = new WeakMap();
 /** 굴의 울림: 벽에서 되돌아오는 몇 겹(taps: [초, 크기])과 잦아드는 꼬리. 다시 달릴 때마다 셈하지 않게 소리 판마다 하나만 짓는다 */
