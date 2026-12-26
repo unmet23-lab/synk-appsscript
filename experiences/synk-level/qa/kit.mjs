@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { build as buildMe } from '../../play-common/me/build.mjs';
 import { build } from '../tools/build-synk-level.mjs';
 
 const { 화면시험, 닫기 } = createRequire(import.meta.url)('../../../tools/lib/화면시험.cjs');
@@ -23,7 +24,7 @@ export const UA = {
   mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15', // 아이패드의 사파리도 이렇게 적는다
   macChrome: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
 };
-let browser, dist, OUT;
+let browser, dist, me, OUT; // me는 synk.im의 앱들이 함께 부르는 /assets/me/
 const opened = new AsyncLocalStorage(); // 지금 도는 장면이 연 창들. 장면 하나가 창을 여럿 열어도 오류를 빠뜨리지 않고 다 닫는다
 
 /** init은 [쪽에서 돌 함수, 넘길 값]. 앱이 켜지기 전에 돈다 */
@@ -43,7 +44,7 @@ export async function open({ size = [390, 844], lang = 'ko', userAgent, now = NO
     if (url.origin !== SITE || state.stop?.test(url.pathname)) return route.abort();
     if (url.pathname === '/assets/v10/visit-count.js') return ok(VISIT, 'text/javascript');
     if (url.pathname.endsWith('.mp3') && !state.audio) return route.abort();
-    const inside = url.pathname.startsWith(PAGE), file = inside ? path.join(dist, url.pathname.slice(PAGE.length) || 'index.html') : path.join(PUBLIC, url.pathname);
+    const inside = url.pathname.startsWith(PAGE), file = inside ? path.join(dist, url.pathname.slice(PAGE.length) || 'index.html') : url.pathname.startsWith('/assets/me/') ? path.join(me, url.pathname.slice(11)) : path.join(PUBLIC, url.pathname);
     if (!inside && !url.pathname.startsWith('/assets/')) return ok('<!doctype html><title>다른 쪽</title>', 'text/html');
     if (url.pathname.startsWith('/assets/favicon-synk-')) return route.fulfill({ status: 204 }); // 공개본에만 있는 그림이다
     if (!fs.existsSync(file)) { errors.push(`없는 파일 ${url.pathname}`); return route.fulfill({ status: 404, body: '' }); }
@@ -143,7 +144,7 @@ export const run = (scenes, { out, make, minutes = 15, only = process.argv.slice
   const results = [];
   OUT = path.join(ROOT, out);
   fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
-  dist = build(path.join(OUT, 'dist'), make);
+  dist = build(path.join(OUT, 'dist'), make); me = buildMe(path.join(OUT, 'me'));
   browser = await chromium.launch({ ...(process.env.SYNK_PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.SYNK_PLAYWRIGHT_CHROMIUM } : { channel: 'chrome' }), args: ['--autoplay-policy=no-user-gesture-required', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])] });
   try {
     const jobs = Object.entries(scenes).filter(([name]) => !only || only.some((x) => name.startsWith(x)));
