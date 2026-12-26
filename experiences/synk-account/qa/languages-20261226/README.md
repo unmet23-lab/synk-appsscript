@@ -50,5 +50,5 @@ node experiences/synk-account/qa/languages-20261226/run.mjs
 ## 아직 한국어인 곳
 
 - 로그인한 뒤의 「내 계정」 화면과 거기서 난 오류. `/id/`와 플랫폼 연결에 영어로 들어온 분께만 전처럼 아는 글이 영어로 보인다.
-- 가입 확인 메일과 비밀번호 재설정 메일의 글과 단추
+- 가입 확인 메일과 비밀번호 재설정 메일의 본문과 단추. 제목에는 영어가, 단추 아래에는 영어와 몽골어 안내가 한 줄씩 함께 있다(`tools/synk-id/auth-settings.js`).
 - PC 앱에서 로그인을 마쳤을 때 브라우저 탭에 남는 안내 한 쪽(`desktop/src/auth-service.cjs`의 `callbackPage`)
