@@ -1,4 +1,7 @@
 // 소리: 손맛과 골목의 소리(foley.mp3), 글자를 놓을 때마다 자라는 말소리(syl.mp3). 한 장의 소리에서 필요한 토막만 낸다.
+import { get as grab } from './art.mjs';
+import { idOf } from './lines.mjs';
+
 const AC = globalThis.AudioContext ?? globalThis.webkitAudioContext, OFF = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext;
 /** 첫 손짓 전에도 풀어 둘 수 있게 소리를 내지 않는 셈판으로 푼다 */
 const decode = (data, rate) => new Promise((done, fail) => { new OFF(1, 1, rate).decodeAudioData(data, done, fail); });
@@ -13,11 +16,16 @@ export const LOUD = 0.8;
 const AIR = 0.03;
 /** 배경음악은 손맛과 말소리보다 한참 낮게 깔린다 */
 const LOW = 0.17;
+/** 말하는 동안 다른 소리가 물러서는 크기. 물소리와 북소리가 말을 덮지 않게 문장과 친구의 말에는 더 물러선다 */
+const ASIDE = { syl: 0.5, say: 0.36 };
+/** 이만큼(초) 늦게 닿은 문장은 말하지 않는다. 벌써 다른 일이 벌어지고 있다 */
+const LATE = 1.2;
 
 export function createSound(base = './sound/', { get = () => null, put = () => {} } = {}) {
-  let ctx = null, awake = false, muted = get() === 'off', bus = null, room = null, wind = null; let book = null, speaking = 0, busyTill = 0, band = null, song = null; const packs = {}, loops = new Map(), talks = {}, S = { log: null };
-  const slow = { priority: 'low' }, pack = async (name, rate) => { const [marks, data] = await Promise.all([fetch(`${base}${name}.json`, slow).then((r) => r.json()), fetch(`${base}${name}.mp3`, slow).then((r) => r.arrayBuffer())]); const b = await decode(data, rate); packs[name] = { marks, b, lead: lead(b) }; };
-  S.load = () => Promise.allSettled([pack('foley', 44100), pack('syl', 24000), pack('say', 24000)]).then((r) => { hum(); return r; });
+  let ctx = null, awake = false, muted = get() === 'off', bus = null, room = null, wind = null; let book = null, shelf = null, opening = null, speaking = 0, busyTill = 0, band = null, song = null; const packs = {}, loops = new Map(), talks = {}, S = { log: null, aside: ASIDE };
+  const slow = { priority: 'low' }, pack = async (name, rate) => { const [marks, data] = await Promise.all([grab(`${base}${name}.json`, slow).then((r) => r.json()), grab(`${base}${name}.mp3`, slow).then((r) => r.arrayBuffer())]); const b = await decode(data, rate); packs[name] = { marks, b, lead: lead(b) }; };
+  /** 받다가 망이 끊긴 묶음은 다음에 손이 닿을 때 다시 받는다 */
+  let lost = []; S.load = (want = [['foley', 44100], ['syl', 24000], ['say', 24000]]) => Promise.allSettled(want.map((q) => pack(...q))).then((r) => { hum(); lost.push(...want.filter((q, i) => r[i].status === 'rejected')); strike(); return r; });
   S.warm = () => {
     if (ctx || !AC) return; session('ambient'); ctx = new AC({ latencyHint: 'interactive' }); S.ctx = ctx;
     bus = ctx.createGain(); bus.gain.value = muted ? 0 : 1; const guard = ctx.createDynamicsCompressor(); guard.threshold.value = -7; guard.ratio.value = 5; guard.attack.value = 0.002; guard.release.value = 0.12; const out = ctx.createGain(); out.gain.value = LOUD; bus.connect(guard); guard.connect(out); out.connect(ctx.destination); room = ctx.createGain(); room.connect(bus);
@@ -29,7 +37,7 @@ export function createSound(base = './sound/', { get = () => null, put = () => {
     sway.connect(wide); wide.connect(low.frequency); sway.connect(deep); deep.connect(g.gain); src.connect(high); high.connect(low); low.connect(g); g.connect(to); src.start(); sway.start(); return g;
   };
   /** 손이 닿으면 깨운다 */
-  S.open = (sure = false) => { S.warm(); if (!ctx) return; if (sure) awake = true; if (ctx.state !== 'running') ctx.resume?.()?.catch?.(() => {}); if (sure && !wind) wind = S.air(ctx, bus); for (const l of loops.values()) l.start?.(); if (sure && !band) strike(); };
+  S.open = (sure = false) => { S.warm(); if (lost.length) { const q = lost; lost = []; S.load(q); } if (!ctx) return; if (sure) awake = true; if (ctx.state !== 'running') ctx.resume?.()?.catch?.(() => {}); if (sure && !wind) wind = S.air(ctx, bus); for (const l of loops.values()) l.start?.(); if (sure && !band) strike(); };
   const node = (p, mark, { gain = 1, rate = 1, late = 0, to = bus, loop = false } = {}) => {
     const src = ctx.createBufferSource(), vol = ctx.createGain(), at = ctx.currentTime + late, from = mark[0] + p.lead; src.buffer = p.b; src.playbackRate.value = rate; vol.gain.value = gain; src.connect(vol); vol.connect(to);
     if (loop) { src.loop = true; src.loopStart = from; src.loopEnd = from + mark[1]; src.start(at, from); } else src.start(at, from, mark[1]);
@@ -64,32 +72,35 @@ export function createSound(base = './sound/', { get = () => null, put = () => {
   };
   const strike = () => { if (!song || !ok()) return; band ??= song.level > 0 ? S.tune(ctx, bus) : null; band?.to(song, ctx.currentTime); };
   S.song = (level, { sec = 1.8, deep = false } = {}) => { song = { level, sec, deep }; S.log?.push({ song, t: performance.now() / 1000 }); strike(); };
-  S.tape = async (name) => { await pack(name, 24000); strike(); };
+  S.tape = (name) => S.load([[name, 24000]]);
   /** 이어지는 소리: level 0이면 스르르 사라진다 */
   S.loop = (name, level, sec = 0.5) => {
     S.log?.push({ loop: name, t: performance.now() / 1000, level, sec }); const l = loops.get(name) ?? { level: 0, n: null }; loops.set(name, l); l.level = level; l.sec = sec;
     l.start = () => { const p = packs.foley; if (!ok() || !p?.marks[name]) return; if (!l.n && l.level > 0) { l.n = node(p, p.marks[name], { gain: 0.0001, to: room, loop: true }); } if (!l.n) return; const g = l.n.vol.gain, now = ctx.currentTime; g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(Math.max(0.0001, l.level), now + l.sec); if (l.level <= 0) { const n = l.n; l.n = null; n.src.stop(now + l.sec + 0.05); } };
     l.start();
   };
-  /** 말하던 것을 거둔다. 글자 소리(syl)와 친구의 말(say)은 저마다 한 목소리다 */
-  S.hush = (from = 'syl') => { const t = talks[from]; if (t) { try { t.vol.gain.setTargetAtTime(0, ctx.currentTime, 0.012); t.src.stop(ctx.currentTime + 0.06); } catch { /* 끝났다 */ } talks[from] = null; } };
+  /** 말하던 것을 거둔다. 글자 소리(syl)와 친구의 말(say)은 저마다 한 목소리다. 오는 중이던 문장도 함께 거둔다 */
+  S.hush = (from = 'syl') => { if (from === 'say') speaking += 1; const t = talks[from]; if (t) { try { t.vol.gain.setTargetAtTime(0, ctx.currentTime, 0.012); t.src.stop(ctx.currentTime + 0.06); } catch { /* 끝났다 */ } talks[from] = null; } };
   /** 여러 벌로 지은 반응(m-haha, m-haha-2)은 돌아가며 낸다. 같은 웃음이 되풀이되면 녹음기처럼 들린다 */
   const turns = new Map(), vary = (marks, text) => { const all = [text, `${text}-2`, `${text}-3`].filter((k) => marks?.[k]); if (all.length < 2) return text; const n = turns.get(text) ?? 0; turns.set(text, n + 1); return all[n % all.length]; };
-  /** 말소리. 말하는 동안 다른 소리는 조금 물러선다 */
+  /** 말소리. 말하는 동안 다른 소리는 조금 물러선다. 새 말이 나면 앞 문장은 지나간 것이다: 말하던 것은 멎고, 오던 것은 늦게 와도 나오지 않는다. 친구의 말은 작아질 뿐 끊기지 않는다 */
   S.say = (text, { gain = 1, rate = 1, late = 0, from = 'syl' } = {}) => {
-    const p = packs[from]; text = vary(p?.marks, text); S.log?.push({ say: text, t: performance.now() / 1000 + late, gain, rate, from }); if (!ok() || !p?.marks[text]) return 0;
-    S.hush(from); const long = p.marks[text][1] / rate; if (from === 'say') late = Math.max(late, busyTill - ctx.currentTime);      // 글자 소리가 끝난 다음에 말한다
-    const me = node(p, p.marks[text], { gain, rate, late }), now = ctx.currentTime + late; me.gain = gain; band?.lull(now, long); if (from === 'syl') { busyTill = now + long; const t = talks.say; if (t) { t.vol.gain.setTargetAtTime(0.22 * (t.gain ?? 1), now, 0.02); t.vol.gain.setTargetAtTime(t.gain ?? 1, now + long, 0.08); } } room.gain.cancelScheduledValues(now); room.gain.setTargetAtTime(0.5, now, 0.03); room.gain.setTargetAtTime(1, now + long, 0.12); talks[from] = me; me.src.onended = () => { if (talks[from] === me) talks[from] = null; }; return long;
+    speaking += 1; const p = packs[from]; text = vary(p?.marks, text); S.log?.push({ say: text, t: performance.now() / 1000 + late, gain, rate, from }); if (!ok() || !p?.marks[text]) return 0;
+    S.hush(from); if (talks.say?.line) S.hush('say'); const long = p.marks[text][1] / rate; if (from === 'say') late = Math.max(late, busyTill - ctx.currentTime);      // 글자 소리가 끝난 다음에 말한다
+    const me = node(p, p.marks[text], { gain, rate, late }), now = ctx.currentTime + late; me.gain = gain; band?.lull(now, long); if (from === 'syl') { busyTill = now + long; const t = talks.say; if (t) { t.vol.gain.setTargetAtTime(0.22 * (t.gain ?? 1), now, 0.02); t.vol.gain.setTargetAtTime(t.gain ?? 1, now + long, 0.08); } } room.gain.cancelScheduledValues(now); room.gain.setTargetAtTime(ASIDE[from], now, 0.03); room.gain.setTargetAtTime(1, now + long, 0.12); talks[from] = me; me.src.onended = () => { if (talks[from] === me) talks[from] = null; }; return long;
   };
-  /** 문장은 많아서 한 장에 이어 붙인 작은 mp3를 두고, 말할 때 그 토막만 푼다 */
-  S.book = async (name) => { const [marks, data] = await Promise.all([fetch(`${base}${name}.json`).then((r) => r.json()), fetch(`${base}${name}.bin`).then((r) => r.arrayBuffer())]); book = { marks, data, got: new Map() }; };
-  S.ready = (text) => { const m = book?.marks[text]; if (!m) return null; if (!book.got.has(text)) { if (book.got.size > 60) book.got.delete(book.got.keys().next().value); book.got.set(text, decode(book.data.slice(m[0], m[0] + m[1]), 24000).catch(() => null)); } return book.got.get(text); };
+  /** 문장은 하나가 작은 파일 하나다. 자리표에는 길이만 있고, 곧 말할 것만 미리 받아 풀어 둔다(ready). 육백 줄을 다 받게 하지 않는다 */
+  S.book = (name) => (shelf = () => opening ??= grab(`${base}${name}.json`).then((r) => r.json()).then((marks) => { book = { marks, at: `${base}${name}/`, got: new Map() }; }).finally(() => { opening = null; }))();
+  S.ready = (text) => {
+    if (!book) return shelf?.().then(() => S.ready(text), () => null) ?? null; if (!book.marks[text]) return null;      // 자리표부터 못 받았으면 그것부터 다시 받는다
+    const { at, got } = book, held = got.get(text); if (held) { got.delete(text); got.set(text, held); return held; } if (got.size > 60) got.delete(got.keys().next().value);      // 오래 안 찾은 것부터 비운다
+    const p = grab(`${at}${idOf(text)}.mp3`).then((r) => r.arrayBuffer()).then((d) => decode(d, 24000)).catch(() => { got.delete(text); return null; }); got.set(text, p); return p;      // 못 받은 것은 다음에 다시 받는다
+  };
   /** 문장 하나를 말한다. 녹음이 없으면 0 */
   S.speak = (text, { gain = 1, late = 0 } = {}) => {
-    S.log?.push({ speak: text, t: performance.now() / 1000 + late, gain }); const mine = speaking += 1, p = S.ready(text); if (!ok()) return 0;
-    if (!p) { if (talks.say?.line) S.hush('say'); return 0; } const t0 = ctx.currentTime;      // 녹음이 없는 문장이 뜨면 앞 문장의 목소리는 거둔다. 자막과 소리가 어긋나지 않게
-    p.then((b) => { if (!b || mine !== speaking) return; const wait = Math.max(0, late - (ctx.currentTime - t0)); S.hush('syl'); S.hush('say'); const me = node({ b, lead: 0 }, [0, b.duration], { gain, late: wait }), now = ctx.currentTime + wait; me.line = true; band?.lull(now, b.duration); room.gain.cancelScheduledValues(now); room.gain.setTargetAtTime(0.5, now, 0.03); room.gain.setTargetAtTime(1, now + b.duration, 0.12); talks.say = me; me.src.onended = () => { if (talks.say === me) talks.say = null; }; });
-    return book.marks[text][2];
+    S.log?.push({ speak: text, t: performance.now() / 1000 + late, gain }); if (talks.say?.line) S.hush('say'); const mine = speaking += 1, p = S.ready(text); if (!ok() || !p) return 0; const t0 = ctx.currentTime;      // 새 문장이 뜨면 앞 문장의 목소리부터 거둔다. 새 소리가 늦게 닿거나 없어도 자막과 어긋나지 않게
+    p.then((b) => { const gone = ctx.currentTime - t0; if (!b || mine !== speaking || gone > late + LATE) return; const wait = Math.max(0, late - gone); S.hush('syl'); S.hush('say'); const me = node({ b, lead: 0 }, [0, b.duration], { gain, late: wait }), now = ctx.currentTime + wait; me.line = true; band?.lull(now, b.duration); room.gain.cancelScheduledValues(now); room.gain.setTargetAtTime(ASIDE.say, now, 0.03); room.gain.setTargetAtTime(1, now + b.duration, 0.12); talks.say = me; me.src.onended = () => { if (talks.say === me) talks.say = null; }; });
+    return book?.marks[text] ?? 0;
   };
   S.has = (text, from = 'syl') => Boolean(packs[from]?.marks[text]);
   S.pack = pack;

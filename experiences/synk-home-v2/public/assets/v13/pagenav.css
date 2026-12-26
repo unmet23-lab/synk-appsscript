@@ -18,6 +18,8 @@ html{scroll-padding-top:calc(var(--nav) - 1px)}
 html.watching .pnav{visibility:hidden}
 :lang(en) .pnav{letter-spacing:-.01em}
 :lang(en) :is(.pnav .n,.pnav .c){letter-spacing:-.02em;word-spacing:.06em}
+/* 한국어의 keep-all을 그대로 두면 사파리는 영어에서도 여는 따옴표와 ’ 뒤에서 줄을 나눈다 */
+:lang(en) body{word-break:normal}
 @media (max-width:1000px){.pnav nav{display:none}.pnav .c{margin-left:auto}}
 @media (max-width:560px){.pnav .c{padding:0 20px}}
 /* 접힌 칸 안의 실습: 두 줄이 되는 답에도 위아래 숨을 두고, 옮겨 가는 링크는 손가락에 맞는 높이로 둔다 */

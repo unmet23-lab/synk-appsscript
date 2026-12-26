@@ -712,13 +712,16 @@ test('R3 regression: TIP-02 decision budget + batch flush + AbortSignal, TIP-04 
   f2.옵션.fetchImpl = async (url, opt) => {
     const 몸 = JSON.parse(opt.body);
     if (몸.action === 'status') {
-      await new Promise((r) => setTimeout(r, 25));
+      t0.mock.timers.tick(25);
       return { status: 200, text: async () => JSON.stringify({ ok: true }) };
     }
     return origFetch2(url, opt);
   };
   f2.옵션.회차예산ms = 420; // 결정쓰기마감 ≈ 320ms → 10건 1차 정산 후 몇 건 더 처리하고 예산 마감으로 안전 이월
+  // 시계는 쓰기 한 건마다 25ms씩만 간다. 진짜 시계로 재면 기계가 잠깐 멈춘 사이에 정산 여유 100ms가 지나 끝 코드가 1이 된다(12-26 GitHub).
+  t0.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const r2 = await t.한번(f2.옵션);
+  t0.mock.timers.reset();
   assert.equal(r2.끝코드, 0);
   assert.ok(r2.옮김 >= 1 && r2.옮김 < 25, `processed subset (${r2.옮김}) before deadline`);
   assert.equal(r2.옮김 + r2.남김, 25, 'every request either settled or deferred');
@@ -767,15 +770,20 @@ test('R3 regression: TIP-02 decision budget + batch flush + AbortSignal, TIP-04 
     const t = require(process.argv[1]);
     try {
       const unlock = t.잠그기(process.argv[2]);
-      setTimeout(() => { unlock(); process.exit(0); }, 350);
+      process.stdin.resume().on('end', () => { unlock(); process.exit(0); });
     } catch (e) {
       process.exit(e.끝코드 || 1);
     }
   `;
-  const codes = await Promise.all(Array.from({ length: 4 }, () => new Promise((resolve) => {
-    const p = spawn(process.execPath, ['-e', worker, modPath, raceDir], { windowsHide: true, stdio: 'ignore' });
-    p.on('close', (code) => resolve(code));
+  // 잡은 쪽은 나머지 셋이 물러난 뒤에 놓는다. 정한 시간 뒤에 놓으면 늦게 뜬 프로세스가 놓은 잠금을 이어서 잡는다. 둘이 잡았으면 30초 뒤에 놓여 아래에서 걸린다.
+  const racers = Array.from({ length: 4 }, () => spawn(process.execPath, ['-e', worker, modPath, raceDir], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }));
+  const release = () => racers.forEach((p) => p.stdin.end());
+  const giveUp = setTimeout(release, 30_000);
+  let left = 0;
+  const codes = await Promise.all(racers.map((p) => new Promise((resolve) => {
+    p.on('close', (code) => { if (++left === 3) release(); resolve(code); });
   })));
+  clearTimeout(giveUp);
   assert.equal(codes.filter((c) => c === 0).length, 1, `exactly 1 process acquires stale lock (got ${JSON.stringify(codes)})`);
   assert.equal(codes.filter((c) => c === 4).length, 3, `other 3 challengers exit with code 4 (got ${JSON.stringify(codes)})`);
 

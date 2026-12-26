@@ -23,7 +23,7 @@ const word = (x) => (typeof x === 'string' ? x : JSON.stringify(x));
 const log = (...a) => { const line = `${((Date.now() - START) / 1000).toFixed(0).padStart(4)}초 ${a.map(word).join(' ')}`; console.log(line); fs.appendFileSync(`${OUT}/log.txt`, `${line}\n`); };
 const check = (ok, what, detail = '') => { results.push([Boolean(ok), what]); log(`${ok ? '통과' : '실패'} ${what}${detail === '' ? '' : ` — ${word(detail)}`}`); return Boolean(ok); };
 
-// ---------------------------------------------------------------- 기기: js(쪽에서 돌릴 글), go(주소), path(점들, 한 마디 ms) = 떼지 않고 쓸기, shot(이름), turn(눕히기)
+// ---------------------------------------------------------------- 기기: js(쪽에서 돌릴 글), go(주소), path(점들, 한 마디 ms) = 떼지 않고 쓸기, hold(점, 될 때까지) = 꾹 누르고 있기, shot(이름), turn(눕히기)
 let phone;
 if (MODE === 'dry') {
   const { createRequire } = await import('node:module');
@@ -48,6 +48,7 @@ if (MODE === 'dry') {
       }
       await touch('touchEnd');
     },
+    async hold(p, done) { await touch('touchStart', ...p); await done(); await touch('touchEnd'); },
     shot: (name) => pg.screenshot({ path: `${OUT}/${name}.png` }),
     turn: (flat) => pg.setViewportSize(flat ? { width: w, height: h } : up),
     close: () => browser.close(),
@@ -113,6 +114,7 @@ if (MODE === 'dry') {
       cmd.push(`input motionevent UP ${on(points.at(-1))}`);
       await later(['shell', cmd.join('; ')]);
     },
+    async hold(p, done) { shell(`input motionevent DOWN ${on(p)}`); await done(); shell(`input motionevent UP ${on(p)}`); },
     async shot(name) { const b = await later(['exec-out', 'screencap', '-p']); if (b?.length > 1000) fs.writeFileSync(`${OUT}/${name}.png`, b); else log('못 찍음', name); },
     async turn(flat) { shell('settings put system accelerometer_rotation 0'); shell(`settings put system user_rotation ${flat ? 1 : 0}`); await sleep(2500); },
     close: () => ws.close(),
@@ -198,12 +200,12 @@ function light(name) {
 
 // ---------------------------------------------------------------- 단계
 let lost = 0; // 기기가 굳으면 남은 단계를 하나씩 기다리지 않고 끝낸다
-async function step(name, fn) {
+async function step(name, fn, most = 6) {
   if (ONLY && !ONLY.split(',').includes(name)) return;
   if (lost > 1 || Date.now() - START > LIMIT) { log('건너뜀', name); results.push([null, name]); return; }
   log(`── ${name}`);
   let to;
-  try { await Promise.race([fn(), new Promise((_, no) => { to = setTimeout(() => no(new Error('6분을 넘김')), 360000); })]); lost = 0; } catch (e) {
+  try { await Promise.race([fn(), new Promise((_, no) => { to = setTimeout(() => no(new Error(`${most}분을 넘김`)), most * 60000); })]); lost = 0; } catch (e) {
     lost = /답이 없음|답하지 않음|넘김/.test(String(e)) ? lost + 1 : 0;
     check(false, `${name}: 도중에 멈춤`, String(e.stack || e).slice(0, 400));
     await phone.shot(`멈춤-${name.replace(/\s/g, '-')}`);
@@ -230,7 +232,7 @@ if (!FLAT) await step('첫 화면', async () => {
   check(s.ok, '첫 화면에 빛이 든다', `${((Date.now() - t0) / 1000).toFixed(1)}초`);
   await sleep(2500);
   const [a, b] = [await look(), await until((v) => v.clips.split(',').every((c) => Number(c) > 0), 15000)];
-  check(b.ok, '세 그림이 움직인다', [a.clips, b.clips]);
+  check(b.ok, '그림들이 움직인다', [a.clips, b.clips]);
   await visible('01-home', '첫 화면');
   fits(b, '첫 화면');
 });
@@ -281,6 +283,57 @@ for (const room of FLAT ? [] : Object.keys(PICK)) await step(room, async () => {
   s = await press('homeBtn', (v) => v.view === 'home' && v.ready && !v.clips.includes('멈춤') && !v.deep, 20000);
   check(s.ok, '처음으로 가면 세 그림이 다시 움직인다', { 그림: s.clips, 쌓인칸: s.deep });
 });
+
+if (!FLAT) await step('유리창', async () => {
+  const fog = (...spots) => phone.js(`__fog(${JSON.stringify(spots).slice(1, -1)})`);
+  /** 김은 다음 장을 그릴 때 바뀐다. 1초에 한 장도 못 그리는 기기에서 곧바로 읽으면 앞의 것이 온다. ok가 될 때까지 다시 읽는다 */
+  const settle = async (ok, ms, ...spots) => { for (const t = Date.now(); ; await sleep(400)) { const now = await fog(...spots); if (ok(now) || Date.now() - t > ms) return now; } };
+  /** 가상 기기는 그린 것을 화면에 3초쯤 늦게 올린다. 그만큼 기다렸다 찍는다 */
+  const later = async (name) => { await sleep(3500); await phone.shot(name); };
+  /** 가로로 문지른다. y는 화면 높이의 몫 */
+  const rub = async (y, ms) => { const { size: [w, h] } = await look(); await phone.path([[w * 0.2, h * y], [w * 0.8, h * y]], ms); };
+  if ((await look()).view !== 'home') await open();
+  let s = await press('window', (v) => v.view === 'room' && v.ready, 60000);
+  check(s.ok && !s.flat && s.audio === 'running', '누르면 방이 열리고 소리 길도 열려 있다', brief(s));
+  check((await until((v) => v.rung >= 1, 30000)).ok, '들어서면 풍경이 한 번 운다');
+  s = await until((v) => v.words?.includes('적어 보세요'), 40000);
+  await visible('window-1-frost', '서린 창');
+  fits(s, '서린 창');
+  await rub(0.7, 1400);
+  let at = await settle((a) => a[0] < 0.5, 15000, [0.5, 0.7], [0.5, 0.92]);
+  await later('window-2-write');
+  check((await look()).wrote && at[0] < 0.5 && at[1] > 0.6, '손끝이 지난 자리만 맑아진다', at);
+  const rung = (await look()).rung;
+  s = await until((v) => v.clear >= 38, 480000); // 걷히는 시간도 그린 장으로 간다. 1초에 한 장 그리는 기기에서는 38초가 몇 분이 된다
+  at = await fog([0.5, 0.4], [0.5, 0.9]);
+  await visible('window-3-night', '다 걷힌 밤');
+  check(s.ok && s.rung > rung && Math.max(...at) < 0.1, '저절로 다 걷히고 풍경이 운다', at);
+  fits(await look(), '다 걷힌 밤');
+  const { size: [w, h] } = await look();
+  // 누른 시간은 그린 장으로 센다. 1초에 한 장도 못 그리는 기기에서는 늦게 차므로, 정한 초가 아니라 김이 찰 때까지 누른다
+  await phone.hold([w * 0.5, h * 0.5], () => settle((a) => Math.min(...a) > 0.9, 60000, [0.5, 0.5], [0.4, 0.6]));
+  at = await fog([0.5, 0.5], [0.4, 0.6]);
+  await later('window-4-breath');
+  check(Math.min(...at) > 0.5, '꾹 누르면 다시 서린다', at);
+  if (MODE === 'android') {
+    await rub(0.7, 1400);
+    phone.shell('input keyevent KEYCODE_HOME');
+    await sleep(6000);
+    phone.front();
+    await until((v) => !v.hidden, 30000);
+    at = await fog([0.5, 0.7], [0.2, 0.7]);
+    await later('window-5-return');
+    check(Math.min(...at) > 0.9, '다른 앱에 다녀오면 적은 것이 없다', at);
+    s = await press('help', (v) => v.sheet === 'near');
+    await later('window-6-help');
+    check(s.ok, '도움 전화가 열린다');
+    phone.shell('input keyevent KEYCODE_BACK');
+    check((await until((v) => v.sheet === '-' && v.view === 'room', 9000)).ok, '뒤로 가면 시트만 닫힌다');
+    await sleep(900);
+    phone.shell('input keyevent KEYCODE_BACK');
+    check((await until((v) => v.view === 'home', 15000)).ok, '한 번 더 뒤로 가면 첫 화면이다');
+  }
+}, 14);
 
 if (!FLAT) await step('장면과 소리', async () => {
   let s = await open('?room=noya');

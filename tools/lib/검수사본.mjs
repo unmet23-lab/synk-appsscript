@@ -11,6 +11,13 @@ const 윈도 = process.platform === 'win32';
 export const 맞춤 = (p) => p.normalize('NFC');
 export const 슬래시 = (p) => 맞춤(String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''));
 const 큰새파일 = 5 * 1024 * 1024; // 아직 git에 없는 파일이 이보다 크면 검수 판에 넣지 않는다
+const 기다리기 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** 다른 프로그램이 잠깐 쥐고 있어 막힌 것이면 조금 뒤 다시 한다. 열 번이면 1초, 스무 번이면 3초 남짓이다. */
+export function 되풀이(할일, 번 = 10) {
+  for (let i = 1; ; i++) { try { return 할일(); } catch (e) { if (i > 번 || !/^(?:EPERM|EACCES|EBUSY|EPIPE|EIO)$/.test(e.code)) throw e; 기다리기(Math.min(250, 20 * i)); } }
+}
+/** 이름을 바꾼다. 윈도에서는 남이 그 파일을 읽기만 하고 있어도 막힌다. */
+export const 이름바꾸기 = (앞, 뒤, 번 = 20) => 되풀이(() => fs.renameSync(앞, 뒤), 번);
 
 export function git(자리, 인자, { env = {}, input, 봐줌 = false } = {}) {
   const 환경 = { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }; // 읽기만 하는 명령이 작업본의 색인을 다시 쓰지 않게
@@ -90,7 +97,7 @@ function 꺼내기(자리, 폴더들) {
 }
 /** 아직 안 꺼낸 폴더만 지금 판으로 들인다. */
 function 들이기(자리, 폴더들) {
-  const 옛 = 꺼낸폴더(자리), 더 = [...new Set(폴더들)].filter((d) => d && !옛.includes(d));
+  const 옛 = 꺼낸폴더(자리), 더 = [...new Set(폴더들)].filter((d) => d && !옛.includes(d) && !/(?:^|\/)(?:\.\.|\.git|node_modules)(?:\/|$)/.test(d)); // 꾸러미 안쪽은 원본으로 이어진 자리다
   if (!더.length) return;
   꺼내기(자리, [...옛, ...더]);
   git(자리, ['read-tree', '-mu', 'HEAD']);
@@ -114,21 +121,65 @@ function 빠진파일(자리, 커밋, 파일들) {
   return 목록(빠짐.size ? git(자리, ['ls-tree', '-r', '--name-only', '-z', 커밋, '--', ...빠짐]) : '');
 }
 
+/** 폴더 안의 것. 검수자의 샌드박스 계정이 만든 폴더 가운데는 그 계정만 열 수 있는 것이 있다. 지우기도 그 안에는 못 들어가므로 빈 것으로 본다. */
+const 안의것 = (곳) => { try { return fs.readdirSync(곳, { withFileTypes: true }); } catch { return []; } };
 /** 그 자리와 안쪽의 이음을 모두 끊는다. 이음 너머의 원본은 건드리지 않는다. */
 function 이음끊기(곳) {
   const 상태 = fs.lstatSync(곳, { throwIfNoEntry: false });
-  if (상태?.isSymbolicLink()) { try { fs.unlinkSync(곳); } catch { fs.rmdirSync(곳); } } else if (상태?.isDirectory()) for (const x of fs.readdirSync(곳, { withFileTypes: true })) if (x.isSymbolicLink() || x.isDirectory()) 이음끊기(path.join(곳, x.name));
+  if (상태?.isSymbolicLink()) { try { fs.unlinkSync(곳); } catch { fs.rmdirSync(곳); } } else if (상태?.isDirectory()) for (const x of 안의것(곳)) if (x.isSymbolicLink() || x.isDirectory()) 이음끊기(path.join(곳, x.name));
 }
-const 걷기 = (곳) => { 이음끊기(곳); fs.rmSync(곳, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 }); };
+/** 이음을 모두 따라간 진짜 자리가 그 폴더 안인가. 밖이면 원본 작업본이나 옆 사본의 것이다. */
+const 진짜안 = (곳, 폴더) => { try { const [p, d] = [곳, 폴더].map((x) => fs.realpathSync.native(x)); return p === d || p.startsWith(d + path.sep); } catch { return false; } };
+/**
+ * 지울 수 있는 것은 모두 지운다 → 다 지웠나. 하나가 막혀도 나머지는 남기지 않고, 남이 잠깐 쥔 것이면 조금 뒤 다시 지운다.
+ * 하나씩 지울 때는 lstat으로 본 진짜 폴더 안으로만 들어간다. 아직 끊기지 않은 이음을 따라가면 원본 꾸러미가 지워진다.
+ */
+function 걷기(곳, 더 = 4) {
+  if (!진짜안(path.dirname(곳), 사본뿌리())) throw new Error(`검수 사본 밖은 지우지 않는다: ${곳}`);
+  이음끊기(곳);
+  const 지우기 = (p) => {
+    try { fs.rmSync(p, { recursive: true, force: true, retryDelay: 0 }); return true; } catch { /* 하나가 막히면 rm은 거기서 그친다 */ }
+    if (fs.lstatSync(p, { throwIfNoEntry: false })?.isDirectory()) for (const x of 안의것(p)) 지우기(path.join(p, x.name));
+    try { fs.rmdirSync(p); return true; } catch { return false; }
+  };
+  for (let i = 1; !지우기(곳); i++) { if (i > 더) return false; 기다리기(250 * i); }
+  return true;
+}
+let 버린때 = 0;
+const 버림이름 = (자리) => `${자리}.버림-${process.pid}-${버린때 = Math.max(Date.now(), 버린때 + 1)}`;
+const 못치움 = new Set();
+/**
+ * 사본 안의 것을 치운다 → 치웠나. 지우지 못한 것이 남으면 통째로 사본 밖으로 옮긴다. 못 여는 폴더도 그것이 든 부모째로는 옮겨진다.
+ * 사본은 검수 한 번에 네 번 넘게 맞추므로, 기다려 보고도 못 치운 곳은 이 프로세스에서 다시 기다리지 않는다.
+ */
+function 치우기(자리, 곳) {
+  const 번 = 못치움.has(곳) ? 0 : 3;
+  try { if (!걷기(곳, 번)) 이름바꾸기(곳, 버림이름(자리), 3 * 번); return true; } catch { 못치움.add(곳); return false; }
+}
+/** 사본 안의 폴더 하나를 비운다. 치우지 못했으면 앞에서 쓴 파일이 남지 않았을 때만 그대로 쓴다. */
+export function 비우기(자리, 이름) {
+  const 곳 = path.join(자리, 이름), 파일남음 = (p) => 안의것(p).some((x) => (x.isDirectory() ? 파일남음(path.join(p, x.name)) : true));
+  if (!치우기(자리, 곳) && 파일남음(곳)) throw new Error(`앞에서 쓴 파일을 남이 쥐고 있어 비우지 못했다: ${곳}`);
+  fs.mkdirSync(곳, { recursive: true });
+}
+/** 폴더를 베끼고 베끼지 못한 것을 돌려준다. 안쪽의 못 여는 폴더나 남이 쥔 파일 하나 때문에 나머지를 잃지 않는다. 그 폴더를 아예 못 읽으면 던진다. */
+export function 베끼기(에서, 로) {
+  const 안 = 되풀이(() => fs.readdirSync(에서, { withFileTypes: true }), 3); // 잠긴 폴더는 기다려도 열리지 않으므로 짧게만 본다
+  fs.mkdirSync(로, { recursive: true });
+  return 안.flatMap((x) => {
+    const 앞 = path.join(에서, x.name), 뒤 = path.join(로, x.name);
+    try { return x.isDirectory() ? 베끼기(앞, 뒤) : (되풀이(() => fs.cpSync(앞, 뒤, { recursive: true })), []); } catch { return [앞]; }
+  });
+}
 /** 원본에 깔린 꾸러미를 앱마다 하나씩 이어 준다. node_modules 자체는 사본의 것이라, 빌드 캐시가 원본을 덮어쓰지 않고 다음 판으로 넘어가지도 않는다. */
 function 꾸러미잇기(자리) {
   for (const 앱 of ['', ...꺼낸폴더(자리)]) {
-    const 곳 = path.join(자리, 앱, 'node_modules'), 원본 = fs.existsSync(path.join(자리, 앱)) && 원본들(자리).map((r) => path.join(r, 앱, 'node_modules')).find((p) => fs.existsSync(p));
+    const 곳 = path.join(자리, 앱, 'node_modules'), 원본 = 진짜안(path.join(자리, 앱), 자리) && 원본들(자리).map((r) => path.join(r, 앱, 'node_modules')).find((p) => fs.existsSync(p));
     if (!원본) continue;
     if (fs.lstatSync(곳, { throwIfNoEntry: false })?.isSymbolicLink()) 이음끊기(곳); // 통째로 이어진 것을 두면 아래에서 원본을 걷게 된다
     fs.mkdirSync(곳, { recursive: true });
     const 이은것 = new Set();
-    for (const x of fs.readdirSync(곳, { withFileTypes: true })) { if (x.isSymbolicLink()) 이은것.add(x.name); else 걷기(path.join(곳, x.name)); }
+    for (const x of fs.readdirSync(곳, { withFileTypes: true })) if (x.isSymbolicLink() || !치우기(자리, path.join(곳, x.name))) 이은것.add(x.name);
     for (const x of fs.readdirSync(원본, { withFileTypes: true })) {
       if (x.isFile() || 이은것.has(x.name) || (x.name.startsWith('.') && x.name !== '.bin')) continue;
       fs.symlinkSync(fs.realpathSync.native(path.join(원본, x.name)), path.join(곳, x.name), 윈도 ? 'junction' : 'dir');
@@ -149,8 +200,7 @@ export function 사본맞추기(자리, 커밋) {
   fs.rmSync(path.join(자리, '.git', 'index.lock'), { force: true }); // 도중에 끊긴 검수자가 남긴 것
   git(자리, ['checkout', '--detach', '--force', '--quiet', 커밋]);
   for (const p of 목록(git(자리, ['ls-files', '-o', '--directory', '-z']))) {
-    if (/^(?:재현|검수자료)\/|(?:^|\/)node_modules\/$/.test(p)) continue;
-    try { 걷기(path.join(자리, p.replace(/\/$/, ''))); } catch { /* 남이 쥐고 있다. 다음에 맞출 때 걷는다 */ }
+    if (!/^(?:재현|검수자료)\/|(?:^|\/)node_modules\/$/.test(p)) 치우기(자리, path.join(자리, p.replace(/\/$/, '')));
   }
   꾸러미잇기(자리);
 }
@@ -182,10 +232,9 @@ export function 사본닫기(자리) {
   안전한자리(자리);
   if (!fs.existsSync(자리)) return;
   if (!우리사본인가(자리)) throw new Error(`검수 사본이 아닌 폴더는 건드리지 않는다: ${자리}`);
+  if (버림꼴.test(자리)) { 걷기(자리, 0); return; }
   이음끊기(자리);
-  const 버림 = 버림꼴.test(자리) ? 자리 : `${자리}.버림-${process.pid}-${Date.now()}`;
-  for (let i = 0; 버림 !== 자리; i++) {
-    try { fs.renameSync(자리, 버림); break; } catch (e) { if (i > 3) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); }
-  }
+  const 버림 = 버림이름(자리);
+  이름바꾸기(자리, 버림);
   try { 걷기(버림); } catch { /* 낡은것치우기가 다음에 치운다 */ }
 }

@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { start } from './serve.mjs';
 import { FORM } from './public/shift/solio/ask.mjs';
-import { packSheet, unpackSheet } from './public/ai/owners/sheet/shop-sheet.mjs';
+import { LINES, packSheet, unpackSheet } from './public/ai/owners/sheet/shop-sheet.mjs';
 import { MARKER, bodyOf, check, fromKey, payloadOf, send } from './public/ai/owners/sheet/send.mjs';
 import { KEY, canKeep, deskTerms, forgetSheet, fromDesk, heldSheet, holdSheet, loadSheet, mergeSheet, putSheet, saveSheet, wiped } from './public/ai/owners/sheet/store.mjs';
-import { profileFromSheet } from './public/ai/owners/desk/start.js';
+import { askedUnsure, profileFromSheet, sureProfile } from './public/ai/owners/desk/start.js';
 
 const EMAIL = 'nobody@mock.demo';
 const SHOP = {
@@ -111,6 +111,22 @@ test('사장님 업무실의 가게 비서와 한 장은 서로의 글을 읽는
   assert.equal(profileFromSheet({ goods: '- 꽃다발\n- 화분, \n드라이플라워' }).service, '꽃다발, 화분, 드라이플라워');
   const memo = profileFromSheet({ terms: '영업시간: 11시부터 19시\n쉬는 날: 일요일\n배달: 하지 않는다' });
   assert.deepEqual([memo.hours, memo.rules], ['11시부터 19시, 쉬는 날: 일요일', '배달: 하지 않는다']);
+});
+
+test('업무실은 「확인 필요」라고 적은 말을 칸에는 그대로 두고, 손님께 드리는 글에는 확인이 끝난 말만 쓴다', () => {
+  const prof = { industry: '기타', tone: '', ...profileFromSheet({ name: '한올 수선', goods: '바지 기장, 지퍼 갈기(값 확인 필요)', price: '기장 5,000원, 지퍼 확인 필요', terms: '9시~19시, 일요일 쉼\n주차: 확인 필요\n환불: 확인 필요, 장부에서 찾기\n맡긴 옷은 한 달 안에 찾아 주세요' }) };
+  assert.equal(prof.price, '기장 5,000원, 지퍼 확인 필요'); assert.match(prof.rules, /^주차: 확인 필요\n환불: 확인 필요/);
+  const sure = sureProfile(prof);
+  assert.deepEqual([sure.shop, sure.service, sure.price, sure.hours, sure.rules, sure.industry], ['한올 수선', '바지 기장, 지퍼 갈기', '기장 5,000원', '9시~19시, 일요일 쉼', '맡긴 옷은 한 달 안에 찾아 주세요', '기타']);
+  assert.equal(sureProfile({ ...prof, price: '확인 필요, 장부에서 찾기' }).price, '', '모르는 것뿐이면 빈칸으로 읽는다');
+  // 모두 아는 가게의 글은 빈칸과 줄바꿈까지 한 글자도 달라지지 않는다
+  const known = { ...prof, service: ' 꽃다발,  화분 ', price: '꽃다발 45,000원\n', rules: '확인 필요 없음\n\n당일 수령은 세 시간 전 예약 ' };
+  assert.deepEqual(sureProfile(known), known);
+  // 모르는 것을 물으셨을 때만 확인해서 알려 드린다고 답한다
+  for (const [q, yes] of [['지퍼 가는 값이 얼마예요?', true], ['환불 되나요?', true], ['주차할 수 있나요?', true], ['기장 얼마예요?', false], ['몇 시까지 하세요?', false], ['확인 부탁드려요', false], ['', false]])
+    assert.equal(askedUnsure(prof, sure, q), yes, q);
+  assert.equal(askedUnsure(known, sureProfile(known), '꽃다발 얼마예요?'), false);
+  const rest = { ...prof, hours: '9시~19시, 일요일은 확인 필요' }; assert.equal(askedUnsure(rest, sureProfile(rest), '일요일에도 하세요?'), true, '낱말 끝의 조사가 달라도 알아본다');
 });
 
 test('화면', { timeout: 600000 }, async t => {
@@ -431,6 +447,25 @@ test('화면', { timeout: 600000 }, async t => {
       await p.click('.top [data-go=paste]'); await p.fill('#pasted', '말투: 네, 됩니다'); assert.equal(await p.locator('#paste-read>span').count(), 1, '다 넣었으면 남은 글을 말하지 않는다');
       await p.click('[data-take]'); await p.waitForSelector('.v-sheet:not([hidden])'); assert.equal(await p.isVisible('.left'), false);
     }
+  });
+
+  await t.test('수업 활동지를 옮긴 글에서는 적은 답만 채우고, 어느 번호의 답인지 모르면 할 일을 알린다', async t => {
+    const mine = { name: '봄날꽃집', price: '꽃다발 30,000원' }, printed = LINES.slice(0, 16).map((l, i) => [`${i + 1} ${l.label}`, l.ask, l.eg]);
+    await Promise.all([[1440, 900], [390, 844], [360, 640]].map(async ([width, height]) => {
+      const { p } = await visit(t, { width, height }), read = p.locator('#paste-read');
+      await p.click('.top [data-go=paste]');
+      for (const say of ['', '모든 칸이 비어 있습니다.']) { await p.fill('#pasted', [...printed.flatMap(rows => [...rows, '']), say].join('\n')); assert.match(await read.innerText(), /채울 내용을 찾지 못했습니다/, '아무것도 적지 않은 활동지'); }
+      // 휴대폰의 글자 인식은 인쇄된 글을 먼저 적고 답을 뒤에 몰아 준다. 묻는 말 가운데서도 줄이 바뀌고 물음표는 빠지기도 한다
+      for (const mark of ['?', '']) {
+        await p.fill('#pasted', [...printed.flat().map(row => row.replace(' 가게 ', ' 가게\n').replace('?', mark)), ...Object.values(mine)].join('\n'));
+        assert.match(await read.innerText(), /번호대로 옮겨 줘/);
+      }
+      assert.equal(await p.locator('[data-take]').isDisabled(), true); await clear(p, `${width} 모르는 활동지 글`);
+      await p.fill('#pasted', printed.flatMap((rows, i) => [...rows, mine[LINES[i].id] ?? '(빈칸)', '']).join('\n'));
+      assert.deepEqual(await p.locator('#paste-read>span').allInnerTexts(), ['두 줄을 읽었습니다. 이름, 값']); await clear(p, `${width} 활동지 글`);
+      await p.click('[data-take]'); await p.waitForSelector('.v-sheet:not([hidden])'); assert.equal(await p.isVisible('.left'), false);
+      assert.deepEqual(await p.evaluate(k => JSON.parse(localStorage.getItem(k)).sheet, KEY), mine);
+    }));
   });
 
   await t.test('업무실의 빈 칸을 한 장으로 채우고, 다르게 적힌 칸은 고르게 한다', async t => {

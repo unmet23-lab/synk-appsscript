@@ -182,7 +182,7 @@
 .soon p{margin-top:.35em;font-size:clamp(14px,1.18vw,23px);font-weight:500;letter-spacing:-.025em;line-height:1.5;word-break:keep-all;text-wrap:balance}
 
 /* 차례 띠가 붙은 뒤의 높이: 이 쪽의 다른 구역도 띠를 뺀 화면에 맞춘다 */
-.show{height:calc(100vh - var(--bar) - var(--nav));height:calc(100svh - var(--bar) - var(--nav))}
+@media (min-width:1101px),(min-width:561px) and (orientation:landscape){.show{height:calc(100vh - var(--bar) - var(--nav));height:calc(100svh - var(--bar) - var(--nav))}}
 .mine,.care{min-height:max(100vh - var(--nav),640px);min-height:max(100svh - var(--nav),640px)}
 
 /* 가로로 넓고 낮은 화면 */

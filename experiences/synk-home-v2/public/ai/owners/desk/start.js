@@ -1,5 +1,5 @@
-import { sheetTo } from '../sheet/shop-sheet.mjs';
-import { deskTerms, loadSheet } from '../sheet/store.mjs';
+import { sheetTo, sureSheet } from '../sheet/shop-sheet.mjs?v=20261226a';
+import { deskTerms, loadSheet, sameSheet } from '../sheet/store.mjs';
 
 const TASKS = {
   order: {
@@ -999,7 +999,7 @@ function checkProfileGaps(prof, topics) {
   return gaps;
 }
 
-function buildFaqDraft(prof, inquiry, topics) {
+function buildFaqDraft(prof, inquiry, topics, later = false) {
   const name = prof.shop || '저희 매장';
   const tone = prof.tone || TONE_OPTIONS[0];
   const isConcise = tone.includes('간결');
@@ -1061,6 +1061,7 @@ function buildFaqDraft(prof, inquiry, topics) {
         : '방문하실 매장 주소와 찾아오시는 길은 확인 후 바로 함께 안내해 드리겠습니다.'
     );
   }
+  if (later) lines.push('문의하신 나머지 부분은 확인한 뒤 마저 안내해 드리겠습니다.');
 
   if (isFormal) {
     lines.push('원하시는 일정이나 세부 내용을 남겨 주시면 확인 후 정성껏 도와드리겠습니다. 감사합니다.');
@@ -1212,6 +1213,20 @@ export function profileFromSheet(sheet) {
   prof.region = region.join(', ');
   for (const k of ['shop', 'service']) if (prof[k]) prof[k] = oneRow(prof[k]);
   return prof;
+}
+/* 아직 모르는 것은 「지퍼 갈기 확인 필요」처럼 적어 둔다. 칸에는 적은 그대로 두고, 손님께 드리는 글과 파일에는 확인이 끝난 말만 쓴다 */
+const SURE_AS = { shop: 'name', region: 'way', hours: 'terms', service: 'goods', price: 'price', rules: 'terms' };
+export function sureProfile(prof) {
+  const out = { ...prof };
+  for (const [k, id] of Object.entries(SURE_AS)) {
+    const said = { [id]: prof[k] }, sure = sureSheet(said);
+    if (!sameSheet(said, sure)) out[k] = sure[id] || '';
+  }
+  return out;
+}
+/** 손님이 물은 것 가운데 아직 모르는 것이 있는가: 답장에서 뺀 말의 낱말이 문의에 들어 있다 */
+export function askedUnsure(prof, sure, inquiry) {
+  return Object.keys(SURE_AS).some((k) => sure[k] !== prof[k] && (prof[k].match(/[\p{L}\p{N}]{2,}/gu) || []).map((w) => w.replace(/(..)[은는이가을를도의에]$/u, '$1')).some((w) => !/^(?:확인|필요)/.test(w) && inquiry.includes(w) && !sure[k].includes(w)));
 }
 
 export function profile(ctx) {
@@ -1446,10 +1461,12 @@ export function profile(ctx) {
   function renderProfileResult() {
     showMsg(errEl, '');
     const prof = readProfileInputs();
+    const sure = sureProfile(prof);
+    const unsure = Object.keys(SHEET_FIELDS).filter((k) => sure[k] !== prof[k]);
     const alias = fields.alias.value.trim() || '연습가';
     const inquiry = fields.inquiry.value.trim();
     const todayStr = ctx.today();
-    const storeRows = buildSolioStoreRows(prof, todayStr);
+    const storeRows = buildSolioStoreRows(sure, todayStr);
     const hasProfInfo = Boolean(
       prof.shop || prof.industry || prof.region || prof.hours || prof.service || prof.price || prof.rules
     );
@@ -1464,7 +1481,8 @@ export function profile(ctx) {
 
     const topics = detectInquiryTopics(inquiry);
     const gaps = checkProfileGaps(prof, topics);
-    const draft = inquiry ? buildFaqDraft(prof, inquiry, topics) : '';
+    if (unsure.length) gaps.unshift(`${unsure.map((k) => SHEET_FIELDS[k]).join(', ')} 칸에 「확인 필요」라고 적어 둔 내용은 손님 답장에서 빼 두었습니다. 확인한 값으로 고쳐 적으면 답장에 들어갑니다.`);
+    const draft = inquiry ? buildFaqDraft(sure, inquiry, topics, askedUnsure(prof, sure, inquiry)) : '';
 
     staleEl.hidden = true;
     outEl.hidden = false;
@@ -1558,7 +1576,7 @@ export function profile(ctx) {
     aiEl.replaceChildren();
     if (inquiry) {
       try {
-        const promptText = buildProfileAiPrompt(prof, alias, inquiry, topics, draft, gaps);
+        const promptText = buildProfileAiPrompt(sure, alias, inquiry, topics, draft, gaps);
         ctx.ai(aiEl, promptText);
       } catch {
         showMsg(dlErr, 'AI 다듬기 도구를 불러오지 못했습니다. 위의 답장 초안은 바로 복사해 쓸 수 있습니다.');
