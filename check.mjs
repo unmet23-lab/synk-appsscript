@@ -202,7 +202,7 @@ const rest = () => becomes((s) => !s.on, 20000 * slowly);
 const pick = (s, ...k) => Object.fromEntries(k.map((x) => [x, s?.[x]]));
 const looks = async (name, what) => {
   await shot(name); const st = await see(); log('  상태', pick(st, 'gpu', 'plain', 'why', 'lost', 'grade', 'on', 'paints', 'busy', 'slow', 'minute', 'night'), '일기', await page.js('return (window.__diary||[]).slice(-6);')); let v = 0; try { v = grain(name); } catch (e) { log('그림을 못 읽음', name, String(e).slice(0, 120)); return; }
-  if (!shows3d && (await see()).gpu) return void log(`${what}: 이 가상 기기는 3D 판을 화면에 못 올려 눈으로 볼 수 없음`, { 결: v });
+  if (!shows3d && v <= 1.2 && (await see()).gpu) return void log(`${what}: 이 가상 기기는 3D 판을 화면에 못 올려 눈으로 볼 수 없음`, { 결: v });
   if (v <= 1.2) { for (let i = 0; i < 6; i += 1) { await sleep(1500); await shot(`${name}-뒤${i}`); let g = 0; try { g = grain(`${name}-뒤${i}`); } catch {} log('  비어 보인 뒤', (i + 1) * 1.5, '초', { 결: g }, pick(await see(), 'gpu', 'plain', 'on', 'paints'), await page.js('return (window.__diary||[]).slice(-3);')); if (g > 1.2) break; } await page.js('window.__s=null;window.__still().then(v=>{window.__s=v;},e=>{window.__s=String(e);});return 1;'); await sleep(4000); log('  앱이 그린 그림의 결', await page.js('return window.__s;')); }
   check(v > 1.2, `${what}: 모형이 화면에 실제로 보인다`, { 결: v });
 };
@@ -278,6 +278,13 @@ await step('하루', async () => {
   if (e.m === s.m) { log('왼쪽으로는 더 갈 시각이 없어 오른쪽으로 민다'); const f = await page.js('return window.__free();') || [x + w * .2, my]; await finger([f, [x + w * .5, f[1]], [x + w * .8, f[1]]], 700); await rest(); e = await see(); }
   check(e.m !== s.m, '하루에서도 밀면 시각이 흐른다', { 앞: s.m, 뒤: e.m, 한장평균ms: +((e.busy - s.busy) / Math.max(1, e.paints - s.paints)).toFixed(1) }); await sleep(600); await looks('06-day-scrub', '하루에서 민 뒤');
   await finger([[x + w * .85, my], [x + w * .5, my], [x + w * .1, my]], 700); await rest(); await looks('06-day-noon', '하루의 처음');
+});
+
+await step('이름표에서 밀기', async () => {
+  const tag = () => page.js("for (const e of document.querySelectorAll('#table button')) { const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (r.width < 8 || y < 60 || getComputedStyle(e).visibility === 'hidden') continue; const h = document.elementFromPoint(x, y); if (h && h.closest('button') === e) return [x, y]; } return null;");
+  const s = await see(); let p = await tag(); if (!p) return void log('보이는 이름표가 없음'); const W = s.win[0]; let e = s;
+  for (const to of [W * .9, W * .1]) { p = await tag(); if (!p) break; await finger([p, [(p[0] + to) / 2, p[1]], [to, p[1]]], 700); await rest(); e = await see(); if (e.m !== s.m) break; }
+  check(e.m !== s.m && e.sel < 0 && !e.sheet, '이름표 위에서 시작해 밀어도 시각이 흐르고, 그곳이 열리지 않는다', { 앞: s.m, 뒤: e.m, 곳: e.sel, 종이: e.sheet }); await sleep(500);
 });
 
 await step('곳 누르기', async () => { const s = await see(); await press('.pane:not(.gone)'); const e = await becomes((v) => v.sel >= 0 || v.sheet, 8000 * slowly); check(e, '사진을 누르면 그곳이 열린다', pick(e || s, 'sel', 'sheet', 'does', 'title')); await sleep(1200); await shot('07-stop'); await layout('곳을 연 화면'); });
