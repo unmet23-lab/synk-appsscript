@@ -9,10 +9,10 @@ export const COPY = Object.freeze({
   language: { ko: '화면 언어', en: 'Language', mn: 'Хэл' },
   ask1: { ko: 'TOPIK 성적 발표일이', en: 'When were your TOPIK', mn: 'TOPIK-ийн дүн тань' },
   ask2: { ko: '언제였나요?', en: 'results released?', mn: 'хэзээ гарсан бэ?' },
-  help: { ko: '성적표의 발표일을 적어 주세요. 5급과 6급도 같아요.', en: 'Enter the release date on your score report. It works the same for every level.', mn: 'Онооны хуудсан дээрх дүн гарсан өдрийг оруулна уу. Бүх түвшинд адилхан.' },
+  help: { ko: '성적표의 발표일을 적어 주세요. 몇 급이든 세는 법은 같아요.', en: 'Enter the release date on your score report. It works the same for every level.', mn: 'Онооны хуудсан дээрх дүн гарсан өдрийг оруулна уу. Бүх түвшинд адилхан.' },
   dateLabel: { ko: '성적 발표일', en: 'Results release date', mn: 'Дүн гарсан өдөр' },
   privacy: { ko: '적은 날짜는 이 기기 밖으로 보내지 않아요.', en: 'The date you enter never leaves this device.', mn: 'Оруулсан огноог тань энэ төхөөрөмжөөс гадагш илгээхгүй.' },
-  errPartial: { ko: '2010년 뒤의 날짜를 연도 네 자리까지 적어 주세요.', en: 'Enter a full date from 2010 or later, with a four-digit year.', mn: '2010 оноос хойших огноог бүтэн оруулна уу. Оныг дөрвөн оронтой тоогоор бичээрэй.' },
+  errPartial: { ko: '2010년 이후의 날짜를 연도 네 자리까지 모두 적어 주세요.', en: 'Enter a full date from 2010 or later, with a four-digit year.', mn: '2010 оноос хойших огноог бүтэн оруулна уу. Оныг дөрвөн оронтой тоогоор бичээрэй.' },
   errFuture: { ko: '아직 오지 않은 날이에요. 이미 발표된 날짜를 적어 주세요.', en: 'That day hasn’t come yet. Enter a date that has already passed.', mn: 'Энэ өдөр хараахан болоогүй байна. Дүн тань гарсан өдрийг оруулна уу.' },
 
   idle1: { ko: 'TOPIK 성적은', en: 'A TOPIK score lasts', mn: 'TOPIK-ийн дүн гарсан өдрөөсөө' },
