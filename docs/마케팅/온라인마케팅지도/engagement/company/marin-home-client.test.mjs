@@ -1503,7 +1503,7 @@ test('12-26 검토 중으로 바꾼 문의도 답장이 나가기 전에는 답�
   f.context.__crm=[row('late',0,30),row('fresh',1,2),row('old',2,70),row('mid',2,20)];
   f.context.crmCanAccess=()=>true;f.run('workspaceTurn.crm.data={items:globalThis.__crm};workspaceTurn.crm.status="ready"');
   const model=plain(f.run('workspaceTurnModel()')),mine=model.items.filter(item=>item.kind==='crm');
-  assert.deepEqual(mine.map(item=>[item.crm.customerName,item.rank]),[['late',0],['fresh',1],['old',1],['mid',1]]);
+  assert.deepEqual(mine.map(item=>[item.crm.customerName,item.rank]),[['late',0],['fresh',1],['old',2],['mid',2]]);
   const keys=plain(f.run('wsOfficeRows(workspaceTurnModel())')),qd=keys.indexOf('qd');
   assert.ok(mine.every(item=>keys.indexOf(item.key)<qd)&&keys.indexOf('work:w2')>qd,JSON.stringify(keys));
   assert.match(f.run('wsOfficeListParts(workspaceTurnModel()).body'),/<span>답을 기다리는 사람<\/span><span class="ws-n">5<\/span>/);

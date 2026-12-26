@@ -419,8 +419,8 @@ function wsDueLong(due,today=wsKstDate()){
 const WS_CUSTOMER_KINDS=['feedback','support','scene_request'];
 function wsCustomerWaiting(item){return item.kind==='client'&&WS_CUSTOMER_KINDS.includes(item.data?.kind);}
 function wsRankOf(item,today){
-  // 서버가 정한 CRM 긴급 대기 순서(0 급함 · 1 신규 · 2 검토 중 …)를 그대로 쓴다(검수 GC8). 검토 중인 문의도 답장이 나가기 전에는 답을 기다리는 손님이라 신규 바로 뒤에 선다.
-  if(item.kind==='crm'){const p=Number(item.crm?.priority);return Number.isInteger(p)&&p>=0?Math.min(p,1):1;}
+  // 서버가 정한 CRM 긴급 대기 순서(0 급함 · 1 신규 · 2 검토 중 …)를 그대로 쓴다(검수 GC8).
+  if(item.kind==='crm'){const p=Number(item.crm?.priority);return Number.isInteger(p)&&p>=0?p:1;}
   const soon=Boolean(item.due)&&item.due<=today;
   if(wsCustomerWaiting(item))return soon||item.data?.status==='overdue'?0:1;
   if(item.group==='clients'&&item.data?.group==='review')return 1;
@@ -498,8 +498,7 @@ function workspaceTurnModel(){
   const skipped=typeof workspaceInbox!=='undefined'&&Array.isArray(workspaceInbox.skipped)?workspaceInbox.skipped:[];
   for(const item of items){item.rank=wsRankOf(item,today);item.why=wsWhy(item,today);item.late=Boolean(item.due)&&item.due<today;}
   const later=key=>skipped.indexOf(key);
-  const reviewing=item=>item.crm?.priority===2;
-  items.sort((a,b)=>later(a.key)-later(b.key)||a.rank-b.rank||reviewing(a)-reviewing(b)||(a.due||'9999').localeCompare(b.due||'9999')||(a.since||'9999').localeCompare(b.since||'9999')||a.key.localeCompare(b.key));
+  items.sort((a,b)=>later(a.key)-later(b.key)||wsBandOf(a)-wsBandOf(b)||a.rank-b.rank||(a.due||'9999').localeCompare(b.due||'9999')||(a.since||'9999').localeCompare(b.since||'9999')||a.key.localeCompare(b.key));
   return {items,notes,groups,total:items.length,today};
 }
 // 확인 중 · 못 불러옴 · 없음을 인사 · 1순위 카드 · 받은편지함 머리 · 목록 · 상세가 같은 말로 쓴다(설계 13절 같은 말 규칙). SNS 검토는 내 차례가 아니라 세지 않는다.
@@ -525,6 +524,8 @@ function wsRoomEnabled(room){
 // 선택 규칙: workspaceInbox.sel은 사용자 사건 처리기와 그 요청의 응답 안에서만 바뀐다(처음 고름 한 번만 예외). 그리기는 읽기만 한다.
 // 층 규칙: 위에 무언가 열려 있는지는 workspace.js의 wsLayerOpen() 하나로 본다.
 const WS_BANDS=['급한 일','답을 기다리는 사람','오늘 챙길 일','나머지'];
+// 순위가 놓이는 띠. 검토 중인 문의도 답장이 나가기 전에는 답을 기다리는 손님이라 신규 바로 뒤, 같은 띠에 선다.
+function wsBandOf(item){const band=Math.min(3,Math.max(0,Number(item.rank)||0));return item.kind==='crm'?Math.min(band,1):band;}
 const WS_NOTE_BANDS=[['tips','방금 고른 시안','공유 게시물 화면'],['schedule','다가오는 일정','ACADEMY와 LIFE 화면'],['sns','AI가 확인 중인 SNS','SNS 화면']];
 const WS_NOTE_LIMIT=40;
 const WS_KEY_GROUP={crm:'crm',tip:'tips',client:'clients',chat:'messenger',work:'schedule',sns:'sns'};
@@ -671,7 +672,7 @@ function wsOfficeLists(model){
   return {room,turn:model.items.filter(mine),notes,shown};
 }
 // 결재 줄은 급한 일과 답을 기다리는 손님 바로 뒤에 선다. 그런 손님이 없으면 목록 맨 위다. 「나중에 볼 일」로 미룬 손님은 세지 않는다.
-function wsQdAt(turn){const skipped=new Set(workspaceInbox.skipped||[]);let at=0;turn.forEach((item,i)=>{if(!skipped.has(item.key)&&(Number(item.rank)||0)<=1)at=i+1;});return at;}
+function wsQdAt(turn){const skipped=new Set(workspaceInbox.skipped||[]);let at=0;turn.forEach((item,i)=>{if(!skipped.has(item.key)&&wsBandOf(item)<=1)at=i+1;});return at;}
 function wsOfficeTurnRows(model,qd=wsQdInfo()){const {turn}=wsOfficeLists(model),keys=turn.map(item=>item.key);if(wsQdShown(qd))keys.splice(wsQdAt(turn),0,'qd');return keys;}
 function wsOfficeRows(model,qd){return wsOfficeView()==='notes'?wsOfficeLists(model).shown.map(item=>item.key):wsOfficeTurnRows(model,qd);}
 function wsOfficeFind(model,key){return key?model.items.find(item=>item.key===key)||model.notes.find(item=>item.key===key)||null:null;}
@@ -873,7 +874,7 @@ function wsOfficeListParts(model,qd=wsQdInfo()){
     // 결재판 줄은 일 하나가 아니라 안건 묶음이라 띠 없이 한 줄로 두고, 답을 기다리는 손님 바로 뒤에 세운다(12-26. 그전에는 맨 위). 띠들의 수를 더하면 「내 차례」 수와 같다(맹검 12-13: 배지 6, 줄 7)
     const pin=shown?`<div class="ws-qd-pin">${wsQdRowHtml(qd,{selected:sel==='qd',tab:tabKey==='qd'})}</div>`:'',pinAt=pin?wsQdAt(turn):-1;
     // 순위가 바뀌는 자리에만 얇은 띠: 0 급한 일, 1 답을 기다리는 사람, 2 오늘 챙길 일, 3 이상 나머지. H로 미룬 일은 맨 뒤 「나중에 볼 일」 띠 하나로.
-    const skipped=new Set(workspaceInbox.skipped||[]),bandOf=item=>skipped.has(item.key)?'later':Math.min(3,Math.max(0,Number(item.rank)||0)),sizes=new Map();
+    const skipped=new Set(workspaceInbox.skipped||[]),bandOf=item=>skipped.has(item.key)?'later':wsBandOf(item),sizes=new Map();
     for(const item of turn)sizes.set(bandOf(item),(sizes.get(bandOf(item))||0)+1);
     let last=null;
     for(const [i,item] of turn.entries()){
