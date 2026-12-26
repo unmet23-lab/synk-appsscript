@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
+const { once } = require('node:events');
 const { pathToFileURL } = require('node:url');
 const { 이번push새파일 } = require('./_git밖.js');
 
@@ -334,17 +335,18 @@ test('the wide main checkout fetches only the contents it checks out', () => {
 });
 
 // 받던 연결이 멈추면 git은 스스로 놓지 않는다. 12-25부터 이틀에 넓은 시험이 세 번 40분씩, 기록 검사가 한 번 10분을 서 있다 「취소」로 끝났다.
-test('저장소를 통째로 받는 검사 넷은 멈춘 연결을 2분 뒤 놓고, 못 받은 파일을 한 번 더 받아 잇는다', t => {
-  const 놓기 = "        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }\n";
+test('저장소를 통째로 받는 검사 넷은 받을 목록을 한 번에 보내고, 5분 안에 못 받으면 남은 git을 치우고 한 번 더 받아 잇는다', async t => {
+  const 한번에 = "        env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: http.postBuffer, GIT_CONFIG_VALUE_0: '33554432' }\n";
   const 대본들 = ['wide-tests', 'syntax-check', 'records-check', 'conditional-qa'].map(이름 => {
     const 글 = fs.readFileSync(path.join(__dirname, `../.github/workflows/${이름}.yml`), 'utf8').replace(/\r\n/g, '\n');
-    const m = 글.match(/^      - uses: actions\/checkout@v5\n        with:\n(?: {10}.*\n)+((?: {8}\S.*\n)+)(?: {6}#.*\n)*      - name: fetch the files again after a stalled download\n((?: {8}\S.*\n)+)/m);
+    const m = 글.match(/^      - uses: actions\/checkout@v5\n        with:\n(?: {10}.*\n)+((?: {8}\S.*\n)+)(?: {6}#.*\n)*      - name: fetch the files again after a stalled download\n((?: {8}.*\n)+)/m);
     assert.ok(m, 이름);
-    assert.equal(m[1], `        id: files\n        continue-on-error: true\n${놓기}`, 이름);
-    assert.ok(m[2].startsWith(`        if: steps.files.outcome == 'failure'\n${놓기}`), 이름);
-    return m[2].match(/^        run: (.+)$/m)[1];
+    assert.equal(m[1], `        id: files\n        continue-on-error: true\n        timeout-minutes: 5\n${한번에}`, 이름);
+    assert.ok(m[2].startsWith(`        if: steps.files.outcome == 'failure'\n        timeout-minutes: 10\n${한번에}`), 이름);
+    return m[2].match(/^        run: \|\n((?: {10}.+\n)+)/m)[1].replace(/^ {10}/gm, '');
   });
-  assert.equal(new Set(대본들).size, 1);
+  const { 멈춘git치우기 } = require('../tools/문지기.js');
+  assert.deepEqual([...new Set(대본들)], [`${멈춘git치우기}git checkout --force -B "$GITHUB_REF_NAME" "refs/remotes/origin/$GITHUB_REF_NAME"\n`], '문지기와 네 검사가 같은 글로 치운다');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-stalled-checkout-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const 원격 = path.join(root, 'remote'), 사본 = path.join(root, 'copy'), env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GITHUB_REF_NAME: 'work' };
@@ -359,7 +361,13 @@ test('저장소를 통째로 받는 검사 넷은 멈춘 연결을 2분 뒤 놓�
   git(사본, 'fetch', '-q', '--no-tags', '--filter=blob:none', '--depth=1', 'origin', '+work:refs/remotes/origin/work');
   assert.throws(() => git(사본, '-c', 'remote.origin.uploadpack=false', 'checkout', '--force', '-B', 'work', 'refs/remotes/origin/work'), /promisor remote/);
   assert.equal(fs.existsSync(path.join(사본, '받을것.txt')), false);
+  // 걸음의 한도에 끊긴 git은 죽지 않고 잠금을 쥔 채 남는다. 이 사본의 것만 치우고, 다른 곳에서 도는 git은 건드리지 않는다
+  fs.writeFileSync(path.join(사본, '.git/index.lock'), '');
+  const 도는것 = [사본, 원격].map(cwd => spawn('git', ['cat-file', '--batch'], { cwd, env, windowsHide: true, stdio: ['pipe', 'ignore', 'inherit'] })), 끝 = 도는것.map(c => once(c, 'exit'));
+  await Promise.all(도는것.map(c => once(c, 'spawn')));
   const r = spawnSync(bash, ['-e', '-c', 대본들[0]], { cwd: 사본, env, encoding: 'utf8', windowsHide: true });
+  for (const c of 도는것) { c.stdin.on('error', () => {}); c.stdin.end(); }
+  assert.deepEqual((await Promise.all(끝)).map(([, 신호]) => 신호), [process.platform === 'linux' ? 'SIGKILL' : null, null]);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(fs.readFileSync(path.join(사본, '받을것.txt'), 'utf8').trim(), '받았다');
   assert.deepEqual([git(사본, 'symbolic-ref', 'HEAD'), git(사본, 'rev-parse', 'HEAD'), git(사본, 'status', '--porcelain')], ['refs/heads/work', git(원격, 'rev-parse', 'HEAD'), '']);

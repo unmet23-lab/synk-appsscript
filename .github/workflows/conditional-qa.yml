@@ -100,14 +100,21 @@ jobs:
             /docs/마케팅/맞춤도구/voice/samples/**
         id: files
         continue-on-error: true
-        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
-      # When the connection stalls, git never lets go of it and the job sat there until its time limit (wide-tests three times and
-      # records-check once in the two days from 2026-12-25). Let git give up after two minutes of almost nothing, then fetch once more.
+        timeout-minutes: 5
+        env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: http.postBuffer, GIT_CONFIG_VALUE_0: '33554432' }
+      # When GitHub never answers the request for the files, git never lets go and the job sat there until its time limit (wide-tests three
+      # times and records-check once in the two days from 2026-12-25). Send the list of files in one piece so that git compresses it to a
+      # third; if five minutes are not enough, print what git is waiting for, end it and fetch once more on a new connection.
       - name: fetch the files again after a stalled download
         if: steps.files.outcome == 'failure'
-        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
+        timeout-minutes: 10
+        env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: http.postBuffer, GIT_CONFIG_VALUE_0: '33554432' }
         shell: bash
-        run: git checkout --force -B "$GITHUB_REF_NAME" "refs/remotes/origin/$GITHUB_REF_NAME"
+        run: |
+          ps -C git,git-remote-http -o pid,etimes,stat,wchan:24,args || true; ss -tnpie | grep -A1 git-remote || true
+          for p in $(pgrep -x 'git|git-remote-http'); do if [ "$(readlink "/proc/$p/cwd")" = "$PWD" ]; then kill -9 "$p"; fi; done
+          rm -f .git/index.lock .git/info/sparse-checkout.lock
+          git checkout --force -B "$GITHUB_REF_NAME" "refs/remotes/origin/$GITHUB_REF_NAME"
       - uses: actions/setup-node@v5
         with:
           node-version: 24

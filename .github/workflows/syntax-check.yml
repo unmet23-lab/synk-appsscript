@@ -136,13 +136,19 @@ jobs:
             /tools/lib/오디오청취기준/**
         id: files
         continue-on-error: true
-        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
-      # 받던 연결이 멈추면 git은 스스로 놓지 않아, 작업의 한도까지 서 있다가 「취소」로 끝났다(12-25부터 이틀에 넓은 시험 40분 세 번, 기록 검사 10분 한 번).
-      # 2분 동안 거의 오지 않으면 놓게 하고 한 번 더 받는다(현장노트 배포_공개 gate-fetch-stall-1226).
+        timeout-minutes: 5
+        env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: http.postBuffer, GIT_CONFIG_VALUE_0: '33554432' }
+      # 파일을 달라고 한 뒤 답이 오지 않으면 git은 스스로 놓지 않아, 작업의 한도까지 서 있다가 「취소」로 끝났다(12-25부터 이틀에 넓은 시험 40분 세 번, 기록 검사 10분 한 번).
+      # 받을 파일의 목록은 통째로 보내 3분의 1로 압축되게 하고, 5분 안에 못 받으면 그 git을 치우고 새 연결로 한 번 더 받는다(현장노트 배포_공개 gate-fetch-stall-1226).
       - name: fetch the files again after a stalled download
         if: steps.files.outcome == 'failure'
-        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }
-        run: git checkout --force -B "$GITHUB_REF_NAME" "refs/remotes/origin/$GITHUB_REF_NAME"
+        timeout-minutes: 10
+        env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: http.postBuffer, GIT_CONFIG_VALUE_0: '33554432' }
+        run: |
+          ps -C git,git-remote-http -o pid,etimes,stat,wchan:24,args || true; ss -tnpie | grep -A1 git-remote || true
+          for p in $(pgrep -x 'git|git-remote-http'); do if [ "$(readlink "/proc/$p/cwd")" = "$PWD" ]; then kill -9 "$p"; fi; done
+          rm -f .git/index.lock .git/info/sparse-checkout.lock
+          git checkout --force -B "$GITHUB_REF_NAME" "refs/remotes/origin/$GITHUB_REF_NAME"
       - name: checkout authorized Talk source inputs
         if: ${{ vars.SYNK_TALK_CI == 'on' }}
         uses: actions/checkout@v5
