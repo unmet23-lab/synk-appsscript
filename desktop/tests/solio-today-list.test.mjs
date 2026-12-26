@@ -892,7 +892,9 @@ test('하는 중, 복사 직후 0.6초 동안의 보냈어요 막기, 그 뒤 �
   const wrote = (text, note) => buildTodayList(world({ ui: { sel, copied: { [owner]: NOW - COPY_GUARD_MS }, wrote: { [owner]: { id: 'copy', text } }, notes: { [owner]: note } } })), said = { text: '초안을 복사했습니다.', fail: false, copied: true };
   const run = JSON.stringify(buildTodayModel(world({ ui: { sel } })).resolve(`act:${owner}:copy`).act.run ?? null);
   assert.deepEqual([run, '"앞 글"'].map(x => wrote(x, said)).map(s => [yellow(s), s.detail.note]), [[[`${owner}:done`], said.text], [yellow(plain), plain.detail.note]]);
-  for (const [text, fail] of [['복사하지 못했습니다.', true], ['파일 둘을 만들고 폴더를 열었습니다.', false]]) assert.equal(wrote('"앞 글"', { text, fail, copied: false }).detail.note, text);
+  // 방금 누르신 일의 답이라는 표시(told)는 잘된 답에만 붙는다. 거둔 말과 누르기 전에는 없다
+  assert.deepEqual([wrote(run, said), wrote('"앞 글"', said), plain].map(s => s.detail.told === true), [true, false, false]);
+  for (const [text, fail] of [['복사하지 못했습니다.', true], ['파일 둘을 만들고 폴더를 열었습니다.', false]]) { const s = wrote('"앞 글"', { text, fail, copied: false }); assert.deepEqual([s.detail.note, s.detail.told === true], [text, !fail]); }
   assert.equal(textKey({ run: { work: { quote: { id: 'q' }, today: '2026-12-22' } } }), textKey({ run: { work: { quote: { id: 'q' }, today: '2026-12-23' } } }), '견적 글은 날이 바뀌어도 같은 글이다');
 });
 

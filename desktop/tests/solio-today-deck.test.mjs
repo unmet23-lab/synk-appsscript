@@ -790,6 +790,27 @@ test('누른 일이 막히면 「더 하기」를 펼치고, 단추 뒤에 있�
   assert.equal(pane.scrollTop, 104);
 });
 
+test('복사했다는 답도 단추 뒤에 서면 한 번 데려온다. 늘 서 있던 말과 넘겨 본 카드에 남은 답으로는 굴리지 않고, 「더 하기」도 펼치지 않는다', t => {
+  const r = rig({ now: [HAND], reduced: true }), s = stand(t, 640, 343), pane = s.q('.tl-detail'), said = { told: true, note: '초안을 복사했습니다. 붙여 넣어 보내 주세요.' };
+  const box = (top, bottom) => () => ({ top, bottom, height: bottom - top, left: 0, right: 0, width: 300 });
+  r.skipHello();
+  const acts = [{ id: '1', kind: 'go' }, { id: '2', kind: '' }], draw = (detail, id = r.deck.card.id) => { s.view.render({ ...r.deck, card: { ...r.deck.card, id } }, { ...r.today, narrow: true, detail: { acts, ...detail } }); return pane.scrollTop || 0; };
+  s.q('.d-note').getBoundingClientRect = box(250, 290); s.q('.d-note').classList.remove('fail'); s.q('.d-btns').getBoundingClientRect = box(200, 300);
+  draw({});
+  s.q('.dk-top').getBoundingClientRect = box(110, 156);
+  assert.deepEqual([draw({}), draw({ note: '메일로 보낼 글입니다.' })], [0, 0]);
+  assert.deepEqual([draw(said), draw(said), s.root.hasAttribute('data-more')], [104, 104, false]);
+  // 단추가 「보냈어요」로 바뀌며 목록 뷰가 카드를 새로 놓으면 굴린 자리가 처음으로 돌아간다. 같은 답이라도 다시 데려온다
+  pane.innerHTML = '<div class="d-wrap"><h2 class="d-h">일</h2><p class="d-note">답</p><div class="d-btns"><button class="btn go" data-c="act:1">보냈어요</button></div></div>'; pane.scrollTop = 0;
+  s.q('.d-note').getBoundingClientRect = box(250, 290); s.q('.d-btns').getBoundingClientRect = box(200, 300);
+  assert.deepEqual([draw(said), draw(said)], [104, 104]);
+  // 다시 복사하면 답이 한 번 걷혔다가 다시 선다. 그때는 또 데려온다
+  assert.deepEqual([draw({}), draw(said)], [104, 208]);
+  // 답이 남아 있던 카드로 넘겨 가면 카드의 첫머리부터 보인다. 그 카드에서 새로 누른 답은 데려온다
+  draw({});
+  assert.deepEqual([draw(said, 'ops:day-hand-2'), draw({ told: true, note: '파일을 만들었습니다.' }, 'ops:day-hand-2')], [208, 312]);
+});
+
 /* 목록 뷰가 하는 대로 카드를 통째로 다시 짓고 그 위에 다시 입힌다 */
 function redraw(r, s) {
   const pane = s.q('.tl-detail'), doc = pane.ownerDocument, win = doc.defaultView, time = { now: 1000 };
