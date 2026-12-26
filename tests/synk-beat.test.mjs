@@ -74,9 +74,10 @@ for (const { id, song, own, decks } of songs) {
 
   test(`${id}: 손으로 읽어 적은 자리와 잰 칸이 같은 셈이다`, () => {
     // 마디의 첫 박을 바꾸고 hand.txt를 그대로 두면, 다시 잴 때 모든 글자가 한 박씩 밀린다
-    const { time } = stuff(id); for (const row of text(`${id}/hand.txt`).split('\n').map((l) => l.split('#')[0].trim()).filter(Boolean)) {
+    const { time } = stuff(id), when = (cell) => { const q = cell / 4 + time.lead, i = Math.floor(q); return time.beats[i] + (time.beats[i + 1] - time.beats[i]) * (q - i); }; for (const row of text(`${id}/hand.txt`).split('\n').map((l) => l.split('#')[0].trim()).filter(Boolean)) {
       const [li, ...at] = row.split(/\s+/), mine = time.notes.filter((n) => n.line === Number(li)); assert.equal(at.length, mine.length, row);
-      at.forEach((w, k) => { const [, ko, bar, slot] = /^(\D)(\d+)\.(\d+(?:\.5)?)~?$/.exec(w); assert.equal(ko, mine[k].ko, row); assert.ok(Math.abs(mine[k].grid - (Number(bar) * 16 + Number(slot))) <= 1, `${li}번 줄 「${ko}」: 적은 자리 ${bar}.${slot}, 잰 칸 ${mine[k].grid}`); });
+      at.forEach((w, k) => { const [, ko, bar, slot, seen] = /^(\D)(\d+)\.(\d+(?:\.5)?)(?:~|([+-]\d+))?$/.exec(w), cell = Number(bar) * 16 + Number(slot); assert.equal(ko, mine[k].ko, row); assert.ok(Math.abs(mine[k].grid - cell) <= 1, `${li}번 줄 「${ko}」: 적은 자리 ${bar}.${slot}, 잰 칸 ${mine[k].grid}`);
+        if (seen) { assert.ok(Math.abs(mine[k].t - when(cell) - Number(seen) / 1000) < .001, `${li}번 줄 「${ko}」: 눈으로 정한 때 ${(when(cell) + Number(seen) / 1000).toFixed(3)}초, 적힌 때 ${mine[k].t}초. build/timing.py를 다시 돌린다`); assert.equal(mine[k].off, 0, `${li}번 줄 「${ko}」: 눈으로 정한 자리는 격자로 당기지 않는다`); } });
     }
   });
 
