@@ -298,7 +298,7 @@ export function askRead(raw, note, today, sample = null, shot = false, own = '')
   // 카톡에서 옮겨 온 글은 본체가 보낸 사람과 보낸 시각을 걷어 둔 것(said)으로 본다
   const text = str(note?.said) || raw, named = str(note?.named) || text, told = list(note?.counts).length > 1 || list(note?.unread).includes('count');
   // 견적에 넣지 않았다고 알린 값(「출장비」, 「현수막 설치 비용」)은 시킨 물건이 아니다
-  const isFee = x => !sample && list(note?.way).length > 0 && /^(?:택배|퀵|배송|배달|출장|설치|포장)$|(?:택배|퀵|배송|배달|출장|설치|포장)\s?(?:비용?|료|요금|값)$/.test(x);
+  const isFee = x => list(note?.way).length > 0 && /^(?:택배|퀵|배송|배달|출장|설치|포장)$|(?:택배|퀵|배송|배달|출장|설치|포장)\s?(?:비용?|료|요금|값)$/.test(x);
   let f = isObj(note?.fields) ? note.fields : {}, maybe = isObj(note?.maybe) ? note.maybe : {};
   const listed = sample ? '' : str(f.item) || str(maybe.item), names = listed ? [itemGuess(named, shot), ...around(named, listed)].map(x => (x && note?.named ? x.replace(/^(?:1개(?:\s|$))+/, '') : x)) : [], said = names.find(x => x && differs(listed, x, named)) || '', way = differs(listed, said, named) || (names.includes(null) ? 'pair' : '');
   if (way) { maybe = { ...maybe, item: !said || isFee(said) ? listed : said, price: way === 'other' ? null : f.price || maybe.price }; f = { ...f, item: '', price: null }; }
