@@ -125,12 +125,15 @@ const perWord=per=>per==='인'?'명':/^(?:ea|pcs|갠)$/i.test(per)?'개':per||'�
 const counter=ctx=>{const menu=[...offers(ctx),...units(ctx)];return item=>perWord(menu.find(row=>isOffer(row,item))?.per);},unitOf=(ctx,item)=>counter(ctx)(item);
 const isOffer=(row,name)=>same(row.item)===same(name)||!!row.raw&&same(row.raw)===same(name);
 // 손님께 보내는 글에서 부르는 품목과 수. 이름 끝의 「1개」는 세는 말이라 수를 한 번만 말한다(「수제 쿠키 1개」 다섯은 「수제 쿠키 5개」). 옛 주문에도, 낱개와 묶음을 함께 파는 가게의 새 주문에도 그런 이름이 있다.
-// 다만 「디너 1부」와 「디너 2부」를 함께 팔면 1은 차례이고, 「증명사진 1장」 넷을 「4장」이라고 하면 가격표의 다른 상품으로 들린다. 그런 이름과 시간은 적힌 그대로 부른다
+// 그렇게 부르면 다른 상품이 되는 이름은 적힌 그대로 둔다: 「디너 1부」와 「디너 2부」를 함께 팔면 1은 차례이고(ORDER), 「전단지 1장」 천 장은 가격표에 따로 있는 「전단지 1,000장」으로 들린다. 시간은 곱하지 않는다.
+// sold는 가격표의 이름에 적힌 수와 세는 말이다(「전단지 1천장 (양면)」, 「프로필 촬영 3명」). 「10장 이상」은 값의 조건이지 다른 상품이 아니다
+const ORDER=/^(?:부|회|권|팀|세트)$/,SOLD=/(\d[\d,]*) ?([천만]?) ?([가-힣a-z]+)(?! ?(?:이상|이하|미만|초과|이내|부터|까지))/gi;
 const sayGoods=ctx=>{
-  const menu=offers(ctx),per=counter(ctx),bare=s=>same(s).replace(/[()]/g,'');
+  const per=counter(ctx),bare=s=>same(s).replace(/[()]/g,''),like=(a,b)=>alike(a,b)||perWord(a)===perWord(b);
+  const sold=offers(ctx).flatMap(row=>[...row.item.normalize('NFKC').toLowerCase().matchAll(SOLD)].map(m=>({name:bare(m.input.slice(0,m.index)),n:m[1].replace(/,/g,'')*({천:1e3,만:1e4}[m[2]]||1),per:m[3]})));
   return (item,n)=>{
     if(n<2)return item;
-    const one=eachOf(item),own=one&&one.per!=='시간'&&![2,n].some(k=>menu.some(row=>bare(row.item)===bare(one.name+k+one.per)));
+    const one=eachOf(item),own=one&&one.per!=='시간'&&!sold.some(x=>(x.n===n||x.n===2&&ORDER.test(one.per))&&x.name===bare(one.name)&&like(x.per,one.per));
     return (own?one.name:item)+' '+n.toLocaleString('ko-KR')+(own?perWord(one.per):per(item));
   };
 };
