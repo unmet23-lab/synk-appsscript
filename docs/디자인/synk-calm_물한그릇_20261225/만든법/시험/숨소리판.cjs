@@ -20,7 +20,7 @@ const [out, how = '따라옴', total = '100'] = process.argv.slice(2);
   await page.waitForFunction(() => window.__열림 || window.__탈, null, { timeout: 60000 });
   const r = await page.evaluate(async ([src, how, total]) => {
     const w = window.__물, sec = total + 46; w.hold();
-    const ac = new OfflineAudioContext(2, 44100 * sec, 44100); let t0 = 0;
+    const ac = new OfflineAudioContext(2, 44100 * sec, 44100); let t0 = 0; Object.defineProperty(ac, 'state', { value: 'running' });      // 미리 셈하는 소리판은 다 셈하기 전에는 멎어 있다고 말한다
     w.run(12, () => [0, 0]); w.s.step = 'whole'; w.s.at = 3.8; t0 = w.s.t;      // 앞의 12초는 소리 없이 넘긴다
     w.sound.now = () => w.s.t - t0; await w.sound.wire(ac); document.querySelector('.calm').dataset.sound = 'on'; await w.sound.sea();
     const hand = new Function('return ' + src)()(w, how), turns = []; let last = null;

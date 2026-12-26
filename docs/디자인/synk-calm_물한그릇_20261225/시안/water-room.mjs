@@ -5,7 +5,7 @@
 import { size } from './lib/bowl.mjs';
 import { Water, quick } from './lib/water.mjs';
 import { Picture, LOOK } from './lib/water-gl.mjs?v=2';
-import { Hand } from './lib/hand.mjs';
+import { Hand } from './lib/hand.mjs?v=2';
 import { Sound, Knock } from './lib/sound.mjs?v=2';
 import { Breath } from './lib/breath.mjs?v=2';
 
@@ -39,16 +39,17 @@ let front = 'a', breath = null;
 const s = { t: 0, step: 'dark', at: 0, moved: 0, quiet: 0, ease: 0.04, dawn: 0, whole: 0, run: 0, runX: 0, runY: 0, rough: 0, stirred: 0, rings: 0, chime: 0, shut: 0, peek: 0, light: 1, bow: 0, mild: 0, way: matchMedia('(pointer: coarse)').matches ? 'tilt' : 'mouse' };
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** 바닥에 새길 글 한 벌을 지금 화면의 크기로 그린다 */
+/** 바닥에 새길 글 한 벌을 지금 화면의 크기로 그린다. 그림판은 하나를 돌려쓴다. 숨마다 새로 만들면 아이폰에서 그림판에 쓸 수 있는 기억이 넘친다 */
+const board = document.createElement('canvas'), fine = () => Math.min(best, dpr * 1.25);
 function engrave(name) {
   const w = canvas.clientWidth, h = canvas.clientHeight, wide = w / h >= WIDE;
-  const k = Math.min(best, dpr * 1.25), c = document.createElement('canvas');
+  const k = fine(), c = board;
   c.width = Math.round(w * k); c.height = Math.round(h * k);
   const g = c.getContext('2d', { willReadFrequently: false });
   g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
   g.scale(k, k);
   const px = wide ? Math.min(78, h * 0.105, w * 0.066) : Math.min(w < 480 ? Math.min(50, w * 0.121) : 50 + (w - 480) * 0.085, h * 0.078), left = wide ? Math.round(h * (h < 560 ? 0.25 : 0.15)) : Math.max(26, w * 0.058);
-  const top = wide ? h * 0.27 : h * 0.168;
+  const top = wide ? h * (h < 560 ? 0.24 : 0.27) : h * 0.168;
   g.font = `800 ${px}px "SUIT Variable"`; g.textBaseline = 'alphabetic';
   const say = lines(name), tight = -0.05 * px;
   if ('letterSpacing' in g) g.letterSpacing = `${tight}px`;
@@ -69,10 +70,16 @@ function engrave(name) {
   });
   return c;
 }
+/** 그 칸에 글을 올린다. 숨마다 같은 두 글이 번갈아 오므로, 같은 크기의 같은 글이 이미 있으면 그대로 쓴다 */
+function lay(slot, name) {
+  const key = [...lines(name), canvas.clientWidth, canvas.clientHeight, fine()].join('|');
+  if (slots[slot].key !== key) pic.put(slot, engrave(name));
+  slots[slot].key = key;
+}
 /** 글을 그릇 바닥에 새긴다. 뒤쪽 칸에 새 글을 넣고 앞뒤를 바꾼다 */
 function carve(name) {
   const next = front === 'a' ? 'b' : 'a';
-  pic.put(next, engrave(name));
+  lay(next, name);
   slots[front].want = 0;
   Object.assign(slots[next], { name, want: 1, fade: 0, loose: 0.55, ride: RIDE.includes(name) ? (breath.rising ? 0 : 2) : -1 });
   front = next;
@@ -84,7 +91,7 @@ let fitted = '';
 function fit() {
   const w = calm.clientWidth, h = calm.clientHeight, now = [w, h, window.devicePixelRatio].join();
   if (now === fitted) return;                              // 여는 동안 크기가 그대로인데도 바뀌었다고 알리는 브라우저가 있다. 그때 물을 옮겨 담으면 고요한 물이 괜히 떤다
-  fitted = now;
+  fitted = now; calm.style.setProperty('--vh', `${h / 100}px`);
   best = Math.min(window.devicePixelRatio || 1, Math.max(w, h) > 1100 ? 1.6 : 2.4) * (Number(asked.get('dpr')) || 1); dpr = best * grain;
   crisp();
   shape = size(w, h);
@@ -100,7 +107,7 @@ function fit() {
   const [x, y, r] = LOOK.moon, k = r / 0.205;
   LOOK.twig = wide ? [shape.hx - 0.52, -0.22, 0.66, 0.99] : [x + 0.065 * k, y + 0.335 * k, 0.70 * k, 1.05 * k];
   if (hand) suit();
-  if (slots[front].want) pic.put(front, engrave(slots[front].name));      // 드러나 있던 글은 새 크기로 그 자리에 다시 새긴다. 이미 풀려 사라진 글은 폰을 눕혔다 세워도 다시 새기지 않는다
+  if (slots[front].want) lay(front, slots[front].name);      // 드러나 있던 글은 새 크기로 그 자리에 다시 새긴다. 이미 풀려 사라진 글은 폰을 눕혔다 세워도 다시 새기지 않는다
 }
 /** 그릇이 넓으면 같은 기울기에도 물이 훨씬 많이 쏠린다. 벽에 닿는 물의 높이가 어느 화면에서나 비슷하게 맞춘다 */
 function suit() { hand.most = [0.084 / shape.sx, 0.061 / shape.sy]; }
@@ -117,7 +124,7 @@ function begin() {
 function step(dt) {
   s.t += dt; s.at += dt;
   hand.settle = s.step === 'still' ? 2.5 : s.t < 3 ? 1.2 : s.step === 'breath' ? 20 : 9;   // 링크를 막 열었을 때와 가만히 들라고 한 뒤에는, 멈춘 그 자세를 더 빨리 반듯한 자리로 삼는다. 숨을 쉬는 동안에는 숨 끝에 머무는 자세를 따라가지 않게 느리게 둔다
-  hand.read(dt);
+  hand.pull = s.step === 'breath'; hand.read(dt);
   if (s.way === 'touch' && hand.kind === 'tilt') take('tilt');
   if (s.way === 'tilt' && s.step === 'hold' && s.t > 3 && !hand.can && !hand.events) take('touch');   // 물어볼 길도 없이 기울기를 막아 둔 브라우저
   const calmer = still.matches ? 0.6 : 1;
@@ -137,7 +144,8 @@ function step(dt) {
     if (s.at > 2.4 && s.quiet > 0.8) { s.step = 'whole'; s.at = 0; melt(); ring(); }
   } else if (s.step === 'whole') {                         // 달이 온전해졌다. 맑은 음이 잦아들 즈음 숨을 권한다
     if (s.at > 3.5) $('hint').classList.remove('on');
-    if (s.at > 4.8) invite();
+    s.quiet = water.stir < 0.16 ? s.quiet + dt : 0;        // 다시 기울이며 놀면 물이 가라앉을 때까지 기다린다. 줄곧 놀면 16초에는 권한다
+    if (s.at > 4.8 && (s.quiet > 1.2 || s.at > 16)) invite();
   } else if (s.step === 'breath') follow(dt);
   else if (s.step === 'back') {                            // 마지막 날숨 뒤에 한 박자 고요하다가, 맑은 음을 따라 빛이 돌아온다
     const past = (t) => s.at >= t && s.at - dt < t, late = s.shut ? 9.5 : 2.4;      // 눈을 감고 있던 사람에게는 먼저 눈을 뜨라고 한다
@@ -146,7 +154,8 @@ function step(dt) {
     if (past(late)) carve('told');
     if (past(late + 4)) { s.step = 'rest'; s.at = 0; s.stirred = 0; offer(true); }
   } else if (s.step === 'rest') {                          // 그 뒤로 물은 그대로 담겨 있다. 다시 기울였다 가만히 들 때마다 다음 음이 하나씩 난다
-    if (water.stir > 0.16) s.stirred += dt;
+    if (water.stir > 0.16) { if (!s.stirred) keep(true); s.stirred += dt; s.at = 0; }
+    else if (s.at > 60) keep(false);                       // 다 마치고 1분을 가만히 있었다. 눈을 감은 채 잠들었을 수도 있으니 화면을 놓아 준다
     if (s.stirred > 0.5 && slots[front].want) melt();
     s.quiet = water.stir < s.ease ? s.quiet + dt : 0;
     if (s.stirred > 0.5 && s.quiet > 0.8) ring();
@@ -174,11 +183,12 @@ function step(dt) {
 }
 /** 숨을 권한다. 손이 먼저 가면 물이 따라가고, 한참 기다려도 가만히 있으면 물이 먼저 숨을 쉰다 */
 function invite() {
-  s.step = 'breath'; s.at = 0; breath = new Breath({ total: Number(asked.get('숨')) || 100 }); carve('inn');
+  s.step = 'breath'; s.at = 0; breath = new Breath({ total: Number(asked.get('숨')) || 100 }); carve('inn'); keep(true);
   if (!hears() && !muted) { $('hint').textContent = HINT.ears; $('hint').classList.add('on'); }
 }
-const hears = () => calm.dataset.sound === 'on' && sound.ready;       // 소리가 들려야 눈을 감아도 된다. 물결 소리(tideTake)까지 받은 뒤에 권한다
+const hears = () => calm.dataset.sound === 'on' && sound.ready && sound.ac.state === 'running';       // 소리가 들려야 눈을 감아도 된다. 전화나 알림이 소리를 끊으면 다시 밝아져 글이 이끈다. 물결 소리(tideTake)까지 받은 뒤에 권한다
 function follow(dt) {
+  breath.swing.across = s.way === 'tilt';
   const news = breath.read(hand.rawX, hand.rawY, dt);
   if (news?.over) { finish(); return; }
   if (news) turn(news);
@@ -186,7 +196,7 @@ function follow(dt) {
   const w = slots[front];
   if (w.want && RIDE.includes(w.name)) w.ride = breath.k + (breath.rising ? 0 : 2);
   if (breath.n > 1) $('hint').classList.remove('on');      // 소리를 권하는 안내는 두 숨 동안만 둔다
-  if (s.shut && !hears()) s.shut = 0;                      // 도중에 소리를 껐다. 빛과 글이 다시 이끈다
+  if (s.shut && !hears()) { s.shut = 0; if (!w.want || w.name === 'shut') carve(breath.rising ? 'more' : 'less'); }      // 도중에 소리를 껐다. 빛과 글이 그 자리에서 다시 이끈다
   if (s.shut) { s.shut += dt; if (s.shut > 7 && w.name === 'shut') melt(); }
   if (s.peek > 0 && (s.peek -= dt) <= 0) { offer(false); if (s.shut) melt(); }
 }
@@ -219,9 +229,10 @@ function shade(dt) {
   return s.light + (1 - s.light) * (0.06 + 0.10 * (breath?.amount || 0));
 }
 /** 「처음부터」 단추. 안내와 같은 자리에 서므로 안내를 먼저 치운다 */
+let offered = 0;                                           // 단추가 나온 때. 그 자리를 두 번 톡톡 치면 둘째 톡이 막 나온 단추를 누르게 되므로, 처음 0.6초는 듣지 않는다
 function offer(on) {
   const b = $('again');
-  if (on) { $('hint').classList.remove('on'); b.hidden = false; requestAnimationFrame(() => b.classList.add('on')); }
+  if (on) { if (b.hidden) offered = performance.now(); $('hint').classList.remove('on'); b.hidden = false; requestAnimationFrame(() => b.classList.add('on')); }
   else { b.classList.remove('on'); setTimeout(() => { if (!b.classList.contains('on')) b.hidden = true; }, 650); }
 }
 /** 고요해졌다. 구름이 걷히며 달빛이 먼저 들고, 그 빛을 따라 맑은 음이 난다 */
@@ -251,7 +262,7 @@ async function wake() {
   asking = true; touched = true; $('hint').classList.remove('on');
   const said = hand.asks && s.way === 'tilt' ? Promise.race([hand.ask(), new Promise((k) => setTimeout(k, 5000, 'late'))]) : null;   // 허락은 손을 뗀 그 순간에 물어야 한다
   if (!muted) hush(true);
-  keepOn();
+  keep(true);
   const answer = await said, heard = muted || (await sound.flows() && !sound.broke);
   asking = false; awake = heard && answer !== 'again'; late = answer === 'late';
   if (!heard) hush(false);                                 // 단추만 되돌리면 소리 장치가 뒤늦게 깨어났을 때 꺼짐인데도 물소리가 난다
@@ -288,13 +299,19 @@ function press(el, act) {
   });
   el.addEventListener('click', (e) => { const same = heard && e.detail !== 0; heard = false; if (!same) act(); });
 }
-/** 두 손으로 들고만 있으면 손끝이 닿지 않아 화면이 저절로 꺼진다. 그러지 않게 붙든다 */
-function keepOn() { navigator.wakeLock?.request('screen').catch(() => { /* 못 붙들면 기기의 설정을 따른다 */ }); }
+/** 두 손으로 들고만 있으면 손끝이 닿지 않아 화면이 저절로 꺼진다. 그러지 않게 붙들었다가, 다 마치면 놓아 준다 */
+let kept = false, lock = null;
+function keep(on) {
+  if (on === kept) return;
+  kept = on;
+  if (on) lock = navigator.wakeLock?.request('screen').catch(() => { kept = false; });      // 못 붙들면 기기의 설정을 따르고, 다음 손길에서 다시 해 본다
+  else { lock?.then((l) => l?.release()).catch(() => { /* 이미 놓였다 */ }); lock = null; }
+}
 function away() {                                          // 다른 앱에 다녀올 때
-  if (document.hidden) { sound.ac?.suspend(); return; }
+  if (document.hidden) { sound.ac?.suspend(); kept = false; return; }      // 가려지면 화면은 저절로 놓인다
   before = 0; pic.stale = true;                            // 다녀오는 사이 기기가 바닥 그림을 거둬 갔을 수 있다
   if (calm.dataset.sound === 'on') sound.ac?.resume();
-  if (awake) keepOn();
+  if (awake || s.step === 'breath') keep(true);
 }
 
 let before = 0, held = false, heavy = false, shown = null, drawn = 0, dozing = false;
@@ -333,7 +350,7 @@ function pace(gap) {
 }
 function crisp() { shown = null; canvas.width = Math.round(calm.clientWidth * dpr); canvas.height = Math.round(calm.clientHeight * dpr); }
 /** 안내 한 줄. 기울기가 들리는지 한 박자 들어 본 뒤에 그 기기에 맞는 말을 고른다 */
-function hint(after = 900) { setTimeout(() => { if (!touched && s.step !== 'whole') { $('hint').textContent = s.way === 'tilt' && hand.asks ? HINT.ask : HINT[s.way]; $('hint').classList.add('on'); } }, after); }
+function hint(after = 900) { setTimeout(() => { if (!touched && !['whole', 'back'].includes(s.step) && $('again').hidden) { $('hint').textContent = s.way === 'tilt' && hand.asks ? HINT.ask : HINT[s.way]; $('hint').classList.add('on'); } }, after); }
 
 /** 그림 한 장. 망이 잠깐 끊겨 못 받으면 반 초 뒤에 두 번까지 다시 받는다 */
 const picture = (src, left = 3) => new Promise((ok, no) => {
@@ -352,10 +369,16 @@ async function open() {
   hand = new Hand(canvas, window, s.way === 'tilt'); suit();      // 기울기 감지기가 달린 노트북도 마우스가 주인이면 마우스만 듣는다
   begin(); hint(); sound.fetch().catch(() => { /* 못 받았으면 첫 손끝에서 다시 받는다 */ });
   document.addEventListener('visibilitychange', away);
-  press($('again'), () => { begin(); wake(); if (!touched) hint(0); });   // 소리를 아직 안 켰으면 이 손길에 켠다
+  press($('again'), () => { if (performance.now() - offered < 600) return; begin(); wake(); if (!touched) hint(0); });   // 소리를 아직 안 켰으면 이 손길에 켠다
   let tip = null;                                          // 밀지 않고 톡 건드린 것만 빛을 부른다. 손끝으로 기울이는 사람은 숨마다 손을 떼기 때문이다. 소리를 켜는 톡에는 부르지 않는다
   canvas.addEventListener('pointerdown', (e) => { tip = { t: performance.now(), x: e.clientX, y: e.clientY }; });
-  canvas.addEventListener('pointerup', (e) => { if (tip && performance.now() - tip.t < 350 && Math.hypot(e.clientX - tip.x, e.clientY - tip.y) < 12 && (awake || muted)) peek(); wake(); });
+  canvas.addEventListener('pointercancel', () => { tip = null; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!tip) return;                                      // 단추에서 누르기 시작해 밖에서 놓은 것이다. 그만둔 손길이니 듣지 않는다
+    const tap = performance.now() - tip.t < 350 && Math.hypot(e.clientX - tip.x, e.clientY - tip.y) < 12; tip = null;
+    if (tap && (awake || muted)) peek();
+    wake();
+  });
   press($('sound'), () => { muted = calm.dataset.sound === 'on'; if (muted) hush(false); else if (awake || asking) hush(true); else wake(); });      // 허락 창이 떠 있는 동안에도 마지막에 고른 대로 둔다
   $('sound').disabled = false;                             // 다 받기 전에는 눌러도 들을 수 없으니 단추도 그때 보인다
   // 시험이 시간을 직접 넘길 수 있게 한다: __물.hold() 뒤에 __물.run(초, 기울기를 주는 함수)

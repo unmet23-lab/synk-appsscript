@@ -59,7 +59,9 @@ final class Fingers: XCTestCase {
     until(120) { after.contains(text("step")) }; rest(2); shot("5-whole"); say(brief()); judge("손을 떼면 달이 온전해진다") { after.contains(text("step")) }
     until(60) { text("step") == "breath" }; fresh(); shot("5-breath"); say(brief()); judge("이어서 숨을 권한다") { ["breath", "back", "rest"].contains(text("step")) }
     for _ in 0..<3 where text("step") == "breath" { spot(0.5, 0.45).press(forDuration: 0.1, thenDragTo: spot(0.5, 0.72), withVelocity: .slow, thenHoldForDuration: 0.8); rest(1.6) }      // 손끝을 아래로 당기면 들숨, 떼면 날숨이다
-    until(150) { text("step") == "rest" }; rest(3); fresh(); shot("5-rest"); say(brief())
+    fresh(); say(brief()); var low = 1.0, taken = false                      // 온전한 2분을 그대로 지켜본다
+    until(260) { let v = number("light"); if v >= 0 { low = min(low, v) }; if low < 0.3 && !taken { taken = true; shot("5-dark"); say(brief()) }; return text("step") == "rest" }; rest(3); fresh(); shot("5-rest"); say(brief())
+    say("\(low < 0.3 ? "좋음" : "탈  ") 세 숨 뒤에 화면이 어두워진다 \(low)")
     judge("숨마다 물결 소리가 난다") { number("tide") == 1 && number("tides") >= 2 }
     judge("끝에 빛이 돌아오고 숨이 어땠는지 말해 준다") { text("step") == "rest" && number("again") == 1 && number("light") > 0.95 && (text("words").contains("길어졌어요") || text("words").contains("다녀갔어요")) }
     for (name, want) in [("소리 끄기", "off"), ("소리 켜기", "on")] {       // 손끝을 뗀 때와 뒤따르는 click을 둘 다 들으면 도로 뒤집힌다

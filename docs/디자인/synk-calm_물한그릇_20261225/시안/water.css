@@ -45,10 +45,10 @@ header { position: absolute; z-index: 2; left: calc(var(--l) + 24px); right: cal
   header { left: calc(var(--l) + 48px); right: calc(var(--r) + 48px); top: calc(var(--t) + 31px); }
   .mark { font-size: 17px; } .mark img { height: 14px; }
   .key { height: 42px; padding: 0 14px; font-size: 16.5px; }
-  #hint, #again { left: 15vh; bottom: 30vh; }
+  #hint, #again { left: calc(var(--vh, 1vh) * 15); bottom: calc(var(--vh, 1vh) * 30); }   /* --vh는 지금 보이는 높이의 100분의 1이다. 주소창이 떠 있는 아이폰에서는 1vh가 그보다 커서 단추가 글을 덮는다 */
   #hint { font-size: clamp(15px, 2.1vh, 19px); }
 }
 @media (min-aspect-ratio: 11/10) and (max-height: 560px) {
   header { left: calc(var(--l) + 28px); right: calc(var(--r) + 16px); top: 4px; }
-  #hint, #again { left: 25vh; bottom: 22vh; }
+  #hint, #again { left: calc(var(--vh, 1vh) * 25); bottom: calc(var(--vh, 1vh) * 22); }
 }

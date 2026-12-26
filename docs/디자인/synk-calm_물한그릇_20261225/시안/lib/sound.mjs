@@ -140,17 +140,21 @@ export class Sound {
     const { ac } = this, src = ac.createBufferSource(), [come, feel, sleep] = [0, 1, 2].map(() => ac.createGain()), big = clamp(sec / TIDE.long, 0.55, 1);
     const rate = rising ? clamp(TIDE.peak / sec, TIDE.slow, 1) : 1, from = rising ? TIDE.peak - Math.min(TIDE.peak, sec * rate) : TIDE.peak + 0.3, top = rising ? much(-9 * (1 - big)) : Math.min(1, w.loud(t) * 1.25), low = TIDE.low * big;
     src.buffer = this.tideTake; src.playbackRate.value = rate; come.gain.setValueAtTime(0, t);
-    if (rising) come.gain.linearRampToValueAtTime(top * much(low - swell(from)), t + sec * (w ? 0.2 : 0.7));      // 짧은 숨은 물결의 도중에서 시작하므로, 거기서도 낮은 데서부터 일게 한다. 맨 처음 물결은 고요에서 더 천천히 든다
-    come.gain.linearRampToValueAtTime(top, t + (rising ? sec : 0.45));
+    const dip = rising ? top * much(low - swell(from)) : top, mid = t + (rising ? sec * (w ? 0.2 : 0.7) : 0.45), full = t + (rising ? sec : 0.45);      // 짧은 숨은 물결의 도중에서 시작하므로, 거기서도 낮은 데서부터 일게 한다. 맨 처음 물결은 고요에서 더 천천히 든다
+    come.gain.linearRampToValueAtTime(dip, mid); if (rising) come.gain.linearRampToValueAtTime(top, full);
+    const came = (now) => (now < mid ? dip * (now - t) / (mid - t) : now < full ? dip + (top - dip) * (now - mid) / (full - mid) : top);
     [src, come, feel, sleep].reduce((a, b) => (a.connect(b), b)).connect(this.out);
     src.start(t, k * TIDE.slot + from, TIDE.slot - from - 0.05);
-    this.wave = { rising, src, feel: feel.gain, sleep: sleep.gain, rate, from, since: t, at(now) { return this.from + (now - this.since) * this.rate; }, loud: (now) => top * much(low * (0.5 + 0.5 * Math.cos(Math.PI * clamp((now - t) / sec, 0, 1)))) }; this.tides++;
+    if (rising) src.playbackRate.setTargetAtTime(TIDE.slow, full, 0.4);      // 손이 어림보다 오래 들어오면 물마루에 머문다. 들이쉬는 동안 물소리가 먼저 빠지지 않는다
+    this.wave = { rising, src, feel: feel.gain, sleep: sleep.gain, rate, from, since: t, full: rising ? sec : 1e9,
+      at(now) { const e = now - this.since; return this.from + Math.min(e, this.full) * this.rate + Math.max(0, e - this.full) * TIDE.slow; },      // 물결의 몇 초 자리를 틀고 있나
+      loud(now) { return came(now) * much(swell(this.at(now))); } }; this.tides++;      // 지금 얼마나 크게 들리나
     if (!rising) this.ebb(this.wave, t, sec);
   }
   /** 물결이 sec초에 걸쳐 빠져나간다. 숨이 길수록 물결도 느리고 낮아진다 */
   ebb(w, t, sec) {
-    const from = w.at(t), rate = clamp((TIDE.peak + TIDE.fall - from) / sec, TIDE.slow, 1.1); Object.assign(w, { from, since: t, rate, rising: false });
-    w.src.playbackRate.setTargetAtTime(rate, t, 0.7);
+    const from = w.at(t), rate = clamp((TIDE.peak + TIDE.fall - from) / sec, TIDE.slow, 1.1); Object.assign(w, { from, since: t, rate, full: 1e9, rising: false });
+    w.src.playbackRate.cancelScheduledValues(t); w.src.playbackRate.setTargetAtTime(rate, t, 0.7);
   }
 
   /** 손이 빨리 가면 물도 아주 조금 세게 온다. fast는 손의 빠르기(0~1). 크게 두면 손이 느려지는 물마루에서 물이 꺼지고 오르막이 가팔라진다 */

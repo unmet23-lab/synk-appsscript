@@ -13,7 +13,7 @@ jobs:
   iphone:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 50
+    timeout-minutes: 66
     strategy:
       fail-fast: false
       matrix:
@@ -32,7 +32,7 @@ jobs:
       - name: 색인 끄기
         run: sudo mdutil -a -i off || true
       - name: 손가락
-        timeout-minutes: 44
+        timeout-minutes: 60
         run: bash fingers/run.sh
       - uses: actions/upload-artifact@v4
         if: always()

@@ -54,7 +54,7 @@ def one(job):
     if os.path.exists(p):
         return f'{name}_{i} 있음'
     text, sec, loop = ASK[name]
-    body = dict(text=text, duration_seconds=sec, prompt_influence=HOW or [0.45, 0.6, 0.35, 0.7][i % 4], model_id='eleven_text_to_sound_v2')
+    body = dict(text=text, duration_seconds=sec, prompt_influence=[0.45, 0.6, 0.35, 0.7][i % 4] if HOW is None else HOW, model_id='eleven_text_to_sound_v2')
     if loop:
         body['loop'] = True
     for k in range(4):

@@ -66,13 +66,69 @@ test('가만히 듣기만 해도 물이 먼저 이끌고 끝난다. 읽은 숨�
   const { b, t, log } = play({ hand: () => [0, 1], tremor: 0.004 });
   assert.equal(b.step, 'over'); assert.ok(log[0].t > 8.5 && log[0].t < 9.5 && log[0].by === 'water'); assert.ok(t < 130); assert.equal(b.grew, null); assert.ok(!b.together); assert.ok(log.every((l) => l.over || l.by === 'water'));
 });
-test('장난치듯 빠르게 흔드는 손은 숨으로 읽지 않는다', () => {
-  const { b } = play({ hand: (t) => (t < 14 ? [Math.floor(t / 0.45) % 2 ? 1 : -1, 0.4] : [0, 1]) });
-  assert.equal(b.step, 'over'); assert.ok(!b.natural || b.natural.inn + b.natural.out > 1.8);
+test('장난치듯 빠르게 흔드는 손은 숨으로 읽지 않는다. 여러 번을 모아 긴 숨 하나로 치지도 않는다', () => {
+  for (const half of [0.35, 0.45, 0.6]) {
+    const { b, log } = play({ hand: (t) => (t < 40 ? [Math.floor(t / half) % 2 ? 1 : -1, half * 0.9] : [0, 1]) });
+    assert.equal(b.step, 'over'); assert.equal(b.natural, null, `${half}초마다: ${JSON.stringify(b.natural)}`); assert.equal(b.grew, null); assert.ok(log.length < 40, `갈린 숨 ${log.length}번`);
+  }
+});
+test('처음에 크게 기울이고 그 뒤로 작게 기울여도 숨을 읽어 끝까지 간다', () => {
+  for (const [large, small] of [[0.32, 0.06], [0.40, 0.06], [0.50, 0.08]]) {
+    const b = new Breath(); let t = 0;
+    for (; t < 180 && b.step !== 'over'; t += DT) b.read(0, t < 4 ? large * (Math.cos(Math.PI * t / 2) - 1) / 2 : small * (Math.cos(Math.PI * (t - 4) / 3) - 1) / 2, DT);
+    assert.equal(b.step, 'over', `${large} 뒤 ${small}`); assert.ok(b.natural && b.natural.inn + b.natural.out > 5 && b.natural.inn + b.natural.out < 13, JSON.stringify(b.natural)); assert.ok(b.together, `${b.joined}/${b.turns}`);
+  }
+});
+test('조금 먼저 돌아선 손에게도 방금 쉰 숨의 10분의 1보다 많이 늘리지 않는다', () => {
+  for (const early of [0.02, 0.05, 0.1, 0.12]) {
+    const { b, whole } = play({ hand: follower({ ahead: early }) });
+    assert.equal(b.step, 'over'); assert.ok(Math.max(...steps(whole.slice(1))) < STEP + 0.03, `${early}: ${Math.max(...steps(whole.slice(1))).toFixed(3)}`);
+  }
+});
+test('바깥으로 먼저 민 손이라도 몸 쪽으로 당기는 것이 들숨이다', () => {
+  const b = new Breath(), log = [];      // 바깥으로 살짝 밀었다가(1초) 권한 대로 몸 쪽으로 당기고 되돌린다
+  for (let t = 0; t < 14; t += DT) { const u = t - 2, y = t < 1 ? 0 : t < 2 ? 0.05 * (1 - Math.cos(Math.PI * (t - 1))) / 2 : 0.05 * Math.max(0, 1 - u) - 0.15 * (0.5 - 0.5 * Math.cos(2 * Math.PI * u / 5)); const news = b.read(0, y, DT); if (news) log.push([+t.toFixed(1), news.rising]); }
+  assert.ok(log[0][1] && log[0][0] > 1.9 && log[0][0] < 3.2, JSON.stringify(log)); assert.ok(!log[1][1] && log[1][0] > 4.2 && log[1][0] < 5.6, JSON.stringify(log));
+});
+test('소리 단추를 누르러 옆 위로 다녀온 마우스라도, 그다음에 몸 쪽으로 당기면 들숨이다', () => {
+  const b = new Breath(), path = [[0, 0.03, 0], [0.9, 0.27, 0.13], [1.6, 0, 0], [2.0, 0.27, 0.13], [2.9, 0, 0.01], [3.6, 0, 0.01], [6.0, 0, -0.11], [8.7, 0, 0.01], [11.1, 0, -0.11], [13.8, 0, 0.01]], said = []; b.swing.across = false;      // [초, 옆, 앞뒤]. 마우스와 손끝은 앞뒤만 읽는다
+  for (let t = 0; t < 13.8; t += DT) {
+    const i = path.findIndex(([at]) => at > t), [t0, x0, y0] = path[i - 1], [t1, x1, y1] = path[i], k = 0.5 - 0.5 * Math.cos(Math.PI * (t - t0) / (t1 - t0));
+    b.read(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, DT); if (i > 5 && (t - t0) / (t1 - t0) > 0.7 && said.length < i - 5) said.push(b.rising);
+  }
+  assert.deepEqual(said, [true, false, true, false]);
+});
+test('숨을 따라 기울이지 않고 들고만 있는 손의 흔들림을 숨이라고 말하지 않는다', () => {
+  let told = 0, all = 0;                                     // 팔이 천천히 흔들리는 만큼(0.3도에서 1.6도)만 움직인다
+  for (const drift of [0.3, 0.6, 1, 1.6]) for (const hz of [0.05, 0.12, 0.25]) for (let seed = 1; seed <= 12; seed++) {
+    const b = new Breath(), a = 1 - Math.exp(-2 * Math.PI * hz * DT), g = (drift / 57.3) * Math.sqrt(12 * (2 - a) / a); let r = seed * 77, x = 0, y = 0;
+    const noise = () => { r = (r * 16807) % 2147483647; return r / 2147483647 - 0.5; };
+    for (let t = 0; t < 200 && b.step !== 'over'; t += DT) { x += (noise() * g - x) * a; y += (noise() * g - y) * a; b.read(x, y, DT); }
+    assert.equal(b.step, 'over'); all++; told += b.together && b.grew && b.grew.to > b.grew.from * 1.15 ? 1 : 0;
+  }
+  assert.ok(told <= all * 0.02, `${told}/${all}`);
+});
+test('느린 숨으로 가는 동안 손이 조금 떨려도 한창인 숨을 끊지 않는다', () => {
+  for (const [inn, out] of [[2.1, 2.6], [4, 5]]) for (const wobble of [0.004, 0.0085]) for (const hz of [0.25, 0.5, 0.9]) {
+    const f = follower({ inn, out }); let clock = 0, least = 1;
+    const b = new Breath(), s = { p: 0, from: 0, to: 0, at: 0, took: 1, dir: 0 };
+    for (; clock < 260 && b.step !== 'over'; clock += DT) {
+      const [dir, took] = f(clock, b, s); if (dir && dir !== s.dir) Object.assign(s, { from: s.p, to: dir > 0 ? TILT : 0, at: clock, took, dir });
+      s.p = s.from + (s.to - s.from) * (0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, (clock - s.at) / s.took))); const w = wobble * Math.sin(2 * Math.PI * hz * clock) + 0.4 * wobble * Math.sin(2 * Math.PI * hz * 2.3 * clock);
+      const { u, len, step } = b, news = b.read(w * 0.5, -s.p + w, DT); if (news && step === 'lead') least = Math.min(least, (u - (news.by === 'hand' ? b.u : 0)) / len);
+    }
+    assert.ok(b.together && least > 0.75, `${inn}/${out} 떨림 ${wobble} ${hz}: 가장 짧게 끊긴 숨이 어림의 ${least.toFixed(2)}, 함께 ${b.joined}/${b.turns}`);
+  }
+});
+test('한 번만 당기거나 한 번만 다녀오고 멈춘 손에게도, 물은 짧은 숨에서 출발해 10분의 1씩 늘린다', () => {
+  for (const hand of [(t) => 0.17 * (0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, t - 1) / 2))), (t) => (t < 1 || t > 6 ? 0 : 0.17 * (0.5 - 0.5 * Math.cos(2 * Math.PI * (t - 1) / 5)))]) {
+    const b = new Breath(), len = []; for (let t = 0; t < 200 && b.step !== 'over'; t += DT) { const news = b.read(0, -hand(t), DT); if (news && !news.over && b.step === 'lead') len.push(b.len); }
+    assert.equal(b.step, 'over'); assert.ok(len[0] < 2.6 && len[1] < 2.6, len.map((v) => v.toFixed(1)).join(' ')); for (let i = 2; i < len.length; i++) assert.ok(len[i] <= len[i - 2] * STEP + 0.02, `${i}: ${len[i - 2].toFixed(2)} → ${len[i].toFixed(2)}`); assert.equal(b.grew, null);
+  }
 });
 test('도중에 손을 멈춰도 물은 이어서 이끈다', () => {
   const f = follower(); const { b, t } = play({ hand: (t, b, s) => (t < 40 ? f(t, b, s) : [0, 1]) });
-  assert.equal(b.step, 'over'); assert.ok(t < 140); assert.ok(b.n >= 11, `${b.n}번`);
+  assert.equal(b.step, 'over'); assert.ok(t < 140); assert.ok(b.n >= 11, `${b.n}번`); assert.equal(b.grew, null, '끝의 숨은 물이 혼자 쉰 것이다. 길어졌다고 말하지 않는다');
 });
 test('느낌: 손마다 숨이 어떻게 흘러갔나', () => {
   for (const [name, hand] of [['따라옴', follower()], ['늦게 따라옴', follower({ wait: 1.3 })], ['먼저 돎', follower({ ahead: 0.25 })], ['제 빠르기', alone(2.2, 2.8)], ['느린 제 빠르기', alone(4.5, 6)], ['장난으로 두 번, 그다음 느리게', (t) => (t < 4.4 ? [Math.floor(t / 1.1) % 2 ? -1 : 1, 1] : alone(3.2, 4.4, 4.4)(t))]]) {

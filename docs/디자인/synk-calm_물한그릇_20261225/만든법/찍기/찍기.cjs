@@ -1,5 +1,5 @@
 // 시안을 진짜 크롬에서 열어 정한 손짓을 넣고 찍는다. 시간을 직접 넘기므로 언제 돌려도 같은 그림이 나온다.
-//   node 찍기.cjs <나갈 폴더> <휴대폰|PC|긴폰|눕힘|접힘|태블릿|펼침> <띠|한장> [열쇠=값 …]
+//   node 찍기.cjs <나갈 폴더> <휴대폰|PC|긴폰|눕힘|얕은눕힘|접힘|태블릿|펼침> <띠|한장> [열쇠=값 …]
 //   숨: 달이 온전해진 뒤 숨을 따라가는 손을 흉내 내어 때=초,초… 에서 멈춰 찍는다(0초가 숨을 권하는 때). 손=따라옴|먼저|듣기만, 소리=켬|끔
 //   띠: 들기 → 옆으로 → 위아래로 → 글 → 잔잔 → 온전. 한장: 초=3 x=0.1 y=0 (기울기는 라디안). 장면: 영상과 같은 손짓으로 때=0.8,4,8.7 에서 멈춰 찍는다
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -7,7 +7,7 @@ const HERE = path.resolve(__dirname, '../../시안');
 const MAIN = 'C:/Users/q1212/Documents/SYNK-appsscript';
 const { chromium } = require(require.resolve('playwright', { paths: [MAIN] }));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wasm': 'application/wasm' };
-const SIZE = { 휴대폰: [390, 844, 2.6, true], 긴폰: [360, 800, 2.6, true], PC: [1440, 900, 1, false], 눕힘: [844, 390, 2.6, true], 접힘: [280, 653, 2.6, true], 태블릿: [820, 1180, 2, true], 펼침: [884, 1010, 2, true] };
+const SIZE = { 휴대폰: [390, 844, 2.6, true], 긴폰: [360, 800, 2.6, true], PC: [1440, 900, 1, false], 눕힘: [844, 390, 2.6, true], 얕은눕힘: [874, 338, 2.6, true], 접힘: [280, 653, 2.6, true], 태블릿: [820, 1180, 2, true], 펼침: [884, 1010, 2, true] };
 
 (async () => {
   const [out, kind, what, ...rest] = process.argv.slice(2);

@@ -70,20 +70,25 @@ try {
     await lean(`9_눕힘${angle}에서 세우면 물이 아래로`, 56, 0, angle, 'rawY', -1);
   }
   hold(38, 0); sh('settings put system user_rotation 0'); await sleep(8);
-  for (let i = 0; i < 120; i++) { r = await look(); if (['whole', 'breath'].includes(r.step)) break; await sleep(2); }
+  await js('__물.begin()'); hold(56, 0);                      // 네 쪽과 눕힘을 재는 동안 물이 혼자 끝까지 다녀간다. 처음부터 다시 열고 숨을 잰다
+  for (let i = 0; i < 90; i++) { r = await look(); if (r.step !== 'hold') break; await sleep(1); }
+  hold(38, 0);
+  for (let i = 0; i < 120; i++) { r = await look(); if (['whole', 'breath'].includes(r.step)) break; await sleep(1); }
   log(r); shot('10_온전'); judge(['whole', 'breath'].includes(r.step), '가만히 두면 달이 온전해진다', `${r.step} ${r.stir}`);
-  for (let i = 0; i < 30 && r.step !== 'breath'; i++) { await sleep(1); r = await look(); }
+  for (let i = 0; i < 60 && r.step !== 'breath'; i++) { await sleep(0.5); r = await look(); }
   judge(r.step === 'breath' && /숨을 들이쉬며/.test(r.words), '숨을 권한다', r.words); shot('11_숨');
-  let dark = 1, said = new Set(), most = 0; const from = Date.now();      // 몸 쪽으로 기울였다 되돌리는 손. 물이 돌아서면 따라 돌아선다
-  for (let up = true; Date.now() - from < 240000; up = !up) {
-    hold(up ? 52 : 38, 0); const t = Date.now(); let way = null;
-    for (;;) { await sleep(0.4); r = await look(); if (r.step !== 'breath') break; dark = Math.min(dark, r.light); said.add(r.words); most = Math.max(most, r.breath[1]); way ??= r.breath[2]; if (Date.now() - t > (r.breath[0] === 'lead' ? 9000 : 2300) || (r.breath[0] === 'lead' && r.breath[2] !== (up ? 1 : 0) && Date.now() - t > 1500)) break; }
-    if (dark < 0.3 && !said.has('찍음')) { said.add('찍음'); shot('12_눈감음'); }
-    if (r.step !== 'breath') break;
+  // 몸 쪽으로 기울였다 되돌리는 손. 처음 두 숨은 제 빠르기로, 그다음은 물이 돌아서면 따라 돌아선다. 가상 기기는 제 시간의 3분의 1로 느리게 가기도 해서 화면 속 시간(t)으로 잰다
+  let dark = 1, said = new Set(), most = 0, taken = false, up = true, at = r.t; const from = Date.now(); hold(52, 0);
+  while (Date.now() - from < 420000) {
+    await sleep(0.3); r = await look(); if (r.step !== 'breath') break;
+    dark = Math.min(dark, r.light); said.add(r.words); most = Math.max(most, r.breath[1]);
+    if (dark < 0.3 && !taken) { taken = true; shot('12_눈감음'); }
+    const [how, , rising] = r.breath, went = r.t - at;
+    if (how === 'read' ? went > 2.2 : how === 'lead' && (rising === 1) !== up && went > 0.4) { up = !up; hold(up ? 52 : 38, 0); at = r.t; }
   }
   hold(38, 0); log(r); judge(most >= 3 && r.went, '손의 숨을 읽어 함께 간다', `${most}번 ${JSON.stringify(r.went)}`); judge(r.tide === 1 && r.tides >= 3, '숨마다 물결 소리가 난다', `${r.tides}`);
   judge([...said].some((v) => /눈을 감고/.test(v)) && dark < 0.4, '세 숨 뒤에 눈을 감으라 하고 화면이 어두워진다', `빛 ${dark}`);
-  for (let i = 0; i < 60; i++) { r = await look(); if (r.step === 'rest') break; await sleep(1); }
+  for (let i = 0; i < 120; i++) { r = await look(); if (r.step === 'rest') break; await sleep(1); }
   await sleep(2); r = await look(); log(r); shot('13_끝'); judge(r.step === 'rest' && r.again === 1 && r.light > 0.95 && /길어졌어요|다녀갔어요/.test(r.words), '끝에 빛이 돌아오고 숨이 어땠는지 말해 준다', r.words);
   judge(r.floor?.[0] === 0, '바닥에 칠이 빠진 자리가 없다', JSON.stringify(r.floor));
   judge(!r.err.length, '콘솔에 탈이 없다', r.err.join(' / '));
